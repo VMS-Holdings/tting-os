@@ -740,3 +740,28 @@ async fn folders_meet_the_ones_already_here() {
     let moved = [("Later".to_string(), 1), ("Release".to_string(), 1)];
     assert_eq!(names(a.all(&["tasks"]).await), moved);
 }
+
+/// 주제는 이름으로, 맡긴 일은 부모 대화의 id 로 옮긴다.
+#[tokio::test(flavor = "multi_thread")]
+async fn topics_and_delegated_chats_keep_their_place() {
+    let a = Home::new().await;
+    let hi = json!([{"role": "user", "text": "hi", "at": "2026-12-15T01:00:00Z"}]);
+    let t = a
+        .put(json!([
+            {"record": "chat", "id": "gpt:p", "title": "Event", "topic": "Autumn event", "messages": hi},
+            {"record": "chat", "id": "gpt:c", "title": "Prices", "topic": "Autumn event", "parent": "gpt:p", "role": "research", "messages": hi},
+        ]))
+        .await;
+    assert_eq!(t["problems"], json!([]), "{t}");
+    let out = a.all(&["chats"]).await;
+    let of = |v: &[Value], title: &str| v.iter().find(|c| c["title"] == title).unwrap().clone();
+    assert_eq!(of(&out, "Prices")["parent"], of(&out, "Event")["id"]);
+
+    let b = Home::new().await;
+    b.put(json!(out)).await;
+    let moved = b.all(&["chats"]).await;
+    let child = of(&moved, "Prices");
+    assert_eq!(child["topic"], "Autumn event");
+    assert_eq!(child["role"], "research");
+    assert_eq!(child["parent"], of(&moved, "Event")["id"]);
+}

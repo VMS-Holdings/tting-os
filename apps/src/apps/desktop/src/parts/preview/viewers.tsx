@@ -1,6 +1,7 @@
 // 결과물 종류마다의 보기: 문서(마크다운) · HTML(스크립트 끈 iframe) · PDF(쪽 + 글자 층) · 그림(점 · 영역 · 글 넣기)
 import {
   Button,
+  CodeView,
   EmptyState,
   ErrorLine,
   Markdown,
@@ -99,6 +100,8 @@ export function Viewer(p: ViewerProps) {
   switch (p.preview.kind) {
     case 'doc':
       return <DocViewer {...p} />
+    case 'code':
+      return <CodeViewer {...p} />
     case 'html':
       return <HtmlViewer {...p} />
     case 'pdf':
@@ -179,6 +182,50 @@ function DocViewer({ preview, comments, pick, onPick, focus, onText, active }: V
           {text}
         </Markdown>
       </div>
+    </div>
+  )
+}
+
+/** 코드: 줄을 누르거나 글을 끌어 코멘트를 단다 */
+function CodeViewer({ preview, comments, pick, onPick, focus, onText, active }: ViewerProps) {
+  const got = useContent(preview.id, active)
+  const box = React.useRef<HTMLDivElement>(null)
+  const [root, setRoot] = React.useState<HTMLDivElement | null>(null)
+  const text = got.data?.text ?? null
+  React.useEffect(() => onText(text === null ? null : plainOf(text)), [text, onText])
+  useQuotePaint(window, root, quoteGroups(comments, new Set(), pick))
+  const marked = React.useMemo(() => {
+    const m = new Map<number, 'pick' | 'comment'>()
+    const line = (a: string | null | undefined) => Number(/^L(\d+)/.exec(a ?? '')?.[1] ?? 0)
+    for (const c of comments) if (!c.quote && line(c.anchor)) m.set(line(c.anchor), 'comment')
+    if (!pick?.quote && line(pick?.anchor)) m.set(line(pick?.anchor), 'pick')
+    return m
+  }, [comments, pick])
+  React.useEffect(() => {
+    const c = focus && comments.find((x) => x.n === focus.n)
+    const n = /^L(\d+)/.exec(c?.anchor ?? '')?.[1]
+    if (n) flashEl(box.current?.querySelector(`[data-line="${n}"]`))
+  }, [focus, comments])
+  if (text === null) return <Loading error={got.error} reload={got.reload} />
+  const up = (e: React.MouseEvent) => {
+    const r = box.current
+    if (!r) return
+    const q = selectedQuote(window, r)
+    const n = (q?.node ?? (e.target as Element)).closest?.('[data-line]')?.getAttribute('data-line')
+    if (q) onPick({ quote: q.quote, anchor: n ? `L${n}` : undefined })
+    else if (n) onPick({ anchor: `L${n}` })
+  }
+  return (
+    <div
+      ref={(el) => {
+        box.current = el
+        setRoot(el)
+      }}
+      onMouseUp={up}
+      className="h-full overflow-auto bg-muted p-3 [&_[data-line]]:cursor-pointer [&_[data-line]:hover]:bg-hover"
+      data-testid="output-code"
+    >
+      <CodeView text={text} marked={marked} />
     </div>
   )
 }

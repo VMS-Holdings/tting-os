@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LiveTask } from '../api-types'
 import { t } from '../i18n'
-import { liveKinds, withoutOpen } from './live'
+import { liveKinds, urgent, withoutOpen } from './live'
 import { LiveBadge, TaskRow } from './task'
 
 // jsdom 에 없는 것: 화면 코드가 불러올 때 바로 쓴다 (shell/theme.ts)
@@ -46,12 +46,17 @@ describe('할 일 대화의 안 읽은 답 (#172)', () => {
 
   it('지금 열어 둔 방에는 달지 않는다: 보고 있는 답은 읽은 것이다', () => {
     const live = liveKinds([row('#T1', 'answered'), row('#T2', 'answered'), row('#T3', 'approval')])
-    expect([...withoutOpen(live, '#T1')]).toEqual([
+    expect([...withoutOpen(live, ['#T1'])]).toEqual([
       ['#T2', 'answered'],
       ['#T3', 'approval'],
     ])
     // 내 답을 기다리는 표시는 방을 열어도 그대로다
-    expect(withoutOpen(live, '#T3')).toBe(live)
-    expect(withoutOpen(live, undefined)).toBe(live)
+    expect(withoutOpen(live, ['#T3'])).toBe(live)
+    expect(withoutOpen(live, [undefined])).toBe(live)
+  })
+  it('접은 묶음은 가장 급한 상태와 그 개수를 보인다', () => {
+    expect(urgent(['working', 'answered', undefined, 'answered'])).toEqual({ kind: 'answered', n: 2 })
+    expect(urgent(['answered', 'interrupted', 'approval'])).toEqual({ kind: 'approval', n: 1 })
+    expect(urgent([undefined])).toBeNull()
   })
 })

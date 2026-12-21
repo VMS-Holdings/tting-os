@@ -1,4 +1,4 @@
-//! 대화 엔진(claude -p stream-json · agy acp)·LoopGuard·chat_* 저장·멀티 계정.
+//! 대화 엔진(claude -p stream-json · agy acp)·LoopGuard·chat_* 저장·주제·맡긴 일·만든 파일·멀티 계정.
 
 mod acp;
 mod agents;
@@ -6,12 +6,15 @@ mod approvals;
 mod authorize;
 mod claude;
 mod cli_accounts;
+mod delegate;
 mod design;
 mod engine;
 mod events;
 pub mod files;
 mod loop_guard;
+pub mod made_files;
 pub mod store;
+mod topics;
 mod trace;
 pub mod transfer;
 
@@ -70,6 +73,32 @@ struct CreateArgs {
     model: Option<String>,
     title: Option<String>,
     workspace: Option<String>,
+    topic: Option<String>,
+}
+#[derive(Deserialize)]
+struct TopicsArgs {
+    workspace: Option<String>,
+}
+#[derive(Deserialize)]
+struct SaveTopicArgs {
+    id: Option<String>,
+    title: String,
+    workspace: Option<String>,
+}
+#[derive(Deserialize)]
+struct TopicArgs {
+    id: String,
+}
+#[derive(Deserialize)]
+struct SetTopicArgs {
+    session: String,
+    /// 비우면 주제에서 뺀다
+    topic: Option<String>,
+}
+#[derive(Deserialize)]
+struct LayoutArgs {
+    id: String,
+    layout: Option<Value>,
 }
 #[derive(Deserialize)]
 struct MessagesArgs {
@@ -228,11 +257,16 @@ pub async fn trace_of(ctx: &Arc<Ctx>, session: &str, tool_id: &str) -> AppResult
     ))
 }
 
-/// 돌던 답을 멈추고 대화와 그 첨부를 지운다.
+/// 돌던 답을 멈추고 대화와 맡긴 일, 그 첨부를 지운다.
 pub async fn delete_room(ctx: &Arc<Ctx>, session: &str) -> AppResult<()> {
-    engine(ctx).stop(session);
+    let gone = store::with_children(ctx.app_sqlite()?, session).await?;
+    // 먼저 지운다: 멈추는 맡긴 일이 지울 대화에 답을 전하지 않는다
     store::soft_delete(ctx.app_sqlite()?, session).await?;
-    files::drop_session(ctx, session).await?;
+    for id in gone {
+        engine(ctx).stop(&id);
+        files::drop_session(ctx, &id).await?;
+    }
+    delegate::on_turn_end(ctx, session);
     ctx.events.changed("chat");
     Ok(())
 }
@@ -278,8 +312,55 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             a.workspace.as_deref(),
         )
         .await?;
-        Ok(session_json(&c, &s))
+        if let (Some(topic), None) = (a.topic.as_deref(), &s.task_id) {
+            topics::set_topic(c.app_sqlite()?, &s.id, Some(topic)).await?;
+            c.events.changed("chat");
+        }
+        Ok(session_json(&c, &store::get(c.app_sqlite()?, &s.id).await?))
     });
+    r.handle(&ctx, "chat.topics", |c, a: TopicsArgs| async move {
+        let default = c.config().default_workspace().to_string();
+        let ws = a
+            .workspace
+            .filter(|w| !w.trim().is_empty())
+            .unwrap_or_else(|| default.clone());
+        Ok(json!({"items": topics::list(c.app_sqlite()?, &ws, &default).await?}))
+    });
+    r.handle(&ctx, "chat.save_topic", |c, a: SaveTopicArgs| async move {
+        let ws = a.workspace.as_deref().filter(|w| !w.trim().is_empty());
+        let t = topics::save(c.app_sqlite()?, a.id.as_deref(), &a.title, ws).await?;
+        c.events.changed("chat");
+        Ok(t)
+    });
+    r.handle(&ctx, "chat.delete_topic", |c, a: TopicArgs| async move {
+        topics::delete(c.app_sqlite()?, &a.id).await?;
+        c.events.changed("chat");
+        Ok(json!({"ok": true}))
+    });
+    r.handle(&ctx, "chat.set_topic", |c, a: SetTopicArgs| async move {
+        topics::set_topic(c.app_sqlite()?, &a.session, a.topic.as_deref()).await?;
+        c.events.changed("chat");
+        Ok(json!({"ok": true}))
+    });
+    r.handle(&ctx, "chat.set_layout", |c, a: LayoutArgs| async move {
+        topics::set_layout(c.app_sqlite()?, &a.id, a.layout).await?;
+        Ok(json!({"ok": true}))
+    });
+    r.handle(&ctx, "chat.resume", |c, a: SessionArgs| async move {
+        engine(&c).resume_turn(&a.session).await?;
+        c.events.changed("chat");
+        Ok(json!({"ok": true}))
+    });
+    r.handle(
+        &ctx,
+        "chat.leave_interrupted",
+        |c, a: SessionArgs| async move {
+            store::leave_cut_off(c.app_sqlite()?, &a.session).await?;
+            delegate::on_turn_end(&c, &a.session);
+            c.events.changed("chat");
+            Ok(json!({"ok": true}))
+        },
+    );
     r.handle(&ctx, "chat.messages", |c, a: MessagesArgs| async move {
         let items = store::messages(
             c.app_sqlite()?,
@@ -326,6 +407,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"ok": true}))
     });
     files::rpc(&ctx, &mut r);
+    made_files::rpc(&ctx, &mut r);
     r.handle(&ctx, "chat.trace", |c, a: TraceArgs| async move {
         trace_of(&c, &a.session, &a.tool_id).await
     });
@@ -408,6 +490,18 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             tting_task_manager_mcp::arg("account", tting_task_manager_mcp::string()),
         ],
         authorize_tool,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "delegate",
+        vec![
+            tting_task_manager_mcp::req("title", tting_task_manager_mcp::string()),
+            tting_task_manager_mcp::req("message", tting_task_manager_mcp::string()),
+            tting_task_manager_mcp::arg("role", tting_task_manager_mcp::string()),
+            tting_task_manager_mcp::arg("model", tting_task_manager_mcp::string()),
+        ],
+        delegate::tool,
     )
 }
 
@@ -446,8 +540,29 @@ async fn authorize_tool(
     Ok(tting_task_manager_mcp::ToolOutput::new(sum, v))
 }
 
-/// 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
-pub fn spawn_loops(ctx: Arc<Ctx>) {
+/// 요청을 받기 전에 한 번: 지난번에 끊긴 답을 정리하고, 이어 갈 대화를 돌려준다.
+pub async fn boot(ctx: &Arc<Ctx>) -> Vec<String> {
+    if ctx.app_sqlite().is_err() {
+        return Vec::new();
+    }
+    engine(ctx).settle().await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "cut-off answers not settled");
+        Vec::new()
+    })
+}
+
+/// 끊긴 답 `cut_off` 이어 가기 (켤 때 한 번) · 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
+pub fn spawn_loops(ctx: Arc<Ctx>, cut_off: Vec<String>) {
+    let e = engine(&ctx);
+    tokio::spawn(async move {
+        // MCP 가 뜬 뒤에 이어 간다
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        match e.recover(cut_off).await {
+            Ok(n) if n > 0 => tracing::info!(n, "resumed interrupted answers"),
+            Err(e) => tracing::warn!(error = %e, "resume interrupted answers failed"),
+            _ => {}
+        }
+    });
     if !tting_task_manager_runtime::loops_disabled() {
         agents::spawn_usage(&ctx, PollPlan::default());
     }
@@ -464,10 +579,14 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         async move { agents::refresh_models(&m, None).await.map(drop) }
     });
     let f = ctx.clone();
-    tting_task_manager_runtime::every("chat.files", Duration::from_secs(60 * 60), move || {
-        let f = f.clone();
-        async move { files::sweep(&f).await }
-    });
+    tting_task_manager_runtime::every(
+        "chat.attachments",
+        Duration::from_secs(60 * 60),
+        move || {
+            let f = f.clone();
+            async move { files::sweep(&f).await }
+        },
+    );
     tting_task_manager_runtime::every("chat.idle", Duration::from_secs(60), move || {
         let ctx = ctx.clone();
         async move {

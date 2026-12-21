@@ -287,7 +287,7 @@ async fn account_switch_resumes(tmp: &Path) {
     eng.send(&s2.id, "길게 일해", json!({})).await.unwrap();
     next_chat(&mut rx, &s2.id, "text", 15).await.expect("text");
     // 첫 턴은 끝나지 않았지만 엔진에는 세션이 열린 상태 → 다음 프로세스는 --resume 이 되도록
-    store::finish_turn(pool, &s2.id, 0.0).await.unwrap();
+    store::finish_turn(pool, &s2.id, 0.0, false).await.unwrap();
     // 재기동한 프로세스는 바로 끝내게 (첫 프로세스는 여전히 go 를 기다린다)
     let go2 = tmp.join("go2");
     std::fs::write(&go2, "").unwrap();

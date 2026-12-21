@@ -503,6 +503,10 @@ async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when
         .await
         .unwrap();
 
+    let chats = tting_task_manager_chat::rpc(e.ctx.clone());
+    let topic = json!({"title": "가을 행사", "workspace": "acme"});
+    chats.call("chat.save_topic", topic).await.unwrap();
+
     ok(&e, "workspaces.create", json!({"name": "개인"})).await;
     let before = info(&e).await;
     assert_eq!(before["items"].as_array().unwrap().len(), 2);
@@ -601,6 +605,11 @@ async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when
             .as_deref(),
         Some("우리 팀")
     );
+    let topics = chats
+        .call("chat.topics", json!({"workspace": "우리 팀"}))
+        .await
+        .unwrap();
+    assert_eq!(topics["items"][0]["title"], "가을 행사");
     let after = model::get(db, &run.id).await.unwrap();
     assert_eq!(after.project.as_deref(), Some("우리 팀/docs"));
     let cwd = tting_task_manager_chat::store::get(db, after.session_id.as_deref().unwrap())

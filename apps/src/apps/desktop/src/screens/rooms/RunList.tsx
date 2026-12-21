@@ -1,5 +1,5 @@
 // TaskBench 오른쪽: + New run 폼 · 상태별 Run 카드
-import { Badge, Button, EmptyState, Field, MarkdownArea, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-task-manager/ui'
+import { Badge, Button, EmptyState, Field, MarkdownArea, type PaneControl, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-task-manager/ui'
 import { Bot, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { Preview, Run } from '../../api-types'
@@ -23,6 +23,8 @@ export function RunList({
   onStarted,
   active,
   outputs,
+  pane,
+  tools,
 }: {
   taskRef: string
   /** 이 할 일의 결과물 (Run 카드에 수) */
@@ -32,6 +34,8 @@ export function RunList({
   selected?: string
   onStarted: () => void
   active: boolean
+  pane?: PaneControl
+  tools?: React.ReactNode
 }) {
   const t = useT()
   const [adding, setAdding] = React.useState(false)
@@ -39,13 +43,17 @@ export function RunList({
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneHead
+        {...pane?.grip}
         title={t('chat.runs')}
         count={runs?.length ?? 0}
         actions={
-          <Button size="sm" variant={adding ? 'ghost' : 'secondary'} onClick={() => setAdding((a) => !a)} data-testid="new-run">
-            <Plus />
-            {t('chat.new_run')}
-          </Button>
+          <>
+            <Button size="sm" variant={adding ? 'ghost' : 'secondary'} onClick={() => setAdding((a) => !a)} data-testid="new-run">
+              <Plus />
+              {t('chat.new_run')}
+            </Button>
+            {tools}
+          </>
         }
       />
       <ScrollArea className="flex-1">

@@ -9,7 +9,7 @@ order: 1
 
 ![The window: side navigation, heading, title row and input](shots/layout.en.png)
 
-- **Side navigation** (left) stays on every screen except Settings. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom.
+- **Side navigation** (left) stays on every screen except Settings. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom. The button at the top shrinks it to icons.
 - **Heading** (top) has back and forward, and what is happening across the app: work in progress, AI usage and notifications. When you open Task, its three tabs (Task, Chatting, Explorer) appear here too.
 - **Title row**: it holds the buttons of that screen. Today and the three tabs (Task, Chatting, Explorer) also have Search and Combine tasks at the right end. The shortcuts for Search (`⌘K`) and New task (`N`) work on every screen.
 - **Task and chat input**: on Today and the three tabs an input floats at the bottom. Write new tasks here, and what you want to say in a room.
@@ -66,6 +66,7 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 - Click a card to open its room in Chatting. Change the assignee, due date and project right in the head. A task with no assignee is yours.
 - What you write in the input below goes to the AI in this room; with a Run open on the right, it goes to that Run. Click **Send to** in the input to switch to this task's chat, another room or a new task. Files attached to the task are under **Attachments** in the room head.
 - A task that came from outside, such as Linear, changes here only. The original stays as it is.
+- **Split** opens another Run or an output to the right or below. Up to four fit, and each task remembers its arrangement. **Show only one** keeps just the pane you picked.
 - Before the agent uses a tool it shows an **approval card** that says what it wants to do. **Show the raw request** opens what the tool received.
 
 ## From mail and notes to tasks
@@ -122,13 +123,20 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 
 ## What is happening now
 
-- **Work** lists what is running or waiting for you: Runs, approvals, questions, results to review, collection, scheduled jobs and Marketplace runs. It shows the latest five; open the rest with the button under them. A row opens its room or screen.
+- **Work** lists what is running or waiting for you: Runs, approvals, questions, results to review, collection, scheduled jobs and Marketplace runs. **My turn** counts what needs an answer from you. The five most urgent are listed, and a row opens its room or screen.
+- **See details** opens **Work status**, grouped in this order: my turn, cut off or failed, finished but not seen, working. Pick a row and its chat or Run opens on the right, so you can approve and answer without leaving the screen. Finished work moves to Seen when you open the result or click **Mark as seen**.
+- If you quit while a chat is still answering, the app asks first. **Keep in tray** closes only the window and the work goes on.
 - **AI usage** shows one ring per provider. Hover a ring to see each limit, when it resets and what you spent today. A provider with no usage data has no ring.
 - **Notifications** (the bell) keeps what used to pass by as a toast. A notice about something you must answer is marked read once you answer it. Choose which kinds notify you in Settings → Notifications. After you sign in to tting, new tting notifications show here too, and the kinds you turn on go to your tting inbox.
 
 ## Free chats and quick chat
 
-- **Free chats** sits under Task in the side navigation. It lists chats that aren’t tied to a task and terminal sessions, by day. **New chat** starts one.
+- **Free chats** sits under Task in the side navigation. It lists chats that aren’t tied to a task and terminal sessions, by topic, or by day until you make one. **New chat** starts one.
+- **Topics**: make one with **New topic** and drag chats onto it. Drop a chat on another chat to group the two in a new topic. Deleting a topic keeps its chats.
+- **Split** opens another chat of the same topic, or the files this chat made, beside it or below. Drag a pane by its title row to move it, and drag a border to resize it. Each topic remembers its arrangement. A chat without a topic does not.
+- **Files**: documents, code, HTML, PDFs and pictures the chat wrote show as cards under the answer. **Preview** opens one in the next pane.
+- **Delegated**: for a big request, the AI may hand parts of it to other chats. They sit under the original chat in the list and are for reading only. Keep talking in the original chat.
+- If the app closes in the middle of an answer, the answer continues the next time you open it. If it still can’t finish after a few tries, **Get the answer again** appears under what was written.
 - **Quick chat** is a small window you open from any app with `⌥Space`, or with Quick chat in the tray menu. Press it again, `Esc`, or the X at the top right to close it and go back to the app you were in. Those chats stay in Free chats, and **Open in app** continues one there.
 - Change or turn off the shortcut in Settings → General. On macOS, if another app uses the same shortcut, both open.
 

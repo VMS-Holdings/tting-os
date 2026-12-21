@@ -75,5 +75,6 @@
   "received_by_me": "내가 정함",
   "received_by_thread": "같은 대화의 할 일에 댓글로 붙음",
   "received_make_task": "할 일로",
-  "received_original": "원문 열기"
+  "received_original": "원문 열기",
+  "live_interrupted": "끊김"
 }

@@ -1,8 +1,8 @@
 // 왼쪽 대화 목록의 줄: 대화 세션 + 아직 대화는 없지만 Run 이 있거나 지금 열어 둔 할 일 방
-import type { Run, Session, TaskStatus } from '../../api-types'
+import type { Run, Session, TaskStatus, Topic } from '../../api-types'
 
 /** `title`: 할 일 방이면 그 할 일의 제목, 자유 대화면 처음 보낸 글 */
-export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at' | 'from_free'>
+export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at' | 'from_free' | 'project' | 'topic_id' | 'parent_session_id' | 'role'>
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const day = (iso: string) => ymd(new Date(iso))
@@ -33,11 +33,46 @@ export function roomList(sessions: Session[], runs: Run[], open: { ref: string; 
   return out
 }
 
-/** 날짜별 묶음 (새것부터) */
-export function byDay(rooms: Room[]): [string, Room[]][] {
-  const m = new Map<string, Room[]>()
-  for (const r of [...rooms].sort((a, b) => b.last_at.localeCompare(a.last_at))) m.set(r.date, [...(m.get(r.date) ?? []), r])
-  return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+export interface ChatNode {
+  room: Room
+  children: Room[]
+}
+export type ChatGroupBy = 'topic' | 'day'
+export type ChatGroup = { key: string; rows: ChatNode[] } & ({ kind: 'day'; day: string } | { kind: 'topic'; topic: Topic | null })
+
+const newest = (a: Room, b: Room) => b.last_at.localeCompare(a.last_at)
+
+/** 맡긴 일은 맡긴 대화 아래에 둔다 (맡긴 순). 맡긴 대화가 목록에 없으면 보통 대화다 */
+export function chatNodes(rooms: Room[]): ChatNode[] {
+  const ids = new Set(rooms.map((r) => r.id))
+  const under = (r: Room) => !!r.parent_session_id && ids.has(r.parent_session_id)
+  return rooms
+    .filter((r) => !under(r))
+    .sort(newest)
+    .map((room) => ({ room, children: rooms.filter((r) => r.parent_session_id === room.id).sort((a, b) => a.id.localeCompare(b.id)) }))
+}
+
+/** 일반 대화 묶음: 주제별(만든 순, 주제 없는 것은 맨 끝) 또는 날짜별(새것부터). 주제가 하나도 없으면 날짜별이다 */
+export function chatGroups(rooms: Room[], topics: Topic[], by: ChatGroupBy): ChatGroup[] {
+  const nodes = chatNodes(rooms)
+  if (by === 'topic' && topics.length) {
+    const of = (id: string | null) => nodes.filter((n) => (topics.some((t) => t.id === n.room.topic_id) ? n.room.topic_id : null) === id)
+    const rest = of(null)
+    return [
+      ...topics.map((topic): ChatGroup => ({ kind: 'topic', key: `topic:${topic.id}`, topic, rows: of(topic.id) })),
+      ...(rest.length ? [{ kind: 'topic' as const, key: 'topic:', topic: null, rows: rest }] : []),
+    ]
+  }
+  const m = new Map<string, ChatNode[]>()
+  for (const n of nodes) m.set(n.room.date, [...(m.get(n.room.date) ?? []), n])
+  return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([d, rows]) => ({ kind: 'day', key: `day:${d}`, day: d, rows }))
+}
+
+/** 주제가 없는 대화에 권할 주제: 같은 project 폴더의 대화가 든 주제 */
+export function topicFor(room: Room, rooms: Room[], topics: Topic[]): Topic | null {
+  if (!room.project || room.topic_id) return null
+  const same = rooms.find((r) => r.topic_id && r.project === room.project)
+  return topics.find((t) => t.id === same?.topic_id) ?? null
 }
 
 export type GroupStatus = 'in_review' | 'in_progress' | 'todo' | 'done'

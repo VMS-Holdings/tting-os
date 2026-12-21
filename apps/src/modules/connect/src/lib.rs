@@ -25,7 +25,17 @@ const DECIDE_ACTIONS: [&str; 4] = ["tomorrow", "date", "today", "ignore"];
 /// `app.search` 섹션 중 RPC 가 직접 채우는 것.
 const SEARCH_SECTIONS: [&str; 6] = ["tasks", "runs", "chats", "days", "memos", "pages"];
 const ROOM_KINDS: [&str; 3] = ["app", "run", "all"];
-const CHAT_ACTIONS: [&str; 3] = ["set_done", "set_model", "delete"];
+const CHAT_ACTIONS: [&str; 9] = [
+    "set_done",
+    "set_model",
+    "set_topic",
+    "resume",
+    "leave_interrupted",
+    "delete",
+    "create_topic",
+    "rename_topic",
+    "delete_topic",
+];
 
 #[derive(Clone)]
 struct Connect {
@@ -188,17 +198,6 @@ fn forwards() -> Vec<Forward> {
             },
         ),
         (
-            "list_chats",
-            "chat.rooms",
-            vec![
-                arg("task", string()),
-                arg("date", string()),
-                arg("kind", enumeration(&ROOM_KINDS)),
-                limit_arg(),
-            ],
-            |v| format!("{} chats", count(v)),
-        ),
-        (
             "create_chat",
             "chat.create",
             vec![
@@ -206,6 +205,7 @@ fn forwards() -> Vec<Forward> {
                 arg("model", string()),
                 arg("title", string()),
                 arg("workspace", string()),
+                arg("topic", string()),
             ],
             |v| {
                 format!(
@@ -297,27 +297,70 @@ pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<
         &skills,
         "edit_chat",
         vec![
-            req("session", string()),
+            arg("session", string()),
             req("action", enumeration(&CHAT_ACTIONS)),
             arg("done", boolean()),
             arg("model", string()),
+            arg("topic", string()),
+            arg("title", string()),
+            arg("workspace", string()),
         ],
         |c, a, _| async move {
-            let session = require_str(&a, "session")?;
+            let session = || require_str(&a, "session");
+            let topic = || require_str(&a, "topic");
+            let title = || require_str(&a, "title");
             let (method, args) = match require_str(&a, "action")? {
                 "set_done" => {
                     let done = a["done"].as_bool().unwrap_or(true);
-                    ("chat.set_done", json!({"session": session, "done": done}))
+                    (
+                        "chat.set_done",
+                        json!({"session": session()?, "done": done}),
+                    )
                 }
                 "set_model" => (
                     "chat.set_model",
-                    json!({"session": session, "model": require_str(&a, "model")?}),
+                    json!({"session": session()?, "model": require_str(&a, "model")?}),
                 ),
-                "delete" => ("chat.delete", json!({"session": session})),
+                "set_topic" => (
+                    "chat.set_topic",
+                    json!({"session": session()?, "topic": str_arg(&a, "topic")}),
+                ),
+                "resume" => ("chat.resume", json!({"session": session()?})),
+                "leave_interrupted" => ("chat.leave_interrupted", json!({"session": session()?})),
+                "delete" => ("chat.delete", json!({"session": session()?})),
+                "create_topic" => (
+                    "chat.save_topic",
+                    json!({"title": title()?, "workspace": str_arg(&a, "workspace")}),
+                ),
+                "rename_topic" => (
+                    "chat.save_topic",
+                    json!({"id": topic()?, "title": title()?}),
+                ),
+                "delete_topic" => ("chat.delete_topic", json!({"id": topic()?})),
                 x => return Err(AppError::invalid(format!("unknown action: {x}"))),
             };
             let v = c.rpc.call(method, args).await?;
             Ok(ToolOutput::new("Changed the chat", v))
+        },
+    )?;
+    reg.define_with(
+        &c,
+        &skills,
+        "list_chats",
+        vec![
+            arg("task", string()),
+            arg("date", string()),
+            arg("kind", enumeration(&ROOM_KINDS)),
+            limit_arg(),
+        ],
+        |c, mut a, _| async move {
+            a["limit"] = json!(list_limit(&a));
+            let of_task = str_arg(&a, "task").is_some();
+            let mut v = c.rpc.call("chat.rooms", a).await?;
+            if !of_task {
+                v["topics"] = c.rpc.call("chat.topics", json!({})).await?["items"].take();
+            }
+            Ok(ToolOutput::new(format!("{} chats", count(&v)), v))
         },
     )?;
     reg.define_with(

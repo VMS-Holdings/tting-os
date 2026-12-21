@@ -9,15 +9,17 @@ import { unsentOf, sizeLabel } from './outputs'
 
 export const kindLabel = (k: Preview['kind']) => `chat.output_kind_${k}` as const
 
-export function OutputCard({ preview, icon, onOpen }: { preview: Preview; icon: React.ReactNode; onOpen: () => void }) {
+export const OutputCard = ({ preview, ...p }: { preview: Preview; icon: React.ReactNode; onOpen: () => void }) => <MadeCard file={preview} {...p} />
+
+export function MadeCard({ file, icon, onOpen }: { file: Pick<Preview, 'name' | 'kind' | 'size'>; icon: React.ReactNode; onOpen: () => void }) {
   const t = useT()
   return (
     <div data-testid="output-card" className="mt-2 flex max-w-md items-center gap-2.5 rounded-lg border border-line bg-panel py-2 pr-2 pl-2.5">
       <span className="inline-grid size-8 shrink-0 place-items-center rounded-md bg-muted text-ink2 [&_svg]:size-4">{icon}</span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sub font-medium text-ink">{preview.name}</div>
+        <div className="truncate text-sub font-medium text-ink">{file.name}</div>
         <div className="truncate text-min text-ink2">
-          {[t(kindLabel(preview.kind)), sizeLabel(preview.size)].filter(Boolean).join(' · ')}
+          {[t(kindLabel(file.kind)), sizeLabel(file.size)].filter(Boolean).join(' · ')}
         </div>
       </div>
       <Button size="sm" onClick={onOpen}>

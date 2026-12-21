@@ -1,6 +1,7 @@
 //! 지연 트랜스크립트 뷰어. DB 에는 한 줄 요약만 두고,
 //! 펼칠 때만 `~/.claude/projects/**/<claude_session_id>.jsonl` 을 읽어 Changes · Command · McpHead 로 만든다.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -80,6 +81,28 @@ fn find_tool(text: &str, tool_id: &str) -> Option<(String, Value, Option<(bool, 
         }
     }
     call.map(|(n, i)| (n, i, result))
+}
+
+/// 엔진의 기록에 남은 도구 입력 전부 (기록은 한 번만 읽는다).
+pub(crate) fn inputs_of(
+    root: &Path,
+    claude_session_id: &str,
+    tool_ids: &[&str],
+) -> HashMap<String, Value> {
+    let mut out = HashMap::new();
+    for p in transcript_files(root, claude_session_id) {
+        let Ok(text) = std::fs::read_to_string(p) else {
+            continue;
+        };
+        for id in tool_ids {
+            if !out.contains_key(*id)
+                && let Some((_, input, _)) = find_tool(&text, id)
+            {
+                out.insert((*id).to_owned(), input);
+            }
+        }
+    }
+    out
 }
 
 fn cap_lines(lines: Vec<String>) -> (Vec<String>, bool) {

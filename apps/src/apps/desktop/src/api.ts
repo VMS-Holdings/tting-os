@@ -73,7 +73,18 @@ interface Methods {
   'app.find': [Ws & { q: string; limit?: number }, { sections: Record<T.FoundSection, T.FoundHit[]> }]
   'chat.rooms': [Ws & { date?: string; task?: string; kind?: T.RoomKind }, { items: T.Session[] }]
   'chat.room': [{ session: string }, T.Session]
-  'chat.create': [Ws & { task?: string; model?: string; title?: string }, T.Session]
+  'chat.create': [Ws & { task?: string; model?: string; title?: string; topic?: string }, T.Session]
+  'chat.topics': [Ws, { items: T.Topic[] }]
+  'chat.save_topic': [Ws & { id?: string; title: string }, T.Topic]
+  'chat.delete_topic': [{ id: string }, Ok]
+  'chat.set_topic': [{ session: string; topic: string | null }, Ok]
+  'chat.set_layout': [{ id: string; layout: unknown }, Ok]
+  'chat.resume': [{ session: string }, Ok]
+  'chat.leave_interrupted': [{ session: string }, Ok]
+  'chat.files': [{ session: string }, { items: T.ChatFile[] }]
+  'chat.file': [{ id: string }, T.ChatFileContent]
+  'chat.file_data': [{ id: string }, { url: string }]
+  'chat.file_path': [{ id: string }, { path: string }]
   'chat.messages': [{ session: string; before_seq?: number; limit?: number }, { items: T.Message[] }]
   'chat.send': [{ session: string; text: string; files?: string[] }, Ok]
   /** 파일을 조각으로 보낸다. 첫 조각이 파일을 만들고, 돌려받은 `id` 로 이어 보낸다 */
@@ -127,7 +138,8 @@ interface Methods {
   'skills.reset': [{ id: string }, T.SkillDoc]
   'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
   'runs.live': [Ws, { items: T.LiveTask[] }]
-  'app.live': [Ws, T.LiveWork]
+  /** `since`(YYYY-MM-DD) 를 주면 그날부터 끝난 일도 */
+  'app.live': [Ws & { since?: string }, T.LiveWork]
   'app.my_turn': [Ws, { items: T.TurnItem[] }]
   'app.agenda': [{}, T.Agenda]
   'app.setup': [{}, T.StartState]
@@ -166,6 +178,7 @@ interface Methods {
   ]
   'jobs.delete': [{ id: string }, Ok]
   'jobs.run_now': [{ id: string }, T.BatchJobRun]
+  'jobs.seen': [{ id: string }, Ok]
   'jobs.history': [{ id: string; limit?: number }, { items: T.BatchJobRun[] }]
   'knowledge.search': [{ q: string; limit?: number; semantic?: boolean }, { items: T.KnowledgeHit[]; preparing?: boolean }]
   'knowledge.graph': [{ types?: string[]; tier?: string; q?: string }, T.GraphResult]
@@ -426,6 +439,8 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.my_turn',
   'chat.rooms',
   'chat.create',
+  'chat.topics',
+  'chat.save_topic',
   'runs.live',
   'runs.start_many',
   'projects.create',
@@ -546,6 +561,24 @@ export async function openPreview(id: string): Promise<boolean> {
   return true
 }
 
+/** 끝낼지 물은 창의 답. 거짓이면 창만 닫고 트레이에 남는다 */
+export const quitAnswer = (quit: boolean) => shell<void>('quit_answer', { quit })
+
+/** 대화가 만든 파일을 OS 의 기본 앱으로 연다. Tauri 밖에서는 열지 못한다(false) */
+export async function openChatFile(id: string): Promise<boolean> {
+  const env = await shell<Envelope>('open_chat_file', { id })
+  if (!env) return false
+  if (!env.ok) throw new CallError(env.error)
+  return true
+}
+
+/** 스크립트를 켠 HTML 을 돌리는 곳. 앱 화면의 CSP 는 문서 안 스크립트를 막아 데스크톱에서는 따로 둔 출처(page_scheme.rs)에서 연다 */
+export function livePage(id: string, version: string, html: string): { src: string } | { srcDoc: string } {
+  if (!inTauri) return { srcDoc: html }
+  const windows = navigator.userAgent.includes('Windows')
+  return { src: `${windows ? 'http://tting-task-manager-page.localhost/' : 'tting-task-manager-page://file/'}${encodeURIComponent(id)}?v=${encodeURIComponent(version)}` }
+}
+
 /** 붙인 파일을 OS 의 기본 앱으로 연다. Tauri 밖에서는 열지 못한다(false) */
 export async function openFile(id: string): Promise<boolean> {
   const env = await shell<Envelope>('open_file', { id })
@@ -607,7 +640,7 @@ export function onServerEvent(l: Listener): () => void {
   return () => listeners.delete(l)
 }
 
-export async function onShellEvent<P>(name: 'tting-task-manager://watchdog' | 'tting-task-manager://theme' | 'tting-task-manager://route' | 'tting-task-manager://update' | 'tting-task-manager://voice' | 'tting-task-manager://desk', cb: (p: P) => void): Promise<() => void> {
+export async function onShellEvent<P>(name: 'tting-task-manager://watchdog' | 'tting-task-manager://theme' | 'tting-task-manager://route' | 'tting-task-manager://update' | 'tting-task-manager://voice' | 'tting-task-manager://desk' | 'tting-task-manager://quit', cb: (p: P) => void): Promise<() => void> {
   if (!inTauri) return () => {}
   const { listen } = await import('@tauri-apps/api/event')
   return listen<P>(name, (ev) => cb(ev.payload))

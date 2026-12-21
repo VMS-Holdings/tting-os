@@ -74,7 +74,7 @@ A record in the wrong day folder is still imported, with a warning that names th
 `schema.json` has every kind with its fields, the required ones and an example. The most used:
 
 - `task`: `id`, `title` required. Also `kind` (`task`, `note`, `comment`), `body` (Markdown), `status`, `due` (`YYYY-MM-DD`), `tags`, `assignee`, `source` + `source_id` (where it came from), `url`, `parent` (the task a comment belongs to), `created_at`, `updated_at`, `done_at`.
-- `chat`: `id` required. `title`, `task`, `messages` (`seq`, `role` `user` or `assistant`, `text`, `at`), `started_at`, `last_at`.
+- `chat`: `id` required. `title`, `task`, `topic` (the name of the topic that groups it with other chats; made when it is not there), `parent` (the `id` of the chat that delegated this one; put the parent first), `role` (what a delegated chat is for), `messages` (`seq`, `role` `user` or `assistant`, `text`, `at`), `started_at`, `last_at`.
 - `folder`: a folder of tasks: `id`, `name` required. `parent` (the folder it is in), `kind` (`folder`, `epic`, `story`, `sprint`, `milestone`, `project` or a name of your own), `tasks` (ids of the tasks in it), `workspace`, `project`.
 - `preview_comment`: a comment on a document a Run or chat made for a task: `id`, `task`, `body` required. `file` (its path), `quote`, `answer_state`, `answer`.
 - `memory`: a message, mail, document or person collected from a service: `kind`, `source`, `source_id` required.

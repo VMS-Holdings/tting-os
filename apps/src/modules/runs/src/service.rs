@@ -653,7 +653,8 @@ impl RunService {
         let run = model::get(pool, run_id).await?;
         // 이미 끝난 Run 의 결과는 확인했다고만 적는다
         if run.pending_result {
-            model::patch(pool, &run.id, &json!({"pending_result": false})).await?;
+            let seen = json!({"pending_result": false, "seen_at": chrono::Utc::now().to_rfc3339()});
+            model::patch(pool, &run.id, &seen).await?;
             return self.emit_id(&run.id).await;
         }
         if run.state != "waiting" {
@@ -663,6 +664,8 @@ impl RunService {
             self.driver().stop(s);
         }
         model::set_state(pool, &run.id, "done", None).await?;
+        let seen = json!({"seen_at": chrono::Utc::now().to_rfc3339()});
+        model::patch(pool, &run.id, &seen).await?;
         let r = self.settle(&run.id).await?;
         crate::workspace::cleanup_if_clean(&self.ctx, &r);
         Ok(r)

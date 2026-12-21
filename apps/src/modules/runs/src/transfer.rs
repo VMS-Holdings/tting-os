@@ -274,7 +274,7 @@ pub fn import_comment(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<
             let kind = c
                 .file_kind
                 .as_deref()
-                .or_else(|| crate::preview::kind_of(std::path::Path::new(path)));
+                .or_else(|| crate::preview::output_kind(std::path::Path::new(path)));
             exec(
                 tx,
                 "INSERT INTO previews (id, task_id, run_id, session_id, path, kind, origin, created_at, updated_at)

@@ -286,4 +286,24 @@ async fn tasks_runs_chats_over_http() {
         .await;
     assert_eq!(quick["state"], "sent");
     c.tool("stop_chat", json!({"session": session})).await;
+
+    let topic = c
+        .tool(
+            "edit_chat",
+            json!({"action": "create_topic", "title": "행사"}),
+        )
+        .await["id"]
+        .clone();
+    let into = json!({"session": session, "action": "set_topic", "topic": topic});
+    c.tool("edit_chat", into).await;
+    let rename = json!({"action": "rename_topic", "topic": topic, "title": "가을 행사"});
+    c.tool("edit_chat", rename).await;
+    let rooms = c.tool("list_chats", json!({})).await;
+    assert_eq!(rooms["topics"][0]["title"], "가을 행사");
+    let got = c.tool("get_chat", json!({"session": session})).await;
+    assert_eq!(got["session"]["topic_id"], topic);
+    let gone = json!({"action": "delete_topic", "topic": topic});
+    c.tool("edit_chat", gone).await;
+    let got = c.tool("get_chat", json!({"session": session})).await;
+    assert!(got["session"]["topic_id"].is_null());
 }

@@ -734,11 +734,11 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     chat::add_message(&db, &room.id, "assistant", Some("옛 답"), json!({}))
         .await
         .unwrap();
-    chat::finish_turn(&db, &room.id, 0.0).await.unwrap();
+    chat::finish_turn(&db, &room.id, 0.0, false).await.unwrap();
     assert!(live().await.is_empty());
 
     // 답이 끝났고 방을 열지 않았다
-    chat::mark_answered(&db, &room.id).await.unwrap();
+    chat::mark_answered(&db, &room.id, false).await.unwrap();
     let items = live().await;
     assert_eq!(items.len(), 1, "{items:?}");
     assert_eq!(items[0]["kind"], "answered");
@@ -761,12 +761,12 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     assert!(live().await.is_empty());
 
     // 방을 보고 있는 동안 끝난 답: 끝나자마자 화면이 다시 읽음을 남긴다
-    chat::mark_answered(&db, &room.id).await.unwrap();
+    chat::mark_answered(&db, &room.id, false).await.unwrap();
     seen().await;
     assert!(live().await.is_empty());
 
     // 방을 닫은 뒤 온 새 답은 다시 안 읽은 답이다
-    chat::mark_answered(&db, &room.id).await.unwrap();
+    chat::mark_answered(&db, &room.id, false).await.unwrap();
     assert_eq!(live().await[0]["kind"], "answered");
 
     // 같은 할 일의 도는 Run 보다는 급하고, 결과 확인을 기다리는 Run 보다는 덜 급하다
@@ -785,6 +785,98 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     assert_eq!(live().await[0]["kind"], "answered");
     chat::soft_delete(&db, &room.id).await.unwrap();
     assert_eq!(live().await[0]["kind"], "working");
+}
+
+/// 작업 현황: 끊긴 답 · 끝난 Run · 끝난 답과 그 줄에 붙는 것들.
+#[tokio::test]
+async fn cut_off_and_ended_work_is_listed_with_what_it_left() {
+    use tting_task_manager_chat::store as chat;
+    let Some(e) = env().await else { return };
+    let db = e.ctx.app_sqlite().unwrap().clone();
+    let t = task(&e.ctx, "정산 보고서").await;
+    let (a, b) = two_runs(&e, &t).await;
+    let since = chrono::Utc::now() - chrono::Duration::hours(1);
+    let room = |title: &str, parent: Option<String>| {
+        chat::create(
+            &db,
+            tting_task_manager_chat::NewSession {
+                kind: "app".into(),
+                title: Some(title.into()),
+                parent_session_id: parent,
+                workspace: Some("default".into()),
+                ..Default::default()
+            },
+        )
+    };
+    let main = room("가을 행사", None).await.unwrap();
+    let child = room("가격 조사", Some(main.id.clone())).await.unwrap();
+    let (cut, file) = (main.id.clone(), child.id.clone());
+    db.write(move |tx| {
+        tting_task_manager_db::exec(
+            tx,
+            "UPDATE chat_sessions SET interrupted_at = 1766300000000 WHERE id = ?1",
+            [&cut],
+        )?;
+        tting_task_manager_db::exec(
+            tx,
+            "INSERT INTO chat_files (id, session_id, path, kind, created_at) VALUES ('f', ?1, '/x/가격표.md', 'doc', 1)",
+            [&file],
+        )
+    })
+    .await
+    .unwrap();
+    chat::mark_answered(&db, &child.id, false).await.unwrap();
+
+    let ws = || Some("default".to_string());
+    let cut = tting_task_manager_runs::live_interrupted(&e.ctx, ws())
+        .await
+        .unwrap();
+    assert_eq!(cut.len(), 1);
+    assert_eq!(cut[0].session.as_deref(), Some(main.id.as_str()));
+
+    let ended = || tting_task_manager_runs::live_ended(&e.ctx, ws(), since);
+    let rows = ended().await.unwrap();
+    assert_eq!(rows.len(), 1, "도는 Run 은 끝난 일이 아니다: {rows:?}");
+    let details = tting_task_manager_runs::live_details(&e.ctx, &[&rows[0].live])
+        .await
+        .unwrap();
+    assert_eq!(details[0].output.as_deref(), Some("가격표.md"));
+    assert_eq!(details[0].parent.as_deref(), Some(main.id.as_str()));
+
+    let rpc = tting_task_manager_runs::rpc(e.ctx.clone());
+    let pending = json!({"pending_result": true});
+    model::set_state(&db, &a.id, "done", None).await.unwrap();
+    model::patch(&db, &a.id, &pending).await.unwrap();
+    assert_eq!(
+        ended().await.unwrap().len(),
+        1,
+        "결과를 확인하기 전에는 내 차례다"
+    );
+    rpc.call("runs.accept", json!({"run": a.id})).await.unwrap();
+    let error = json!({"last_error": "worktree conflict"});
+    model::patch(&db, &b.id, &error).await.unwrap();
+    model::set_state(&db, &b.id, "failed", None).await.unwrap();
+    let rows = ended().await.unwrap();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    let of = |id: &str| {
+        rows.iter()
+            .find(|r| r.live.run.as_deref() == Some(id))
+            .unwrap()
+    };
+    assert!(of(&a.id).seen, "확인한 결과는 본 것이다");
+    assert!(of(&b.id).failed);
+    assert_eq!(of(&b.id).error.as_deref(), Some("worktree conflict"));
+
+    // 오류로 끝난 답은 실패이고 까닭이 붙는다
+    let limit = "You have hit your usage limit";
+    chat::add_message(&db, &child.id, "assistant", Some(limit), json!({}))
+        .await
+        .unwrap();
+    chat::mark_answered(&db, &child.id, true).await.unwrap();
+    let rows = ended().await.unwrap();
+    let row = rows.iter().find(|r| r.live.run.is_none()).unwrap();
+    assert!(row.failed);
+    assert_eq!(row.error.as_deref(), Some(limit));
 }
 
 /// 시험 할 일은 workspace 를 주지 않아 `default` 에 있다

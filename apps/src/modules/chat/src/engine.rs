@@ -27,6 +27,7 @@ use crate::cli_accounts::{Accounts, Holder, UsageCache, UsagePoller};
 use crate::events::ChatEvent;
 use crate::files::{self, File, Image};
 use crate::loop_guard::{LoopGuard, Trip};
+use crate::made_files;
 use crate::store::{self, Session};
 
 /// 유휴 프로세스 회수 기준. 프로세스 하나가 ~300MB 라 오래 두지 않는다.
@@ -41,6 +42,12 @@ pub(crate) fn idle_after() -> Duration {
 const ACP_TIMEOUT: Duration = Duration::from_secs(90);
 const TITLE_CHARS: usize = 40;
 const TERM_GRACE: Duration = Duration::from_secs(10);
+/// 쓰고 있는 문단을 저장하는 간격
+const DRAFT_EVERY: Duration = Duration::from_secs(1);
+/// 앱이 꺼져 끊긴 답을 스스로 이어 가는 횟수. 넘으면 끊긴 채로 두고 사용자가 고른다.
+const MAX_RESUMES: i64 = 3;
+/// 이어 갈 때 건네는 쓰던 글의 끝부분
+const CUT_TEXT_CHARS: usize = 12_000;
 
 /// 세션을 띄울 때 더하는 것 (Run 세션은 runs 크레이트가 채운다).
 #[derive(Debug, Clone, Default)]
@@ -59,6 +66,7 @@ pub type ExtrasHook = Arc<dyn Fn(Session) -> ExtrasFuture + Send + Sync>;
 
 /// 엔진에 보낼 한 마디: 글과 그림 그대로 보내는 첨부.
 struct Prompt {
+    seq: i64,
     text: String,
     images: Vec<Image>,
 }
@@ -82,9 +90,14 @@ struct RunState {
     busy: bool,
     last: Option<Instant>,
     cut: bool,
+    /// 끊고 곧 이어 간다 (계정 전환 · 다시 띄우기): 턴이 끝난 것으로 치지 않는다
+    moving: bool,
     tripped: bool,
     approvals: HashMap<String, (Pending, PendingApproval)>,
     turn_text: String,
+    /// 아직 메시지로 남지 않은 문단과 마지막으로 저장한 때
+    draft: String,
+    draft_saved: Option<Instant>,
     last_total: f64,
     queue: VecDeque<Prompt>,
     next_id: u64,
@@ -394,7 +407,9 @@ impl ChatEngine {
                 .collect();
             self.ctx.events.changed("files");
         }
-        store::add_message(&pool, session_id, "user", Some(text), meta).await?;
+        let seq = store::add_message(&pool, session_id, "user", Some(text), meta).await?;
+        // 프로세스를 띄우다 앱이 꺼져도 이어 가도록 먼저 적는다
+        store::begin_turn(&pool, session_id, seq).await?;
         if s.kind == "app" {
             let first = text.lines().next().filter(|l| !l.trim().is_empty());
             let first = first.or(files.first().map(|f| f.name.as_str()));
@@ -404,16 +419,96 @@ impl ChatEngine {
         self.emit(ChatEvent::Turn {
             session_id: session_id.into(),
         });
-        let r = self.ensure(session_id).await?;
+        let r = match self.ensure(session_id).await {
+            Ok(r) => r,
+            Err(e) => {
+                store::end_turn(&pool, session_id).await?;
+                return Err(e);
+            }
+        };
         let takes_images = r.engine == Engine::Claude || r.st.lock().expect("st lock").acp_images;
         let images = if takes_images { images } else { vec![] };
         let text = self.with_files(text, &files, &images)?;
         let prompt = Prompt {
+            seq,
             text: self.compose_prompt(session_id, &text).await?,
             images: images.into_iter().map(|(_, i)| i).collect(),
         };
+        // 기다리는 사이 앞 턴이 끝나 지웠을 수 있다
+        store::begin_turn(&pool, session_id, seq).await?;
         self.dispatch(&r, prompt);
         Ok(())
+    }
+
+    /// 앱이 꺼져 끊긴 답을 모두 「끊김」으로 적고, 스스로 이어 갈 대화를 돌려준다. 여러 번 이어도 끝나지 못한 답은 사람을 기다린다.
+    /// 요청을 받기 전에 부른다: 그 뒤에 시작한 답과 섞이지 않는다.
+    pub async fn settle(&self) -> AppResult<Vec<String>> {
+        let pool = self.ctx.app_sqlite()?;
+        let mut again = Vec::new();
+        for (id, resumes) in store::cut_off(pool).await? {
+            store::settle_cut_off(pool, &id).await?;
+            if resumes < MAX_RESUMES {
+                again.push(id);
+            } else {
+                tracing::info!(session = %id, resumes, "left an interrupted answer to the user");
+            }
+        }
+        Ok(again)
+    }
+
+    /// `settle` 이 돌려준 대화를 이어 가고, 꺼지기 전에 끝났지만 전하지 못한 맡긴 일의 답을 전한다.
+    pub async fn recover(self: &Arc<Self>, ids: Vec<String>) -> AppResult<usize> {
+        let mut n = 0;
+        for id in ids {
+            match self.resume_turn(&id).await {
+                Ok(on) => n += usize::from(on),
+                Err(e) => {
+                    tracing::warn!(session = %id, error = %e, "resume interrupted answer failed")
+                }
+            }
+        }
+        for id in store::unreported(self.ctx.app_sqlite()?).await? {
+            crate::delegate::on_turn_end(&self.ctx, &id);
+        }
+        self.ctx.events.changed("chat");
+        Ok(n)
+    }
+
+    /// 끊긴 답을 한 번 이어 간다. 이미 이어 가고 있으면 `false`.
+    pub(crate) async fn resume_turn(self: &Arc<Self>, session_id: &str) -> AppResult<bool> {
+        let pool = self.ctx.app_sqlite()?;
+        let mut said = Vec::new();
+        for (text, meta) in store::unanswered(pool, session_id).await? {
+            let files = files::in_message(&meta);
+            said.push(self.with_files(&text, &files, &[])?);
+        }
+        let cut = store::cut_text(pool, session_id).await?;
+        let from = cut.chars().count().saturating_sub(CUT_TEXT_CHARS);
+        let msg = {
+            let skills = self.ctx.skills.get();
+            let wrote = if cut.is_empty() {
+                String::new()
+            } else {
+                skills.render(
+                    "app-sessions/chat-resume-after-restart",
+                    "wrote",
+                    &tting_task_manager_skills::slots! {"text" => cut.chars().skip(from).collect::<String>()},
+                )?
+            };
+            skills.render(
+                "app-sessions/chat-resume-after-restart",
+                "message",
+                &tting_task_manager_skills::slots! {"said" => said.join("\n\n"), "wrote" => wrote},
+            )?
+        };
+        if !store::claim_resume(pool, session_id).await? {
+            return Ok(false);
+        }
+        if let Err(e) = self.send(session_id, &msg, json!({"auto": "resume"})).await {
+            store::settle_cut_off(pool, session_id).await?;
+            return Err(e);
+        }
+        Ok(true)
     }
 
     /// 발화 뒤에 첨부의 경로 목록을 붙인다.
@@ -499,6 +594,8 @@ impl ChatEngine {
         }
         st.busy = true;
         st.turn_text.clear();
+        st.draft.clear();
+        st.draft_saved = None;
         match r.engine {
             Engine::Claude => r.write(claude::user_line(&prompt.text, &prompt.images)),
             Engine::Agy => {
@@ -538,6 +635,13 @@ impl ChatEngine {
             "rules",
             &tting_task_manager_skills::slots! {"today" => tting_task_manager_base::time::today_kst().to_string(), "me" => me, "language" => cfg.language()},
         )?];
+        if s.parent_session_id.is_some() {
+            out.push(skills.render(
+                "app-sessions/delegated-chat-rules",
+                "rules",
+                &tting_task_manager_skills::Slots::new(),
+            )?);
+        }
         if let (Some(task), "app") = (&s.task_id, s.kind.as_str()) {
             out.push(skills.render(
                 "app-sessions/task-chat-room-rules",
@@ -872,13 +976,35 @@ impl ChatEngine {
     async fn on_exit(&self, r: &Arc<Running>, status: Option<std::process::ExitStatus>) {
         self.detach_if_same(r);
         let exit = status.map(|s| tting_task_manager_platform::describe_exit(&s));
-        let (cut, tripped, busy, waiters) = {
+        let (cut, tripped, busy, open, waiters) = {
             let mut st = r.st.lock().expect("st lock");
             st.exit = exit.clone();
-            (st.cut, st.tripped, st.busy, std::mem::take(&mut st.waiters))
+            (
+                st.cut,
+                st.tripped,
+                st.busy,
+                (st.busy || st.background > 0) && !st.moving,
+                std::mem::take(&mut st.waiters),
+            )
         };
         drop(waiters); // 기다리던 ACP 호출은 실패로 끝난다
-        if busy && !cut && !tripped {
+        let failed = busy && !cut && !tripped;
+        if open {
+            // 끊고 곧바로 다시 띄웠으면 그 턴의 것이라 건드리지 않는다
+            if self.get(&r.session_id).is_none()
+                && let Ok(pool) = self.ctx.app_sqlite()
+                && let Err(e) = if failed && r.kind == "app" {
+                    // 쓰던 글을 남기고 다시 답 받기를 기다린다
+                    store::settle_cut_off(pool, &r.session_id).await
+                } else {
+                    store::end_turn(pool, &r.session_id).await
+                }
+            {
+                tracing::warn!(session = %r.session_id, error = %e, "turn end not saved");
+            }
+            crate::delegate::on_turn_end(&self.ctx, &r.session_id);
+        }
+        if failed {
             let tail: Vec<String> = r.stderr.lock().expect("stderr").iter().cloned().collect();
             let detail = tting_task_manager_scrub::scrubbed_line(&tail.join(" "), 400);
             let mut message = "엔진 프로세스가 응답 중에 끝났습니다".to_string();
@@ -966,6 +1092,8 @@ impl ChatEngine {
                 .unwrap_or(Value::Null);
         let small = if scrubbed.to_string().len() <= 2000 {
             scrubbed.clone()
+        } else if let Some(path) = scrubbed.get("file_path") {
+            json!({"file_path": path, "cut": true})
         } else {
             Value::Null
         };
@@ -1001,7 +1129,11 @@ impl ChatEngine {
         background: Option<bool>,
     ) -> AppResult<()> {
         let pool = self.ctx.app_sqlite()?;
-        store::mark_tool_result(pool, &r.session_id, &id, is_error, background).await?;
+        let created = !is_error && made_files::created_by(&name, text);
+        store::mark_tool_result(pool, &r.session_id, &id, is_error, background, created).await?;
+        if !is_error {
+            made_files::record(&self.ctx, &r.session_id, &id, &name, created).await?;
+        }
         self.emit(ChatEvent::ToolResult {
             session_id: r.session_id.clone(),
             id,
@@ -1029,6 +1161,28 @@ impl ChatEngine {
         Ok(())
     }
 
+    /// 흘러나온 글. 쓰던 문단은 앱이 꺼져도 남게 이따금 저장한다.
+    async fn on_text(&self, r: &Arc<Running>, text: String) -> AppResult<()> {
+        let draft = {
+            let mut st = r.st.lock().expect("st lock");
+            st.turn_text.push_str(&text);
+            st.draft.push_str(&text);
+            let due = st.draft_saved.is_none_or(|t| t.elapsed() >= DRAFT_EVERY);
+            due.then(|| {
+                st.draft_saved = Some(Instant::now());
+                st.draft.clone()
+            })
+        };
+        self.emit(ChatEvent::Text {
+            session_id: r.session_id.clone(),
+            text,
+        });
+        if let Some(d) = draft.filter(|_| r.kind == "app") {
+            store::save_draft(self.ctx.app_sqlite()?, &r.session_id, Some(&d)).await?;
+        }
+        Ok(())
+    }
+
     async fn on_assistant_text(&self, r: &Arc<Running>, text: &str) -> AppResult<()> {
         store::add_message(
             self.ctx.app_sqlite()?,
@@ -1038,6 +1192,14 @@ impl ChatEngine {
             json!({}),
         )
         .await?;
+        let saved = {
+            let mut st = r.st.lock().expect("st lock");
+            st.draft.clear();
+            st.draft_saved.take().is_some()
+        };
+        if saved && r.kind == "app" {
+            store::save_draft(self.ctx.app_sqlite()?, &r.session_id, None).await?;
+        }
         if let Some(t) = self.guard(&r.session_id, |g| g.on_response(text)) {
             self.trip(r, t).await?;
         }
@@ -1056,13 +1218,7 @@ impl ChatEngine {
                 store::mark_engine_started(self.ctx.app_sqlite()?, &r.session_id, &session_id)
                     .await?;
             }
-            Parsed::TextDelta { text } => {
-                r.st.lock().expect("st lock").turn_text.push_str(&text);
-                self.emit(ChatEvent::Text {
-                    session_id: r.session_id.clone(),
-                    text,
-                });
-            }
+            Parsed::TextDelta { text } => self.on_text(r, text).await?,
             Parsed::AssistantText { text, parent } => {
                 if parent.is_none() {
                     self.on_assistant_text(r, &text).await?;
@@ -1219,13 +1375,7 @@ impl ChatEngine {
                     self.finish_turn(r, shown, 0.0, is_error, subtype).await?;
                 }
             }
-            AcpIn::Text { text } => {
-                r.st.lock().expect("st lock").turn_text.push_str(&text);
-                self.emit(ChatEvent::Text {
-                    session_id: r.session_id.clone(),
-                    text,
-                });
-            }
+            AcpIn::Text { text } => self.on_text(r, text).await?,
             AcpIn::Tool { id, name, input } => self.on_tool(r, id, name, input, None).await?,
             AcpIn::ToolDone {
                 id,
@@ -1295,7 +1445,11 @@ impl ChatEngine {
         is_error: bool,
         subtype: Option<String>,
     ) -> AppResult<()> {
-        store::finish_turn(self.ctx.app_sqlite()?, &r.session_id, cost).await?;
+        let open = {
+            let st = r.st.lock().expect("st lock");
+            !st.cut && !st.tripped && (st.reconnect || !st.queue.is_empty() || st.background > 0)
+        };
+        store::finish_turn(self.ctx.app_sqlite()?, &r.session_id, cost, open).await?;
         let (cut, continues, reconnect) = {
             let mut st = r.st.lock().expect("st lock");
             st.busy = false;
@@ -1316,7 +1470,9 @@ impl ChatEngine {
         if !cut {
             // 이벤트보다 먼저 남긴다: `done` 을 받고 표시(`runs.live`)를 읽는 화면이 「답 옴」을 본다.
             // 남기지 못해도 턴은 끝난 것으로 알린다
-            if let Err(e) = store::mark_answered(self.ctx.app_sqlite()?, &r.session_id).await {
+            if let Err(e) =
+                store::mark_answered(self.ctx.app_sqlite()?, &r.session_id, is_error).await
+            {
                 tracing::warn!(session = %r.session_id, error = %e, "answer end time not saved");
             }
             self.emit(ChatEvent::Done {
@@ -1335,7 +1491,10 @@ impl ChatEngine {
         // 기다리던 발화를 이어 보낸다
         let next = r.st.lock().expect("st lock").queue.pop_front();
         if let Some(n) = next {
+            store::begin_turn(self.ctx.app_sqlite()?, &r.session_id, n.seq).await?;
             self.dispatch(r, n);
+        } else if !continues {
+            crate::delegate::on_turn_end(&self.ctx, &r.session_id);
         }
         Ok(())
     }
@@ -1351,20 +1510,23 @@ impl ChatEngine {
         let eng = engine(&self.ctx);
         let id = r.session_id.clone();
         tokio::spawn(async move {
-            eng.cut_and_wait(&id).await;
-            let msg = match eng.ctx.skills.get().render(
+            eng.cut_to_resume(&id).await;
+            let msg = eng.ctx.skills.get().render(
                 "delegated-runs/session-resume-after-authorize",
                 "message",
                 &tting_task_manager_skills::Slots::new(),
-            ) {
+            );
+            let msg = match msg {
                 Ok(m) => m,
                 Err(e) => {
                     tracing::warn!(error = %e, "session-resume-after-authorize skill missing");
+                    eng.give_up(&id).await;
                     return;
                 }
             };
             if let Err(e) = eng.send(&id, &msg, json!({"auto": "authorize"})).await {
                 tracing::warn!(session = %id, error = %e, "restart after authorize failed");
+                eng.give_up(&id).await;
                 return;
             }
             if let Some(nr) = eng.get(&id) {
@@ -1463,6 +1625,23 @@ impl ChatEngine {
         true
     }
 
+    /// 곧 `send` 로 이어 갈 세션을 끊는다. 잇지 못하면 `give_up` 으로 그 턴을 끝낸다.
+    async fn cut_to_resume(&self, session_id: &str) {
+        if let Some(r) = self.get(session_id) {
+            r.st.lock().expect("st lock").moving = true;
+        }
+        self.cut_and_wait(session_id).await;
+    }
+
+    async fn give_up(&self, session_id: &str) {
+        if let Ok(pool) = self.ctx.app_sqlite()
+            && let Err(e) = store::end_turn(pool, session_id).await
+        {
+            tracing::warn!(session = %session_id, error = %e, "turn end not saved");
+        }
+        crate::delegate::on_turn_end(&self.ctx, session_id);
+    }
+
     /// Restart session: 응답 중이면 cut 후 끝나길 기다리고, 스킬을 다시 읽고, `message` 로 이어 간다.
     /// 유휴면 끊기만 하고 `message` 가 있으면 보낸다 (다음 발화가 `--resume` + 최신 시스템 프롬프트).
     pub async fn restart(
@@ -1472,11 +1651,17 @@ impl ChatEngine {
         meta: Value,
     ) -> AppResult<bool> {
         let was_busy = self.is_busy(session_id);
-        self.cut_and_wait(session_id).await;
+        match message {
+            Some(_) => self.cut_to_resume(session_id).await,
+            None => drop(self.cut_and_wait(session_id).await),
+        }
         self.guard(session_id, |g| g.reset_calls());
         self.ctx.skills.reload();
-        if let Some(m) = message {
-            self.send(session_id, m, meta).await?;
+        if let Some(m) = message
+            && let Err(e) = self.send(session_id, m, meta).await
+        {
+            self.give_up(session_id).await;
+            return Err(e);
         }
         Ok(was_busy)
     }
@@ -1493,9 +1678,11 @@ impl ChatEngine {
             .collect();
         let mut cut = Vec::new();
         for (id, busy) in ids {
-            self.cut_and_wait(&id).await;
             if busy {
+                self.cut_to_resume(&id).await;
                 cut.push(id);
+            } else {
+                self.cut_and_wait(&id).await;
             }
         }
         cut
@@ -1530,7 +1717,8 @@ impl ChatEngine {
             {
                 Ok(()) => ok.push(id.clone()),
                 Err(e) => {
-                    tracing::warn!(session = %id, error = %e, "resume after account switch failed")
+                    tracing::warn!(session = %id, error = %e, "resume after account switch failed");
+                    self.give_up(id).await;
                 }
             }
         }
@@ -1539,7 +1727,7 @@ impl ChatEngine {
 
     /// 다른 엔진으로 넘긴다 (work_handoff): 끊고, 모델을 바꾸고, 이월 표시. 다음 발화가 새 엔진에서 이어 간다.
     pub async fn handoff(self: &Arc<Self>, session_id: &str, model: &str) -> AppResult<()> {
-        self.cut_and_wait(session_id).await;
+        self.cut_to_resume(session_id).await;
         store::switch_engine(self.ctx.app_sqlite()?, session_id, model).await
     }
 }
