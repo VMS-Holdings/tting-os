@@ -24,8 +24,7 @@ pub type Translator =
     Arc<dyn Fn(&str, &str, &serde_json::Map<String, Value>) -> String + Send + Sync>;
 
 /// 화면에서 온 RPC 를 부르기 전에 받는다. 돌려준 일은 그 RPC 가 되었을 때만 한다. 인자에는 큰 첨부도 있어 복사하지 않는다.
-pub type Observer =
-    Arc<dyn Fn(&str, &Value) -> Option<Box<dyn FnOnce() + Send>> + Send + Sync>;
+pub type Observer = Arc<dyn Fn(&str, &Value) -> Option<Box<dyn FnOnce() + Send>> + Send + Sync>;
 
 pub const LANG_HEADER: &str = "x-tting-task-manager-lang";
 

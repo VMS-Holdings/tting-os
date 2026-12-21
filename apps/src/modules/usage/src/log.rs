@@ -343,7 +343,11 @@ mod tests {
         l.act(search(), at(0));
         l.act(search(), at(30));
         l.act(search(), at(80));
-        assert_eq!(l.queue.len(), 2, "마지막으로 센 때가 아니라 마지막으로 친 때부터 잰다");
+        assert_eq!(
+            l.queue.len(),
+            2,
+            "마지막으로 센 때가 아니라 마지막으로 친 때부터 잰다"
+        );
         for i in 0..QUEUE_MAX as i64 + 10 {
             l.act(Action::new("start_run"), at(100 + i));
         }
@@ -356,13 +360,27 @@ mod tests {
             code("Claude-Opus-5-5-high").as_deref(),
             Some("claude-opus-5-5-high")
         );
-        for bad in ["", "two words", "a@b.c", "견적서", "/Users/jin", &"x".repeat(61)] {
+        for bad in [
+            "",
+            "two words",
+            "a@b.c",
+            "견적서",
+            "/Users/jin",
+            &"x".repeat(61),
+        ] {
             assert_eq!(code(bad), None, "{bad}");
         }
         for ok in ["/today", "/settings/task-mcp"] {
             assert!(is_path(ok), "{ok}");
         }
-        for bad in ["today", "/", "/rooms/T1001", "/a/b/c/d", "/rooms?task=x", "/메모"] {
+        for bad in [
+            "today",
+            "/",
+            "/rooms/T1001",
+            "/a/b/c/d",
+            "/rooms?task=x",
+            "/메모",
+        ] {
             assert!(!is_path(bad), "{bad}");
         }
     }

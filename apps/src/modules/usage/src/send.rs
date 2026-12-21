@@ -54,7 +54,9 @@ impl Sender {
                     tracing::warn!(%status, events = batch.len(), "usage events refused")
                 }
                 Outcome::Later(why) => {
-                    let wait = self.retry.map_or(RETRY_MIN, |(_, w)| (w * 2).min(RETRY_MAX));
+                    let wait = self
+                        .retry
+                        .map_or(RETRY_MIN, |(_, w)| (w * 2).min(RETRY_MAX));
                     self.retry = Some((Instant::now() + wait, wait));
                     return tracing::debug!(%why, ?wait, "usage events kept for later");
                 }

@@ -150,10 +150,7 @@ mod tests {
             s("start_run", "", "claude-opus-5-5-high")
         );
         let mail = json!({"from": {"kind": "mail", "id": "M1"}});
-        assert_eq!(
-            short("app.to_task", mail),
-            s("convert_to_task", "mail", "")
-        );
+        assert_eq!(short("app.to_task", mail), s("convert_to_task", "mail", ""));
         let set = json!({"path": "assistant.name", "value": "지니"});
         assert_eq!(
             short("settings.set", set),
