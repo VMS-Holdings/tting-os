@@ -73,6 +73,7 @@ async fn outlook_calendar_and_mail() {
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
         kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
         teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
+        chats: Arc::new(tting_task_manager_chats::fake::Fake::default()),
     };
     let reps = collect_all(&env, Some("outlook_calendar")).await.unwrap();
     assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);

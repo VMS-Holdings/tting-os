@@ -75,9 +75,87 @@ pub fn scrubbed_line(text: &str, max: usize) -> String {
     tting_task_manager_base::text::clip_line(&scrub(text), max)
 }
 
+/// 인증번호를 가린 자리.
+pub const CODE_MASK: &str = "[hidden code]";
+
+/// 인증번호를 보내는 글에 쓰는 말.
+static CODE_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)인증\s*(?:번호|코드)|(?:확인|보안|승인|로그인)\s*(?:번호|코드)|일회용|임시\s*비밀번호|\bOTP\b|one[- ]?time|passcode|(?:verification|security|confirmation|authentication|access|login|sign[- ]?in|2FA)\s+(?:code|pin)|\bcode\s+is\b|\bis\s+your\b.{0,40}\bcode\b|認証(?:番号|コード)|確認(?:番号|コード)|ワンタイム|验证码|驗證碼|动态密码|c[oó]digo|code\s+(?:de\s+)?(?:v[ée]rification|s[ée]curit[ée]|confirmation|connexion)",
+    )
+    .expect("code words")
+});
+
+/// 숫자 묶음 하나나 가운데를 띄운 둘(`123 456`). 앞에 글자가 붙은 것(`G-123456`)도.
+static DIGITS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?P<head>[A-Z]{1,3}-)?(?P<a>\d+)(?:(?P<gap>[ -])(?P<b>\d+))?").expect("digits")
+});
+
+/// 문자로 온 인증번호(4~8자리)를 가린다. 인증번호를 보내는 글로 보이지 않으면 그대로 둔다.
+pub fn hide_codes(text: &str) -> String {
+    if !CODE_WORDS.is_match(text) {
+        return text.to_string();
+    }
+    let hide = |c: &regex::Captures<'_>| {
+        let part = |k: &str| c.name(k).map_or("", |m| m.as_str());
+        let (head, a, gap, b) = (part("head"), part("a"), part("gap"), part("b"));
+        let half = |s: &str| (3..=4).contains(&s.len());
+        if half(a) && half(b) {
+            return CODE_MASK.to_string();
+        }
+        let one = |head: &str, s: &str| match s.len() {
+            4..=8 => CODE_MASK.to_string(),
+            _ => format!("{head}{s}"),
+        };
+        format!("{}{gap}{}", one(head, a), one("", b))
+    };
+    DIGITS.replace_all(text, hide).into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hides_codes_only_in_messages_that_send_one() {
+        for (text, want) in [
+            (
+                "[Acme] 인증번호 482913 을 입력해 주세요",
+                "[Acme] 인증번호 [hidden code] 을 입력해 주세요",
+            ),
+            (
+                "인증번호는 482913입니다.",
+                "인증번호는 [hidden code]입니다.",
+            ),
+            (
+                "Your verification code is 482 913.",
+                "Your verification code is [hidden code].",
+            ),
+            (
+                "G-482913 is your Acme verification code.",
+                "[hidden code] is your Acme verification code.",
+            ),
+            ("認証コード：4829", "認証コード：[hidden code]"),
+            (
+                "【Acme】验证码482913，5分钟内有效",
+                "【Acme】验证码[hidden code]，5分钟内有效",
+            ),
+            (
+                "인증번호 482913 10분 안에 입력",
+                "인증번호 [hidden code] 10분 안에 입력",
+            ),
+            ("Tu código es 4829", "Tu código es [hidden code]"),
+        ] {
+            assert_eq!(hide_codes(text), want);
+        }
+        for same in [
+            "내일 2026년 12월 22일 1200호에서 봐요",
+            "Order 48291355 has shipped",
+            "점심 1200원",
+        ] {
+            assert_eq!(hide_codes(same), same);
+        }
+    }
 
     #[test]
     fn masks_known_tokens() {
