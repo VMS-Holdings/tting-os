@@ -9,10 +9,13 @@ publish.workspace = true
 pty = ["dep:portable-pty"]
 # 마이크를 써도 되는지 묻는다 (보이스 모드). 데스크톱 앱만 켠다.
 mic = ["dep:objc2-av-foundation", "dep:block2"]
+# 다른 앱의 화면을 손쉬운 사용으로 읽는다 (카카오톡).
+ax = ["dep:serde", "dep:objc2-application-services", "dep:objc2-core-foundation", "dep:objc2-core-graphics", "dep:objc2-foundation"]
 
 [dependencies]
 tting-task-manager-base.workspace = true
 dirs.workspace = true
+serde = { workspace = true, optional = true }
 serde_json.workspace = true
 tokio.workspace = true
 url.workspace = true
@@ -28,6 +31,10 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAppl
 objc2 = "0.6"
 objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"], optional = true }
 block2 = { version = "0.6", optional = true }
+objc2-application-services = { version = "0.3", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices", "libc"], optional = true }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFBase", "CFCGTypes", "CFDictionary", "CFNumber", "CFString"], optional = true }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventSource", "CGEventTypes", "CGGeometry", "CGRemoteOperation", "CGWindow", "libc"], optional = true }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tracing.workspace = true

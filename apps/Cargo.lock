@@ -3759,6 +3759,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-application-services"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69282c2b5bc58fba07cb9de2113619532eb551e98efe3d8d695509ef45fbd53b"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-audio-toolbox"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3861,6 +3872,7 @@ checksum = "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807"
 dependencies = [
  "bitflags 2.13.2",
  "dispatch2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-io-surface",
@@ -7276,6 +7288,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tting-task-manager-kakaotalk"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "plist",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tting-task-manager-base",
+ "tting-task-manager-db",
+ "tting-task-manager-platform",
+]
+
+[[package]]
 name = "tting-task-manager-knowledge"
 version = "0.1.0"
 dependencies = [
@@ -7470,9 +7498,14 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-app-kit",
+ "objc2-application-services",
  "objc2-av-foundation",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
  "open",
  "portable-pty",
+ "serde",
  "serde_json",
  "sys-locale",
  "tempfile",
