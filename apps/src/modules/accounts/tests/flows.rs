@@ -900,6 +900,43 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
     assert_eq!(f.refreshes.load(Ordering::SeqCst), 2, "실패 뒤에는 백오프");
 }
 
+/// 앱 등록 문서의 주소가 바뀌어 옛 `client_id` 를 모르면 다시 로그인하게 하고, 지금 주소면 다시 시도한다.
+#[tokio::test]
+async fn an_unknown_client_asks_to_sign_in_again_unless_it_is_the_current_one() {
+    let f = start(Shape {
+        refresh_error: Some("invalid_client"),
+        ..Default::default()
+    })
+    .await;
+    let s = MemoryStore::default();
+    let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &str| {});
+    let d = deps(&s, &http, &none);
+    for (id, client, key) in [
+        (
+            "w_old",
+            "https://old.tting.test/oauth/client.json",
+            "server.error.account_needs_reauth",
+        ),
+        (
+            "w_now",
+            tting_task_manager_accounts::flow::CIMD_URL,
+            "server.error.account_refresh_failed",
+        ),
+    ] {
+        let mut b = bundle("", &format!("{}/token", f.base()), "2020-01-01T00:00:00Z");
+        b.method = "cimd".into();
+        b.client_id = client.into();
+        let owner = Owner::account(id);
+        store::save_bundle(&s, &owner, &b).await.unwrap();
+        let e = refresher
+            .access_token(&d, &owner, None)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(e.key(), Some(key), "{id}");
+    }
+}
+
 /// 시나리오 7: 스스로 등록할 길이 없거나 등록을 거절하는(Figma) 서버는 앱 등록을 권하지 않고 안 된다고 말한다.
 #[tokio::test]
 async fn s7_servers_without_self_registration() {
