@@ -1,0 +1,154 @@
+[
+  {
+    "app_end": "graceful",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "output",
+    "host": "same_build",
+    "queued": "none"
+  },
+  {
+    "app_end": "graceful",
+    "engine": "agy",
+    "kind": "run",
+    "gap_event": "approval",
+    "host": "old_build",
+    "queued": "queued_prompt"
+  },
+  {
+    "app_end": "killed",
+    "engine": "claude",
+    "kind": "run",
+    "gap_event": "turn_end",
+    "host": "dead",
+    "queued": "undelivered_prompt"
+  },
+  {
+    "app_end": "killed",
+    "engine": "agy",
+    "kind": "run",
+    "gap_event": "cli_exit",
+    "host": "same_build",
+    "queued": "none"
+  },
+  {
+    "app_end": "mid_line",
+    "engine": "claude",
+    "kind": "run",
+    "gap_event": "nothing",
+    "host": "old_build",
+    "queued": "none"
+  },
+  {
+    "app_end": "mid_line",
+    "engine": "agy",
+    "kind": "app",
+    "gap_event": "turn_end",
+    "host": "dead",
+    "queued": "queued_prompt"
+  },
+  {
+    "app_end": "killed",
+    "engine": "agy",
+    "kind": "app",
+    "gap_event": "approval",
+    "host": "old_build",
+    "queued": "undelivered_prompt"
+  },
+  {
+    "app_end": "graceful",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "turn_end",
+    "host": "dead",
+    "queued": "none"
+  },
+  {
+    "app_end": "graceful",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "cli_exit",
+    "host": "old_build",
+    "queued": "queued_prompt"
+  },
+  {
+    "app_end": "graceful",
+    "engine": "agy",
+    "kind": "app",
+    "gap_event": "nothing",
+    "host": "same_build",
+    "queued": "undelivered_prompt"
+  },
+  {
+    "app_end": "killed",
+    "engine": "agy",
+    "kind": "run",
+    "gap_event": "output",
+    "host": "old_build",
+    "queued": "queued_prompt"
+  },
+  {
+    "app_end": "killed",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "nothing",
+    "host": "dead",
+    "queued": "queued_prompt"
+  },
+  {
+    "app_end": "mid_line",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "output",
+    "host": "same_build",
+    "queued": "undelivered_prompt"
+  },
+  {
+    "app_end": "mid_line",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "approval",
+    "host": "same_build",
+    "queued": "none"
+  },
+  {
+    "app_end": "mid_line",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "cli_exit",
+    "host": "dead",
+    "queued": "undelivered_prompt"
+  },
+  {
+    "app_end": "graceful",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "output",
+    "host": "dead",
+    "queued": "none"
+  },
+  {
+    "app_end": "graceful",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "approval",
+    "host": "dead",
+    "queued": "none"
+  },
+  {
+    "app_end": "graceful",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "turn_end",
+    "host": "same_build",
+    "queued": "queued_prompt"
+  },
+  {
+    "app_end": "graceful",
+    "engine": "claude",
+    "kind": "app",
+    "gap_event": "turn_end",
+    "host": "old_build",
+    "queued": "none"
+  }
+]

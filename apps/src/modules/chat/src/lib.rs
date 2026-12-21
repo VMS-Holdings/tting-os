@@ -544,7 +544,7 @@ async fn authorize_tool(
     Ok(tting_task_manager_mcp::ToolOutput::new(sum, v))
 }
 
-/// 요청을 받기 전에 한 번: 지난번에 끊긴 답을 정리하고, 이어 갈 대화를 돌려준다.
+/// 요청을 받기 전에 한 번: 호스트에서 아직 도는 CLI 에 다시 붙고, 지난번에 끊긴 답을 정리하고, 이어 갈 대화를 돌려준다.
 pub async fn boot(ctx: &Arc<Ctx>) -> Vec<String> {
     if ctx.app_sqlite().is_err() {
         return Vec::new();
@@ -553,6 +553,11 @@ pub async fn boot(ctx: &Arc<Ctx>) -> Vec<String> {
         tracing::warn!(error = %e, "cut-off answers not settled");
         Vec::new()
     })
+}
+
+/// 끄기 전부터 돌던 CLI 의 밀린 출력을 처리하고 이어서 듣는다. 이벤트를 듣는 루프가 모두 선 뒤, 요청을 받기 전에 부른다.
+pub async fn go_on(ctx: &Arc<Ctx>) {
+    engine(ctx).go_on().await;
 }
 
 /// 끊긴 답 `cut_off` 이어 가기 (켤 때 한 번) · 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).

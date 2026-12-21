@@ -11,6 +11,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_task_manager_config::Config;
 
@@ -237,7 +238,8 @@ pub(crate) enum Parsed {
     },
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct StreamParser {
     names: HashMap<String, String>,
     parents: HashMap<String, Option<String>>,
@@ -265,10 +267,6 @@ pub(crate) fn content_text(c: &Value) -> String {
 }
 
 impl StreamParser {
-    pub(crate) fn new() -> Self {
-        Self::default()
-    }
-
     pub(crate) fn feed(&mut self, line: &str) -> Vec<Parsed> {
         let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
             return vec![];
@@ -486,7 +484,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap();
-        let mut p = StreamParser::new();
+        let mut p = StreamParser::default();
         text.lines().flat_map(|l| p.feed(l)).collect()
     }
 
@@ -569,7 +567,7 @@ mod tests {
 
     #[test]
     fn background_agent_and_notification() {
-        let mut p = StreamParser::new();
+        let mut p = StreamParser::default();
         p.feed(r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Agent","input":{"prompt":"x","run_in_background":true}}]},"parent_tool_use_id":null}"#);
         let r = p.feed(r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"started","is_error":false}]},"parent_tool_use_id":null}"#);
         assert!(matches!(

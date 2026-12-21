@@ -325,6 +325,72 @@ pub async fn list(db: &Store, f: &RoomFilter) -> AppResult<Vec<Session>> {
     db.read(move |c| list_in(c, &f)).await
 }
 
+/// CLI 출력의 한 자리: 어느 CLI 의 몇 번째인가.
+#[derive(Debug, Clone)]
+pub(crate) struct At {
+    pub launch: String,
+    pub pos: i64,
+}
+
+/// `at` 까지 저장했다고 적는다. 이미 저장한 자리면 `false`: 그 일을 다시 하지 않는다.
+fn advance(tx: &Transaction<'_>, id: &str, at: &At) -> AppResult<bool> {
+    let n = exec(
+        tx,
+        "UPDATE chat_sessions SET cli_launch = ?2, cli_pos = ?3
+         WHERE id = ?1 AND NOT (cli_launch IS ?2 AND COALESCE(cli_pos, -1) >= ?3)",
+        params![id, at.launch, at.pos],
+    )?;
+    Ok(n > 0)
+}
+
+/// 이 CLI 의 출력에서 마지막으로 저장한 자리.
+pub(crate) async fn saved_pos(db: &Store, id: &str, launch: &str) -> AppResult<i64> {
+    let (id, launch) = (id.to_owned(), launch.to_owned());
+    let pos = db
+        .read(move |c| {
+            first(
+                c,
+                "SELECT cli_pos FROM chat_sessions WHERE id = ?1 AND cli_launch = ?2",
+                (&id, &launch),
+                |r| r.get::<_, Option<i64>>(0),
+            )
+        })
+        .await?;
+    Ok(pos.flatten().unwrap_or(-1))
+}
+
+/// `seq` 뒤에 사용자 쪽에서 한 말 (순번, 글, meta).
+pub(crate) async fn said_after(
+    db: &Store,
+    id: &str,
+    seq: i64,
+) -> AppResult<Vec<(i64, String, Value)>> {
+    let id = id.to_owned();
+    db.read(move |c| {
+        all(
+            c,
+            "SELECT seq, COALESCE(text, ''), meta FROM chat_messages
+             WHERE session_id = ?1 AND role = 'user' AND seq > ?2 ORDER BY seq",
+            params![id, seq],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Json<Value>>(2)?.0)),
+        )
+    })
+    .await
+}
+
+/// 답이 끝나지 않은 것으로 적혀 있는가.
+pub(crate) async fn is_open(db: &Store, id: &str) -> AppResult<bool> {
+    let id = id.to_owned();
+    db.read(move |c| {
+        scalar(
+            c,
+            "SELECT turn_started_at IS NOT NULL FROM chat_sessions WHERE id = ?1",
+            [&id],
+        )
+    })
+    .await
+}
+
 /// 메시지 하나 저장. `BEGIN IMMEDIATE` 로 파일 쓰기 잠금을 잡은 뒤 순번을 매기므로 `seq` 가 엇갈리지 않는다.
 pub async fn add_message(
     db: &Store,
@@ -333,12 +399,42 @@ pub async fn add_message(
     text: Option<&str>,
     meta: Value,
 ) -> AppResult<i64> {
+    let seq = insert_message(db, session_id, role, text, meta, None).await?;
+    seq.ok_or_else(|| AppError::internal("message not saved"))
+}
+
+/// CLI 의 출력에서 나온 메시지. 그 자리를 이미 저장했으면 아무 일도 하지 않는다.
+pub(crate) async fn add_message_at(
+    db: &Store,
+    session_id: &str,
+    role: &str,
+    text: &str,
+    meta: Value,
+    at: At,
+) -> AppResult<()> {
+    insert_message(db, session_id, role, Some(text), meta, Some(at)).await?;
+    Ok(())
+}
+
+async fn insert_message(
+    db: &Store,
+    session_id: &str,
+    role: &str,
+    text: Option<&str>,
+    meta: Value,
+    at: Option<At>,
+) -> AppResult<Option<i64>> {
     let (session_id, role, text) = (
         session_id.to_owned(),
         role.to_owned(),
         text.map(tting_task_manager_scrub::scrub),
     );
     db.write(move |tx| {
+        if let Some(at) = &at
+            && !advance(tx, &session_id, at)?
+        {
+            return Ok(None);
+        }
         let seq: i64 = scalar(
             tx,
             "SELECT COALESCE(max(seq), 0) + 1 FROM chat_messages WHERE session_id = ?1",
@@ -356,7 +452,7 @@ pub async fn add_message(
             params![session_id, now],
         )?;
         outbox(tx, "chat_messages", &message_key(&session_id, seq), Op::Upsert)?;
-        Ok(seq)
+        Ok(Some(seq))
     })
     .await
 }
@@ -440,14 +536,33 @@ pub(crate) fn message(c: &Connection, session_id: &str, seq: i64) -> AppResult<O
 
 /// 턴 하나가 끝났다 (`turns + 1`, 비용 누적). `open` 이면 배경 작업이나 기다리는 말이 남아 답이 이어진다.
 pub async fn finish_turn(db: &Store, id: &str, cost_delta: f64, open: bool) -> AppResult<()> {
-    update(
-        db,
-        "UPDATE chat_sessions SET turns = turns + 1, cost_usd = cost_usd + ?2, last_at = ?3, engine_started = 1,
-           turn_started_at = CASE WHEN ?4 THEN turn_started_at END, turn_seq = NULL, draft = NULL, resumes = 0 WHERE id = ?1",
-        (id.to_owned(), cost_delta.max(0.0), Ms::now(), open),
-    )
-    .await?;
-    Ok(())
+    finish_turn_at(db, id, cost_delta, open, None).await
+}
+
+/// `at` 이 이미 저장한 자리면 턴을 두 번 세지 않는다.
+pub(crate) async fn finish_turn_at(
+    db: &Store,
+    id: &str,
+    cost_delta: f64,
+    open: bool,
+    at: Option<At>,
+) -> AppResult<()> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        if let Some(at) = &at
+            && !advance(tx, &id, at)?
+        {
+            return Ok(());
+        }
+        exec(
+            tx,
+            "UPDATE chat_sessions SET turns = turns + 1, cost_usd = cost_usd + ?2, last_at = ?3, engine_started = 1,
+               turn_started_at = CASE WHEN ?4 THEN turn_started_at END, turn_seq = NULL, draft = NULL, resumes = 0 WHERE id = ?1",
+            (&id, cost_delta.max(0.0), Ms::now(), open),
+        )?;
+        Ok(())
+    })
+    .await
 }
 
 /// `seq` 의 말에 답하기 시작했다. 켤 때 `turn_started_at` 이 남아 있으면 앱이 꺼져 끊긴 답이다.
@@ -988,6 +1103,45 @@ pub fn render_transcript(rows: &[Message], max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 같은 자리의 출력은 몇 번을 다시 보아도 한 번만 저장되고, 새로 띄운 CLI 의 출력은 처음부터 저장된다.
+    #[tokio::test]
+    async fn output_seen_again_is_saved_once() {
+        let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::App).await;
+        let s = NewSession {
+            kind: "app".into(),
+            ..Default::default()
+        };
+        let id = create(&db, s).await.unwrap().id;
+        let at = |launch: &str, pos| At {
+            launch: launch.into(),
+            pos,
+        };
+        for _ in 0..3 {
+            for (pos, text) in [(16, "a"), (32, "b")] {
+                add_message_at(&db, &id, "assistant", text, json!({}), at("L1", pos))
+                    .await
+                    .unwrap();
+            }
+            finish_turn_at(&db, &id, 0.5, false, Some(at("L1", 48)))
+                .await
+                .unwrap();
+        }
+        assert_eq!(saved_pos(&db, &id, "L1").await.unwrap(), 48);
+        assert_eq!(saved_pos(&db, &id, "L2").await.unwrap(), -1);
+        add_message_at(&db, &id, "assistant", "c", json!({}), at("L2", 16))
+            .await
+            .unwrap();
+        let texts: Vec<_> = messages(&db, &id, None, 10)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|m| m.text)
+            .collect();
+        assert_eq!(texts, ["a", "b", "c"]);
+        let s = get(&db, &id).await.unwrap();
+        assert_eq!((s.turns, s.cost_usd), (1, 0.5));
+    }
 
     #[test]
     fn uuid_shape() {

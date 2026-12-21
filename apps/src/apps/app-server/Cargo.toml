@@ -8,6 +8,17 @@ publish.workspace = true
 name = "tting-task-manager-app-server"
 path = "src/main.rs"
 
+# 에이전트 CLI 를 맡는 상주 프로세스. 앱 서버가 띄우고, 앱 서버보다 오래 산다.
+[[bin]]
+name = "tting-task-manager-cli-host"
+path = "src/bin/cli_host.rs"
+
+# 가짜 CLI 도 이 시험 실행 파일이라 표준 시험 틀을 쓰지 않는다.
+[[test]]
+name = "cli_host"
+path = "tests/cli_host/main.rs"
+harness = false
+
 [dependencies]
 tting-task-manager-runtime.workspace = true
 tting-task-manager-config.workspace = true
@@ -18,6 +29,7 @@ tting-task-manager-model.workspace = true
 tting-task-manager-mcp.workspace = true
 tting-task-manager-app.workspace = true
 tting-task-manager-chat.workspace = true
+tting-task-manager-cli-host.workspace = true
 tting-task-manager-runs.workspace = true
 tting-task-manager-knowledge.workspace = true
 tting-task-manager-index.workspace = true

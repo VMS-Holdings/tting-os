@@ -319,9 +319,9 @@ pub(crate) async fn sweep(ctx: &Ctx) -> AppResult<()> {
 }
 
 /// 모델에게 그림 그대로 보낼 것. 종류는 파일 내용으로 정한다 (이름 · MIME 이 틀리면 API 가 거절한다).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Image {
-    pub mime: &'static str,
+    pub mime: String,
     pub data: String,
 }
 
@@ -357,7 +357,7 @@ pub(crate) fn inline(path: &Path, size: i64) -> Option<Image> {
     let mime = image_kind(&bytes)?;
     let side = imagesize::blob_size(&bytes).ok()?;
     (side.width.max(side.height) <= INLINE_SIDE).then(|| Image {
-        mime,
+        mime: mime.into(),
         data: STANDARD.encode(bytes),
     })
 }

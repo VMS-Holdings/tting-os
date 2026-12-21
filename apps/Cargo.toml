@@ -31,6 +31,7 @@ tting-task-manager-model = { path = "src/modules/model" }
 tting-task-manager-testkit = { path = "src/modules/testkit" }
 tting-task-manager-app = { path = "src/modules/app" }
 tting-task-manager-chat = { path = "src/modules/chat" }
+tting-task-manager-cli-host = { path = "src/modules/cli-host" }
 tting-task-manager-runs = { path = "src/modules/runs" }
 tting-task-manager-knowledge = { path = "src/modules/knowledge" }
 tting-task-manager-search = { path = "src/modules/search" }

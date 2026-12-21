@@ -34,6 +34,81 @@ pub fn prepare_tokio_command(cmd: &mut tokio::process::Command) {
     }
 }
 
+/// 부르는 쪽이 어떻게 끝나도 함께 끝나지 않게 띄운다. Unix 는 새 세션이라 터미널 · 그룹 신호를 받지 않는다.
+/// Windows 는 작업 개체(Job)에서도 떼어 보고, 허락되지 않으면 그 안에 둔다.
+pub fn spawn_detached(cmd: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: setsid(2) 는 fork 와 exec 사이에 불러도 되는 함수다.
+        unsafe {
+            cmd.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+        cmd.spawn()
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        let base = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+        cmd.creation_flags(base | CREATE_BREAKAWAY_FROM_JOB);
+        cmd.spawn().or_else(|_| {
+            cmd.creation_flags(base);
+            cmd.spawn()
+        })
+    }
+}
+
+/// 그 PID 의 프로세스가 시작한 때. 적어 둔 값과 같으면 같은 프로세스다 (PID 는 다시 쓰인다).
+pub fn process_mark(pid: u32) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        // 22번째 칸 starttime. 이름(2번째 칸)에 빈칸이 들 수 있어 마지막 `)` 뒤에서 센다
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let start = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?;
+        Some(start.to_string())
+    }
+    #[cfg(all(unix, not(target_os = "linux")))]
+    {
+        let out = std::process::Command::new("/bin/ps")
+            .args(["-o", "lstart=", "-p", &pid.to_string()])
+            .env("LC_ALL", "C")
+            .env("TZ", "UTC")
+            .output()
+            .ok()?;
+        let at = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (!at.is_empty()).then_some(at)
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+        use windows_sys::Win32::System::Threading::{
+            GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let zero = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let (mut made, mut ended, mut kernel, mut user) = (zero, zero, zero, zero);
+        // SAFETY: 얻은 핸들만 쓰고 바로 닫는다. 시각 넷은 이 함수의 지역 값이다.
+        let ok = unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let ok = GetProcessTimes(h, &mut made, &mut ended, &mut kernel, &mut user);
+            CloseHandle(h);
+            ok
+        };
+        (ok != 0).then(|| format!("{}:{}", made.dwHighDateTime, made.dwLowDateTime))
+    }
+}
+
 /// 프로세스와 그 자식들을 끝낸다. Unix 는 그룹에 SIGTERM → `grace` 뒤 SIGKILL, Windows 는 `taskkill /T /F`.
 pub fn kill_tree(pid: u32, grace: Duration) -> AppResult<()> {
     #[cfg(unix)]
@@ -218,7 +293,16 @@ mod tests {
 
 #[cfg(test)]
 mod exit_tests {
-    use super::describe_exit;
+    use super::{describe_exit, process_mark};
+
+    #[test]
+    fn a_process_keeps_its_mark_and_a_missing_one_has_none() {
+        let me = std::process::id();
+        let mark = process_mark(me);
+        assert!(mark.is_some());
+        assert_eq!(process_mark(me), mark);
+        assert_eq!(process_mark(u32::MAX / 2), None);
+    }
 
     #[test]
     fn exit_codes_read_in_decimal_and_hex() {

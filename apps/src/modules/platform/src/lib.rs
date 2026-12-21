@@ -10,6 +10,7 @@ pub mod ax;
 mod display;
 mod focus;
 mod keys;
+mod local;
 mod machine;
 #[cfg(feature = "mic")]
 mod mic;
@@ -24,11 +25,13 @@ pub use focus::{FRAME_WITHOUT_BUTTONS, activate_app, front_app, is_front};
 #[cfg(target_os = "macos")]
 pub use focus::{hide_window_buttons, window_seen};
 pub use keys::{HoldKeys, escape_down, hold_keys};
+pub use local::{LocalListener, LocalStream, connect_local, local_endpoint};
 pub use machine::{Machine, computer_name, device_id, machine};
 #[cfg(feature = "mic")]
 pub use mic::mic_allowed;
 pub use process::{
-    describe_exit, kill_tree, pid_alive, prepare_command, prepare_tokio_command, shutdown_signal,
+    describe_exit, kill_tree, pid_alive, prepare_command, prepare_tokio_command, process_mark,
+    shutdown_signal, spawn_detached,
 };
 pub use teams::{TEAMS_DIR_ENV, open_teams, teams_dir, teams_dir_override};
 

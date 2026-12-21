@@ -1,5 +1,9 @@
 //! 끝내기. 답을 쓰는 일이 있으면 바로 끄지 않고 창에서 묻는다: 트레이에 두면 일이 계속된다.
+//!
+//! 사람이 앱을 끝내면 에이전트 CLI 도 함께 끝낸다. 곧 다시 켜질 때(업데이트 · 종료 신호)는 CLI 를 그대로 두고,
+//! 새로 뜬 앱 서버가 다시 붙는다.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,6 +21,22 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(2);
 const TWICE_WITHIN: Duration = Duration::from_secs(10);
 
 static ASKED: LazyLock<Mutex<Option<Instant>>> = LazyLock::new(|| Mutex::new(None));
+
+static KEEP_WORK: AtomicBool = AtomicBool::new(false);
+
+/// 이번에 앱이 끝나도 에이전트 CLI 는 계속 돈다.
+pub(crate) fn keep_work() {
+    KEEP_WORK.store(true, Ordering::SeqCst);
+}
+
+/// `RunEvent::Exit` 에서 앱 서버를 내린 뒤 부른다: 살아 있는 앱 서버가 CLI 의 끝을 오류로 적지 않게.
+pub(crate) fn end_work() {
+    if KEEP_WORK.load(Ordering::SeqCst) {
+        return;
+    }
+    let paths = tting_task_manager_config::Paths::from_env();
+    tting_task_manager_cli_host::end_all(&paths.runtime_dir());
+}
 
 fn working(env: &Value) -> usize {
     env["value"]["items"]

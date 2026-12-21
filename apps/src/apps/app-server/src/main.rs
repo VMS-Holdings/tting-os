@@ -88,6 +88,7 @@ async fn main() -> anyhow::Result<()> {
     let figma_tools = build_figma_tools(&ctx)?;
     let cut_off = tting_task_manager_chat::boot(&ctx).await;
     spawn_loops(&ctx, &rpc, cut_off);
+    tting_task_manager_chat::go_on(&ctx).await;
 
     let guarded = Router::new()
         .nest("/mcp/work", mcp_router(Arc::new(work_tools)))
