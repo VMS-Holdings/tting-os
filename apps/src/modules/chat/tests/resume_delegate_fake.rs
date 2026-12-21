@@ -244,7 +244,7 @@ async fn cut_off_answers_delegated_work_and_made_files() {
     let auto = msgs.iter().find(|m| m.meta["auto"] == "resume").unwrap();
     assert!(auto.text.as_deref().unwrap().contains("요약해 줘"));
 
-    // 4. 맡긴 일 둘: 모두 끝나야 답을 모아 한 번만 전한다
+    // 4. 맡긴 일 넷: 모두 끝나야 답을 모아 한 번만 전한다
     let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-chat"]);
     tting_task_manager_chat::tools(ctx.clone(), &mut reg).unwrap();
     let parent = room().await.unwrap();
@@ -264,7 +264,7 @@ async fn cut_off_answers_delegated_work_and_made_files() {
         session_id: Some(parent.id.clone()),
         ..Default::default()
     };
-    for title in ["가격 조사", "장소 조사"] {
+    for title in ["가격 조사", "장소 조사", "음식 조사", "사회자 조사"] {
         let args = json!({"title": title, "message": format!("{title}를 해 줘"), "role": "조사"});
         reg.call("delegate", args, as_parent()).await.unwrap();
     }
@@ -278,24 +278,32 @@ async fn cut_off_answers_delegated_work_and_made_files() {
         .iter()
         .filter(|r| r["parent_session_id"] == json!(parent.id))
         .collect();
-    assert_eq!(children.len(), 2);
+    assert_eq!(children.len(), 4, "동시에 맡기는 수에 한도가 없다");
     assert!(
         children
             .iter()
             .all(|c| c["topic_id"] == topic["id"] && c["role"] == "조사")
     );
     let child = children[0]["id"].as_str().unwrap().to_owned();
-    let nested = reg
+    let as_child = || ToolCtx {
+        session_id: Some(child.clone()),
+        ..Default::default()
+    };
+    let deeper = reg
         .call(
             "delegate",
-            json!({"title": "또", "message": "또"}),
-            ToolCtx {
-                session_id: Some(child),
-                ..Default::default()
-            },
+            json!({"title": "할인 조사", "message": "할인을 알아봐 줘"}),
+            as_child(),
         )
-        .await;
-    assert!(nested.is_err(), "맡긴 일은 다시 맡기지 못한다");
+        .await
+        .unwrap()
+        .result["session"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let deep = store::get(&db, &deeper).await.unwrap();
+    assert_eq!(deep.parent_session_id.as_deref(), Some(child.as_str()));
+    assert_eq!(json!(deep.topic_id), topic["id"]);
     assert!(
         store::messages(&db, &parent.id, None, 50)
             .await
@@ -309,7 +317,26 @@ async fn cut_off_answers_delegated_work_and_made_files() {
     let told: Vec<_> = msgs.iter().filter(|m| m.role == "user").collect();
     assert_eq!(told.len(), 1, "답은 한 번에 전한다");
     assert_eq!(told[0].meta["auto"], "delegated");
-    assert_eq!(told[0].meta["children"].as_array().unwrap().len(), 2);
+    assert_eq!(told[0].meta["children"].as_array().unwrap().len(), 4);
+    let msgs = store::messages(&db, &child, None, 50).await.unwrap();
+    let from_below = msgs.iter().position(|m| m.meta["auto"] == "delegated");
+    assert!(
+        msgs[from_below.unwrap()..]
+            .iter()
+            .any(|m| m.role == "assistant"),
+        "아래 답을 받은 뒤 다시 답했다"
+    );
+    let reported = |id: &str| {
+        let id = id.to_owned();
+        db.read(move |c| {
+            tting_task_manager_db::scalar::<bool, _>(
+                c,
+                "SELECT reported_at IS NOT NULL FROM chat_sessions WHERE id = ?1",
+                [&id],
+            )
+        })
+    };
+    assert!(reported(&child).await.unwrap() && reported(&deeper).await.unwrap());
     let text = told[0].text.as_deref().unwrap();
     assert!(
         text.contains("가격 조사") && text.contains("장소 조사") && text.contains("다 정리했어요")
@@ -411,7 +438,53 @@ async fn cut_off_answers_delegated_work_and_made_files() {
         .unwrap();
     assert_eq!(one["text"], "# 시장\n");
 
-    for id in [&a.id, &d.id, &parent.id, &w.id] {
+    let (chart, table) = (tmp.path().join("chart.png"), tmp.path().join("표 정리.csv"));
+    let ran = script(
+        tmp.path(),
+        "ran.jsonl",
+        &[
+            init(),
+            json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": format!("cd {} && ./draw.sh --out=chart.png", tmp.path().display())}}]}, "parent_tool_use_id": null}),
+            json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "b1", "content": format!("saved: {}", table.display()), "is_error": false}]}, "parent_tool_use_id": null}),
+            said("그렸어요"),
+            result(""),
+        ],
+    );
+    set_env("FAKE_FIXTURE", ran.to_str().unwrap());
+    std::fs::write(&chart, "png").unwrap();
+    std::fs::write(&table, "a,b\n").unwrap();
+    let b = room().await.unwrap();
+    eng.send(&b.id, "그림으로 그려 줘", json!({}))
+        .await
+        .unwrap();
+    let names = || async {
+        let v = rpc
+            .call("chat.files", json!({"session": b.id}))
+            .await
+            .unwrap();
+        let mut names: Vec<String> = v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    until("files of the command are found", || async {
+        names().await == ["chart.png", "표 정리.csv"]
+    })
+    .await;
+    idle(&ctx, &db, &b.id).await;
+
+    rpc.call("chat.delete", json!({"session": parent.id}))
+        .await
+        .unwrap();
+    for id in [&child, &deeper] {
+        assert!(store::get(&db, id).await.unwrap().deleted_at.is_some());
+    }
+
+    for id in [&a.id, &d.id, &w.id, &b.id] {
         eng.stop(id);
     }
 }

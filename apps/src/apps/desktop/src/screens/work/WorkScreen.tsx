@@ -6,7 +6,8 @@ import type { LiveGroup, LiveItem } from '../../api-types'
 import { localDay, type MsgKey, shortDate, useT } from '../../i18n'
 import { changesLive, useLiveKinds } from '../../parts/live'
 import { Screen } from '../../parts/screen'
-import { StateBadge, workDetail, workNow, workTitle } from '../../parts/work'
+import { TurnActions, useOpenTurn } from '../../parts/turn'
+import { StateBadge, useOpenWork, WORK_SCOPES, workDetail, workNow, workTitle } from '../../parts/work'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { chatRoute, fromTarget, go, outputRoute, type ScreenProps } from '../../shell/nav'
 import { ChatBox } from '../rooms/ChatBox'
@@ -15,7 +16,6 @@ import { NO_OUTPUTS, NO_RUNS, TaskChat, useTaskRoom } from '../rooms/TaskChat'
 import { dayBefore, keyed, seenByDay } from './work-list'
 
 const POLL_MS = 30_000
-const SCOPES = ['tasks', 'runs', 'jobs', 'market', 'chat', 'chat_files']
 /** 왼쪽 목록 폭 (px): 처음 · 가장 좁게 · 가장 넓게 */
 const LIST_WIDTH = 440
 const LIST_MIN = 320
@@ -32,9 +32,11 @@ const TONE: Record<LiveGroup, Tone> = { mine: 'accent', broken: 'danger', done: 
 export default function WorkScreen({ active }: ScreenProps) {
   const t = useT()
   const [since, setSince] = React.useState(() => localDay())
-  const live = useLatest('app.live', { since }, { active, pollMs: POLL_MS, scopes: SCOPES })
+  const live = useLatest('app.live', { since }, { active, pollMs: POLL_MS, scopes: WORK_SCOPES })
   useServerEvent((e) => (changesLive(e) || e.kind === 'market_run') && live.reload())
-  const items = React.useMemo(() => keyed(live.data?.items ?? []), [live.data])
+  const work = useOpenWork(live.data?.items)
+  const items = React.useMemo(() => keyed(work), [work])
+  const turn = useOpenTurn(live.reload)
   const [picked, setPicked] = React.useState<{ key: string; item: LiveItem } | null>(null)
   // 고른 일은 목록에서 빠져도(끝냄 · 받아들임) 오른쪽에 그대로 둔다
   const current = picked && (items.find((x) => x.key === picked.key) ?? picked)
@@ -51,6 +53,9 @@ export default function WorkScreen({ active }: ScreenProps) {
     live.reload()
   }
   const pick = (key: string, item: LiveItem) => {
+    // 할 일 방이 있는 것만 오른쪽에 열린다
+    if (item.turn && !fromTarget(item.route)?.task) return turn.open(item.turn)
+    if (item.knowledge) return go({ screen: 'today' })
     setPicked({ key, item })
     // 대화와 Run 은 오른쪽에 보이면서 스스로 본 것이 된다
     if (item.job && item.group !== 'seen') void check(item)
@@ -95,7 +100,7 @@ export default function WorkScreen({ active }: ScreenProps) {
             </>
           }
           meta={<StateBadge state={i.state} />}
-          actions={<Actions item={i} onPick={() => pick(key, i)} onAgain={() => void again(i)} onCheck={() => void check(i)} />}
+          actions={<Actions item={i} onPick={() => pick(key, i)} onAgain={() => void again(i)} onCheck={() => void check(i)} onDone={live.reload} />}
           onClick={() => pick(key, i)}
         />
       )
@@ -158,12 +163,13 @@ export default function WorkScreen({ active }: ScreenProps) {
           {current ? <Detail key={current.key} item={current.item} active={active} /> : <EmptyState className="h-full" icon={<ListChecks />} title={t('shell.work_pick')} />}
         </SplitPanel>
       </Split>
+      {turn.dialog}
     </Screen>
   )
 }
 
 /** 줄 끝의 단추. 승인은 여기서 하지 않는다: 오른쪽 카드를 읽고 한다 */
-function Actions({ item, onPick, onAgain, onCheck }: { item: LiveItem; onPick: () => void; onAgain: () => void; onCheck: () => void }) {
+function Actions({ item, onPick, onAgain, onCheck, onDone }: { item: LiveItem; onPick: () => void; onAgain: () => void; onCheck: () => void; onDone: () => void }) {
   const t = useT()
   const button = (label: MsgKey, onClick: () => void) => (
     <Button size="sm" onClick={onClick}>
@@ -175,6 +181,8 @@ function Actions({ item, onPick, onAgain, onCheck }: { item: LiveItem; onPick: (
       {t('shell.work_checked')}
     </Button>
   )
+  if (item.turn) return <TurnActions item={item.turn} onOpen={onPick} onDone={onDone} />
+  if (item.knowledge) return button('today.turn_check_show', onPick)
   if (item.group === 'mine') return button(item.state === 'approval' ? 'shell.work_read' : item.state === 'question' ? 'shell.work_answer' : 'shell.work_result', onPick)
   if (item.state === 'interrupted') return button('chat.cut_again', onAgain)
   if (item.group === 'broken')

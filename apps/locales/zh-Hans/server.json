@@ -48,7 +48,7 @@
   "error.oauth_state_invalid": "此登录链接已过期或已被使用。请从 tting-task-manager 重新开始。",
   "error.oauth_denied": "登录被拒绝:{reason}",
   "error.oauth_canceled": "已取消登录。",
-  "error.oauth_failed_code": "无法完成登录。(错误代码:{code})",
+  "error.oauth_failed_code": "无法完成登录。（错误代码：{code}）",
   "error.oauth_token_failed": "无法完成 {provider} 的登录。",
   "error.identity_unavailable": "无法确认登录 {provider} 的用户。",
   "error.invalid_mcp_url": "不是有效的 MCP 服务器地址:{url}",

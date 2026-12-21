@@ -1143,3 +1143,24 @@ async fn search_keeps_to_the_workspace() {
     job.rebuild().await.unwrap();
     both().await;
 }
+
+#[tokio::test]
+async fn the_panes_of_a_task_room_are_kept_until_they_go_back_to_the_first_shape() {
+    let (t, _db) = db_ctx().await;
+    let c = t.ctx.clone();
+    let task = call(&c, "app.capture", json!({"title": "행사 준비"})).await;
+    let r = task["ref"].clone();
+    let read = || call(&c, "app.layout", json!({"ref": r}));
+    assert!(read().await["layout"].is_null());
+    let two = json!({"split": "row", "sizes": [0.5, 0.5], "panes": [{"open": "list"}, {"open": "run:R1"}]});
+    call(&c, "app.set_layout", json!({"ref": r, "layout": two})).await;
+    assert_eq!(read().await["layout"], two);
+    call(&c, "app.set_layout", json!({"ref": r, "layout": null})).await;
+    assert!(read().await["layout"].is_null());
+
+    let rpc = tting_task_manager_app::rpc(c.clone());
+    for (r, layout) in [("#T404", two), (r.as_str().unwrap(), json!("wide"))] {
+        let args = json!({"ref": r, "layout": layout});
+        assert!(rpc.call("app.set_layout", args).await.is_err());
+    }
+}

@@ -5,10 +5,11 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -24,6 +25,7 @@ use crate::acp::{self, AcpIn, AcpParser};
 use crate::authorize::{Authorizer, LocalAuthorizer};
 use crate::claude::{self, Parsed, StreamParser};
 use crate::cli_accounts::{Accounts, Holder, UsageCache, UsagePoller};
+use crate::command_files::Ran;
 use crate::events::ChatEvent;
 use crate::files::{self, File, Image};
 use crate::loop_guard::{LoopGuard, Trip};
@@ -48,6 +50,7 @@ const DRAFT_EVERY: Duration = Duration::from_secs(1);
 const MAX_RESUMES: i64 = 3;
 /// 이어 갈 때 건네는 쓰던 글의 끝부분
 const CUT_TEXT_CHARS: usize = 12_000;
+const LEFT_FOR: Duration = Duration::from_secs(60 * 60);
 
 /// 세션을 띄울 때 더하는 것 (Run 세션은 runs 크레이트가 채운다).
 #[derive(Debug, Clone, Default)]
@@ -108,6 +111,11 @@ struct RunState {
     acp_images: bool,
     background: usize,
     names: HashMap<String, String>,
+    commands: HashMap<String, Ran>,
+    command_dir: Option<PathBuf>,
+    command_ended: Option<SystemTime>,
+    /// 뒤에서 도는 명령: 파일은 나중 턴이 끝날 때 다시 찾는다
+    left: Vec<(String, Ran)>,
     /// `authorize` 성공 → 턴 끝에 새 `--mcp-config` 로 다시 띄운다.
     reconnect: bool,
     /// 프로세스가 스스로 끝났을 때의 까닭(종료 코드). 끝내라고 해서 끝났으면 없다.
@@ -124,6 +132,7 @@ pub struct Running {
     pub deny: Vec<String>,
     pub pid: Option<u32>,
     pub started: Instant,
+    cwd: PathBuf,
     stdin: mpsc::UnboundedSender<String>,
     kill: Arc<Notify>,
     ended: watch::Receiver<bool>,
@@ -141,6 +150,10 @@ impl Running {
     }
     fn touch(&self) {
         self.st.lock().expect("st lock").last = Some(Instant::now());
+    }
+    fn ran_since(&self, at: SystemTime) -> bool {
+        let st = self.st.lock().expect("st lock");
+        !st.commands.is_empty() || st.command_ended.is_some_and(|t| t >= at)
     }
     fn idle_for(&self) -> Duration {
         self.st
@@ -743,9 +756,14 @@ impl ChatEngine {
         let child = cmd
             .spawn()
             .map_err(|e| AppError::unavailable(format!("{engine:?} CLI failed to start: {e}")))?;
-        let r = self
-            .clone()
-            .start_process(child, &s, engine, model.clone(), policy, tmp);
+        let r = self.clone().start_process(
+            child,
+            &s,
+            engine,
+            model.clone(),
+            policy,
+            (PathBuf::from(&cwd), tmp),
+        );
         self.running
             .lock()
             .expect("running lock")
@@ -873,7 +891,7 @@ impl ChatEngine {
         engine: Engine,
         model: String,
         policy: tting_task_manager_config::Area,
-        tmp: Option<tempfile::TempDir>,
+        (cwd, tmp): (PathBuf, Option<tempfile::TempDir>),
     ) -> Arc<Running> {
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
         let (ended_tx, ended_rx) = watch::channel(false);
@@ -891,6 +909,7 @@ impl ChatEngine {
             deny: policy.deny,
             pid: child.id(),
             started: Instant::now(),
+            cwd,
             stdin: tx,
             kill: kill.clone(),
             ended: ended_rx,
@@ -1087,10 +1106,17 @@ impl ChatEngine {
         parent: Option<String>,
     ) -> AppResult<()> {
         let pool = self.ctx.app_sqlite()?;
-        r.st.lock()
-            .expect("st lock")
-            .names
-            .insert(id.clone(), name.clone());
+        {
+            let mut st = r.st.lock().expect("st lock");
+            st.names.insert(id.clone(), name.clone());
+            let st = &mut *st;
+            let at = st.command_dir.get_or_insert_with(|| r.cwd.clone());
+            if r.kind == "app"
+                && let Some(ran) = Ran::start(&name, &input, &r.cwd, at)
+            {
+                st.commands.insert(id.clone(), ran);
+            }
+        }
         let line = claude::step_line(&name, &input);
         let scrubbed: Value =
             serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string()))
@@ -1138,6 +1164,24 @@ impl ChatEngine {
         store::mark_tool_result(pool, &r.session_id, &id, is_error, background, created).await?;
         if !is_error {
             made_files::record(&self.ctx, &r.session_id, &id, &name, created).await?;
+        }
+        let ran = {
+            let mut st = r.st.lock().expect("st lock");
+            let ran = st.commands.remove(&id);
+            if ran.is_some() {
+                st.command_ended = Some(SystemTime::now());
+            }
+            ran
+        };
+        match ran {
+            Some(ran) if ran.background => {
+                r.st.lock().expect("st lock").left.push((id.clone(), ran));
+            }
+            Some(ran) => {
+                let scan = !self.shares_folder(r, &ran);
+                self.find_files(r, &id, ran, text, scan);
+            }
+            None => {}
         }
         self.emit(ChatEvent::ToolResult {
             session_id: r.session_id.clone(),
@@ -1442,6 +1486,24 @@ impl ChatEngine {
         Ok(())
     }
 
+    /// 그 사이 같은 폴더에서 다른 대화도 명령을 돌렸으면 누가 만든 파일인지 알 수 없다.
+    fn shares_folder(&self, r: &Arc<Running>, ran: &Ran) -> bool {
+        let all = self.running.lock().expect("running lock");
+        all.values().any(|o| {
+            o.kind == "app" && !Arc::ptr_eq(o, r) && ran.shares(&o.cwd) && o.ran_since(ran.since())
+        })
+    }
+
+    fn find_files(&self, r: &Arc<Running>, tool_id: &str, ran: Ran, output: &str, scan: bool) {
+        let (ctx, session, id) = (self.ctx.clone(), r.session_id.clone(), tool_id.to_owned());
+        let output = output.to_owned();
+        tokio::spawn(async move {
+            if let Err(e) = made_files::record_ran(&ctx, &session, &id, ran, output, scan).await {
+                tracing::warn!(session = %session, error = %e, "files of a command not recorded");
+            }
+        });
+    }
+
     async fn finish_turn(
         &self,
         r: &Arc<Running>,
@@ -1455,6 +1517,14 @@ impl ChatEngine {
             !st.cut && !st.tripped && (st.reconnect || !st.queue.is_empty() || st.background > 0)
         };
         store::finish_turn(self.ctx.app_sqlite()?, &r.session_id, cost, open).await?;
+        let left = {
+            let mut st = r.st.lock().expect("st lock");
+            st.left.retain(|(_, ran)| ran.age() < LEFT_FOR);
+            st.left.clone()
+        };
+        for (id, ran) in left {
+            self.find_files(r, &id, ran, "", false);
+        }
         let (cut, continues, reconnect) = {
             let mut st = r.st.lock().expect("st lock");
             st.busy = false;

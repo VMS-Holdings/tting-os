@@ -1,5 +1,5 @@
 //! 오늘 화면이 읽는 것: `app.my_turn`(내가 답해야 하는 것) · `app.agenda`(오늘 일정) · `app.setup`(처음 켰을 때의 「시작하기」).
-//! 「내 차례」의 승인 · 질문 · 결과는 heading 「진행 중인 작업」(`app.live`)과 같은 줄에서,
+//! 「내 차례」의 승인 · 질문 · 결과는 heading 「진행 중인 작업」(`app.live`)과 같은 줄에서, 나머지(`asked`)는 두 곳이 함께 쓴다.
 //! 끝낼지 묻는 할 일 · 메일 초안 · 다시 로그인은 알림 저장소가 풀렸는지 보는 것과 같은 상태에서 만든다.
 //! 할 일인지 정할 것은 Task MCP 가 받아 둔 것 가운데 AI 가 애매하다고 한 것이다.
 
@@ -35,7 +35,7 @@ struct TurnArgs {
 /// 급한 순서.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum TurnKind {
+pub(crate) enum TurnKind {
     Approval,
     Question,
     Result,
@@ -49,11 +49,11 @@ enum TurnKind {
 }
 
 #[derive(Debug, Serialize)]
-struct Turn {
-    kind: TurnKind,
+pub(crate) struct Turn {
+    pub(crate) kind: TurnKind,
     /// 알림(`notices.subject`)과 같은 값. 받은 요청은 알림이 없어 `request:<id>`.
     subject: String,
-    title: Option<String>,
+    pub(crate) title: Option<String>,
     task: Option<String>,
     /// 승인할 도구 · 받는 사람 · 요청이 온 곳
     detail: Option<String>,
@@ -68,8 +68,8 @@ struct Turn {
     /// 지난번에 보내지 못한 이유 `{message, key, vars}`
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<Value>,
-    at: Option<DateTime<Utc>>,
-    route: Value,
+    pub(crate) at: Option<DateTime<Utc>>,
+    pub(crate) route: Value,
 }
 
 impl Turn {
@@ -211,6 +211,14 @@ async fn my_turn(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> 
         .iter()
         .filter_map(live_turn)
         .collect();
+    items.extend(asked(ctx, workspace).await?);
+    sort_turns(&mut items);
+    Ok(json!({"items": items}))
+}
+
+/// Run · 승인 말고 나를 기다리는 것: 끝낼지 묻는 할 일 · 받은 요청 · 메일과 메신저 초안 · 다시 로그인 · 할 일인지 정할 것.
+pub(crate) async fn asked(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Turn>> {
+    let mut items = Vec::new();
     let asking = tting_task_manager_app::asking(ctx, workspace).await?;
     items.extend(asking.finish.iter().map(finish_turn));
     items.extend(asking.requests.iter().map(request_turn));
@@ -219,29 +227,24 @@ async fn my_turn(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> 
     let messages = tting_task_manager_outputs::waiting_messages(ctx).await?;
     items.extend(messages.into_iter().map(message_turn));
     // 비밀 저장소를 못 읽어도 나머지 줄은 보인다
-    let connections = tting_task_manager_accounts::list(ctx)
+    let signed_out = tting_task_manager_accounts::signed_out(ctx)
         .await
         .unwrap_or_else(|e| {
             tracing::warn!(error = %e, "connections not read for my turn");
             Vec::new()
         });
-    for c in connections {
-        if matches!(c.status, "needs_reauth" | "expired") {
-            items.push(Turn {
-                detail: Some(c.provider),
-                ..Turn::new(
-                    TurnKind::Reauth,
-                    format!("account:{}:reauth", c.key),
-                    Some(c.name),
-                    json!({"screen": "settings", "tab": "connections"}),
-                )
-            });
-        }
-    }
+    items.extend(signed_out.into_iter().map(|(key, provider, name)| Turn {
+        detail: Some(provider),
+        ..Turn::new(
+            TurnKind::Reauth,
+            format!("account:{key}:reauth"),
+            Some(name),
+            json!({"screen": "settings", "tab": "connections"}),
+        )
+    }));
     let unsure = tting_task_manager_task_mcp::unsure(ctx).await?;
     items.extend(unsure.into_iter().map(intake_turn));
-    sort_turns(&mut items);
-    Ok(json!({"items": items}))
+    Ok(items)
 }
 
 /// 일정에 온 주소를 명부 이름으로. 나는 빼고, 명부에 없으면 주소의 앞부분.
@@ -647,28 +650,31 @@ mod tests {
         let (ctx, _t) = seeded().await;
         let mine = my_turn(&ctx, None).await.unwrap();
         let heading = crate::live::live(&ctx, None, None).await.unwrap();
-        let waiting: Vec<&Value> = heading["items"]
+        let rows = heading["items"].as_array().unwrap().iter();
+        let waiting: Vec<(&Value, &Value)> = rows
+            .filter(|i| i["group"] == "mine")
+            .map(|i| {
+                (
+                    if i["state"] == "asked" {
+                        &i["kind"]
+                    } else {
+                        &i["state"]
+                    },
+                    &i["route"],
+                )
+            })
+            .collect();
+        let today: Vec<(&Value, &Value)> = mine["items"]
             .as_array()
             .unwrap()
             .iter()
-            .filter(|i| i["state"] != "working")
+            .map(|i| (&i["kind"], &i["route"]))
             .collect();
-        let runs: Vec<&Value> = mine["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|i| matches!(i["kind"].as_str(), Some("approval" | "question" | "result")))
-            .collect();
-        assert_eq!(waiting.len(), 2);
-        let pairs = |list: &[&Value], state: &str| -> Vec<(String, String)> {
-            let mut v: Vec<(String, String)> = list
-                .iter()
-                .map(|i| (i[state].to_string(), i["route"].to_string()))
-                .collect();
-            v.sort();
-            v
-        };
-        assert_eq!(pairs(&waiting, "state"), pairs(&runs, "kind"));
+        assert_eq!(today.len(), 5);
+        assert_eq!(waiting, today);
+        let rows = heading["items"].as_array().unwrap();
+        let mail = rows.iter().find(|i| i["kind"] == "mail").unwrap();
+        assert_eq!(mail["turn"], mine["items"][3]);
 
         for (subject, key) in [
             ("run:R2:waiting", "server.notice.run_waiting"),

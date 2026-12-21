@@ -5,14 +5,6 @@ import { useLatest, useServerEvent } from '../shell/data'
 
 const CHAT: ReadonlySet<string> = new Set(['turn', 'approval', 'approval_answered', 'done', 'error', 'closed'])
 
-export const LIVE_ORDER: readonly LiveKind[] = ['approval', 'question', 'result', 'interrupted', 'answered', 'working']
-
-/** 가장 급한 표시와 그 개수 (접은 묶음 · 맡긴 일이 있는 대화) */
-export function urgent(kinds: readonly (LiveKind | undefined)[]): { kind: LiveKind; n: number } | null {
-  const kind = LIVE_ORDER.find((k) => kinds.includes(k))
-  return kind ? { kind, n: kinds.filter((k) => k === kind).length } : null
-}
-
 /** 표시가 바뀔 수 있는 Run · 대화 이벤트. 글이 흐르는 이벤트는 뺀다 */
 export const changesLive = (e: ServerEvent): boolean => e.kind === 'run' || (e.kind === 'chat' && CHAT.has(e.data.type))
 

@@ -289,6 +289,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Finished (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "layout": {
+          "type": "object",
+          "description": "How the panes of the task's room are arranged. Written by tting-task-manager; leave it out when you convert data."
         }
       },
       "examples": [
@@ -494,6 +498,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Marked done (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "topic_layout": {
+          "type": "object",
+          "description": "How the panes of the topic are arranged. Written by tting-task-manager; leave it out when you convert data."
         }
       },
       "examples": [

@@ -14,7 +14,7 @@ Source to re-authorize: `slack` · `github` · `linear` · `notion` · `jira` ·
 Connection name from `list_accounts`. Empty means the first connection of that source. A connection made with a password or key cannot be re-authorized here; ask the user to enter a new one in Settings → Connections.
 
 ## delegate
-Hand a separate piece of work to a new conversation that runs beside this one. Use it in a general chat when parts of a request can be done independently (looking into two options, measuring something while you write). At most three run at once. Their answers come back here together when all have finished, so end your turn after delegating. In a task conversation use `run_request` instead.
+Hand a separate piece of work to a new conversation that runs beside this one. Use it in a general chat when parts of a request can be done independently (looking into two options, measuring something while you write). There is no limit on how many run at once, but each is a separate AI process, so split only where the parts are really independent. A delegated conversation can delegate again. Their answers come back here together when all have finished, so end your turn after delegating. In a task conversation use `run_request` instead.
 
 ## delegate.args.title
 Short name of the job, shown in the conversation list (under 60 characters, in the language I write in).

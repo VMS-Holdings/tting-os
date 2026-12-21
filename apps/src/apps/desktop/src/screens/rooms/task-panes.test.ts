@@ -1,6 +1,6 @@
 import { paneLeaf, paneLeaves, splitPane } from '@tting-task-manager/ui'
 import { describe, expect, it } from 'vitest'
-import { arrange, keep, LIST, openBeside } from './task-panes'
+import { arrange, isFirst, LIST, localLayouts, openBeside } from './task-panes'
 
 const all = () => true
 const ab = splitPane(paneLeaf('run:a'), 'run:a', 'run:b', 'right')
@@ -15,19 +15,16 @@ describe('할 일 방의 칸', () => {
     expect(arrange(ab, null, null, (o) => o !== 'run:a')).toEqual(paneLeaf('run:b'))
     expect(arrange(ab, null, null, () => false)).toEqual(paneLeaf(LIST))
   })
-  it('다섯 번째를 열면 가장 오래 안 본 칸이 닫힌다', () => {
-    const four = ['run:c', 'out:x'].reduce((t, o) => openBeside(t, 'run:a', o, 'right', []), ab)
-    expect(paneLeaves(four)).toHaveLength(4)
-    const next = openBeside(four, 'run:a', 'out:y', 'bottom', ['run:a', 'run:c', 'out:x', 'run:b'])
-    expect(paneLeaves(next).sort()).toEqual(['out:x', 'out:y', 'run:a', 'run:c'])
-    expect(openBeside(four, 'run:a', 'run:c', 'right', [])).toBe(four)
+  it('칸은 여는 만큼 늘고, 이미 연 것은 다시 열지 않는다', () => {
+    const many = ['run:c', 'run:d', 'out:x', 'out:y', 'out:z'].reduce((t, o) => openBeside(t, 'run:a', o, 'right'), ab)
+    expect(paneLeaves(many)).toHaveLength(7)
+    expect(openBeside(many, 'run:a', 'run:c', 'right')).toBe(many)
   })
-  it('할 일마다 기억하고, 처음 모양은 기억하지 않는다', () => {
-    const one = keep([], '#T1', ab)
-    expect(keep(one, '#T2', paneLeaf('run:z')).map(([t]) => t)).toEqual(['#T2', '#T1'])
-    expect(keep(one, '#T1', paneLeaf(LIST))).toEqual([])
-    const many = Array.from({ length: 60 }, (_, i) => `#T${i}`).reduce<ReturnType<typeof keep>>((k, t) => keep(k, t, ab), [])
-    expect(many).toHaveLength(50)
-    expect(many[0]![0]).toBe('#T59')
+  it('화면에 두던 배치 가운데 읽을 수 있는 것만 서버로 옮긴다', () => {
+    const raw = JSON.stringify([['#T1', ab], ['#T2', { split: 'row' }], 'x', [3, ab]])
+    expect(localLayouts(raw)).toEqual([['#T1', ab]])
+    expect(localLayouts(null)).toEqual([])
+    expect(localLayouts('{')).toEqual([])
+    expect([isFirst(paneLeaf(LIST)), isFirst(ab)]).toEqual([true, false])
   })
 })

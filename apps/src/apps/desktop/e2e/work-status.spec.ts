@@ -30,6 +30,21 @@ test('an approval is answered in the right pane and leaves the group', async ({ 
   await expect(mine).toHaveCount(0)
 })
 
+test('my turn holds everything Today asks, and each row is settled in its own way', async ({ page }) => {
+  const mine = rows(page, 'mine')
+  await expect(mine.filter({ hasText: 'Mail draft' }).first()).toBeVisible()
+  await expect(mine.last()).toContainText('to check')
+  const finish = mine.filter({ hasText: 'Finish this task?' })
+  await finish.getByRole('button', { name: 'Open' }).click()
+  await expect(page.locator('[data-panel]#detail').getByTestId('work-open')).toBeVisible()
+  await finish.getByRole('button', { name: 'Done' }).click()
+  await expect(finish).toHaveCount(0)
+  const unclear = mine.filter({ has: page.getByRole('button', { name: 'Not a task' }) }).first()
+  await unclear.getByRole('button', { name: 'Not a task' }).click()
+  await mine.filter({ hasText: 'Mail draft' }).first().getByRole('button', { name: 'Open' }).click()
+  await expect(page).toHaveURL(/#\/mail/)
+})
+
 test('a finished job leaves the unseen group once it is checked', async ({ page }) => {
   const n = await rows(page, 'done').count()
   expect(n).toBeGreaterThan(0)

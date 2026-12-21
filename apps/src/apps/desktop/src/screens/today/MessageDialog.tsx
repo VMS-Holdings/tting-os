@@ -3,8 +3,8 @@
 import { Button, Dialog, DialogContent, ErrorLine, SkeletonList } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { tKey, useT } from '../../i18n'
+import { messengerOf } from '../../parts/turn'
 import { act, useLatest } from '../../shell/data'
-import { messengerOf } from './today'
 
 export function MessageDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const t = useT()

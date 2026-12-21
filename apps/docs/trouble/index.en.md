@@ -7,7 +7,7 @@ order: 4
 
 ## The app does not open the first time
 
-- **macOS**: in System Settings → Privacy & Security, press **Open Anyway**. The app is not notarized by Apple yet, so it is blocked once.
+- **macOS**: in System Settings → Privacy & Security, press **Open Anyway**. The app is not notarized by Apple yet, so it is blocked once. Installing from Terminal with `curl -fsSL https://task-manager.tting.ai/install.sh | bash` skips the block.
 - **Windows**: in the “Windows protected your PC” window, press **More info** and then **Run anyway**. The installer is not signed yet.
 
 ## You installed a CLI, but the app does not find it

@@ -286,6 +286,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     (
         "화면의 상태: 아이콘 자리 · 칸 배치 · 읽음 표시 · 처음 켬 안내",
         &[
+            "app.layout",
+            "app.set_layout",
             "app.setup",
             "app.setup_close",
             "assistant.screen",

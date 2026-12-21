@@ -15,12 +15,18 @@ test('chats sit under their topic, and handed-over chats under the chat that ask
   await expect(topic(page, 'TP1')).toContainText('Ad DB cleanup')
   await expect(topic(page, 'TP1')).toContainText('Neo4j index question')
   await expect(topic(page, 'TP2')).toContainText('Plan names')
-  const handed = topic(page, 'TP1').getByTestId('delegated')
-  await expect(handed).toHaveCount(1)
+  const handed = topic(page, 'TP1').getByTestId('delegated').first()
+  await expect(topic(page, 'TP1').getByTestId('delegated')).toHaveCount(1)
   await expect(handed.getByRole('button', { name: /Index candidates/ })).toHaveCount(0)
   await handed.getByRole('button').first().click()
   await expect(handed.getByRole('button', { name: /Index candidates|Query cost/ })).toHaveCount(2)
   await expect(topic(page, '')).toContainText('Refund policy wording')
+
+  const deeper = handed.getByTestId('delegated')
+  await expect(deeper).toHaveCount(1)
+  await deeper.getByRole('button').first().click()
+  await deeper.getByRole('button', { name: /Index size/ }).click()
+  await expect(page).toHaveURL(/session=S3015/)
 })
 
 test('a chat dropped on a topic moves there', async ({ page }) => {

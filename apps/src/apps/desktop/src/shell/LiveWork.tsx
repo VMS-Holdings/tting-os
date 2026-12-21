@@ -1,17 +1,19 @@
-// heading 의 「진행 중인 작업」: 내 답을 기다리는 것부터 급한 순으로 다섯 줄. 줄을 누르면 그 방이나 화면으로, 「자세히 보기」는 작업 현황으로 간다.
+// heading 의 「진행 중인 작업」: 내 답을 기다리는 것부터 급한 순으로 다섯 줄. 내 차례는 오늘 화면과 같은 것을 센다. 줄을 누르면 그 방이나 화면으로, 「자세히 보기」는 작업 현황으로 간다.
 import { Button, Dot, IconButton, ListRow, Popover, PopoverContent, PopoverTrigger, Spinner, cn } from '@tting-task-manager/ui'
 import { ArrowRight, Square } from 'lucide-react'
 import * as React from 'react'
 import type { LiveItem } from '../api-types'
 import { hhmm, shortDate, useT } from '../i18n'
 import { changesLive } from '../parts/live'
-import { StateBadge, workDetail, workTitle } from '../parts/work'
+import { useOpenTurn } from '../parts/turn'
+import { StateBadge, useOpenWork, WORK_SCOPES, workDetail, workTitle } from '../parts/work'
+import { headRows } from '../screens/work/work-list'
 import { act, useLatest, useServerEvent } from './data'
 import { fromTarget, go } from './nav'
 
 const POLL_MS = 30_000
 const SHOWN = 5
-const CHANGED: ReadonlySet<string> = new Set(['tasks', 'runs', 'jobs', 'market', 'chat'])
+const CHANGED: ReadonlySet<string> = new Set(WORK_SCOPES)
 
 export function LiveWork() {
   const t = useT()
@@ -20,18 +22,21 @@ export function LiveWork() {
     if (changesLive(e) || e.kind === 'market_run' || (e.kind === 'changed' && CHANGED.has(e.data.scope))) live.reload()
   })
   const [open, setOpen] = React.useState(false)
-  const items = live.data?.items ?? []
+  const items = useOpenWork(live.data?.items)
+  const turn = useOpenTurn(live.reload)
   const mine = items.filter((i) => i.group === 'mine').length
   const working = items.filter((i) => i.group === 'working').length
   const next = live.data?.next
   /** 작업 현황으로 간다: 초점을 이 단추로 되돌리지 않는다 (그 화면의 목록이 받는다) */
   const leaving = React.useRef(false)
   const to = (i: LiveItem) => {
-    const r = fromTarget(i.route)
     setOpen(false)
+    if (i.turn) return turn.open(i.turn)
+    const r = fromTarget(i.route)
     if (r) go(r)
   }
   return (
+    <>
     <Popover open={open} onOpenChange={(o) => ((leaving.current = false), setOpen(o), o && live.reload())}>
       <PopoverTrigger asChild>
         <button
@@ -57,9 +62,10 @@ export function LiveWork() {
         <div className="px-3 pt-3 pb-1.5 text-sub font-semibold">{t('shell.live_title')}</div>
         {items.length ? (
           <div className="max-h-scroll overflow-y-auto px-1 pb-1">
-            {items.slice(0, SHOWN).map((i, k) => (
+            {headRows(items, SHOWN).map((i, k) => (
               <ListRow
-                key={`${i.kind}:${i.run ?? ''}:${i.at}:${k}`}
+                data-work={i.group}
+                key={`${i.kind}:${i.run ?? i.turn?.subject ?? ''}:${i.at}:${k}`}
                 leading={i.state === 'working' ? <Spinner className="size-3 border-input border-t-warn" label={t('tasks.live_working')} /> : <Dot tone="accent" />}
                 title={workTitle(i)}
                 subtitle={workDetail(i)}
@@ -94,5 +100,7 @@ export function LiveWork() {
         </div>
       </PopoverContent>
     </Popover>
+    {turn.dialog}
+    </>
   )
 }

@@ -7,6 +7,7 @@ mod decide;
 pub mod finish;
 pub mod folders;
 mod item;
+mod layouts;
 pub mod links;
 mod memos;
 pub mod merges;
@@ -64,6 +65,14 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.item", |c, a: RefArgs| async move {
         item::detail(&c, &parse_ref(&a.r)?).await
+    });
+    r.handle(&ctx, "app.layout", |c, a: RefArgs| async move {
+        let v = layouts::get(c.app_sqlite()?, parse_ref(&a.r)?).await?;
+        Ok(json!({"layout": v}))
+    });
+    r.handle(&ctx, "app.set_layout", |c, a: LayoutArgs| async move {
+        layouts::set(c.app_sqlite()?, parse_ref(&a.r)?, a.layout).await?;
+        Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "app.capture", |c, mut a: CaptureArgs| async move {
         let source = a

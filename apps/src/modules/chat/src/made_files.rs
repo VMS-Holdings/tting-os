@@ -1,4 +1,5 @@
 //! 대화가 만든 파일 (`chat_files`). 일반 대화 · 할 일 대화 · Run 의 대화가 쓴 파일을 도구 줄에서 찾아 대화 아래에 둔다.
+//! 명령이 만든 파일은 명령이 끝날 때 찾는다(`command_files`). Run 은 작업 폴더의 git 변경에서 찾으므로 뺀다.
 //! 코멘트를 다는 할 일의 결과물(`previews`, runs)은 여기서 가져간다.
 
 use std::collections::{HashMap, HashSet};
@@ -18,6 +19,7 @@ use tting_task_manager_db::{Json, Ms, RowExt, all, exec, first};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::Rpc;
 
+use crate::command_files::Ran;
 use crate::store;
 
 /// 파일을 쓰는 도구. 경로는 `input.file_path`, 입력이 크면 줄 글(`이름: 경로`)에만 남는다.
@@ -293,6 +295,55 @@ pub(crate) async fn record(
                 Some(path) => insert(tx, &session, &path, created, Some(seq)),
                 None => Ok(0),
             }
+        })
+        .await?;
+    if n > 0 {
+        ctx.events.changed("chat_files");
+    }
+    Ok(())
+}
+
+/// 끝난 명령이 만들거나 고친 파일을 찾아 넣는다. 이미 넣은 파일과, 그 사이 다른 대화가 쓴 파일은 뺀다.
+pub(crate) async fn record_ran(
+    ctx: &Arc<Ctx>,
+    session: &str,
+    tool_id: &str,
+    ran: Ran,
+    output: String,
+    scan: bool,
+) -> AppResult<()> {
+    let since = Ms(DateTime::<Utc>::from(ran.since()));
+    let found = tokio::task::spawn_blocking(move || ran.files(&output, scan))
+        .await
+        .map_err(AppError::internal)?;
+    if found.is_empty() {
+        return Ok(());
+    }
+    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let (session, tool_id) = (session.to_owned(), tool_id.to_owned());
+    let n = ctx
+        .app_sqlite()?
+        .write(move |tx| {
+            let seq: Option<i64> = first(
+                tx,
+                "SELECT seq FROM chat_messages WHERE session_id = ?1 AND role = 'tool' AND meta ->> '$.tool.id' = ?2",
+                [&session, &tool_id],
+                |r| r.get(0),
+            )?;
+            let known: Vec<String> = all(
+                tx,
+                "SELECT path FROM chat_files WHERE session_id = ?1 OR created_at >= ?2",
+                params![session, since],
+                |r| r.get(0),
+            )?;
+            let mut known: HashSet<PathBuf> = known.iter().map(|p| real(Path::new(p))).collect();
+            let mut n = 0;
+            for (path, created) in found {
+                if known.insert(real(&path)) {
+                    n += insert(tx, &session, &path.to_string_lossy(), created, seq)?;
+                }
+            }
+            Ok(n)
         })
         .await?;
     if n > 0 {

@@ -1,5 +1,5 @@
-// 할 일 작업대: 왼쪽 할 일 대화, 오른쪽 패인. 처음에는 Run 목록이고, Run · 결과물을 열어 넷까지 나란히 본다
-import { Button, closePane, hasPane, isLeaf, type PaneControl, PaneGrid, PaneHead, paneLeaf, paneLeaves, type PaneNode, type PaneSide, replacePane, ResizeHandle, Split, SplitPanel } from '@tting-task-manager/ui'
+// 할 일 작업대: 왼쪽 할 일 대화, 오른쪽 패인. 처음에는 Run 목록이고, Run · 결과물을 열어 나란히 본다
+import { Button, closePane, hasPane, isLeaf, type PaneControl, PaneGrid, PaneHead, paneLeaf, paneLeaves, type PaneNode, type PaneSide, replacePane, ResizeHandle, SkeletonList, Split, SplitPanel } from '@tting-task-manager/ui'
 import { ArrowLeft, FileStack, List, Play } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind } from '../../api-types'
@@ -15,6 +15,10 @@ import { ClosePane, type SplitChoice, SplitMenu } from './SplitMenu'
 import { arrange, idOf, isOutPane, isRunPane, LIST, openBeside, outPane, runPane, useTaskPanes } from './task-panes'
 import { NO_OUTPUTS, NO_RUNS, TaskChat, useTaskRoom } from './TaskChat'
 
+const FIRST = paneLeaf(LIST)
+/** Run 의 머리 · 기록 · 입력칸이 겹치지 않는 크기 (px) */
+const PANE_MIN = { w: 320, h: 400 }
+
 export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: { taskRef: string; live?: LiveKind; runId?: string; out?: string; seq?: number; active: boolean; onPanes?: (open: boolean) => void }) {
   const t = useT()
   const { detail, runs, outputs } = useTaskRoom(taskRef, active)
@@ -22,7 +26,8 @@ export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: {
   const wide = useWide()
   const items = outputs.data?.items ?? NO_OUTPUTS
   const list = runs.data?.items ?? NO_RUNS
-  const [saved, setTree] = useTaskPanes(taskRef)
+  const [kept, setTree] = useTaskPanes(taskRef)
+  const saved = kept ?? FIRST
   const [picked, setPicked] = React.useState<string | null>(null)
 
   const want = runId ? runPane(runId) : out ? outPane(out) : null
@@ -31,7 +36,7 @@ export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: {
   const all = paneLeaves(tree)
   const selected = want && hasPane(tree, want) ? want : picked && hasPane(tree, picked) ? picked : all[0]!
   const expanded = !isLeaf(tree) || tree.open !== LIST
-  const same = JSON.stringify(tree) === JSON.stringify(saved)
+  const same = !kept || JSON.stringify(tree) === JSON.stringify(kept)
   React.useEffect(() => {
     if (!same) setTree(tree)
   }, [same])
@@ -67,7 +72,7 @@ export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: {
     go(routeOf(o))
   }
   const beside = (from: string, o: string, side: PaneSide) => {
-    setTree(openBeside(tree, from, o, side, seen.current))
+    setTree(openBeside(tree, from, o, side))
     setWide(false)
     setPicked(o)
     go(routeOf(o))
@@ -111,6 +116,7 @@ export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: {
     if (opened) select(opened)
   }
 
+  if (!kept && !want) return <SkeletonList className="p-4" rows={6} />
   const folded = wide && expanded
   return (
     <Split key={expanded ? 'run' : 'list'} orientation="horizontal" className="h-full" storageKey={expanded ? 'taskbench-run' : 'taskbench'}>
@@ -127,7 +133,7 @@ export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: {
         groupResizeBehavior={expanded ? undefined : 'preserve-pixel-size'}
       >
         {expanded ? (
-          <PaneGrid tree={tree} onTree={onTree} selected={selected} onSelect={select} only={wide ? selected : null} labels={labels}>
+          <PaneGrid tree={tree} onTree={onTree} selected={selected} onSelect={select} only={wide ? selected : null} min={PANE_MIN} labels={labels}>
             {(o, pane) => {
               const run = isRunPane(o) ? list.find((r) => r.id === idOf(o)) : undefined
               const on = active && pane.shown

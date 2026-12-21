@@ -8,8 +8,6 @@ use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params};
 use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first};
 
 const TITLE_CHARS: usize = 80;
-/// 패인 배치 JSON 의 크기 한도
-const LAYOUT_MAX: usize = 32 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Topic {
@@ -34,20 +32,35 @@ fn missing(id: &str) -> AppError {
     AppError::not_found(format!("topic {id}"))
 }
 
-pub(crate) fn title(c: &Connection, id: &str) -> AppResult<Option<String>> {
+pub(crate) fn get(c: &Connection, id: &str) -> AppResult<Option<Topic>> {
     first(
         c,
-        "SELECT title FROM chat_topics WHERE id = ?1",
+        &format!("SELECT {COLS} FROM chat_topics WHERE id = ?1"),
         [id],
-        |r| r.get(0),
+        from_row,
     )
 }
 
+/// 이름이 같은 주제. 없으면 만든다. 배치가 아직 없으면 `layout` 을 넣는다.
 pub(crate) fn named(
     tx: &Transaction<'_>,
     title: &str,
     workspace: Option<&str>,
+    layout: Option<&Value>,
 ) -> AppResult<String> {
+    let id = find_or_create(tx, title, workspace)?;
+    if let Some(v) = layout {
+        tting_task_manager_base::layout::check(v)?;
+        exec(
+            tx,
+            "UPDATE chat_topics SET layout = ?2 WHERE id = ?1 AND layout IS NULL",
+            params![id, Json(v)],
+        )?;
+    }
+    Ok(id)
+}
+
+fn find_or_create(tx: &Transaction<'_>, title: &str, workspace: Option<&str>) -> AppResult<String> {
     let title = clip(title, TITLE_CHARS);
     let have = first(
         tx,
@@ -129,10 +142,8 @@ pub(crate) async fn delete(db: &Store, id: &str) -> AppResult<()> {
 }
 
 pub(crate) async fn set_layout(db: &Store, id: &str, layout: Option<Value>) -> AppResult<()> {
-    if let Some(v) = &layout
-        && (!v.is_object() || v.to_string().len() > LAYOUT_MAX)
-    {
-        return Err(AppError::invalid("a layout must be a small object"));
+    if let Some(v) = &layout {
+        tting_task_manager_base::layout::check(v)?;
     }
     let id = id.to_owned();
     db.write(move |tx| {
@@ -158,7 +169,10 @@ pub(crate) async fn set_topic(db: &Store, session: &str, topic: Option<&str>) ->
         }
         exec(
             tx,
-            "UPDATE chat_sessions SET topic_id = ?2 WHERE id = ?1 OR parent_session_id = ?1",
+            &format!(
+                "{} UPDATE chat_sessions SET topic_id = ?2 WHERE id IN (SELECT id FROM tree)",
+                crate::store::TREE
+            ),
             params![session, topic],
         )?;
         Ok(())

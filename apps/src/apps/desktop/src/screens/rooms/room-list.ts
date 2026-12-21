@@ -1,5 +1,7 @@
 // 왼쪽 대화 목록의 줄: 대화 세션 + 아직 대화는 없지만 Run 이 있거나 지금 열어 둔 할 일 방
-import type { Run, Session, TaskStatus, Topic } from '../../api-types'
+import type { LiveKind, Run, Session, TaskStatus, Topic } from '../../api-types'
+import type { LiveKinds } from '../../parts/live'
+import { urgent } from '../../parts/live-order'
 
 /** `title`: 할 일 방이면 그 할 일의 제목, 자유 대화면 처음 보낸 글 */
 export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at' | 'from_free' | 'project' | 'topic_id' | 'parent_session_id' | 'role'>
@@ -35,8 +37,9 @@ export function roomList(sessions: Session[], runs: Run[], open: { ref: string; 
 
 export interface ChatNode {
   room: Room
-  children: Room[]
+  children: ChatNode[]
 }
+export const below = (n: ChatNode): Room[] => n.children.flatMap((c) => [c.room, ...below(c)])
 export type ChatGroupBy = 'topic' | 'day'
 export type ChatGroup = { key: string; rows: ChatNode[] } & ({ kind: 'day'; day: string } | { kind: 'topic'; topic: Topic | null })
 
@@ -46,10 +49,29 @@ const newest = (a: Room, b: Room) => b.last_at.localeCompare(a.last_at)
 export function chatNodes(rooms: Room[]): ChatNode[] {
   const ids = new Set(rooms.map((r) => r.id))
   const under = (r: Room) => !!r.parent_session_id && ids.has(r.parent_session_id)
+  const node = (room: Room): ChatNode => ({
+    room,
+    children: rooms
+      .filter((r) => r.parent_session_id === room.id)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(node),
+  })
   return rooms
     .filter((r) => !under(r))
     .sort(newest)
-    .map((room) => ({ room, children: rooms.filter((r) => r.parent_session_id === room.id).sort((a, b) => a.id.localeCompare(b.id)) }))
+    .map(node)
+}
+
+/** 맡긴 일의 표시: 그 대화와 다시 맡긴 일 가운데 가장 급한 것 */
+export function liveUnder(rooms: Room[], live: LiveKinds, id: string): LiveKind | undefined {
+  const at = (nodes: ChatNode[]): ChatNode | undefined => {
+    for (const n of nodes) {
+      const found = n.room.id === id ? n : at(n.children)
+      if (found) return found
+    }
+  }
+  const n = at(chatNodes(rooms))
+  return n && urgent([n.room, ...below(n)].map((r) => live.get(r.id)))?.kind
 }
 
 /** 일반 대화 묶음: 주제별(만든 순, 주제 없는 것은 맨 끝) 또는 날짜별(새것부터). 주제가 하나도 없으면 날짜별이다 */
