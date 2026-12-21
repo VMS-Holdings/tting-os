@@ -37,9 +37,12 @@ pub struct Session {
     pub merged_sent: Vec<String>,
     /// 일반 대화로 시작했다가 할 일에 붙은 대화. 할 일 방이면서 일반 대화 목록에도 남는다.
     pub from_free: bool,
+    /// AI 비서가 연 대화. 답한 쪽의 이름을 비서 이름으로 보인다.
+    pub assistant: bool,
 }
 
 const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent, from_free,
+ EXISTS (SELECT 1 FROM assistant_sessions a WHERE a.session_id = chat_sessions.id) AS assistant,
  (SELECT i.title FROM items i WHERE i.id = chat_sessions.task_id) AS task_title,
  (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status";
 
@@ -69,6 +72,7 @@ impl Session {
             carry_over: r.get("carry_over")?,
             merged_sent: r.json("merged_sent")?,
             from_free: r.get("from_free")?,
+            assistant: r.get("assistant")?,
         })
     }
 

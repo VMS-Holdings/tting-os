@@ -11,10 +11,12 @@ import { modelLabel } from '../../parts/models'
 import { Screen, TaskScreen } from '../../parts/screen'
 import { LiveBadge, statusLabel, TaskRow } from '../../parts/task'
 import { shellAction } from '../../shell/actions'
+import { assistantName } from '../../shell/Assistant'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { useRoomChoices } from '../../shell/float'
 import { chatRoute, go, replace, type ScreenProps, taskRoute } from '../../shell/nav'
 import { forgetChat } from '../../shell/views'
+import { useSettings } from '../settings/useSettings'
 import { ChatPane } from './ChatPane'
 import { RoomHeadActions } from './RoomHead'
 import { TaskBench } from './TaskBench'
@@ -273,6 +275,7 @@ function FreeRoom({
   onChanged: () => void
 }) {
   const t = useT()
+  const { data: settings } = useSettings()
   const room = useLatest('chat.room', { session: id }, { active, scopes: ['chat'] })
   const s = room.data ?? meta
   // 할 일 방의 대화를 이 주소로 열었으면(옛 주소) 대화 탭의 그 방으로 옮긴다.
@@ -337,7 +340,7 @@ function FreeRoom({
         }
       />
       <div className="mx-auto min-h-0 w-full max-w-page flex-1">
-        <ChatPane session={id} view={view} highlightSeq={seq} />
+        <ChatPane session={id} view={view} answerer={s?.assistant ? assistantName(settings) : undefined} highlightSeq={seq} />
       </div>
     </div>
   )
