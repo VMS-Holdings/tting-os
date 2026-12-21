@@ -97,7 +97,7 @@ fn workspace(proposal: &[String]) -> FakeHttp {
         .route("POST", "created_by_user_ids", tool(made))
         .route("POST", "notion-get-users", tool(json!({"results": [{"id": "me", "name": "나"}, {"id": "hana", "name": "김하나"}], "has_more": false})))
         .route("POST", "\"page\":\"collection://d1\"", changes(&link(DB), vec![
-            change("properties", &[HANA, ME], 5, json!({"url": link(SYNC), "title": "싱크 미팅", "data_source_url": "collection://d2",
+            change("properties", &[HANA, ME], 5, json!({"last_edit_time": ago(1), "url": link(SYNC), "title": "싱크 미팅", "data_source_url": "collection://d2",
                 "after": {"Status": "In progress", "담당자": people(&[HANA, ME, "user://gone"])}})),
             change("properties", &[HANA], 6, json!({"url": link(ROADMAP), "title": "로드맵", "data_source_url": "collection://d1",
                 "before": {"담당자": people(&[ME])}, "after": {"담당자": people(&[ME, HANA])}})),
@@ -106,6 +106,7 @@ fn workspace(proposal: &[String]) -> FakeHttp {
         ]))
         .route("POST", &format!("\"page\":\"{ROADMAP}\""), changes(&link(ROADMAP), vec![
             change("block", &[HANA], 3, json!({"after": "- [ ] 일정 확인 <mention-user url=\"user://me\">나</mention-user> \\~금요일"})),
+            change("block", &[HANA], 3, json!({"after": "| | |\n| --- | --- |\n"})),
             change("block", &[ME], 2, json!({"after": "내가 쓴 줄"})),
         ]))
         .route("POST", &format!("\"page_id\":\"{ROADMAP}\""), comments(&[
@@ -161,6 +162,8 @@ async fn notices_are_found_without_a_database_link() {
         "내가 한 일 · 이미 있던 담당자 · 남의 대화 · 내가 답한 댓글 · 오래된 댓글은 빠진다\n{calls}"
     );
     assert!(found.iter().all(|w| w.judge && w.status == "todo"));
+    let since = Utc::now() - found[0].updated_at.unwrap();
+    assert_eq!(since.num_hours(), 5, "그 뒤에 문서를 고친 때가 아니다");
     assert_eq!(found[0].body.as_deref(), Some("담당자 (김하나, 나, ?)"));
     assert_eq!(
         found[1].body.as_deref(),
