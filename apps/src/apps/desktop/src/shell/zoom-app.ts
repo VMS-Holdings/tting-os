@@ -34,7 +34,7 @@ export function setZoom(z: number): number {
 
 export const getZoom = (): number => level
 
-/** 첫 그림 전에 부른다 (main.tsx). 다른 창에서 바꾸면 따라간다 */
+/** 첫 그림 전에 앱 창과 빠른 대화 창에서 부른다 (main.tsx). 다른 창에서 바꾸면 따라간다 */
 export function initZoom(): void {
   const s = store()
   apply(s ? loadZoom(s) : 1)
