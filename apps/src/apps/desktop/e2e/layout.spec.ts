@@ -94,7 +94,7 @@ test('Task is one menu: the sidebar item stays lit while the tabs switch between
   const board = page.frameLocator('[data-screen="tasks"] iframe')
   await expect(board.getByRole('heading', { name: 'In Progress' })).toBeVisible()
   await page.locator('[data-tasks-bar]').getByRole('radio', { name: 'List' }).click()
-  await expect(board.locator('[draggable="true"]').first()).toBeVisible()
+  await expect(board.locator('[data-pane-drag]').first()).toBeVisible()
   await expect(board.getByText('Needs approval')).toBeVisible()
 
   await tab(page, 'Explorer').click()

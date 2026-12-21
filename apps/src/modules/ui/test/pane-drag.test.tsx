@@ -83,7 +83,7 @@ describe('끌어서 칸에 놓기', () => {
     expect(ghost()?.style.transform).toContain('translate(494px, 214px)')
 
     pointer(window, 'pointerup', 480, 200)
-    expect(got).toHaveBeenCalledWith('right', { open: 'files:S1', title: 'report.md', hint: 'Drop on a pane', detail: 'F2' })
+    expect(got).toHaveBeenCalledWith('right', { open: 'files:S1', title: 'report.md', hint: 'Drop on a pane', detail: 'F2' }, { x: 480, y: 200 })
     expect(seen.open).toBeUndefined()
     expect(ghost()).toBeNull()
     expect(q('target').dataset.zone).toBeUndefined()

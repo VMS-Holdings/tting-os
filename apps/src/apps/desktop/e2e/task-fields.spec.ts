@@ -88,14 +88,14 @@ test('the task screen filters by assignee, due date and project in both views', 
   await expect(board(page).getByRole('button', { name: /Measure Neo4j index rebuild time/ })).toHaveCount(0)
 
   await bar(page).getByRole('radio', { name: 'List' }).click()
-  await expect(board(page).locator('[draggable="true"]')).toHaveCount(3)
+  await expect(board(page).locator('[data-pane-drag]')).toHaveCount(3)
   await bar(page).getByRole('button', { name: 'Clear filters' }).click()
   await expect(page.getByTestId('tasks-count')).toHaveText('16 tasks')
 
   await bar(page).getByRole('button', { name: 'Due date' }).click()
   await page.getByRole('menuitemradio', { name: /^Today/ }).click()
   await expect(page.getByTestId('tasks-count')).toHaveText('1 task')
-  await expect(board(page).locator('[draggable="true"]')).toHaveText(/Scope down Slack alert bot/)
+  await expect(board(page).locator('[data-pane-drag]')).toHaveText(/Scope down Slack alert bot/)
   await bar(page).getByRole('button', { name: 'Clear filters' }).click()
 
   await bar(page).getByRole('button', { name: 'Project' }).click()
