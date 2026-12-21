@@ -1,0 +1,16 @@
+{
+  "width": 650,
+  "height": 280,
+  "marks": [
+    {
+      "box": [
+        84,
+        230,
+        96,
+        20
+      ],
+      "kind": "press",
+      "label": "Copy this token"
+    }
+  ]
+}

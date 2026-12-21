@@ -17,7 +17,7 @@ import { useSettings } from '../settings/useSettings'
 import { type GuideState, guideState } from './guide'
 
 /** 서비스를 보이는 차례. 여기 없는 것은 뒤에 붙는다 */
-const ORDER = ['linear', 'notion', 'github', 'jira', 'trello', 'mail', 'slack', 'teams', 'kakaotalk']
+const ORDER = ['linear', 'notion', 'github', 'jira', 'trello', 'figma', 'mail', 'slack', 'teams', 'kakaotalk']
 const rank = (id: string) => (ORDER.indexOf(id) + ORDER.length + 1) % (ORDER.length + 1)
 const READING_POLL_MS = 5_000
 

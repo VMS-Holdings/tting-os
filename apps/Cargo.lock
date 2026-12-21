@@ -6911,6 +6911,7 @@ dependencies = [
  "tting-task-manager-enrich",
  "tting-task-manager-eval",
  "tting-task-manager-exchange",
+ "tting-task-manager-figma",
  "tting-task-manager-i18n",
  "tting-task-manager-index",
  "tting-task-manager-knowledge",
@@ -7027,6 +7028,7 @@ dependencies = [
  "tting-task-manager-chat",
  "tting-task-manager-config",
  "tting-task-manager-db",
+ "tting-task-manager-figma",
  "tting-task-manager-mcp",
  "tting-task-manager-model",
  "tting-task-manager-platform",
@@ -7087,6 +7089,7 @@ dependencies = [
  "tting-task-manager-config",
  "tting-task-manager-db",
  "tting-task-manager-feed",
+ "tting-task-manager-figma",
  "tting-task-manager-kakaotalk",
  "tting-task-manager-mail",
  "tting-task-manager-mcp",
@@ -7293,6 +7296,25 @@ dependencies = [
  "tokio",
  "tting-task-manager-base",
  "tting-task-manager-secrets",
+ "url",
+]
+
+[[package]]
+name = "tting-task-manager-figma"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-mcp",
+ "tting-task-manager-runtime",
  "url",
 ]
 
@@ -7522,6 +7544,7 @@ dependencies = [
  "tting-task-manager-base",
  "tting-task-manager-config",
  "tting-task-manager-db",
+ "tting-task-manager-figma",
  "tting-task-manager-kakaotalk",
  "tting-task-manager-mail",
  "tting-task-manager-mcp",
@@ -7646,6 +7669,7 @@ dependencies = [
  "tting-task-manager-chat",
  "tting-task-manager-config",
  "tting-task-manager-db",
+ "tting-task-manager-figma",
  "tting-task-manager-knowledge",
  "tting-task-manager-mcp",
  "tting-task-manager-model",

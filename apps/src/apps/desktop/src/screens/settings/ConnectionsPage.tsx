@@ -141,7 +141,7 @@ export function ConnectionsPage() {
             key={c.key}
             connection={c}
             service={service(c)}
-            password={wayOf(c)?.setup.auth === 'app_password' || wayOf(c)?.setup.auth === 'secret_url'}
+            password={!!wayOf(c) && !inBrowser(wayOf(c)!.setup)}
             login={loginOf(logins, { connection: c.key })}
             onReconnect={again(c)}
             onRename={() => setRename(c)}
@@ -253,7 +253,7 @@ function ConnectionRow({
 }: {
   connection: AccountConnection
   service: string
-  /** 다시 이을 때 비밀번호 · 주소를 새로 넣는다 */
+  /** 다시 이을 때 비밀번호 · 주소 · 토큰을 새로 넣는다 */
   password: boolean
   isTask: boolean
   /** 이 연결을 다시 잇는 로그인이 브라우저에서 기다리는 중 */
@@ -294,7 +294,7 @@ function ConnectionRow({
             local ? (
               <LocalLines key={a.name} connection={c} account={a} onWrite={(on) => onWrite(a, on)} onChanged={onChanged} />
             ) : (
-              <AccountLine key={a.name} account={a} messenger={c.setup === 'own_app'} disabled={stale} onWrite={(on) => onWrite(a, on)} />
+              <AccountLine key={a.name} account={a} provider={c.provider} disabled={stale} onWrite={(on) => onWrite(a, on)} />
             ),
           )}
           {c.client_id ? (
@@ -336,7 +336,7 @@ function ConnectionRow({
 }
 
 /** 이 연결로 할 수 있는 일 한 줄. 쓰기는 계정마다 켠다 */
-function AccountLine({ account: a, messenger, disabled, onWrite }: { account: ConnectedAccount; messenger: boolean; disabled: boolean; onWrite: (on: boolean) => void }) {
+function AccountLine({ account: a, provider, disabled, onWrite }: { account: ConnectedAccount; provider: string; disabled: boolean; onWrite: (on: boolean) => void }) {
   const write = a.caps.find((c) => WRITE_CAPS.includes(c))
   const reads = a.caps.filter((c) => !WRITE_CAPS.includes(c))
   return (
@@ -347,7 +347,7 @@ function AccountLine({ account: a, messenger, disabled, onWrite }: { account: Co
       </span>
       {write ? (
         <label className="flex shrink-0 items-center gap-2" htmlFor={`write-${a.name}`}>
-          {writeLabel(write, messenger)}
+          {writeLabel(write, provider)}
           <Switch id={`write-${a.name}`} checked={a.write} disabled={disabled} onCheckedChange={onWrite} />
         </label>
       ) : null}

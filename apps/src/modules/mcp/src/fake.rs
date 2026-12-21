@@ -68,6 +68,14 @@ impl Http for FakeHttp {
             body: v.get("__body").map(text).unwrap_or_default(),
         })
     }
+
+    async fn bytes(&self, url: &str) -> AppResult<Vec<u8>> {
+        Ok(self
+            .exchange("GET", url, &[], None)
+            .await?
+            .body
+            .into_bytes())
+    }
 }
 
 impl FakeHttp {

@@ -458,5 +458,14 @@
   "task_mcp.rule_teams": "Messages directs et messages de groupe ou de canal qui vous mentionnent",
   "general.usage": "Partager l’utilisation",
   "general.usage_hint": "Envoie à Google Analytics les écrans et fonctions que vous utilisez. Le contenu de vos tâches, discussions et e-mails et les noms ne sont jamais envoyés.",
-  "task_mcp.add_links": "Ajouter des liens de bases de données"
+  "task_mcp.add_links": "Ajouter des liens de bases de données",
+  "connections.desc.figma": "Lit les fichiers et les commentaires, et publie en votre nom les commentaires que vous confirmez",
+  "connections.cap.comment": "Publier des commentaires",
+  "connections.token": "Jeton",
+  "connections.token_hint": "Nous vérifions une fois à qui appartient le jeton, puis il n’est conservé, chiffré, que sur cet ordinateur.",
+  "connections.figma_intro": "Générez un jeton dans Figma et collez-le ici. Un jeton est valable 90 jours au maximum, et vous êtes prévenu une semaine avant la fin.",
+  "connections.figma_open": "Ouvrir Figma",
+  "connections.step.figma_settings": "Dans Figma, cliquez sur votre nom en haut à gauche, choisissez « Settings », puis ouvrez l’onglet « Security ».",
+  "connections.step.figma_generate": "Sous « Personal access tokens », cliquez sur « Generate new token ». Saisissez un nom au choix, choisissez 90 jours et sélectionnez ces autorisations :",
+  "connections.step.figma_copy": "Cliquez sur « Generate token », puis sur « Copy this token », et collez-le ci-dessous. Figma ne l’affiche qu’une fois."
 }

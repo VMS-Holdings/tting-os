@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Local, Utc};
 use serde_json::{Value, json};
-use tting_task_manager_accounts::{CtxTokens, client, names};
+use tting_task_manager_accounts::{CtxTokens, names};
 use tting_task_manager_base::time::since;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::Config;
@@ -32,21 +32,11 @@ pub const MCP_PATH: &str = "/mcp/slack";
 
 /// Slack 을 연결했는가. 대화 세션은 연결했을 때만 이 서버를 싣는다.
 pub fn connected(cfg: &Config) -> bool {
-    cfg.accounts.values().any(|a| a.source == SOURCE)
+    names::connected(cfg, SOURCE)
 }
 
-/// 연결 이름으로 고른 계정. 하나뿐이면 이름을 비워도 된다.
 pub fn account(cfg: &Config, name: Option<&str>) -> AppResult<String> {
-    if let Some(n) = name {
-        return Ok(names::pick(cfg, n, |_, a| a.source == SOURCE)?.0.clone());
-    }
-    let mut mine = cfg.accounts.iter().filter(|(_, a)| a.source == SOURCE);
-    let first = mine.next().ok_or_else(|| client::not_connected(SOURCE))?;
-    if mine.next().is_some() {
-        // 다른 워크스페이스를 읽거나 거기로 보내지 않게 고르게 한다
-        names::pick(cfg, "", |_, a| a.source == SOURCE)?;
-    }
-    Ok(first.0.clone())
+    names::of_source(cfg, SOURCE, name)
 }
 
 fn secs(t: DateTime<Utc>) -> String {

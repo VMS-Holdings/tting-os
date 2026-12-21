@@ -28,6 +28,7 @@ If you already have tasks, add accounts in **Settings → Connections**, and tur
 | Trello | Cards you are a member of | |
 | Mail | | Mail from people, Notion notification mail |
 | Slack | | Messages that call you |
+| Figma | | Comments that mention you in the files you pick |
 | Microsoft Teams | | One-to-one messages, group and channel messages that mention you |
 | KakaoTalk (Mac) | | One-to-one messages, group messages that say your name |
 
@@ -36,6 +37,7 @@ If you already have tasks, add accounts in **Settings → Connections**, and tur
 - In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks.
 - **Notion** reads your notifications as soon as you turn it on. It looks in pages you created or viewed recently, and in their databases. Edits by other people stay in **Received** and do not become tasks. If you add database links, items assigned to you there become tasks at once.
 - Access requests, invitations and reminders from Notion come only by mail. Connect the mail account that gets your Notion notifications, and turn on **Always send email notifications** in Notion's notification settings.
+- **Figma** starts reading once you add links to the files.
 - When the status, title, due date or comments change in the original, the task changes too. Nothing is written to the original.
 
 If you need another service, use **Open a GitHub issue** under **Settings → Connections → Task MCP**. For how to connect each service, see [Connections](../connections/index.md).

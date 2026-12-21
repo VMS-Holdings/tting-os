@@ -1,4 +1,4 @@
-//! tting-task-manager 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 읽기 전용 `/mcp/memory` · Slack `/mcp/slack` · 계정 연결 · 플러그인 · 수집 · 정리.
+//! tting-task-manager 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 읽기 전용 `/mcp/memory` · Slack `/mcp/slack` · Figma `/mcp/figma` · 계정 연결 · 플러그인 · 수집 · 정리.
 
 mod find;
 mod live;
@@ -52,6 +52,7 @@ const DATA_TOOL_SKILL: &str = "app-sessions/data-mcp-tools";
 const MEMORY_TOOL_SKILL: &str = "app-sessions/memory-mcp-tools";
 const SHARED_TOOL_SKILL: &str = "app-sessions/shared-mcp-tools";
 const SLACK_TOOL_SKILLS: [&str; 1] = ["app-sessions/slack-mcp-tools"];
+const FIGMA_TOOL_SKILLS: [&str; 1] = ["app-sessions/figma-mcp-tools"];
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -77,6 +78,7 @@ async fn main() -> anyhow::Result<()> {
     tting_task_manager_store::memory_tools(ctx.clone(), &mut memory_tools)?;
     let connect_tools = build_connect_tools(&ctx, &rpc)?;
     let slack_tools = build_slack_tools(&ctx)?;
+    let figma_tools = build_figma_tools(&ctx)?;
     let cut_off = tting_task_manager_chat::boot(&ctx).await;
     spawn_loops(&ctx, &rpc, cut_off);
 
@@ -90,6 +92,10 @@ async fn main() -> anyhow::Result<()> {
         .nest(
             tting_task_manager_slack::MCP_PATH,
             mcp_router(Arc::new(slack_tools)),
+        )
+        .nest(
+            tting_task_manager_figma::MCP_PATH,
+            mcp_router(Arc::new(figma_tools)),
         )
         .nest("/mcp", mcp_router(Arc::new(app_tools)))
         .merge(rpc_route(rpc))
@@ -196,6 +202,15 @@ fn build_slack_tools(ctx: &Arc<Ctx>) -> anyhow::Result<ToolRegistry> {
         .on_result(tting_task_manager_accounts::names::hook(ctx));
     tting_task_manager_slack::tools(ctx, &mut reg)?;
     tting_task_manager_outputs::slack_tools(ctx, &mut reg)?;
+    Ok(reg)
+}
+
+/// Slack 과 같이 연결했을 때만 싣는다.
+fn build_figma_tools(ctx: &Arc<Ctx>) -> anyhow::Result<ToolRegistry> {
+    let mut reg = ToolRegistry::new(tting_task_manager_figma::MCP_NAME, &FIGMA_TOOL_SKILLS)
+        .on_result(tting_task_manager_accounts::names::hook(ctx));
+    tting_task_manager_figma::tools(ctx, &mut reg)?;
+    tting_task_manager_outputs::figma_tools(ctx, &mut reg)?;
     Ok(reg)
 }
 

@@ -458,5 +458,14 @@
   "task_mcp.rule_teams": "Mensajes directos y mensajes de grupos y canales que te mencionan",
   "general.usage": "Compartir datos de uso",
   "general.usage_hint": "Envía a Google Analytics qué pantallas y funciones usas. Nunca se envía el contenido de tus tareas, chats y correos ni los nombres.",
-  "task_mcp.add_links": "Añadir enlaces a bases de datos"
+  "task_mcp.add_links": "Añadir enlaces a bases de datos",
+  "connections.desc.figma": "Lee archivos y comentarios, y publica en tu nombre los comentarios que confirmas",
+  "connections.cap.comment": "Publicar comentarios",
+  "connections.token": "Token",
+  "connections.token_hint": "Comprobamos una vez de quién es el token y luego solo se guarda cifrado en este ordenador.",
+  "connections.figma_intro": "Genera un token en Figma y pégalo aquí. Un token sirve hasta 90 días, y te avisamos una semana antes de que termine.",
+  "connections.figma_open": "Abrir Figma",
+  "connections.step.figma_settings": "En Figma, haz clic en tu nombre arriba a la izquierda, elige «Settings» y abre la pestaña «Security».",
+  "connections.step.figma_generate": "En «Personal access tokens», haz clic en «Generate new token». Escribe cualquier nombre, elige 90 días y selecciona estos permisos:",
+  "connections.step.figma_copy": "Haz clic en «Generate token», luego en «Copy this token», y pégalo abajo. Figma solo lo muestra una vez."
 }

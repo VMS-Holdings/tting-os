@@ -1,0 +1,26 @@
+{
+  "width": 520,
+  "height": 420,
+  "marks": [
+    {
+      "box": [
+        8,
+        8,
+        98,
+        32
+      ],
+      "kind": "press",
+      "label": "Alex"
+    },
+    {
+      "box": [
+        22,
+        204,
+        188,
+        22
+      ],
+      "kind": "press",
+      "label": "Settings"
+    }
+  ]
+}

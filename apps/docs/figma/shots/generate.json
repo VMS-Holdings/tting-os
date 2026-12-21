@@ -1,0 +1,36 @@
+{
+  "width": 480,
+  "height": 771,
+  "marks": [
+    {
+      "box": [
+        30,
+        206,
+        80,
+        28
+      ],
+      "kind": "look",
+      "label": "90 days"
+    },
+    {
+      "box": [
+        28,
+        318,
+        340,
+        262
+      ],
+      "kind": "look",
+      "label": "Scopes"
+    },
+    {
+      "box": [
+        375,
+        739,
+        97,
+        24
+      ],
+      "kind": "press",
+      "label": "Generate token"
+    }
+  ]
+}

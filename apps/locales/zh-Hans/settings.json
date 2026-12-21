@@ -458,5 +458,14 @@
   "task_mcp.rule_teams": "一对一消息，以及群聊和频道中提及你的消息",
   "general.usage": "分享使用信息",
   "general.usage_hint": "把使用了哪些界面和功能发送到 Google Analytics。不会发送任务、聊天、邮件的内容和姓名。",
-  "task_mcp.add_links": "添加数据库链接"
+  "task_mcp.add_links": "添加数据库链接",
+  "connections.desc.figma": "读取文件和评论，并以你的名义发布你确认过的评论",
+  "connections.cap.comment": "发布评论",
+  "connections.token": "令牌",
+  "connections.token_hint": "会先确认一次令牌属于谁，然后只加密保存在这台电脑上。",
+  "connections.figma_intro": "在 Figma 中生成令牌并粘贴到这里。令牌最长可用 90 天，到期前一周会通知你。",
+  "connections.figma_open": "打开 Figma",
+  "connections.step.figma_settings": "在 Figma 中点击左上角的账户名称，选择“Settings”，然后打开“Security”标签页。",
+  "connections.step.figma_generate": "在“Personal access tokens”下点击“Generate new token”。名称可随意填写，期限选择 90 天，并勾选以下全部权限：",
+  "connections.step.figma_copy": "依次点击“Generate token”和“Copy this token”，然后粘贴到下方。Figma 只显示一次。"
 }

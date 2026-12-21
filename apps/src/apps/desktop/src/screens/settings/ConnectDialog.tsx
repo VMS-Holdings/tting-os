@@ -7,6 +7,7 @@ import type { AccountConnection, Cap, ConnectArgs, ConnectionProvider, Connectio
 import { getLang, tKey, useT } from '../../i18n'
 import { LoginStarting } from '../../parts/login-wait'
 import { act } from '../../shell/data'
+import { FigmaToken } from './FigmaToken'
 import { isClientId, SlackApp } from './SlackApp'
 import { TASK_RULES } from './TaskMcp'
 
@@ -21,8 +22,10 @@ const SHOTS = import.meta.glob('./shots/*.png', { query: '?url', import: 'defaul
 const SHOT_WIDTH = 410
 const NOTE_MAX = 200
 export const WRITE_CAPS: readonly Cap[] = ['write', 'mail_send', 'cal_write']
-/** 쓰기 스위치의 이름. 메신저의 쓰기는 메시지 보내기뿐이다 */
-export const writeLabel = (cap: Cap, messenger: boolean) => tKey(`settings.connections.cap.${messenger ? 'message_send' : cap}`)
+/** 쓰기가 한 가지 일뿐인 서비스는 그 일로 부른다 */
+const ONLY_WRITE: Record<string, string> = { slack: 'message_send', kakaotalk: 'message_send', teams: 'message_send', figma: 'comment' }
+/** 쓰기 스위치의 이름 */
+export const writeLabel = (cap: Cap, provider: string) => tKey(`settings.connections.cap.${ONLY_WRITE[provider] ?? cap}`)
 /** 비밀을 여기 넣지 않고 브라우저에서 로그인하는 길 */
 export const inBrowser = (setup: ConnectionSetup) => setup.auth === 'browser' || setup.auth === 'gh' || setup.auth === 'own_app'
 
@@ -71,6 +74,7 @@ export function ConnectDialog({
   const [task, setTask] = React.useState(true)
   const [write, setWrite] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const secretWords = SECRETS[setup.auth === 'secret_url' || setup.auth === 'personal_token' ? setup.auth : 'app_password']
   const rule = setup.task_source ? TASK_RULES[setup.task_source] : undefined
   const writes = setup.caps.find((c) => WRITE_CAPS.includes(c))
   const asksServer = mail || setup.asks_server
@@ -160,8 +164,9 @@ export function ConnectDialog({
           ) : null}
           <Steps steps={setup.steps} service={service} />
           {own ? <SlackApp url={setup.new_app_url} value={clientId} onChange={setClientId} /> : null}
+          {setup.auth === 'personal_token' ? <FigmaToken /> : null}
           {browser ? null : (
-            <Field label={t(SECRET_LABEL[setup.auth === 'secret_url' ? 'secret_url' : 'app_password'])} hint={connection ? t('settings.connections.secret_set') : t(setup.auth === 'secret_url' ? 'settings.connections.url_hint' : 'settings.connections.login_hint')} htmlFor="connect-secret">
+            <Field label={t(secretWords.label)} hint={t(connection ? 'settings.connections.secret_set' : secretWords.hint)} htmlFor="connect-secret">
               <Input id="connect-secret" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
             </Field>
           )}
@@ -181,7 +186,7 @@ export function ConnectDialog({
               {setup.task_source || writes ? (
                 <div className="flex flex-col gap-2">
                   {setup.task_source ? <StartCheck id="connect-task" label={t('settings.connections.start_task')} hint={rule && t(rule)} checked={task} onChange={setTask} /> : null}
-                  {writes ? <StartCheck id="connect-write" label={writeLabel(writes, setup.kind === 'messenger')} checked={write} onChange={setWrite} /> : null}
+                  {writes ? <StartCheck id="connect-write" label={writeLabel(writes, provider)} checked={write} onChange={setWrite} /> : null}
                 </div>
               ) : null}
             </>
@@ -192,9 +197,10 @@ export function ConnectDialog({
   )
 }
 
-const SECRET_LABEL = {
-  app_password: 'settings.connections.password',
-  secret_url: 'settings.connections.setup_url',
+const SECRETS = {
+  app_password: { label: 'settings.connections.password', hint: 'settings.connections.login_hint' },
+  secret_url: { label: 'settings.connections.setup_url', hint: 'settings.connections.url_hint' },
+  personal_token: { label: 'settings.connections.token', hint: 'settings.connections.token_hint' },
 } as const
 
 const shotOf = (s: SetupStep): string | undefined => SHOTS[`./shots/${s.text_key.split('.').at(-1)}.${getLang()}.png`]

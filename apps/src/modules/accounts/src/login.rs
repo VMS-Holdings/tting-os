@@ -1,4 +1,4 @@
-//! 브라우저 로그인과 따로 붙는 길: 아이디 · 비밀번호, 캘린더 주소. 저장 전에 그 값으로 끝점마다 접속해 사람을 확인한다.
+//! 브라우저 로그인과 따로 붙는 길: 아이디 · 비밀번호, 캘린더 주소, 개인 토큰. 저장 전에 그 값으로 끝점마다 접속해 사람을 확인한다.
 //! 비밀은 연결에 하나만 두고 그 연결의 계정(메일 · 캘린더)이 같이 쓴다.
 
 use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex};
@@ -7,9 +7,9 @@ use tting_task_manager_mcp::{Body, Http};
 use tting_task_manager_secrets::SecretString;
 
 use crate::flow::Env;
-use crate::names;
 use crate::providers::{self, Auth, Endpoint, Method, Provider, Setup, Transport};
 use crate::store::{self, AccountEntry, Identity, Owner, Save};
+use crate::{figma, names};
 
 const CALDAV_PRINCIPAL: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>"#;
 const SECRET_MAX: usize = 4096;
@@ -69,6 +69,7 @@ fn slot(setup: &Setup) -> Option<(&'static str, Method)> {
     match setup.auth {
         Auth::AppPassword => Some((store::PASSWORD, Method::AppPassword)),
         Auth::SecretUrl => Some((store::URL, Method::SecretUrl)),
+        Auth::PersonalToken => Some((store::OAUTH, Method::PersonalToken)),
         Auth::Browser(_) | Auth::Gh(_) | Auth::LocalApp | Auth::OwnApp => None,
     }
 }
@@ -182,7 +183,7 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
             name: name.as_deref(),
             default_name: match &server {
                 Some(s) if setup.asks_server() => names::unused(&env.cfg, &host(s)),
-                _ if !password => {
+                _ if method == Method::SecretUrl => {
                     let own = identity.name.as_deref().unwrap_or(&identity.label);
                     names::unused(&env.cfg, own)
                 }
@@ -208,9 +209,16 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         ops.extend(store::start_task(&env.cfg, n, r.endpoint.source, a.start));
     }
     let sources: Vec<&'static str> = endpoints.iter().filter_map(|r| r.endpoint.source).collect();
-    env.secrets
-        .set(&Owner::connection(&key).key(kind)?, secret)
-        .await?;
+    let secret = match method {
+        Method::PersonalToken => SecretString::new(figma::bundle(secret.expose()).to_json()),
+        _ => secret,
+    };
+    let owner = Owner::connection(&key);
+    env.secrets.set(&owner.key(kind)?, secret).await?;
+    if method == Method::PersonalToken {
+        // 앞선 버전에서 키로 만든 연결을 이어받았다
+        env.secrets.delete(&owner.key(store::TOKEN)?).await?;
+    }
     tting_task_manager_config::edit_config_file(&env.paths, None, &ops)?;
     Ok(Saved {
         connection: key,
@@ -297,10 +305,10 @@ async fn probe(
                 Transport::CalDav { .. } => probe_caldav(env.http.as_ref(), server, &c).await,
                 Transport::Ics => probe_ics(env.feeds.as_ref(), &c).await,
                 Transport::Imap { .. } => probe_imap(env.mailbox.as_ref(), server, &c).await,
-                Transport::Smtp { .. }
-                | Transport::Rest { .. }
-                | Transport::Mcp { .. }
-                | Transport::LocalApp => break,
+                Transport::Rest { .. } => {
+                    figma::identify(env.http.as_ref(), c.secret.expose()).await
+                }
+                Transport::Smtp { .. } | Transport::Mcp { .. } | Transport::LocalApp => break,
             };
             match id {
                 Ok(id) => {

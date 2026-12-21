@@ -15,6 +15,7 @@ static PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         r"lin_(?:api|oauth)_[A-Za-z0-9]{20,}",
         r"secret_[A-Za-z0-9]{40,}",
         r"ntn_[A-Za-z0-9]{40,}",
+        r"figd_[A-Za-z0-9_-]{30,}",
         r"sk-ant-[A-Za-z0-9_-]{20,}",
         r"sk-[A-Za-z0-9_-]{32,}",
         r"AKIA[0-9A-Z]{16}",
