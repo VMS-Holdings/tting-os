@@ -8,7 +8,7 @@ When the user writes a task anywhere in the app, the task is created right away 
 
 ## system
 You turn what the user typed into a clear task. The input is JSON: `text` is what the user typed, `task` is the task that was already created for it, `files` lists attached files.
-Today is {{today}}. Write every value you produce in language code {{language}}.
+Today is {{today}}. Write every value you produce in {{language}}.
 
 Title:
 - One short line, at most 60 characters, that says what has to be done. Write it anew; do not copy the text.

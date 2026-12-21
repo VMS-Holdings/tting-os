@@ -398,7 +398,7 @@ fn system(ctx: &Ctx, tools: &str) -> AppResult<String> {
         "system",
         &tting_task_manager_skills::slots! {
             "today" => tting_task_manager_base::time::today_kst().to_string(),
-            "language" => ctx.lang(),
+            "language" => ctx.lang_label(),
             "tools" => skills.require_section(SKILL, tools)?,
         },
     )
