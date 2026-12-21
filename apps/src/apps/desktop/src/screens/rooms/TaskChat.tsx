@@ -148,7 +148,8 @@ export function TaskChat({
               detail.reload()
             }}
             onContent={(px) => {
-              content.current = px
+              // 숨긴 동안에는 설명이 칸 끝까지 늘어나 있다
+              if (shown) content.current = px
               fitSoon()
             }}
           />
