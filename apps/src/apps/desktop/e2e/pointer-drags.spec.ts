@@ -31,7 +31,6 @@ test('Explorer: a tile dropped on empty space stays in that cell, and dropping i
 })
 
 test('Explorer: in the list, a row goes to the place named in the path', async ({ page }) => {
-  await page.goto(`${APP}/#/explorer?key=F-reading`)
   await page.goto(`${APP}/#/explorer`)
   const screen = page.locator('[data-screen="explorer"]')
   await screen.locator('[data-entry="task:T1004"]').dragTo(screen.locator('[data-entry="folder:F-reading"]'))

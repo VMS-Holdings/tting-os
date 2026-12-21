@@ -2,7 +2,8 @@ import { expect, type Locator, test } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const center = async (l: Locator) => {
-  await expect(l).toBeVisible()
+  // 떠 있는 입력칸 뒤에 가려지지 않게 가운데로 올린다
+  await l.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const b = (await l.boundingBox())!
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 }
@@ -74,7 +75,7 @@ test('the Requests filter on the Task screen lists the requests Today shows in M
   await page.goto(`${APP}/#/tasks?tab=requests`)
   const chip = page.locator('[data-screen="tasks"]').getByRole('button', { name: new RegExp(`Requests.*${n}`) })
   await expect(chip).toBeVisible()
-  const rows = page.frameLocator('[data-screen="tasks"] iframe').locator('[draggable="true"]')
+  const rows = page.frameLocator('[data-screen="tasks"] iframe').locator('[data-pane-drag]')
   await expect(rows).toHaveCount(n)
   await chip.click()
   await expect(rows).not.toHaveCount(n)
