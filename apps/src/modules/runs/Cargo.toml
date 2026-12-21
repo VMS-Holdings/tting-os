@@ -41,3 +41,6 @@ async-trait.workspace = true
 tting-task-manager-runs = { workspace = true, features = ["fake", "testing"] }
 tting-task-manager-db.workspace = true
 tting-task-manager-testkit.workspace = true
+proptest.workspace = true
+tting-task-manager-watch.workspace = true
+tting-task-manager-note.workspace = true

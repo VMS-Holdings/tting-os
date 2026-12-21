@@ -15,6 +15,7 @@ mod rules;
 mod schedules;
 mod schema;
 pub mod service;
+mod tidy;
 mod tools;
 pub mod transfer;
 mod triggers;
@@ -35,6 +36,9 @@ pub mod testing {
     pub use crate::rules::MAX_RESUMES;
     pub mod schedules {
         pub use crate::schedules::{SaveArgs, save, tick};
+    }
+    pub mod tidy {
+        pub use crate::tidy::{Answer, Draft, Heads, Job, Reference, Tidier, compose, drain, work};
     }
     pub mod triggers {
         pub use crate::triggers::{Feed, get_cursor, tick};
@@ -455,6 +459,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         let c = c.clone();
         async move { jobs::tick(&c, chrono::Utc::now()).await.map(|_| ()) }
     });
+    tidy::spawn(ctx.clone());
     // 자동 트리거 (runs.auto_triggers 가 켜졌을 때만 실제로 읽는다)
     let feed: Arc<dyn triggers::Feed> = Arc::new(triggers::HttpFeed::new(&ctx));
     tting_task_manager_runtime::every("runs.triggers", Duration::from_secs(60), move || {

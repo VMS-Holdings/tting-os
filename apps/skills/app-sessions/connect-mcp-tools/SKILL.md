@@ -46,13 +46,13 @@ Today's summary: counts of requests · checks · waiting, up to 20 tasks per sta
 Workspace name. Empty means the first workspace.
 
 ## create_task
-Creates a new task. First check with `search_all` whether the same work already exists. Links in the title·body automatically become watch targets.
+Creates a new task. First check with `search_all` whether the same work already exists. Links in the title·body automatically become watch targets. Do not paste the user's words as the title: write a short title and a body yourself, because the app does not tidy tasks made with this tool.
 
 ## create_task.args.title
-Title.
+A short line that says what has to be done, written anew. Do not copy the user's sentence; keep names and identifiers as written. For a memo, the memo text itself.
 
 ## create_task.args.body
-Details (optional). Secrets are masked before saving.
+Details, for a task in this order and only the parts that have content: goal, what to do, done when, what is still to decide, references, and last what the user wrote, word for word. References are links or `#<id>` that a tool really returned, each with one line on why it matters. Do not add requirements the user did not state. Secrets are masked before saving.
 
 ## create_task.args.status
 Initial state (default `todo`).

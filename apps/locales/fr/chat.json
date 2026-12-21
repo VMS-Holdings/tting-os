@@ -116,6 +116,7 @@
   "activity_move": "{from} → {to}",
   "activity_decided_date": "Reportée au {date}",
   "activity_undo": "Annulé",
+  "activity_tidy": "Mise au propre : {fields}",
   "activity_finish": "Terminée",
   "activity_delete": "Supprimée",
   "activity_by_app": "Écran de l’application",

@@ -47,9 +47,14 @@ interface Methods {
       project?: string
       /** People 의 handle */
       assignee?: string
+      /** 적은 글 그대로. 서버가 제목과 본문을 정리할 때 쓰고 본문 끝에 남긴다 */
+      text?: string
+      /** 정리할 때 참고할 첨부의 id */
+      files?: string[]
     },
     T.Item,
   ]
+  'app.tidy': [{ ref: string }, T.Item]
   'app.update': [
     { ref: string; title?: string; body?: string; priority_level?: T.Priority | ''; project?: string; due?: string | null; tags?: string[]; assignee?: string },
     T.Item,

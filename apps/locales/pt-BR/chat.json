@@ -116,6 +116,7 @@
   "activity_move": "{from} → {to}",
   "activity_decided_date": "Adiada para {date}",
   "activity_undo": "Desfeito",
+  "activity_tidy": "Organizada: {fields}",
   "activity_finish": "Concluída",
   "activity_delete": "Excluída",
   "activity_by_app": "Tela do app",

@@ -7662,6 +7662,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "chrono",
+ "proptest",
  "regex",
  "serde",
  "serde_json",
@@ -7677,6 +7678,7 @@ dependencies = [
  "tting-task-manager-knowledge",
  "tting-task-manager-mcp",
  "tting-task-manager-model",
+ "tting-task-manager-note",
  "tting-task-manager-outputs",
  "tting-task-manager-platform",
  "tting-task-manager-runs",
@@ -7687,6 +7689,7 @@ dependencies = [
  "tting-task-manager-slack",
  "tting-task-manager-testkit",
  "tting-task-manager-transfer",
+ "tting-task-manager-watch",
 ]
 
 [[package]]

@@ -116,6 +116,7 @@
   "activity_move": "{from} → {to}",
   "activity_decided_date": "{date} に延期",
   "activity_undo": "取り消し",
+  "activity_tidy": "整理: {fields}",
   "activity_finish": "完了",
   "activity_delete": "削除",
   "activity_by_app": "アプリ画面",

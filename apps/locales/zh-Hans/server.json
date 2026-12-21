@@ -300,5 +300,12 @@
   "notice.figma_waiting": "AI 写好了 {room} 的 Figma 评论。请在“今天”中确认后发布。",
   "notice.figma_not_sent": "未能在 {room} 发布 Figma 评论。评论已放回“今天”。",
   "notice.figma_uncertain": "无法确定 {room} 的 Figma 评论是否已发布。请在 Figma 中查看。",
-  "notice.account_token_ending": "{account} 的令牌将于 {date} 到期。请生成新令牌，并在 设置 → 连接 中更换。"
+  "notice.account_token_ending": "{account} 的令牌将于 {date} 到期。请生成新令牌，并在 设置 → 连接 中更换。",
+  "tidy.goal": "目标",
+  "tidy.todo": "要做的事",
+  "tidy.done": "完成标准",
+  "tidy.open": "待决定",
+  "tidy.references": "参考资料",
+  "tidy.original": "我写的原文",
+  "tidy.source": "原文"
 }

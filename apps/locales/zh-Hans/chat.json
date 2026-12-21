@@ -116,6 +116,7 @@
   "activity_move": "{from} → {to}",
   "activity_decided_date": "推迟到 {date}",
   "activity_undo": "已撤销",
+  "activity_tidy": "已整理：{fields}",
   "activity_finish": "已完成",
   "activity_delete": "已删除",
   "activity_by_app": "应用界面",
