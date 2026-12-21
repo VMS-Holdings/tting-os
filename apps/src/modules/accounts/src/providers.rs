@@ -4,7 +4,7 @@
 use serde::Serialize;
 use tting_task_manager_base::{AppError, AppResult};
 
-use crate::slack;
+use crate::{figma, slack};
 
 /// 열쇠를 얻은 방식. `ApiKey` 와 Slack 이 아닌 `MyApp` 은 앞선 버전에서 만든 연결에만 있다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -17,6 +17,7 @@ pub enum Method {
     SecretUrl,
     LocalApp,
     MyApp,
+    PersonalToken,
     ApiKey,
 }
 
@@ -30,6 +31,7 @@ impl Method {
             Method::SecretUrl => "secret_url",
             Method::LocalApp => "local_app",
             Method::MyApp => "my_app",
+            Method::PersonalToken => "personal_token",
             Method::ApiKey => "api_key",
         }
     }
@@ -184,6 +186,8 @@ pub enum Auth {
     LocalApp,
     /// 사용자가 그 서비스에 등록한 앱의 Client ID 로 여는 브라우저 로그인
     OwnApp,
+    /// 사용자가 그 서비스에서 만들어 붙여 넣는 토큰. 앱이 갱신할 수 없다
+    PersonalToken,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -360,6 +364,7 @@ pub const CALENDAR: &str = "calendar";
 pub const SECRET_URL: &str = "secret_url";
 pub const LOCAL_APP: &str = "local_app";
 pub const OWN_APP: &str = "own_app";
+pub const PERSONAL_TOKEN: &str = "personal_token";
 
 /// 보내기만 하는 계정의 소스. 수집하지 않는다.
 pub const SMTP: &str = "smtp";
@@ -606,21 +611,22 @@ pub static PROVIDERS: &[Provider] = &[
             &[],
         )],
     },
-    // 아래 둘은 등록된 앱만 브라우저 로그인을 받는다(2026-12-17 실측).
-    // https://developers.figma.com/docs/figma-mcp-server
     Provider {
-        id: "figma",
+        id: figma::PROVIDER,
         name_key: "server.provider.figma",
-        setups: &[browser(
-            &whoami(&[("whoami", "{}")]),
-            &[mcp(
-                "figma",
-                "https://mcp.figma.com/mcp",
-                &[(Cap::Read, &[])],
-            )],
-        )
-        .closed()],
+        setups: &[Setup::new(
+            PERSONAL_TOKEN,
+            Kind::Tool,
+            Auth::PersonalToken,
+            &[Endpoint {
+                source: Some(figma::PROVIDER),
+                transport: Transport::Rest { url: figma::API },
+                caps: READ_WRITE,
+            }],
+            &[],
+        )],
     },
+    // 등록된 앱만 브라우저 로그인을 받는다(2026-12-17 실측).
     Provider {
         id: "microsoft",
         name_key: "server.provider.microsoft",
@@ -1070,7 +1076,13 @@ mod tests {
         assert!(matches!(open("github").unwrap().auth, Auth::Gh(_)));
         let slack = provider("slack").unwrap().setup(None).unwrap();
         assert!(matches!(slack.auth, Auth::OwnApp));
-        for id in ["figma", "microsoft", "google"] {
+        let figma = provider("figma").unwrap();
+        assert!(matches!(
+            figma.setup(None).unwrap().auth,
+            Auth::PersonalToken
+        ));
+        assert!(figma.setup(Some(OAUTH)).is_err());
+        for id in ["microsoft", "google"] {
             assert_eq!(
                 open(id).unwrap_err().key(),
                 Some("server.error.browser_login_unsupported"),

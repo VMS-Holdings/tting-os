@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_secrets::SecretStore;
@@ -20,6 +21,8 @@ use tting_task_manager_mcp::{Body, Http};
 
 /// 만료 이만큼 전에 갱신한다.
 const MARGIN: chrono::Duration = chrono::Duration::minutes(5);
+/// 앱이 갱신할 수 없는 토큰은 만료 이만큼 전에 새로 만들라고 알린다.
+const TELL_BEFORE: chrono::Duration = chrono::Duration::days(7);
 const BACKOFF_BASE: Duration = Duration::from_secs(30);
 const BACKOFF_MAX: Duration = Duration::from_secs(30 * 60);
 
@@ -29,7 +32,7 @@ pub struct Deps<'a> {
     /// 셋업 폴더. tting 에 보내는 기기 식별값이 이 경로를 쓴다.
     pub home: &'a Path,
     /// 다시 인가해야 하는 계정이 생겼을 때 (알림).
-    pub on_reauth: &'a (dyn Fn(&str) + Send + Sync),
+    pub on_reauth: &'a (dyn Fn(&Owner) + Send + Sync),
 }
 
 #[derive(Default)]
@@ -183,21 +186,49 @@ impl Refresher {
     async fn mark_reauth(&self, d: &Deps<'_>, owner: &Owner, b: &mut TokenBundle) -> AppResult<()> {
         b.needs_reauth = true;
         store::save_bundle(d.secrets, owner, b).await?;
-        (d.on_reauth)(&owner.label);
+        (d.on_reauth)(owner);
         Ok(())
     }
 
-    /// 주기 루프: 만료가 가까운 계정을 미리 갱신한다.
-    pub async fn refresh_due(&self, d: &Deps<'_>, owners: &[Owner]) {
+    /// 주기 루프: 만료가 가까운 계정을 미리 갱신한다. 갱신할 수 없는 개인 토큰이 곧 만료되면
+    /// 그 자리와 만료 시각을 한 번 돌려준다.
+    pub async fn refresh_due(&self, d: &Deps<'_>, owners: &[Owner]) -> Vec<(Owner, DateTime<Utc>)> {
+        let mut ending = Vec::new();
         for a in owners {
-            let due = matches!(
-                store::load_bundle(d.secrets, a).await,
-                Ok(Some(b)) if !b.needs_reauth && b.refresh_token.is_some() && b.expiring_within(MARGIN)
-            );
-            if due && let Err(e) = self.access_token(d, a, None).await {
-                tracing::debug!(account = %a.label, error = %e, "scheduled refresh");
+            let Ok(Some(b)) = store::load_bundle(d.secrets, a).await else {
+                continue;
+            };
+            let personal = b.method == Method::PersonalToken.as_str();
+            let due = match personal {
+                true => b.expiring_within(chrono::Duration::zero()),
+                false => b.refresh_token.is_some() && b.expiring_within(MARGIN),
+            };
+            if b.needs_reauth {
+                continue;
+            }
+            if due {
+                if let Err(e) = self.access_token(d, a, None).await {
+                    tracing::debug!(account = %a.label, error = %e, "scheduled refresh");
+                }
+            } else if personal && b.expiring_within(TELL_BEFORE) && !b.expiry_told {
+                match self.tell_once(d, a).await {
+                    Ok(at) => ending.extend(at.map(|t| (a.clone(), t))),
+                    Err(e) => tracing::warn!(account = %a.label, error = %e, "expiry not marked"),
+                }
             }
         }
+        ending
+    }
+
+    async fn tell_once(&self, d: &Deps<'_>, owner: &Owner) -> AppResult<Option<DateTime<Utc>>> {
+        let lock = self.lock_for(owner);
+        let _g = lock.lock().await;
+        let Some(mut b) = store::load_bundle(d.secrets, owner).await? else {
+            return Ok(None);
+        };
+        b.expiry_told = true;
+        store::save_bundle(d.secrets, owner, &b).await?;
+        Ok(b.expires())
     }
 }
 

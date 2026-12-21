@@ -7,8 +7,11 @@ use serde_json::json;
 use tting_task_manager_accounts::clients::MemoryClientCache;
 use tting_task_manager_accounts::flow::Env;
 use tting_task_manager_accounts::login::{self, LoginArgs, Saved};
-use tting_task_manager_accounts::providers::{self, API_KEY, APP_PASSWORD, CALENDAR};
-use tting_task_manager_accounts::store;
+use tting_task_manager_accounts::providers::{
+    self, API_KEY, APP_PASSWORD, CALENDAR, PERSONAL_TOKEN,
+};
+use tting_task_manager_accounts::refresher::{Deps, Refresher};
+use tting_task_manager_accounts::store::{self, Owner};
 use tting_task_manager_base::AppResult;
 use tting_task_manager_config::Paths;
 use tting_task_manager_feed::LiveFeeds;
@@ -519,5 +522,93 @@ async fn the_same_account_is_never_saved_twice() {
             .await
             .as_deref(),
         Some("pw")
+    );
+}
+
+fn figma_me(id: &str) -> FakeHttp {
+    let me = json!({"id": id, "handle": "Ada", "email": "ada@acme.test"});
+    FakeHttp::default().route("GET", "api.figma.com/v1/me", me)
+}
+
+/// 개인 토큰은 키 저장소에만 있고, 새 토큰을 넣으면 같은 연결이 이어진다.
+#[tokio::test]
+async fn a_figma_token_connects_and_is_replaced() {
+    let rig = Rig::new(CONFIG);
+    let refused = json!({"__status": 401, "__body": {"status": 401, "err": "Invalid token"}});
+    let no = FakeHttp::default().route("GET", "/v1/me", refused);
+    let e = save(&rig.env(no), args("figma", PERSONAL_TOKEN, "bad")).await;
+    assert_eq!(e.unwrap_err().key(), Some("server.error.figma_token"));
+
+    let first = args("figma", PERSONAL_TOKEN, " token-one\n");
+    let saved = save(&rig.env(figma_me("77")), first).await.unwrap();
+    assert_eq!(saved.accounts, ["work_figma"]);
+    assert_eq!(saved.identity.label, "Ada · ada@acme.test");
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
+    let (c, a) = (&cfg.connections["figma"], &cfg.accounts["work_figma"]);
+    assert_eq!(
+        (c.name.as_str(), c.method.as_deref()),
+        ("Figma", Some("personal_token"))
+    );
+    assert!(store::writable(a) && store::is_task(a));
+    let text = std::fs::read_to_string(rig.paths.config_file()).unwrap();
+    assert!(!text.contains("token-one"));
+    let owner = Owner::connection("figma");
+    let load = || async {
+        let b = store::load_bundle(rig.secrets.as_ref(), &owner).await;
+        b.unwrap().unwrap()
+    };
+    let b = load().await;
+    assert_eq!(
+        (b.access_token.as_str(), b.refresh_token.clone()),
+        ("token-one", None)
+    );
+
+    let told = std::sync::Mutex::new(0);
+    let on_reauth = |_: &Owner| *told.lock().unwrap() += 1;
+    let http = FakeHttp::default();
+    let d = Deps {
+        secrets: rig.secrets.as_ref(),
+        http: &http,
+        home: &rig.paths.home,
+        on_reauth: &on_reauth,
+    };
+    let owners = [owner.clone()];
+    let tick = || async { Refresher::default().refresh_due(&d, &owners).await.len() };
+    let ends_in = |days: i64| {
+        let mut b = b.clone();
+        b.expires_at = Some((chrono::Utc::now() + chrono::Duration::days(days)).to_rfc3339());
+        let (secrets, owner) = (rig.secrets.clone(), owner.clone());
+        async move {
+            store::save_bundle(secrets.as_ref(), &owner, &b)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(tick().await, 0, "만료가 멀면 조용하다");
+    ends_in(6).await;
+    assert_eq!((tick().await, tick().await), (1, 0), "한 번만 알린다");
+    ends_in(-1).await;
+    assert_eq!((tick().await, tick().await), (0, 0));
+    assert_eq!(
+        *told.lock().unwrap(),
+        1,
+        "만료되면 다시 연결하라고 한 번 알린다"
+    );
+    assert!(load().await.needs_reauth);
+
+    let second = args("figma", PERSONAL_TOKEN, "token-two");
+    let saved = save(&rig.env(figma_me("77")), second).await.unwrap();
+    assert_eq!((saved.connection.as_str(), saved.renewed), ("figma", true));
+    let b = load().await;
+    assert_eq!(
+        (b.access_token.as_str(), b.needs_reauth),
+        ("token-two", false)
+    );
+    assert!(!b.expiring_within(chrono::Duration::days(80)));
+    let other = args("figma", PERSONAL_TOKEN, "token-three");
+    let saved = save(&rig.env(figma_me("88")), other).await.unwrap();
+    assert_eq!(
+        (saved.connection.as_str(), saved.renewed),
+        ("figma_ada", false)
     );
 }

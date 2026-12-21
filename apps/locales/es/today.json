@@ -79,5 +79,11 @@
   "turn_message_title": "¿Enviar por {service}?",
   "turn_message_to": "Para: {room}",
   "turn_message_failed": "no enviado",
-  "turn_message_uncertain": "No se sabe si el mensaje se envió. Compruébalo en la conversación de {service} y luego elimínalo aquí."
+  "turn_message_uncertain": "No se sabe si el mensaje se envió. Compruébalo en la conversación de {service} y luego elimínalo aquí.",
+  "turn_comment": "Comentario de {service}",
+  "turn_comment_title": "¿Publicar en {service}?",
+  "turn_comment_to": "En: {room}",
+  "turn_comment_post": "Publicar",
+  "turn_comment_failed": "no publicado",
+  "turn_comment_uncertain": "No se sabe si el comentario se publicó. Compruébalo en el archivo de {service} y luego elimínalo aquí."
 }

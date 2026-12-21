@@ -291,5 +291,14 @@
   "notice.slack_waiting": "AI wrote a Slack message for {room}. Check it on Today and send it yourself.",
   "notice.slack_not_sent": "The Slack message to {room} was not sent. It is back on Today.",
   "notice.slack_uncertain": "It is not clear whether the Slack message to {room} was sent. Check in Slack.",
-  "notice.agent_cli_replaced": "{cli} can’t be used right now, so work runs on {used}. See Settings → Models."
+  "notice.agent_cli_replaced": "{cli} can’t be used right now, so work runs on {used}. See Settings → Models.",
+  "error.figma_token": "Figma did not accept this token. Copy it again, or generate a new one.",
+  "error.figma_scope": "The Figma token is missing a permission. Generate a new token with all the permissions and enter it in Settings → Connections.",
+  "error.figma_busy": "Figma is limiting requests. Try again after {at}.",
+  "error.figma_busy_view": "Your Figma view seat has no file reads left. Try again after {at}.",
+  "error.figma_write_off": "Commenting on Figma is off. Turn on “Post comments” in Settings → Connections.",
+  "notice.figma_waiting": "AI wrote a Figma comment on {room}. Check it on Today and post it yourself.",
+  "notice.figma_not_sent": "The Figma comment on {room} was not posted. It is back on Today.",
+  "notice.figma_uncertain": "It is not clear whether the Figma comment on {room} was posted. Check in Figma.",
+  "notice.account_token_ending": "The token for {account} expires on {date}. Generate a new one and replace it in Settings → Connections."
 }

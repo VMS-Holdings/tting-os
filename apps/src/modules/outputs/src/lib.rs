@@ -4,6 +4,7 @@
 mod allow;
 mod deliver;
 mod feedback;
+mod figma;
 mod kakaotalk;
 mod mail;
 mod message;
@@ -18,6 +19,7 @@ mod teams;
 pub mod testing {
     pub use crate::allow::check;
     pub use crate::deliver::{Job, Route, deliver};
+    pub use crate::figma::{Note as FigmaNote, queue as queue_figma, release as release_figma};
     pub use crate::kakaotalk::{queue, release};
     pub use crate::slack::{
         Message as SlackMessage, queue as queue_slack, release as release_slack,
@@ -42,6 +44,7 @@ use tting_task_manager_mcp::{
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoticeLevel, Rpc, require_screen};
 
+pub use figma::tools as figma_tools;
 use mail::ReleaseArgs;
 pub use mail::{WaitingMail, waiting_mails};
 pub use message::{WaitingMessage, route as message_route, waiting_messages};
@@ -61,9 +64,9 @@ use rate::RateLimiter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewOutput {
-    /// `linear` | `slack` | `mail` | `kakaotalk` | `teams`
+    /// `linear` | `slack` | `mail` | `kakaotalk` | `teams` | `figma`
     pub target: String,
-    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `slack_send` · `mail_send` · `kakaotalk_send` · `teams_send`
+    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `slack_send` · `mail_send` · `kakaotalk_send` · `teams_send` · `figma_comment`
     pub kind: String,
     pub task_id: Option<String>,
     pub run_id: Option<String>,
@@ -320,7 +323,7 @@ impl Outbox {
                 all(
                     c,
                     &format!(
-                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target NOT IN ('mail', 'kakaotalk', 'teams') ORDER BY created_at LIMIT ?1"
+                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target NOT IN ('mail', 'kakaotalk', 'teams', 'figma') ORDER BY created_at LIMIT ?1"
                     ),
                     [TICK_BATCH],
                     OutputRow::from_row,
@@ -563,6 +566,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
                 teams::release(&c, app, &a.id, a._via.is_some()).await?;
             }
             slack::KIND => slack::release(&c, &a.id, a._via.is_some()).await?,
+            figma::KIND => figma::release(&c, &a.id, a._via.is_some()).await?,
             _ => {
                 release(db, &a.id).await?;
                 c.events.changed("outputs");

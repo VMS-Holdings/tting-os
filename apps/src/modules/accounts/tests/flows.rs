@@ -376,7 +376,7 @@ async fn refresh_now(r: &Rig, owner: &Owner) {
     store::save_bundle(r.store.as_ref(), owner, &b)
         .await
         .unwrap();
-    let none = |_: &str| {};
+    let none = |_: &Owner| {};
     let d = Deps {
         home: &r.env.paths.home,
         ..deps(&r.store, r.env.http.as_ref(), &none)
@@ -465,7 +465,7 @@ async fn tting_signs_in_with_the_client_document_only() {
     };
     store::save_bundle(&s, &owner, &old).await.unwrap();
     let seen = Mutex::new(Vec::<String>::new());
-    let on = |a: &str| seen.lock().unwrap().push(a.to_string());
+    let on = |o: &Owner| seen.lock().unwrap().push(o.label.clone());
     let http = FakeHttp::default();
     let e = Refresher::default()
         .access_token(&deps(&s, &http, &on), &owner, None)
@@ -756,7 +756,7 @@ fn bundle(resource: &str, token_endpoint: &str, expires_at: &str) -> TokenBundle
 fn deps<'a>(
     s: &'a MemoryStore,
     http: &'a dyn Http,
-    seen: &'a (dyn Fn(&str) + Send + Sync),
+    seen: &'a (dyn Fn(&Owner) + Send + Sync),
 ) -> Deps<'a> {
     Deps {
         secrets: s,
@@ -774,7 +774,7 @@ async fn s5_resource_mismatch_is_forbidden() {
     store::save_bundle(&s, &Owner::account("w_x"), &b)
         .await
         .unwrap();
-    let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &str| {});
+    let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &Owner| {});
     let d = deps(&s, &http, &none);
     let e = refresher
         .access_token(&d, &Owner::account("w_x"), Some("https://evil.example/mcp"))
@@ -816,7 +816,7 @@ async fn s6_concurrent_requests_refresh_once() {
     let run = || {
         let (s, r, h) = (s.clone(), refresher.clone(), http.clone());
         tokio::spawn(async move {
-            let none = |_: &str| {};
+            let none = |_: &Owner| {};
             r.access_token(&deps(&s, h.as_ref(), &none), &Owner::account("w_x"), None)
                 .await
                 .unwrap()
@@ -849,7 +849,7 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
     .await
     .unwrap();
     let seen = Mutex::new(Vec::<String>::new());
-    let on = |a: &str| seen.lock().unwrap().push(a.to_string());
+    let on = |o: &Owner| seen.lock().unwrap().push(o.label.clone());
     let (http, refresher) = (LiveHttp::default(), Refresher::default());
     let d = deps(&s, &http, &on);
     let e = refresher
@@ -909,7 +909,7 @@ async fn an_unknown_client_asks_to_sign_in_again_unless_it_is_the_current_one() 
     })
     .await;
     let s = MemoryStore::default();
-    let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &str| {});
+    let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &Owner| {});
     let d = deps(&s, &http, &none);
     for (id, client, key) in [
         (
@@ -937,7 +937,7 @@ async fn an_unknown_client_asks_to_sign_in_again_unless_it_is_the_current_one() 
     }
 }
 
-/// 시나리오 7: 스스로 등록할 길이 없거나 등록을 거절하는(Figma) 서버는 앱 등록을 권하지 않고 안 된다고 말한다.
+/// 시나리오 7: 스스로 등록할 길이 없거나 등록을 거절하는서버는 앱 등록을 권하지 않고 안 된다고 말한다.
 #[tokio::test]
 async fn s7_servers_without_self_registration() {
     let r = rig(CONFIG);
@@ -961,7 +961,7 @@ async fn s7_servers_without_self_registration() {
         json!(url),
         "넣은 주소로 말한다"
     );
-    for id in ["figma", "microsoft", "google"] {
+    for id in ["microsoft", "google"] {
         let e = Target::builtin(providers::provider(id).unwrap()).unwrap_err();
         assert_eq!(e.key(), Some(UNSUPPORTED), "{id}");
     }
@@ -1170,9 +1170,7 @@ async fn catalog_offers_only_ways_that_work() {
         let p = items.iter().find(|p| p["id"] == id).unwrap();
         p["setups"].as_array().unwrap().clone()
     };
-    for id in ["figma", "microsoft"] {
-        assert!(setups(id).is_empty(), "{id}");
-    }
+    assert!(setups("microsoft").is_empty());
     let auth = |id: &str| -> Vec<String> {
         let all = setups(id);
         all.iter()
@@ -1181,6 +1179,8 @@ async fn catalog_offers_only_ways_that_work() {
     };
     assert_eq!(auth("linear"), ["browser"]);
     assert_eq!(auth("slack"), ["own_app"]);
+    assert_eq!(auth("figma"), ["personal_token"]);
+    assert_eq!(setups("figma")[0]["task_source"], "figma");
     let slack = &setups("slack")[0];
     assert_eq!(slack["task_source"], "slack");
     assert_eq!(slack["new_app_url"], json!(slack::new_app_url()));
@@ -1208,7 +1208,7 @@ async fn catalog_offers_only_ways_that_work() {
     let e = rpc
         .call(
             "accounts.connect",
-            json!({"provider": "figma", "setup": "oauth"}),
+            json!({"provider": "microsoft", "setup": "oauth"}),
         )
         .await
         .unwrap_err();
@@ -1312,7 +1312,7 @@ async fn slack_tokens_are_renewed_until_slack_refuses() {
             )
         };
         store::save_bundle(&s, &owner, &old).await.unwrap();
-        let on = |_: &str| {};
+        let on = |_: &Owner| {};
         let got = Refresher::default()
             .access_token(&deps(&s, &http, &on), &owner, None)
             .await;
