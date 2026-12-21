@@ -131,11 +131,13 @@ export function Transcript<T extends Made>({
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
   const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, T[]>()), [blocks, outputs, renderOutput])
+  const cards = (i: number) =>
+    slots.has(i) ? <div className="flex flex-col pl-1">{slots.get(i)!.map((p) => <React.Fragment key={p.id}>{renderOutput!(p)}</React.Fragment>)}</div> : null
   // 키는 첫 줄의 순번이다: 몇 번째 묶음인지로 달면 앞이 바뀔 때 뒤의 기록이 모두 새로 그려져 스크롤이 튄다
   const withCards = (b: Block, i: number, el: React.ReactNode) => (
     <React.Fragment key={b.kind === 'steps' ? b.items[0]!.seq : b.m.seq}>
       {el}
-      {slots.has(i) ? <div className="flex flex-col pl-1">{slots.get(i)!.map((p) => <React.Fragment key={p.id}>{renderOutput!(p)}</React.Fragment>)}</div> : null}
+      {cards(i)}
     </React.Fragment>
   )
   // 지운 첨부는 지웠다고 보인다
@@ -150,6 +152,7 @@ export function Transcript<T extends Made>({
   }, [highlightSeq, found])
   return (
     <div className="flex flex-col gap-3">
+      {cards(-1)}
       {blocks.map((b, i) => withCards(b, i, (() => {
         if (b.kind === 'steps')
           return (

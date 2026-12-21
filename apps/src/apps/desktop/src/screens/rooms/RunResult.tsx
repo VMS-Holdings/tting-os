@@ -5,9 +5,10 @@ import * as React from 'react'
 import { openUrl } from '../../api'
 import type { Run } from '../../api-types'
 import { dayTime, useT } from '../../i18n'
-import { useDraft } from '../../parts/draft'
+import { useDrafts } from '../../parts/draft'
 import { openChatPath } from '../../parts/files'
 import { act } from '../../shell/data'
+import { answerText, nextBlank } from './answers'
 import { firstLine, type Report } from './blocks'
 import { useWrittenFiles } from './written-files'
 
@@ -35,11 +36,7 @@ export function RunResult({ run, report, onReplied }: { run: Run; report: Report
           </Markdown>
         </div>
       ) : null}
-      {run.questions.map((q, i) => (
-        <QuestionCard key={i} n={i + 1} question={q.question} why={q.why} assumed={q.assumed} labels={{ why: t('chat.q_why'), assumed: t('chat.q_assumed') }}>
-          {onReplied ? <Answer run={run} n={i + 1} onReplied={onReplied} /> : null}
-        </QuestionCard>
-      ))}
+      <Questions run={run} onReplied={onReplied} />
     </div>
   )
 }
@@ -47,7 +44,7 @@ export function RunResult({ run, report, onReplied }: { run: Run; report: Report
 export function PastResult({ run, report }: { run: Run; report: Report | null }) {
   const t = useT()
   const [open, setOpen] = React.useState(false)
-  const title = isDraft(run, report) ? run.draft_title : firstLine(run.summary ?? '')
+  const title = isDraft(run, report) ? run.draft_title : firstLine(run.summary ?? '') || run.questions[0]?.question
   return (
     <div data-testid="past-result" className="mt-2 min-w-0">
       <button
@@ -70,31 +67,64 @@ export function PastResult({ run, report }: { run: Run; report: Report | null })
   )
 }
 
-function Answer({ run, n, onReplied }: { run: Run; n: number; onReplied: () => void }) {
+/** 질문과 답 칸. 질문이 여럿이면 답을 모아 한 번에 보낸다 */
+function Questions({ run, onReplied }: { run: Run; onReplied?: () => void }) {
   const t = useT()
-  const [text, setText] = useDraft(`answer:${run.id}:${n}`)
+  const inputs = React.useRef<(HTMLInputElement | null)[]>([])
+  const sending = React.useRef(false)
+  const keys = run.questions.map((_, i) => `answer:${run.id}:${i + 1}`)
+  const [answers, setAnswer] = useDrafts(keys)
+  const total = answers.length
+  const written = answers.filter((a) => a.trim()).length
   const send = async () => {
-    if (!text.trim()) return
-    if (await act('runs.reply', { run: run.id, text: `Q${n}: ${text.trim()}` })) {
-      setText('')
-      toast(t('chat.answered'), { level: 'ok' })
-      onReplied()
-    }
+    const text = answerText(answers, t('chat.q_unanswered'))
+    if (!text || sending.current) return
+    sending.current = true
+    const ok = await act('runs.reply', { run: run.id, text })
+    sending.current = false
+    if (!ok) return
+    for (const k of keys) setAnswer(k, '')
+    toast(t('chat.answered'), { level: 'ok' })
+    onReplied?.()
   }
+  /** 빈칸이 남았으면 그 칸으로 간다. 일부만 보내는 것은 단추로 한다 */
+  const enter = (i: number) => {
+    const blank = nextBlank(answers, i)
+    if (blank === null) void send()
+    else inputs.current[blank]?.focus()
+  }
+  const button = (label: string) => (
+    <Button size="sm" disabled={!written} onClick={() => void send()}>
+      {label}
+    </Button>
+  )
   return (
-    <div className="flex gap-1.5">
-      <Input
-        size="sm"
-        value={text}
-        placeholder={t('chat.answer_placeholder')}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send()
-        }}
-      />
-      <Button size="sm" disabled={!text.trim()} onClick={() => void send()}>
-        {t('chat.answer')}
-      </Button>
-    </div>
+    <>
+      {run.questions.map((q, i) => (
+        <QuestionCard key={i} n={i + 1} question={q.question} why={q.why} assumed={q.assumed} labels={{ why: t('chat.q_why'), assumed: t('chat.q_assumed') }}>
+          {onReplied ? (
+            <div className="flex gap-1.5">
+              <Input
+                ref={(el) => void (inputs.current[i] = el)}
+                size="sm"
+                value={answers[i]}
+                placeholder={t('chat.answer_placeholder')}
+                onChange={(e) => setAnswer(keys[i]!, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) enter(i)
+                }}
+              />
+              {total === 1 ? button(t('chat.answer')) : null}
+            </div>
+          ) : null}
+        </QuestionCard>
+      ))}
+      {onReplied && total > 1 ? (
+        <div className="flex items-center justify-end gap-2">
+          {written && written < total ? <span className="min-w-0 text-meta text-ink2">{t('chat.answers_blank')}</span> : null}
+          {button(t('chat.send_answers', { n: written, total }))}
+        </div>
+      ) : null}
+    </>
   )
 }

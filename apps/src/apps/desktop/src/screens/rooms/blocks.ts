@@ -32,6 +32,9 @@ export interface Made {
   seq: number | null
 }
 
+/** 받아 온 기록보다 앞. 말의 순번은 1 부터다 */
+export const FRONT = 0
+
 /** 마크다운 글의 첫 줄을 한 줄 제목으로 */
 export const firstLine = (md: string): string =>
   (md.split('\n').find((l) => l.trim()) ?? '')
@@ -40,7 +43,9 @@ export const firstLine = (md: string): string =>
     .replace(/\*\*|__|`/g, '')
     .trim()
 
-const REPORTS = ['run_draft', 'run_pr', 'run_done']
+const REPORTS = ['run_draft', 'run_pr', 'run_done', 'run_ask']
+const isReport = (m: Message) => m.role === 'tool' && REPORTS.includes(stepOf(m).name)
+const askedAfter = (lines: readonly Message[], seq: number) => lines.some((m) => m.role === 'user' && m.seq > seq)
 
 /** Run 이 마지막으로 낸 결과 */
 export interface Report {
@@ -53,7 +58,7 @@ export interface Report {
 }
 
 export function lastReport(lines: readonly Message[]): Report | null {
-  const reports = lines.filter((x) => x.role === 'tool' && REPORTS.includes(stepOf(x).name) && !stepOf(x).error)
+  const reports = lines.filter((x) => isReport(x) && !stepOf(x).error)
   const m = reports.at(-1)
   if (!m) return null
   const asked = lines.findLast((x) => x.role === 'user' && x.seq < m.seq)?.seq ?? 0
@@ -61,21 +66,40 @@ export function lastReport(lines: readonly Message[]): Report | null {
     seq: m.seq,
     at: m.at,
     draft: reports.some((x) => x.seq > asked && stepOf(x).name === 'run_draft'),
-    past: lines.some((x) => x.role === 'user' && x.seq > m.seq),
+    past: askedAfter(lines, m.seq),
   }
 }
 
-/** 결과물 카드 자리: 그 파일을 쓴 단계 뒤 첫 답 아래, 답보다 내 말이 먼저 왔으면 그 단계 묶음 아래, 순번을 모르면 맨 끝 */
+/** 결과가 나온 자리와, 그 뒤에 새로 시켰는지. 결과를 남기고도 실패로 적힌 보고가 있어 그것도 자리로 본다.
+ *  받아 온 기록에 보고가 없으면 맨 앞이고, 앞줄이 잘린 기록이면 그 앞에서 나온 지난 결과다 */
+export function resultPlace(lines: readonly Message[]): { seq: number; past: boolean } {
+  const seq = (lastReport(lines) ?? lines.findLast(isReport))?.seq
+  return seq === undefined ? { seq: FRONT, past: (lines[0]?.seq ?? 1) > 1 } : { seq, past: askedAfter(lines, seq) }
+}
+
+/** 순번을 모르는 파일의 자리를 만든 때로 찾는다. 그 뒤에 새로 시킨 말이 없으면 null(맨 끝) */
+export function seqAt(lines: readonly Message[], made: string): number | null {
+  const at = Date.parse(made)
+  if (!lines.some((m) => m.role === 'user' && Date.parse(m.at) > at)) return null
+  return lines.findLast((m) => Date.parse(m.at) <= at)?.seq ?? FRONT
+}
+
+/** 카드 자리(그 번째 덩이 아래, -1 은 맨 앞): 그 단계 뒤 첫 답 아래, 답보다 내 말이 먼저 왔으면 그 단계를 품은 덩이 아래, 순번을 모르면 맨 끝 */
 export function cardSlots<T extends Made>(blocks: Block[], outputs: readonly T[]): Map<number, T[]> {
   const out = new Map<number, T[]>()
   const put = (i: number, p: T) => out.set(i, [...(out.get(i) ?? []), p])
   for (const p of outputs) {
     const seq = p.seq
+    if (seq === FRONT) {
+      put(-1, p)
+      continue
+    }
     let at = blocks.length - 1
     if (seq !== null) {
       const after = (roles: string[]) => blocks.findIndex((b) => b.kind === 'msg' && roles.includes(b.m.role) && b.m.seq > seq)
       const answer = after(['assistant'])
-      const step = blocks.findIndex((b) => b.kind === 'steps' && b.items.some((m) => m.seq === seq))
+      // 서브에이전트 안의 단계는 덩이에 없어서 순번으로 품은 덩이를 찾는다
+      const step = blocks.findLastIndex((b) => (b.kind === 'steps' ? b.items[0]! : b.m).seq <= seq)
       at = step >= 0 && after(['assistant', 'user']) !== answer ? step : answer >= 0 ? answer : step >= 0 ? step : at
     }
     if (at >= 0) put(at, p)
