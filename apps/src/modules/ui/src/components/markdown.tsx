@@ -31,6 +31,9 @@ const safeHref = (href: string | undefined) => (href && /^(https?:|mailto:|#|\.{
 
 export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText, lines }: MarkdownProps) {
   const at = (node: Positioned) => (lines ? linesOf(node) : {})
+  // 부르는 쪽이 함수를 그릴 때마다 새로 만들어도 부품은 그대로다: 부품이 바뀌면 글 전체가 새로 그려져 스크롤이 튄다
+  const link = React.useRef(onLink)
+  link.current = onLink
   const components: Components = React.useMemo(
     () => ({
       a: ({ href, children: c }) => {
@@ -41,7 +44,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
             onClick={(e) => {
               if (!h) return
               e.preventDefault()
-              if (onLink) onLink(h)
+              if (link.current) link.current(h)
               else if (/^https?:/.test(h)) window.open(h, '_blank', 'noopener')
             }}
             className="cursor-pointer text-ink underline decoration-accent underline-offset-4 hover:decoration-2"
@@ -95,7 +98,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
         : {}),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onLink, resolveImage, renderImage, lines],
+    [resolveImage, renderImage, lines],
   )
   return (
     <div
