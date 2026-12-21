@@ -1,5 +1,5 @@
 // 플러그인 iframe 과 셸 사이의 postMessage 다리. 플러그인은 칸 안만 그리고, 메뉴 · 확인 창 · 끌기 미리보기는 셸이 그린다.
-import { AlertDialog, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-task-manager/ui'
+import { AlertDialog, cn, type DragPoint, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, type PaneDrag, pluginTokensCss, remoteDrag, toast } from '@tting-task-manager/ui'
 import { FileUp } from 'lucide-react'
 import * as React from 'react'
 import { call, CallError, dropFile, errorText, liveBrowser, openUrl, pluginErrorText } from '../api'
@@ -8,7 +8,7 @@ import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
 import { holdFromFrame } from '../shell/hold'
 import { closeTurn } from './closed-turns'
-import { setPluginDrag, useFileDrag } from './plugin-drag'
+import { PLUGIN_TASK, setPluginDrag, useFileDrag } from './plugin-drag'
 import type { SlotViewsApi } from './slot-views'
 import { FrameLink } from './post-message'
 import { eventScope, frameSrc, isShellKey } from '../screens/plugins/model'
@@ -89,6 +89,9 @@ export function PluginFrame({
   const [menu, setMenu] = React.useState<MenuAsk | null>(null)
   const [confirm, setConfirm] = React.useState<ConfirmAsk | null>(null)
   const [drag, setDrag] = React.useState<{ label: string; x: number; y: number } | null>(null)
+  /** 칸이 자리를 알려 주는 끌기 (`drag_move`). 브라우저의 끌어 놓기를 쓰는 칸은 보내지 않는다 */
+  const moving = React.useRef<PaneDrag | null>(null)
+  React.useEffect(() => () => void (moving.current && remoteDrag.end(null)), [])
   const src = frameSrc(info, settings?.platform, liveBrowser)
   const ctxRef = React.useRef(context)
   ctxRef.current = context
@@ -169,6 +172,10 @@ export function PluginFrame({
   }
 
   React.useEffect(() => {
+    const inShell = (m: Record<string, unknown>): DragPoint | null => {
+      const r = ref.current?.getBoundingClientRect()
+      return r && typeof m.x === 'number' && typeof m.y === 'number' ? { x: r.left + m.x, y: r.top + m.y } : null
+    }
     handle.current = (m) => {
       if (!ref.current) return
       switch (m.kind) {
@@ -225,10 +232,19 @@ export function PluginFrame({
         case 'drag_start': {
           const label = clip(m.label)
           setDrag({ label, x: -1, y: -1 })
-          setPluginDrag({ plugin: info.id, label, ref: typeof m.ref === 'string' ? m.ref : null })
+          const task = typeof m.ref === 'string' ? m.ref : null
+          setPluginDrag({ plugin: info.id, label, ref: task })
+          moving.current = { open: `${PLUGIN_TASK}${task ?? ''}`, title: label }
+          break
+        }
+        case 'drag_move': {
+          const point = inShell(m)
+          if (moving.current && point) remoteDrag.move(moving.current, point)
           break
         }
         case 'drag_end':
+          remoteDrag.end(moving.current ? inShell(m) : null)
+          moving.current = null
           setDrag(null)
           setPluginDrag(null)
           break
@@ -288,15 +304,17 @@ export function PluginFrame({
   // 끌기가 칸 밖으로 나가면 셸이 미리보기를 그린다.
   React.useEffect(() => {
     if (!drag) return
+    // 자리를 알려 주는 칸은 끝도 스스로 알린다
+    const lost = () => (moving.current && remoteDrag.end(null), (moving.current = null), end())
     const move = (e: DragEvent) => setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY } : d))
     const end = () => (setDrag(null), setPluginDrag(null))
     // 끄는 동안에는 pointermove 가 오지 않는다. 오면 칸이 끝을 알리지 못한 끌기다
     const ends = ['drop', 'dragend', 'pointermove'] as const
     window.addEventListener('dragover', move)
-    for (const k of ends) window.addEventListener(k, end)
+    for (const k of ends) window.addEventListener(k, lost)
     return () => {
       window.removeEventListener('dragover', move)
-      for (const k of ends) window.removeEventListener(k, end)
+      for (const k of ends) window.removeEventListener(k, lost)
     }
   }, [drag])
 

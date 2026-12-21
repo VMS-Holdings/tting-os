@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DragTabs } from '../src/components/tabs'
-import { type DropZone, endPaneDrag, type PaneDrag, paneDragProps, usePaneDrag, usePaneDrop } from '../src/lib/pane-drag'
+import { type DropZone, endPaneDrag, type PaneDrag, paneDragProps, remoteDrag, usePaneDrag, usePaneDrop, watchPaneDrag } from '../src/lib/pane-drag'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -83,7 +83,7 @@ describe('끌어서 칸에 놓기', () => {
     expect(ghost()?.style.transform).toContain('translate(494px, 214px)')
 
     pointer(window, 'pointerup', 480, 200)
-    expect(got).toHaveBeenCalledWith('right', { open: 'files:S1', title: 'report.md', hint: 'Drop on a pane', detail: 'F2' })
+    expect(got).toHaveBeenCalledWith('right', { open: 'files:S1', title: 'report.md', hint: 'Drop on a pane', detail: 'F2' }, { x: 480, y: 200 })
     expect(seen.open).toBeUndefined()
     expect(ghost()).toBeNull()
     expect(q('target').dataset.zone).toBeUndefined()
@@ -181,6 +181,137 @@ describe('끌어서 칸에 놓기', () => {
     pointer(window, 'pointermove', 60, 60)
     expect(seen.open).toBe('run:R1')
     pointer(window, 'pointerup', 60, 60)
+  })
+})
+
+describe('끌다가 그만두기', () => {
+  it('Esc 로 그만둔 뒤 마우스를 뗄 때의 click 도 삼키고, 다음에 누른 click 은 그대로 둔다', () => {
+    const click = vi.fn()
+    act(() => root.render(<div data-testid="card" onClick={click} {...paneDragProps('card:T1', { title: 'A task' })} />))
+    pointer(q('card'), 'pointerdown', 10, 10)
+    pointer(window, 'pointermove', 60, 60)
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    act(() => void vi.advanceTimersByTime(500))
+    pointer(window, 'pointerup', 60, 60)
+    act(() => q('card').click())
+    expect(click).not.toHaveBeenCalled()
+
+    act(() => void vi.runAllTimers())
+    pointer(q('card'), 'pointerdown', 10, 10)
+    pointer(window, 'pointerup', 10, 10)
+    act(() => q('card').click())
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('자리의 이름을 스스로 정하는 놓을 곳', () => {
+  function Named({ got, into }: { got: (zone: string, d: PaneDrag, at: { x: number; y: number }) => void; into: (d: PaneDrag) => boolean }) {
+    const { ref, zone } = usePaneDrop<HTMLDivElement>(true, got, (at, d) => (into(d) ? `row${Math.floor(at.y / 100)}` : null))
+    return (
+      <div ref={ref} data-testid="outer" data-zone={zone ?? undefined}>
+        <Target got={() => {}} />
+      </div>
+    )
+  }
+
+  it('이름과 놓은 자리를 전하고, 받지 않으면 바깥의 놓을 곳이 답한다', () => {
+    const got = vi.fn()
+    act(() =>
+      root.render(
+        <>
+          <div data-testid="card" {...paneDragProps('note:a', { title: 'A' })} />
+          <Named got={got} into={(d) => d.open.startsWith('note:')} />
+        </>,
+      ),
+    )
+    pointer(q('card'), 'pointerdown', 10, 10)
+    under = q('outer')
+    pointer(window, 'pointermove', 50, 250)
+    expect(q('outer').dataset.zone).toBe('row2')
+    pointer(window, 'pointermove', 50, 350)
+    expect(q('outer').dataset.zone).toBe('row3')
+    pointer(window, 'pointerup', 50, 350)
+    expect(got).toHaveBeenCalledWith('row3', { open: 'note:a', title: 'A' }, { x: 50, y: 350 })
+  })
+
+  it('받지 않는 것을 끌면 아무 자리도 켜지지 않는다', () => {
+    const got = vi.fn()
+    act(() =>
+      root.render(
+        <>
+          <div data-testid="card" {...paneDragProps('chat:S1', { title: 'A' })} />
+          <Named got={got} into={(d) => d.open.startsWith('note:')} />
+        </>,
+      ),
+    )
+    pointer(q('card'), 'pointerdown', 10, 10)
+    under = q('outer')
+    pointer(window, 'pointermove', 50, 250)
+    expect(q('outer').dataset.zone).toBeUndefined()
+    pointer(window, 'pointerup', 50, 250)
+    expect(got).not.toHaveBeenCalled()
+  })
+
+  it('스크롤되는 곳의 끝에 마우스를 두면 가만히 있어도 그쪽으로 흐른다', () => {
+    act(() =>
+      root.render(
+        <>
+          <div data-testid="card" {...paneDragProps('note:a', { title: 'A' })} />
+          <div data-testid="list" style={{ overflowY: 'auto' }} />
+        </>,
+      ),
+    )
+    const list = q('list')
+    Object.defineProperties(list, { scrollHeight: { value: 1000 }, clientHeight: { value: 200 } })
+    list.getBoundingClientRect = () => ({ left: 0, right: 100, top: 0, bottom: 200 }) as DOMRect
+    under = list
+    pointer(q('card'), 'pointerdown', 10, 10)
+    pointer(window, 'pointermove', 50, 100)
+    act(() => void vi.advanceTimersByTime(200))
+    expect(list.scrollTop).toBe(0)
+    pointer(window, 'pointermove', 50, 195)
+    act(() => void vi.advanceTimersByTime(200))
+    const down = list.scrollTop
+    expect(down).toBeGreaterThan(20)
+    pointer(window, 'pointerup', 50, 195)
+    act(() => void vi.advanceTimersByTime(200))
+    expect(list.scrollTop).toBe(down)
+  })
+})
+
+describe('다른 문서와 잇는 끌기', () => {
+  it('바깥에서 온 자리로 놓을 곳을 찾고, 자리 없이 끝나면 놓지 않는다', () => {
+    const got = vi.fn()
+    act(() => root.render(<Target got={got} />))
+    under = q('target')
+    const d = { open: 'plugin-task:T1', title: 'A task' }
+    act(() => remoteDrag.move(d, { x: 5, y: 5 }))
+    expect(ghost()?.textContent).toBe('A task')
+    expect(q('target').dataset.zone).toBe('center')
+    act(() => remoteDrag.end(null))
+    expect(ghost()).toBeNull()
+    expect(got).not.toHaveBeenCalled()
+
+    act(() => remoteDrag.move(d, { x: 5, y: 5 }))
+    act(() => remoteDrag.end({ x: 6, y: 6 }))
+    expect(got).toHaveBeenCalledWith('center', d, { x: 6, y: 6 })
+  })
+
+  it('보는 쪽은 자리를 이어 받고, 떼어서 끝난 것과 그만둔 것을 가른다', () => {
+    const seen = vi.fn()
+    const off = watchPaneDrag(seen)
+    act(() => root.render(<div data-testid="card" {...paneDragProps('card:T1', { detail: 'T1' })} />))
+    pointer(q('card'), 'pointerdown', 10, 10)
+    pointer(window, 'pointermove', 40, 50)
+    expect(seen).toHaveBeenLastCalledWith({ open: 'card:T1', detail: 'T1' }, { x: 40, y: 50 })
+    pointer(window, 'pointerup', 41, 51)
+    expect(seen).toHaveBeenLastCalledWith(null, { x: 41, y: 51 })
+
+    pointer(q('card'), 'pointerdown', 10, 10)
+    pointer(window, 'pointermove', 40, 50)
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    expect(seen).toHaveBeenLastCalledWith(null, null)
+    off()
   })
 })
 

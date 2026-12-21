@@ -8,6 +8,9 @@ export interface PluginDrag {
   ref: string | null
 }
 
+/** 칸이 자리를 알려 주는 끌기를 셸의 놓을 곳이 알아보는 이름 */
+export const PLUGIN_TASK = 'plugin-task:'
+
 const FILE_DRAG_IDLE_MS = 400
 
 let drag: PluginDrag | null = null

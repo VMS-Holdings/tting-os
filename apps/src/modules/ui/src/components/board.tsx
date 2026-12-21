@@ -1,9 +1,12 @@
-// 칸반 보드 · 칸 · 카드와 타임라인 줄. 끌어 놓기는 HTML5 DnD.
+// 칸반 보드 · 칸 · 카드와 타임라인 줄. 카드 끌기는 lib/pane-drag.ts 의 포인터 끌기다.
 import * as React from 'react'
 import { cn } from '../lib/cn'
+import { paneDragProps, type PaneDragProps, usePaneDragging, usePaneDrop } from '../lib/pane-drag'
 import { Dot, type Tone } from './basics'
 
-const DRAG_MIME = 'application/x-tting-task-manager-ref'
+const CARD = 'card:'
+/** 보드의 칸에 놓을 수 있는 카드 · 줄에 붙이는 속성. 이름을 주지 않으면 끌려 가는 카드를 그리지 않는다 */
+export const cardDragProps = (ref: string, title?: string): PaneDragProps => paneDragProps(CARD + ref, { title, detail: ref })
 
 /** 칸 머리 + 카드당 높이로 정한 보드 높이 범위. 빈 보드가 화면을 다 차지하지 않고, 넘치면 칸 안에서 스크롤한다. */
 const BOARD_MIN_H = 160
@@ -43,32 +46,17 @@ export function KanbanColumn({
   underFloat?: boolean
   className?: string
 }) {
-  const [over, setOver] = React.useState(false)
+  const { ref, zone } = usePaneDrop<HTMLElement>(!!onDropRef, (_zone, d) => onDropRef?.(d.open.slice(CARD.length)), (_at, d) => (d.open.startsWith(CARD) ? 'column' : null))
+  const over = zone !== null
   const hasChildren = React.Children.count(children) > 0
   return (
     <section
+      ref={ref}
       className={cn(
         'flex min-h-0 min-w-0 flex-col rounded-lg border bg-tertiary transition-colors',
         over ? 'border-ring bg-selected' : 'border-transparent',
         className,
       )}
-      onDragOver={(e) => {
-        if (!onDropRef || !e.dataTransfer.types.includes(DRAG_MIME)) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'move'
-        if (!over) setOver(true)
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false)
-      }}
-      onDrop={(e) => {
-        setOver(false)
-        const ref = e.dataTransfer.getData(DRAG_MIME)
-        if (ref && onDropRef) {
-          e.preventDefault()
-          onDropRef(ref)
-        }
-      }}
     >
       <header className="flex h-8 shrink-0 items-center gap-2 px-2.5">
         {tone ? <Dot tone={tone} /> : null}
@@ -97,13 +85,9 @@ export function KanbanCard({
   className,
   children,
   onKeyDown,
-  onDragStart,
-  onDragEnd,
   ...p
-}: Omit<React.ComponentProps<'div'>, 'title' | 'onDragStart' | 'onDragEnd'> & {
-  /** 카드 끌기가 시작될 때 (끌기 자료는 이미 실렸다) */
-  onDragStart?: () => void
-  onDragEnd?: () => void
+}: Omit<React.ComponentProps<'div'>, 'title'> & {
+  /** 다른 칸으로 끌 수 있다 (`KanbanColumn` 의 `onDropRef` 가 받는 값) */
   dragRef?: string
   title: React.ReactNode
   /** 제목 아래 한 줄 (출처 · 기한 · 담당) */
@@ -116,23 +100,12 @@ export function KanbanCard({
   selected?: boolean
   dimmed?: boolean
 }) {
-  const [dragging, setDragging] = React.useState(false)
+  const dragging = usePaneDragging() === (dragRef && CARD + dragRef)
   return (
     <div
       role="button"
       tabIndex={0}
-      draggable={!!dragRef}
-      onDragStart={(e) => {
-        if (!dragRef) return
-        e.dataTransfer.setData(DRAG_MIME, dragRef)
-        e.dataTransfer.effectAllowed = 'move'
-        setDragging(true)
-        onDragStart?.()
-      }}
-      onDragEnd={() => {
-        setDragging(false)
-        onDragEnd?.()
-      }}
+      {...(dragRef ? cardDragProps(dragRef) : null)}
       onKeyDown={(e) => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
           e.preventDefault()
