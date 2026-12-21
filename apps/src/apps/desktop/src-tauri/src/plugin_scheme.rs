@@ -1,5 +1,5 @@
 //! `tting-task-manager-plugin://<id>/<path>` — 플러그인 정적 UI. 플러그인마다 출처가 따로라 앱 렌더러 · 서버 RPC 에 닿지 못한다.
-//! Windows WebView2 는 `http://tting-task-manager-plugin.localhost/<id>/<path>` 로 들어온다.
+//! Windows WebView2 는 `http://tting-task-manager-plugin.localhost/<id>/<path>` 를 열고, wry 가 `tting-task-manager-plugin://localhost/<id>/<path>` 로 바꿔 넘긴다.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -9,6 +9,10 @@ use tauri::{Manager, UriSchemeContext, UriSchemeResponder};
 use crate::rpc::Api;
 
 pub(crate) const SCHEME: &str = "tting-task-manager-plugin";
+
+/// Windows 는 이 칸에도 앱을 부르는 다리를 넣는다. Tauri 가 스스로 답하는 명령(`plugin:…`)은 `guard` 를 지나지 않아, `ipc.localhost` 로 가는 길을 여기서 막는다.
+const CSP: &str = "connect-src 'self' data: blob: https: wss: \
+     http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*";
 
 pub(crate) fn handle<R: tauri::Runtime>(
     ctx: UriSchemeContext<'_, R>,
@@ -25,7 +29,7 @@ pub(crate) fn handle<R: tauri::Runtime>(
 pub(crate) fn split(uri: &tauri::http::Uri) -> Option<(String, String)> {
     let host = uri.host()?;
     let path = uri.path().trim_start_matches('/');
-    let (id, rest) = if host == format!("{SCHEME}.localhost") {
+    let (id, rest) = if host == "localhost" {
         let (id, rest) = path.split_once('/').unwrap_or((path, ""));
         (id.to_string(), rest.to_string())
     } else {
@@ -80,6 +84,7 @@ fn reply(status: StatusCode, ct: &str, body: Vec<u8>) -> Response<Vec<u8>> {
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, ct)
+        .header(header::CONTENT_SECURITY_POLICY, CSP)
         .header(header::CACHE_CONTROL, "no-store")
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .body(body)
@@ -116,12 +121,28 @@ mod tests {
             .parse()
             .unwrap();
         assert_eq!(split(&u), Some(("hello".into(), "index.html".into())));
-        let u: tauri::http::Uri = "http://tting-task-manager-plugin.localhost/hello/a/b.js"
+        let u: tauri::http::Uri = "tting-task-manager-plugin://localhost/hello/a/b.js?v=0.1.1"
             .parse()
             .unwrap();
         assert_eq!(split(&u), Some(("hello".into(), "a/b.js".into())));
         let u: tauri::http::Uri = "tting-task-manager-plugin://Evil/x".parse().unwrap();
         assert_eq!(split(&u), None);
+    }
+
+    /// 스크립트도 같은 답을 받아야 worker 에서 돌아가지 못한다.
+    #[test]
+    fn a_plugin_screen_cannot_reach_the_bridge() {
+        for ct in ["text/html; charset=utf-8", "text/javascript; charset=utf-8"] {
+            let r = reply(StatusCode::OK, ct, Vec::new());
+            let csp = r.headers()[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap();
+            let hosts: Vec<&str> = csp.split_whitespace().skip(1).collect();
+            assert!(csp.starts_with("connect-src "), "{csp}");
+            for open in ["*", "http:", "ipc:", "http://*", "http://*.localhost"] {
+                assert!(!hosts.contains(&open), "{open} in {csp}");
+            }
+        }
     }
 
     #[test]
