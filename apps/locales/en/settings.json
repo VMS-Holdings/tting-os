@@ -321,6 +321,7 @@
   "connections.no_browser_login": "Browser sign-in is not supported yet",
   "connections.step.two_step": "Turn on 2-step verification for your {service} account.",
   "connections.step.app_password": "Create an app password and enter it below. Your normal password does not work.",
+  "connections.step.naver_app_password": "In Naver ID, open “Security”, then “Manage 2-Step Verification”. Generate a password under “Application Password” and enter it below. Your normal password does not work.",
   "connections.step.imap_on": "In {service} settings, turn on IMAP/SMTP.",
   "connections.step.gh_install": "{service} signs in through its official command-line tool, gh. Install it, then check again.",
   "connections.step.app_password_if_two_step": "If you use 2-step verification, create an app password and enter it below.",

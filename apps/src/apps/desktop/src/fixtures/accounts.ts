@@ -70,8 +70,8 @@ const PROVIDERS = [
     address('google_calendar', [step('google_ics_open', 'https://calendar.google.com/calendar/u/0/r/settings'), step('google_ics')]),
   ]),
   provider('naver', [
-    mail('naver_email', ['naver.com'], 'imap.naver.com:993', 'smtp.naver.com:465', [step('imap_on', 'https://mail.naver.com/'), step('app_password', NAVER_SECURITY)]),
-    setup('calendar', 'app_password', 'naver_calendar', [['caldav', 'cal_dav', CAL, 'https://caldav.calendar.naver.com']], { id: 'calendar', steps: [step('app_password', NAVER_SECURITY)] }),
+    mail('naver_email', ['naver.com'], 'imap.naver.com:993', 'smtp.naver.com:465', [step('imap_on', 'https://mail.naver.com/'), step('two_step'), step('naver_app_password', NAVER_SECURITY)]),
+    setup('calendar', 'app_password', 'naver_calendar', [['caldav', 'cal_dav', CAL, 'https://caldav.calendar.naver.com']], { id: 'calendar', steps: [step('two_step'), step('naver_app_password', NAVER_SECURITY)] }),
   ]),
   provider('icloud', [mail('icloud', ['icloud.com', 'me.com'], 'imap.mail.me.com:993', 'smtp.mail.me.com:587', [step('app_password', 'https://account.apple.com')])]),
   ...[

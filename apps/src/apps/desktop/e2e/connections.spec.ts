@@ -116,6 +116,38 @@ test('Naver mail and calendar ask for the email address, and another CalDAV serv
   await expect(other.getByLabel('Email address')).toHaveCount(0)
 })
 
+test('Naver mail and calendar say where in Naver ID the app password is made, and other services keep the shared step', async ({ page }) => {
+  const NAVER = 'In Naver ID, open “Security”, then “Manage 2-Step Verification”. Generate a password under “Application Password” and enter it below.'
+  const SHARED = 'Create an app password and enter it below.'
+  // 바깥 페이지는 열지 않고 주소만 적어 둔다
+  await page.addInitScript(() => {
+    const w = window as unknown as { opened: string[] }
+    w.opened = []
+    window.open = (url) => (w.opened.push(String(url)), null)
+  })
+  for (const [id, name] of [
+    ['naver.mail', 'Connect Naver Email'],
+    ['naver.calendar', 'Connect Naver Calendar'],
+  ] as const) {
+    const dialog = await open(page, id, name)
+    const last = dialog.getByRole('listitem').last()
+    await expect(last).toContainText(NAVER)
+    await expect(dialog).not.toContainText(SHARED)
+    await last.getByRole('button').click()
+    expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened.at(-1))).toBe('https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity')
+    await page.keyboard.press('Escape')
+  }
+
+  // 메일 창에서 주소로 서비스를 바꾸면 안내도 그 서비스의 것으로 바뀐다
+  const mail = await open(page, 'mail', 'Connect Email')
+  const address = mail.getByLabel('Email address')
+  await address.fill('alex@naver.com')
+  await expect(mail.getByRole('listitem').last()).toContainText(NAVER)
+  await address.fill('alex@gmail.com')
+  await expect(mail.getByRole('listitem').last()).toContainText(SHARED)
+  await expect(mail).not.toContainText('Naver ID')
+})
+
 test('Google Calendar shows where its secret address is', async ({ page }) => {
   const dialog = await open(page, 'google.calendar', 'Connect Google Calendar')
   await expect(dialog.getByRole('listitem')).toHaveCount(2)

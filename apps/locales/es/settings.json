@@ -321,6 +321,7 @@
   "connections.no_browser_login": "Aún no admite el inicio de sesión en el navegador",
   "connections.step.two_step": "Activa la verificación en dos pasos en tu cuenta de {service}.",
   "connections.step.app_password": "Crea una contraseña de aplicación y escríbela abajo. Tu contraseña habitual no funciona.",
+  "connections.step.naver_app_password": "En Naver ID, abre «Security» y luego «Manage 2-Step Verification». Genera una contraseña en «Application Password» y escríbela abajo. Tu contraseña habitual no funciona.",
   "connections.step.imap_on": "Activa IMAP/SMTP en la configuración de {service}.",
   "connections.step.gh_install": "{service} inicia sesión con su herramienta oficial de línea de comandos, gh. Instálala y comprueba de nuevo.",
   "connections.step.app_password_if_two_step": "Si usas la verificación en dos pasos, crea una contraseña de aplicación y escríbela abajo.",

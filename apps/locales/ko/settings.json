@@ -321,6 +321,7 @@
   "connections.no_browser_login": "아직 브라우저 로그인을 지원하지 않음",
   "connections.step.two_step": "{service} 계정의 2단계 인증을 켜세요.",
   "connections.step.app_password": "앱 비밀번호를 만들어 아래에 넣으세요. 평소 비밀번호로는 연결되지 않습니다.",
+  "connections.step.naver_app_password": "네이버ID 의 「보안설정」에서 「2단계 인증 관리」를 열고, 「애플리케이션 비밀번호 관리」에서 비밀번호를 만들어 아래에 넣으세요. 평소 비밀번호로는 연결되지 않습니다.",
   "connections.step.imap_on": "{service} 설정에서 IMAP/SMTP 사용을 켜세요.",
   "connections.step.gh_install": "{service} 는 공식 명령줄 도구 gh 로 로그인합니다. 설치한 뒤 다시 확인하세요.",
   "connections.step.app_password_if_two_step": "2단계 인증을 쓰고 있으면 앱 비밀번호를 만들어 아래에 넣으세요.",

@@ -321,6 +321,7 @@
   "connections.no_browser_login": "Connexion par navigateur pas encore prise en charge",
   "connections.step.two_step": "Activez la validation en deux étapes pour votre compte {service}.",
   "connections.step.app_password": "Créez un mot de passe d’application et saisissez-le ci-dessous. Votre mot de passe habituel ne fonctionne pas.",
+  "connections.step.naver_app_password": "Dans Naver ID, ouvrez « Security », puis « Manage 2-Step Verification ». Générez un mot de passe sous « Application Password » et saisissez-le ci-dessous. Votre mot de passe habituel ne fonctionne pas.",
   "connections.step.imap_on": "Activez IMAP/SMTP dans les réglages de {service}.",
   "connections.step.gh_install": "{service} se connecte avec son outil officiel en ligne de commande, gh. Installez-le, puis vérifiez à nouveau.",
   "connections.step.app_password_if_two_step": "Si vous utilisez la validation en deux étapes, créez un mot de passe d’application et saisissez-le ci-dessous.",
