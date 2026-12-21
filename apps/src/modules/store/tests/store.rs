@@ -554,3 +554,52 @@ async fn mails_rpc_searches_heads_or_everything() {
     assert_eq!(found(json!({"q": "견적", "heads": true})).await, ["m1"]);
     assert_eq!(found(json!({"q": "mina", "heads": true})).await, ["m1"]);
 }
+
+/// 자동 메일 가운데 Notion 이 알린 것만 보인다.
+#[tokio::test]
+async fn notion_notices_stay_among_the_mails_people_sent() {
+    let (_t, store) = memory().await;
+    for (sid, title, from) in [
+        (
+            "call",
+            "Bob mentioned you in Weekly",
+            "notify@mail.notion.com",
+        ),
+        (
+            "digest",
+            "Bob and 2 others made updates in Acme",
+            "notify@mail.notion.so",
+        ),
+        ("pick", "For you in Acme: Weekly", "notify@mail.notion.com"),
+        (
+            "popular",
+            "Trending in Acme: Weekly",
+            "notify@mail.notion.com",
+        ),
+        ("promo", "Introducing Notion", "team@mail.notion.so"),
+        ("news", "Weekly news", "news@news.example"),
+    ] {
+        let item = NewItem {
+            kind: "mail".into(),
+            title: Some(title.into()),
+            source: "imap".into(),
+            source_id: sid.into(),
+            account: Some("work_mail".into()),
+            meta: json!({"automated": true, "from": {"name": null, "email": from}}),
+            ..Default::default()
+        };
+        items::upsert_item(&store, item).await.unwrap();
+    }
+    let found = tting_task_manager_store::query::received_mails(&store, None, false, 10)
+        .await
+        .unwrap();
+    let mut ids: Vec<_> = found.iter().map(|m| m.source_id.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["call", "digest"]);
+    let digests: Vec<_> = found
+        .iter()
+        .filter(|m| tting_task_manager_store::notices::is_digest(m))
+        .map(|m| m.source_id.as_str())
+        .collect();
+    assert_eq!(digests, ["digest"]);
+}

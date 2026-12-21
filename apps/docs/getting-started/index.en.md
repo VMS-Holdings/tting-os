@@ -97,6 +97,7 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 - For **messages and comments that call you, and mail you receive**, AI decides whether each one is a task. When it is unclear, choose **Make it a task** or **Not a task** in My turn on Today.
 - **Received** shows why AI decided so, and you can change it. AI follows your choice next time.
 - In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks. For Notion, add links to the databases to start reading.
+- Mentions, comments and changes in your **Notion inbox** come in by mail. Connect the mail account that gets your Notion notifications, and turn on **Always send email notifications** in Notion's notification settings. A digest of many changes stays in **Received** and does not become a task.
 - When the status, title, due date or comments change in the original, the task changes too. Nothing is written to the original.
 
 ## Explorer

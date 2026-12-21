@@ -790,7 +790,9 @@
       "shell.quit_body",
       "shell.quit_keep",
       "shell.quit_now",
-      "chat.past_result"
+      "chat.past_result",
+      "settings.task_mcp.notion_inbox",
+      "tasks.received_by_digest"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1579,7 +1581,9 @@
       "shell.quit_body",
       "shell.quit_keep",
       "shell.quit_now",
-      "chat.past_result"
+      "chat.past_result",
+      "settings.task_mcp.notion_inbox",
+      "tasks.received_by_digest"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2359,7 +2363,9 @@
       "shell.quit_body",
       "shell.quit_keep",
       "shell.quit_now",
-      "chat.past_result"
+      "chat.past_result",
+      "settings.task_mcp.notion_inbox",
+      "tasks.received_by_digest"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3140,7 +3146,9 @@
       "shell.quit_body",
       "shell.quit_keep",
       "shell.quit_now",
-      "chat.past_result"
+      "chat.past_result",
+      "settings.task_mcp.notion_inbox",
+      "tasks.received_by_digest"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -3921,7 +3929,9 @@
       "shell.quit_body",
       "shell.quit_keep",
       "shell.quit_now",
-      "chat.past_result"
+      "chat.past_result",
+      "settings.task_mcp.notion_inbox",
+      "tasks.received_by_digest"
     ]
   }
 }

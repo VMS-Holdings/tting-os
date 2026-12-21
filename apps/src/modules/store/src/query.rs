@@ -10,6 +10,7 @@ use tting_task_manager_db::{Json, Ms, Store, all, like_pattern};
 use tting_task_manager_index::{Filters, TextIndex};
 
 use crate::items::{Activity, ITEM_COLS, Item, at, cols, item_at, items, json_path, one_item};
+use crate::notices::FROM_PEOPLE;
 
 /// memory 원본의 색인 키 접두사 (`memory:<표>:<행 키>`).
 const MEMORY_ITEM_KEY: &str = "memory:items:";
@@ -245,7 +246,7 @@ pub async fn items_on_day(store: &Store, day: NaiveDate, limit: i64) -> AppResul
         .await
 }
 
-/// 사람이 보낸 받은 메일, 새것부터. 내가 보낸 것 · 자동 메일은 뺀다. `heads` 면 본문은 보지 않는다.
+/// 사람이 보낸 받은 메일과 Notion 알림 메일, 새것부터. 내가 보낸 것 · 자동 메일은 뺀다. `heads` 면 본문은 보지 않는다.
 pub async fn received_mails(
     store: &Store,
     q: Option<&str>,
@@ -260,7 +261,7 @@ pub async fn received_mails(
                 &format!(
                     "SELECT {ITEM_COLS} FROM items WHERE kind = 'mail' AND invalid_at IS NULL
                        AND json_extract(meta, '$.sent') IS NULL
-                       AND COALESCE(json_extract(meta, '$.automated'), 0) = 0
+                       AND {FROM_PEOPLE}
                        AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR (NOT ?3 AND body LIKE ?1 ESCAPE '\\')
                             OR json_extract(meta, '$.from') LIKE ?1 ESCAPE '\\')
                      ORDER BY COALESCE(created_at, inserted_at) DESC LIMIT ?2"

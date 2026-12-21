@@ -74,6 +74,7 @@
   "received_unsure": "请你决定",
   "received_by_me": "由你决定",
   "received_by_thread": "已作为评论添加到同一对话的任务",
+  "received_by_digest": "变更汇总通知",
   "received_make_task": "设为任务",
   "received_original": "打开原文",
   "live_interrupted": "已中断"

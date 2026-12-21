@@ -569,6 +569,8 @@ async fn what_came_to_me_is_read_from_the_store() {
     put("old", "message", 30, &bob, true, thread("t5")).await;
     put("mail", "mail", 1, &bob, false, json!({})).await;
     put("bulk", "mail", 1, &bob, false, json!({"automated": true})).await;
+    let notion = json!({"automated": true, "from": {"name": "Notion Team", "email": "notify@mail.notion.com"}});
+    put("notion", "mail", 1, &bob, false, notion).await;
     put("sent", "mail", 1, &bob, false, json!({"sent": true})).await;
     let mut asks = Vec::new();
     for (id, thread_key) in [("closed", "t6"), ("kept", "t7")] {
@@ -597,6 +599,7 @@ async fn what_came_to_me_is_read_from_the_store() {
             ("closed", "done"),
             ("kept", "todo"),
             ("mail", "todo"),
+            ("notion", "todo"),
         ],
         "내가 쓴 것 · 남의 대화 · 자동 메일 · 보낸 메일 · 오래된 것은 빠진다"
     );
@@ -612,6 +615,7 @@ async fn what_came_to_me_is_read_from_the_store() {
         "가져온 때가 아니라 그 글을 쓴 때"
     );
     assert_eq!(of("mail").origin.as_ref().unwrap()["kind"], "mail");
+    assert!(of("notion").judge && !of("notion").digest);
     assert_eq!(of("kept").title, "kept 정리한 제목");
     assert_eq!(of("kept").comments[0].id, "reply");
     let found = inbox::mine(&t, "w_slack", &[]).await.unwrap();

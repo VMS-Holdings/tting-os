@@ -82,7 +82,7 @@ pub struct Shown {
     pub url: Option<String>,
     pub origin: Option<Value>,
     pub verdict: String,
-    /// `ai` · `me` · `thread`(같은 대화의 할 일에 댓글로 붙음)
+    /// `ai` · `me` · `thread`(같은 대화의 할 일에 댓글로 붙음) · `digest`(변경을 모은 알림이라 판정하지 않음)
     pub by: Option<String>,
     pub reason: Option<String>,
     pub at: DateTime<Utc>,
@@ -102,7 +102,9 @@ impl Entry {
             url: self.work.url,
             origin: self.work.origin,
             verdict: self.verdict,
-            by: self.by,
+            by: self
+                .by
+                .or_else(|| self.work.digest.then(|| "digest".into())),
             reason: self.reason,
             at: self.work.updated_at.unwrap_or(self.received_at),
             task: task.map(|t| refs::to_ref(&t.id)),
@@ -176,10 +178,20 @@ pub(crate) fn receive(
             Some(_) => {}
             None => {
                 let id = new_id();
+                let verdict = if w.digest { "not_task" } else { "pending" };
                 exec(
                     tx,
-                    "INSERT INTO task_intake (id, source, source_id, account, work, hash, received_at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                    params![id, p.source, w.id, p.account, Json(&w), hash, Ms(now)],
+                    "INSERT INTO task_intake (id, source, source_id, account, work, hash, verdict, received_at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+                    params![
+                        id,
+                        p.source,
+                        w.id,
+                        p.account,
+                        Json(&w),
+                        hash,
+                        verdict,
+                        Ms(now)
+                    ],
                 )?;
                 if sync::open_in_thread(tx, &p.source, w.thread.as_deref())? {
                     decided(tx, &id, "not_task", "thread", None, now)?;
@@ -606,6 +618,31 @@ mod tests {
         assert!(!system.contains("criteria"), "기준이 없으면 그 줄을 뺀다");
         let decided = input["decided"].as_array().unwrap();
         assert_eq!(decided.len(), 2, "내가 정한 것만 본보기가 된다");
+    }
+
+    #[tokio::test]
+    async fn a_digest_waits_in_the_list_without_being_judged() {
+        let r = Rig::new().await;
+        let digest = Work {
+            digest: true,
+            ..message("1", "검토 부탁해요")
+        };
+        r.receive(vec![digest.clone()]).await;
+        assert_eq!(r.judge(None).await.unwrap(), Round::default());
+        assert!(r.model.seen.lock().unwrap().is_empty());
+        let shown = r.of("검토 부탁해요").await;
+        assert_eq!(
+            (shown.verdict.as_str(), shown.by.as_deref()),
+            ("not_task", Some("digest"))
+        );
+        r.write(|tx, p| judge_again(tx, &p.account)).await;
+        r.receive(vec![digest]).await;
+        assert_eq!(r.of("검토 부탁해요").await.verdict, "not_task");
+        let made = r.decide(&shown.id, true).await;
+        assert_eq!(
+            (made.by.as_deref(), made.task.is_some()),
+            (Some("me"), true)
+        );
     }
 
     #[tokio::test]

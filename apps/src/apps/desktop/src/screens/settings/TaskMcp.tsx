@@ -97,6 +97,7 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
   const rule = TASK_RULES[source]
   const lastRead = row.last ? t('settings.task_mcp.status', { count: row.open, when: ago(row.last.at) }) : t('settings.task_mcp.reading')
   const state = unread ? t('settings.task_mcp.links_first') : lastRead
+  const inbox = source === 'notion' ? t('settings.task_mcp.notion_inbox') : null
   const who = [service, c.identity ?? c.name].join(' · ')
   const toggle = async (enabled: boolean) => {
     if (enabled && row.needs_links && row.links.length === 0) return setEditing(true)
@@ -118,6 +119,7 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
         <span className="flex flex-col gap-0.5">
           {rule ? <span>{t(rule)}</span> : null}
           {row.enabled ? <span>{state}</span> : null}
+          {unread && inbox ? <span>{inbox}</span> : null}
           {row.enabled && row.last?.error ? <ErrorLine>{row.last.error}</ErrorLine> : null}
         </span>
       }
@@ -263,6 +265,7 @@ function TaskMcpDialog({
               <Textarea id="task-mcp-links" rows={4} value={links} onChange={(e) => setEdited({ ...edited, links: e.target.value })} />
             </Field>
           ) : null}
+          {source === 'notion' ? <p className="text-meta text-ink2">{t('settings.task_mcp.notion_inbox')}</p> : null}
           {row.judges ? (
             <Field label={t('settings.task_mcp.criteria')} hint={t('settings.task_mcp.criteria_hint')} htmlFor="task-mcp-criteria">
               <Textarea id="task-mcp-criteria" rows={4} value={criteria} placeholder={t('settings.task_mcp.criteria_example')} onChange={(e) => setEdited({ ...edited, criteria: e.target.value })} />

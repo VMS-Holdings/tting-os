@@ -1205,8 +1205,8 @@ export interface ReceivedItem {
   url: string | null
   origin: TaskOrigin | null
   verdict: 'pending' | 'task' | 'not_task' | 'unsure'
-  /** `thread` = 같은 대화의 할 일에 댓글로 붙음 */
-  by: 'ai' | 'me' | 'thread' | null
+  /** `thread` = 같은 대화의 할 일에 댓글로 붙음 · `digest` = 변경을 모은 알림이라 판정하지 않음 */
+  by: 'ai' | 'me' | 'thread' | 'digest' | null
   reason: string | null
   at: string
   task: string | null

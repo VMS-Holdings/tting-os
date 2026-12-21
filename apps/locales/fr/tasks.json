@@ -74,6 +74,7 @@
   "received_unsure": "À vous de choisir",
   "received_by_me": "Votre choix",
   "received_by_thread": "Ajouté en commentaire à la tâche de la même conversation",
+  "received_by_digest": "Récapitulatif de modifications",
   "received_make_task": "En faire une tâche",
   "received_original": "Ouvrir l’original",
   "live_interrupted": "Interrompue"

@@ -44,6 +44,9 @@ pub struct Work {
     /// 나에게 왔지만 할 일인지는 모른다
     #[serde(default)]
     pub judge: bool,
+    /// 여러 변경을 모은 알림. 판정하지 않고 받은 것에만 둔다
+    #[serde(default)]
+    pub digest: bool,
     /// 원본에서 상태만 다시 읽었다. 나머지 칸은 지난번 그대로다
     #[serde(default)]
     pub status_only: bool,
