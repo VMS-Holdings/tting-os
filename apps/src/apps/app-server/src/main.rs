@@ -11,6 +11,7 @@ use std::sync::Arc;
 use axum::Router;
 use tting_task_manager_base::AppResult;
 use tting_task_manager_base::ports::MEMORY_MCP_PATH;
+use tting_task_manager_config::Paths;
 use tting_task_manager_mcp::{ToolRegistry, mcp_router};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{
@@ -56,12 +57,18 @@ const SLACK_TOOL_SKILLS: [&str; 1] = ["app-sessions/slack-mcp-tools"];
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tting_task_manager_platform::sandbox::run_launcher_if_requested();
+    take_no_arguments();
     tting_task_manager_server_kit::read_screen_token();
+    let paths = Paths::from_env();
     tting_task_manager_server_kit::init_tracing(
         "tting-task-manager-app-server",
-        Some(&tting_task_manager_config::Paths::from_env().logs_dir()),
+        Some(&paths.logs_dir()),
     );
-    let ctx = Ctx::boot().await?;
+    paths.ensure()?;
+    let config = tting_task_manager_config::load(&paths)?;
+    // DB 를 여는 것은 새 구조로 옮기는 것이기도 하다. 다른 서버가 돌고 있으면 그 DB 를 건드리기 전에 끝낸다
+    let listener = tting_task_manager_server_kit::bind(config.ports.app_port()).await?;
+    let ctx = Ctx::boot(paths, config).await;
     tting_task_manager_model::catalog::init(&ctx.paths.data_dir());
 
     tting_task_manager_app::notices::install(&ctx);
@@ -102,10 +109,31 @@ async fn main() -> anyhow::Result<()> {
         .merge(health_route("app", ctx.stores.app.is_some()))
         .merge(guarded);
 
-    tting_task_manager_server_kit::serve(router, ctx.config().ports.app_port()).await?;
+    tting_task_manager_server_kit::serve(router, listener).await?;
     tting_task_manager_usage::shutdown(&ctx).await;
     tting_task_manager_plugins::shutdown(&ctx).await;
     Ok(())
+}
+
+/// 인자로 정하는 것이 없다. `--help` 를 붙여 본 것만으로 서버가 켜지지 않게 한다.
+fn take_no_arguments() {
+    let Some(arg) = std::env::args_os().nth(1) else {
+        return;
+    };
+    let usage = format!(
+        "tting-task-manager-app-server {}\n\n\
+         Starts the local server the tting-task-manager app talks to. It takes no arguments.\n\n\
+         Environment:\n  \
+         TTING_HOME                   data folder (default: ~/.tting)\n  \
+         TTING_TASK_MANAGER_APP_PORT  port on 127.0.0.1",
+        tting_task_manager_base::VERSION
+    );
+    if arg == "--help" || arg == "-h" {
+        println!("{usage}");
+        std::process::exit(0);
+    }
+    eprintln!("unknown argument: {}\n\n{usage}", arg.to_string_lossy());
+    std::process::exit(2);
 }
 
 fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
