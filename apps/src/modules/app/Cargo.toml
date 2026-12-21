@@ -1,24 +1,24 @@
 [package]
-name = "tting-os-app"
+name = "tting-task-manager-app"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-config.workspace = true
-tting-os-db.workspace = true
-tting-os-index.workspace = true
-tting-os-runtime.workspace = true
-tting-os-mcp.workspace = true
-tting-os-server-kit.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-index.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-mcp.workspace = true
+tting-task-manager-server-kit.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tting-os-scrub.workspace = true
-tting-os-transfer.workspace = true
-tting-os-vault.workspace = true
-tting-os-note.workspace = true
-tting-os-outputs.workspace = true
+tting-task-manager-scrub.workspace = true
+tting-task-manager-transfer.workspace = true
+tting-task-manager-vault.workspace = true
+tting-task-manager-note.workspace = true
+tting-task-manager-outputs.workspace = true
 chrono.workspace = true
 regex.workspace = true
 serde_yaml.workspace = true
@@ -26,8 +26,8 @@ tracing.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-tting-os-outputs = { workspace = true, features = ["testing"] }
-tting-os-db.workspace = true
-tting-os-testkit.workspace = true
+tting-task-manager-outputs = { workspace = true, features = ["testing"] }
+tting-task-manager-db.workspace = true
+tting-task-manager-testkit.workspace = true
 axum.workspace = true
 proptest.workspace = true

@@ -1,5 +1,6 @@
 // 가짜 셸 (예시 자료 · E2E): 친 글을 되비추고, 정해 둔 명령에만 답한다
 import type { TermEvent, TermPort } from '../shell/terminal'
+import { install } from './clis'
 
 const PROMPT = '\x1b[32macme\x1b[0m \x1b[34m~\x1b[0m % '
 const encode = (s: string): ArrayBuffer => new TextEncoder().encode(s).buffer as ArrayBuffer
@@ -10,7 +11,7 @@ function answer(line: string, size: { cols: number; rows: number }): string {
   if (cmd === 'echo') return `${rest.join(' ')}\r\n`
   if (cmd === 'stty') return `${size.rows} ${size.cols}\r\n`
   if (cmd === 'ls') return '\x1b[34mDesktop\x1b[0m    \x1b[34mDocuments\x1b[0m  회의록.md  notes.txt\r\n'
-  if (cmd === 'tting-os') return 'tting-os 0.1.0\r\n'
+  if (cmd === 'tting-task-manager') return 'tting-task-manager 0.1.0\r\n'
   if (line.startsWith('claude mcp add')) return `Added MCP server \x1b[1m${rest.find((w) => w.endsWith('-connect'))}\x1b[0m to user config\r\n`
   return `sh: command not found: ${cmd}\r\n`
 }
@@ -30,6 +31,11 @@ export function fakeTerminal(): TermPort {
     if (busy) return out(`${cmd}\r\n`)
     if (cmd.trim().startsWith('exit')) return void end(Number(cmd.trim().split(' ')[1] ?? 0))
     if (cmd.trim() === 'cat') return void (busy = true)
+    const installed = () => {
+      busy = false
+      out(`Installed\r\n${PROMPT}`)
+    }
+    if (install(cmd, installed)) return ((busy = true), out('Downloading...\r\n'))
     out(answer(cmd, size) + PROMPT)
   }
   const type = (data: string) => {

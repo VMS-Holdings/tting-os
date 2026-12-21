@@ -3,18 +3,18 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
 async fn note(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
-    tting_os_note::rpc(c.clone())
+    tting_task_manager_note::rpc(c.clone())
         .call(m, a)
         .await
         .unwrap_or_else(|e| panic!("{m}: {e:?}"))
 }
 
 async fn pages(c: &Arc<Ctx>, q: &str) -> (Vec<String>, Value) {
-    let v = tting_os_app::rpc(c.clone())
+    let v = tting_task_manager_app::rpc(c.clone())
         .call("app.search", json!({"q": q, "sections": ["pages"]}))
         .await
         .unwrap();
@@ -55,7 +55,7 @@ async fn setup() -> (TestCtx, Arc<Ctx>) {
 #[tokio::test]
 async fn pages_found_through_index_and_follow_changes() {
     let (_t, c) = setup().await;
-    let job = tting_os_index::open(&c, None).await.unwrap();
+    let job = tting_task_manager_index::open(&c, None).await.unwrap();
     job.rebuild().await.unwrap();
 
     let (refs, v) = pages(&c, "배포 일정").await;
@@ -99,14 +99,14 @@ async fn pages_found_through_index_and_follow_changes() {
 #[tokio::test]
 async fn rebuild_and_restart_drop_pages_deleted_meanwhile() {
     let (_t, c) = setup().await;
-    let job = tting_os_index::open(&c, None).await.unwrap();
+    let job = tting_task_manager_index::open(&c, None).await.unwrap();
     job.rebuild().await.unwrap();
     assert_eq!(pages(&c, "東京オフィス").await.0.len(), 1);
 
     // 앱이 꺼진 사이에 지운 페이지: 새 색인기는 지문 표 없이 색인과 파일을 처음부터 맞춘다.
     drop(job);
     note(&c, "note.delete", json!({"path": "議事録"})).await;
-    let job = tting_os_index::open(&c, None).await.unwrap();
+    let job = tting_task_manager_index::open(&c, None).await.unwrap();
     job.run_once().await.unwrap();
     assert!(pages(&c, "東京オフィス").await.0.is_empty());
 

@@ -18,6 +18,12 @@ Shows the task list, most recently changed first. Can filter by state · topic �
 ## list_tasks.args.workspace
 workspace name. Tasks exist per workspace. Empty means the first workspace.
 
+## list_tasks.args.project
+Only this project (`list_workspaces`).
+
+## list_tasks.args.kind
+`task` (default) or `note` (memos).
+
 ## list_tasks.args.status
 One state (`backlog` · `todo` · `in_progress` · `in_review` · `done` · `canceled`), `open` for all open ones, empty for all.
 
@@ -54,17 +60,23 @@ Priority `P0` ~ `P3` (optional).
 ## capture.args.due
 Due date `YYYY-MM-DD` (KST, optional).
 
+## capture.args.tags
+Tag list (optional).
+
+## capture.args.assignee
+Handle of the person it is for (`list_people` in the memory tools). Empty means it is mine.
+
 ## capture.args.workspace
 workspace to create in. Empty means the workspace of `context_ref`, or the first workspace if that is also missing.
 
 ## capture.args.project
-project name within that workspace. Empty means a task for the whole workspace.
+Project in that workspace (`list_workspaces`). Empty means a task for the whole workspace.
 
 ## capture.args.context_ref
 Task reference to attach the memo to (`#<id>`). Empty means a memo without context (inbox).
 
 ## update_item
-Edits a task's title · body · priority · due date · tags · state. Only what you pass changes. Moving to done is not done here.
+Edits a task's title · body · priority · due date · tags · project · assignee · state. Only what you pass changes. Moving to done is not done here.
 
 ## update_item.args.ref
 Task reference (`#<id>`).
@@ -83,6 +95,12 @@ New body (replaces the whole body).
 
 ## update_item.args.tags
 Full tag list (replaces all).
+
+## update_item.args.project
+Project to move it to (`list_workspaces`). Empty string makes it a task for the whole workspace.
+
+## update_item.args.assignee
+Handle of the person it is for. Empty string makes it mine.
 
 ## update_item.args.status
 State to move to (`backlog` · `todo` · `in_progress` · `in_review` · `canceled`). The disposition decision is cleared.

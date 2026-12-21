@@ -1,9 +1,10 @@
 // 보기 칸 안에서 앱 화면 코드를 그대로 쓰게 하는 연결: RPC · 이동 · 되돌리기 · 토스트 · 링크를 셸 메시지로 바꾼다.
-import { sendToastsTo } from '@tting-os/ui'
+import { sendToastsTo } from '@tting-task-manager/ui'
 import { emitLocal, installFrame, type Envelope, type Transport } from '../../api'
 import type { ServerEvent } from '../../api-types'
 import { handleShellActions } from '../../shell/actions'
 import { routeViaShell } from '../../shell/nav'
+import { closeTurnsViaShell } from '../../parts/closed-turns'
 import { undoViaShell } from '../../shell/undo'
 import * as bridge from './bridge'
 
@@ -25,6 +26,7 @@ export function installRuntime(): void {
   installFrame(transport, bridge.open)
   routeViaShell(bridge.go)
   undoViaShell(bridge.undoable)
+  closeTurnsViaShell(bridge.turnClosed)
   sendToastsTo(bridge.toast)
   handleShellActions(bridge.action)
   // 칸 안 어디에도 받는 곳이 없는 파일 끌기는 칸이 그 파일로 넘어가지 않게 막는다

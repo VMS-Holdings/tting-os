@@ -1,0 +1,26 @@
+{
+  "width": 1280,
+  "height": 800,
+  "marks": [
+    {
+      "box": [
+        585,
+        52,
+        239,
+        31
+      ],
+      "kind": "look",
+      "label": "Three tabs"
+    },
+    {
+      "box": [
+        1219,
+        54,
+        37,
+        28
+      ],
+      "kind": "press",
+      "label": "New schedule"
+    }
+  ]
+}

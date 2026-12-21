@@ -15,11 +15,14 @@ pub mod handoff;
 mod ics;
 mod imap;
 mod jira;
+pub mod kakaotalk;
 mod linear;
+pub mod messenger;
 mod notion;
 mod outlook;
 pub mod read;
 mod slack;
+pub mod teams;
 pub mod work;
 
 use std::sync::{Arc, LazyLock};
@@ -29,14 +32,14 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
-use tting_os_feed::LiveFeeds;
-use tting_os_mail::{Addr, Mail};
-use tting_os_mcp::McpClient;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
-use tting_os_store::ops;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
+use tting_task_manager_feed::LiveFeeds;
+use tting_task_manager_mail::{Addr, Mail};
+use tting_task_manager_mcp::McpClient;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_store::ops;
 
 pub use env::{Account, CollectEnv, Report};
 
@@ -61,6 +64,8 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         outlook::CALENDAR => Box::new(outlook::OutlookCalendar),
         outlook::MAIL => Box::new(outlook::OutlookMail),
         jira::SOURCE => Box::new(jira::Jira),
+        kakaotalk::SOURCE => Box::new(kakaotalk::KakaoTalkRooms),
+        teams::SOURCE => Box::new(teams::TeamsChats),
         _ => return None,
     })
 }
@@ -91,7 +96,7 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
         } else {
             "error".into()
         };
-        rep.note = Some(tting_os_scrub::scrubbed_line(&e.to_string(), 300));
+        rep.note = Some(tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300));
     }
     let resolved = common::resolve_pending_link_refs(&env.store)
         .await
@@ -106,17 +111,23 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
 }
 
 fn is_auth_missing(e: &AppError) -> bool {
-    matches!(e, AppError::Forbidden(_))
+    tting_task_manager_kakaotalk::needs_person(e)
+        || tting_task_manager_teams::needs_person(e)
+        || matches!(e, AppError::Forbidden(_))
         || e.key()
-            .is_some_and(tting_os_accounts::client::is_account_key)
+            .is_some_and(tting_task_manager_accounts::client::is_account_key)
 }
 
 /// 원문을 모으지 않는 소스: 보내기만 하는 계정과 할 일로만 읽는 계정([`work`]).
-const NOT_COLLECTED: [&str; 3] = [tting_os_accounts::providers::SMTP, "figma", "trello"];
+const NOT_COLLECTED: [&str; 3] = [
+    tting_task_manager_accounts::providers::SMTP,
+    "figma",
+    "trello",
+];
 
 /// 설정의 모든 계정 (소스 필터).
 pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Vec<Report>> {
-    tting_os_store::items::seed_roster(&env.store, &env.config.people).await?;
+    tting_task_manager_store::items::seed_roster(&env.store, &env.config.people).await?;
     let mut out = Vec::new();
     for (name, a) in &env.config.accounts {
         if NOT_COLLECTED.contains(&a.source.as_str()) {
@@ -136,16 +147,16 @@ pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Ve
     Ok(out)
 }
 
-fn live_env(ctx: &Ctx) -> AppResult<CollectEnv> {
+fn live_env(ctx: &Arc<Ctx>) -> AppResult<CollectEnv> {
     Ok(CollectEnv {
         store: ctx.memory_sqlite()?.clone(),
         config: ctx.config(),
         http: Arc::new(env::LiveHttp::default()),
-        tokens: Arc::new(tting_os_accounts::client::AppServerTokens::new(
-            &ctx.config().ports.app_url(),
-        )),
-        mailbox: Arc::new(tting_os_mail::LiveMailbox),
+        tokens: Arc::new(tting_task_manager_accounts::CtxTokens(ctx.clone())),
+        mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: FEEDS.clone(),
+        kakaotalk: tting_task_manager_kakaotalk::app(),
+        teams: tting_task_manager_teams::app(),
     })
 }
 
@@ -157,9 +168,9 @@ static FEEDS: LazyLock<Arc<LiveFeeds>> = LazyLock::new(Arc::default);
 /// 한 번에 한 회차만.
 static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn run_once(ctx: &Ctx, source: Option<&str>) -> AppResult<Vec<Report>> {
+async fn run_once(ctx: &Arc<Ctx>, source: Option<&str>) -> AppResult<Vec<Report>> {
     let _g = RUNNING.lock().await;
-    // 계정 연결·삭제는 앱 서버가 config.yml 에만 쓴다. 회차마다 다시 읽어 바로 반영한다.
+    // CLI 도 config.yml 을 고친다. 회차마다 다시 읽어 바로 반영한다.
     if let Err(e) = ctx.reload_config() {
         tracing::warn!(error = %e, "config.yml reload failed, collecting with the previous settings");
     }
@@ -216,8 +227,7 @@ struct SentArgs {
     at: DateTime<Utc>,
 }
 
-async fn record_sent(ctx: &Ctx, a: SentArgs) -> AppResult<()> {
-    ctx.reload_config()?;
+async fn record_sent(ctx: &Arc<Ctx>, a: SentArgs) -> AppResult<()> {
     let env = live_env(ctx)?;
     let acc = store_account(&env.config, &a.account)?;
     let mail = Mail {
@@ -241,7 +251,7 @@ async fn record_sent(ctx: &Ctx, a: SentArgs) -> AppResult<()> {
 
 fn store_account(cfg: &Config, name: &str) -> AppResult<Account> {
     let a = cfg.accounts.get(name);
-    let a = a.ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
+    let a = a.ok_or_else(|| tting_task_manager_accounts::client::not_connected(name))?;
     Ok(Account::from_config(name, a))
 }
 
@@ -273,7 +283,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 /// 설정 `loops.collect` 간격(기본 10분)마다 수집한다. DB 가 없으면 조용히 쉰다.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let c = ctx.clone();
-    tting_os_runtime::every_setting(c, "collect", move || {
+    tting_task_manager_runtime::every_setting(c, "collect", move || {
         let ctx = ctx.clone();
         async move {
             ctx.memory_sqlite()?;

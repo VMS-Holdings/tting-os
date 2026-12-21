@@ -5,20 +5,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_config::{Config, Paths};
-use tting_os_mcp::{ToolRegistry, mcp_router};
-use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::{TICKET_WAIT, service_with};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::repo_root;
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_mcp::{ToolRegistry, mcp_router};
+use tting_task_manager_runs::fake::FakeDriver;
+use tting_task_manager_runs::{TICKET_WAIT, service_with};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::repo_root;
 
-const TOOLS: [&str; 25] = [
+const TOOLS: [&str; 26] = [
     "accept_run",
     "answer_approval",
     "create_chat",
     "create_task",
     "decide_task",
     "discard_run",
+    "edit_chat",
     "get_chat",
     "get_run",
     "get_task",
@@ -41,12 +42,15 @@ const TOOLS: [&str; 25] = [
 ];
 
 fn registry(ctx: &Arc<Ctx>) -> ToolRegistry {
-    let mut rpc = tting_os_server_kit::Rpc::new();
-    rpc.merge(tting_os_app::rpc(ctx.clone()))
-        .merge(tting_os_chat::rpc(ctx.clone()))
-        .merge(tting_os_runs::rpc(ctx.clone()));
-    let mut reg = ToolRegistry::new("tting-os-connect", &["app-sessions/connect-mcp-tools"]);
-    tting_os_connect::tools(ctx.clone(), Arc::new(rpc), &mut reg).unwrap();
+    let mut rpc = tting_task_manager_server_kit::Rpc::new();
+    rpc.merge(tting_task_manager_app::rpc(ctx.clone()))
+        .merge(tting_task_manager_chat::rpc(ctx.clone()))
+        .merge(tting_task_manager_runs::rpc(ctx.clone()));
+    let mut reg = ToolRegistry::new(
+        "tting-task-manager-connect",
+        &["app-sessions/connect-mcp-tools"],
+    );
+    tting_task_manager_connect::tools(ctx.clone(), Arc::new(rpc), &mut reg).unwrap();
     reg
 }
 
@@ -98,7 +102,7 @@ impl Client {
 }
 
 async fn serve(reg: ToolRegistry) -> Client {
-    let base = tting_os_testkit::serve(
+    let base = tting_task_manager_testkit::serve(
         axum::Router::new().nest("/mcp/connect", mcp_router(Arc::new(reg))),
     )
     .await;
@@ -115,10 +119,10 @@ fn set_env(k: &str, v: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn tasks_runs_chats_over_http() {
-    if !tting_os_platform::runs_shebang_scripts() {
+    if !tting_task_manager_platform::runs_shebang_scripts() {
         return;
     }
-    let t = tting_os_testkit::TestCtx::sqlite("{}").await;
+    let t = tting_task_manager_testkit::TestCtx::sqlite("{}").await;
     let ctx = t.ctx.clone();
     let tmp = tempfile::tempdir().unwrap();
     service_with(&ctx, Arc::new(FakeDriver::default()), TICKET_WAIT);
@@ -127,7 +131,10 @@ async fn tasks_runs_chats_over_http() {
     let init = c
         .rpc("initialize", json!({"protocolVersion": "2025-06-18"}))
         .await;
-    assert_eq!(init["result"]["serverInfo"]["name"], "tting-os-connect");
+    assert_eq!(
+        init["result"]["serverInfo"]["name"],
+        "tting-task-manager-connect"
+    );
     let list = c.rpc("tools/list", json!({})).await;
     let tools = list["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), TOOLS.len());
@@ -222,9 +229,9 @@ async fn tasks_runs_chats_over_http() {
         .join("\n"),
     )
     .unwrap();
-    set_env("TTING_OS_NO_KEYCHAIN", "1");
+    set_env("TTING_TASK_MANAGER_NO_KEYCHAIN", "1");
     set_env(
-        "TTING_OS_CLAUDE_BIN",
+        "TTING_TASK_MANAGER_CLAUDE_BIN",
         repo_root()
             .join("src/modules/chat/tests/fixtures/fake_claude.py")
             .to_str()
@@ -279,4 +286,24 @@ async fn tasks_runs_chats_over_http() {
         .await;
     assert_eq!(quick["state"], "sent");
     c.tool("stop_chat", json!({"session": session})).await;
+
+    let topic = c
+        .tool(
+            "edit_chat",
+            json!({"action": "create_topic", "title": "행사"}),
+        )
+        .await["id"]
+        .clone();
+    let into = json!({"session": session, "action": "set_topic", "topic": topic});
+    c.tool("edit_chat", into).await;
+    let rename = json!({"action": "rename_topic", "topic": topic, "title": "가을 행사"});
+    c.tool("edit_chat", rename).await;
+    let rooms = c.tool("list_chats", json!({})).await;
+    assert_eq!(rooms["topics"][0]["title"], "가을 행사");
+    let got = c.tool("get_chat", json!({"session": session})).await;
+    assert_eq!(got["session"]["topic_id"], topic);
+    let gone = json!({"action": "delete_topic", "topic": topic});
+    c.tool("edit_chat", gone).await;
+    let got = c.tool("get_chat", json!({"session": session})).await;
+    assert!(got["session"]["topic_id"].is_null());
 }

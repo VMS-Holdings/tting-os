@@ -1,10 +1,11 @@
-// 고정 자료: tting 로그인 · Marketplace (03). 상품 칸은 tting 응답 모양 그대로다.
+// 고정 자료: tting 로그인 · 리모트 · Marketplace (03). 상품 칸은 tting 응답 모양 그대로다.
 import { emitLocal } from '../api'
-import type { MarketRun, SkuCard, SkuKind } from '../api-types'
+import type { MarketRun, RemoteStatus, SkuCard, SkuKind } from '../api-types'
+import { logins, startLogin } from './accounts'
 import { FixtureError, type Handlers } from './types'
-import { cloudRuns } from './system'
+import { cloudRuns, REMOTE_CONNECT_MS, remoteSwitchedOn } from './system'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
 const official = { id: 'official', displayName: 'tting official', avatarUrl: null, official: true }
 const seller = { id: null, displayName: 'Jinji Lab', avatarUrl: null, official: false }
@@ -34,6 +35,8 @@ const CARDS: SkuCard[] = [
 ]
 
 let signedIn = true
+/** 로그인 주소를 받아 오는 시간 (인가 서버 정보를 읽는 동안) */
+const SIGN_IN_URL_MS = 800
 const RUNS: MarketRun[] = [
   {
     id: '01JRUN000000000000000001',
@@ -50,6 +53,14 @@ const RUNS: MarketRun[] = [
   },
 ]
 
+/** `?remote=unavailable` 은 리모트가 아직 없는 서버 */
+function remoteState(since: number | null): RemoteStatus['state'] {
+  if (since === null) return 'off'
+  if (!signedIn) return 'login_required'
+  if (new URLSearchParams(location.search).get('remote') === 'unavailable') return 'unavailable'
+  return Date.now() - since < REMOTE_CONNECT_MS ? 'connecting' : 'online'
+}
+
 const find = (id: string) => {
   const c = CARDS.find((x) => x.skuId === id)
   if (!c) throw new FixtureError('not_found', `sku ${id}`)
@@ -61,6 +72,7 @@ export default {
     signed_in: signedIn,
     state: signedIn ? 'signed_in' : 'signed_out',
     identity: signedIn ? 'Acme · ada@acme.test' : null,
+    login: logins().find((l) => l.provider === 'tting') ?? null,
     api_url: 'https://api.tting.ai',
     mcp_url: 'https://mcp.tting.ai/mcp',
     web_url: 'https://app.tting.ai',
@@ -71,8 +83,12 @@ export default {
       { id: 'mcp', url: 'https://mcp.tting.ai/mcp', ok: false, status: 502, ms: 97 },
     ],
   }),
-  'tting.sign_in': () => {
-    signedIn = true
+  'tting.sign_in': async () => {
+    await new Promise((r) => setTimeout(r, SIGN_IN_URL_MS))
+    startLogin('tting', null, () => {
+      signedIn = true
+      changed('tting')
+    })
     changed('tting')
     return { kind: 'browser', url: 'https://app.tting.ai/oauth/authorize', method: 'dcr' }
   },
@@ -80,6 +96,10 @@ export default {
     signedIn = false
     changed('tting')
     return { signed_in: false }
+  },
+  'remote.status': () => {
+    const since = remoteSwitchedOn()
+    return { enabled: since !== null, state: remoteState(since), name: 'Alex’s MacBook Pro' }
   },
   'market.home': () => ({
     sections: [

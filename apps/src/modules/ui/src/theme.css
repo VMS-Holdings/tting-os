@@ -1,4 +1,4 @@
-/* @tting-os/ui 테마 — 토큰(tokens.css)을 Tailwind v4 유틸리티로 잇는다. */
+/* @tting-task-manager/ui 테마 — 토큰(tokens.css)을 Tailwind v4 유틸리티로 잇는다. */
 @import "tailwindcss";
 @import "./tokens.css";
 @source "./";
@@ -73,6 +73,7 @@
 
   /* 화면 틀 크기 (w-* · max-w-* · max-h-* 로 쓴다). 화면에서 임의 px 대신 이 이름을 쓴다 */
   --spacing-nav: 216px;
+  --spacing-nav-rail: 52px;
   /* 창 맨 위 heading 높이 (사이드바의 macOS 창 단추 자리도 같은 높이) */
   --spacing-heading: 40px;
   /* 화면 한 장의 틀 (ScreenFrame): 제목 줄 높이는 모든 화면이 같다 · 본문 좌우 여백 */
@@ -87,6 +88,10 @@
   --spacing-float-text: 200px;
   --spacing-float-files: 160px;
   --spacing-float-clear: 152px;
+  /* 좁은 창 (960px 창을 ⌘+ 로 150% 이상 키운 CSS 폭). max-narrow: 로 쓴다. styles.css 의 @media (max-width: 720px) 와 같은 값 */
+  --breakpoint-narrow: 720px;
+  /* 칸반 칸 한 줄의 최소 폭 (좁아지면 보드가 가로로 넘긴다) */
+  --spacing-board-col: 136px;
   --spacing-pane-xs: 232px;
   --spacing-pane-sm: 248px;
   --spacing-pane-md: 264px;
@@ -115,29 +120,10 @@
   --spacing-assistant: 104px;
   --spacing-balloon: 392px;
 
-  /* AI 비서를 부를 때: 누르는 동안 아이콘이 떨리고, 비서가 side navigation 쪽에서 커지며 나오고, 말풍선이 뒤따른다 */
-  --animate-shake: shake 0.26s linear infinite;
+  /* AI 비서를 부를 때: 비서가 side navigation 쪽에서 커지며 나오고, 말풍선이 뒤따른다 */
   --animate-summon: summon 0.46s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
   --animate-balloon: balloon 0.22s ease-out 0.34s both;
 
-  @keyframes shake {
-    0%,
-    100% {
-      transform: translate(0, 0) rotate(0);
-    }
-    20% {
-      transform: translate(-1px, 0.5px) rotate(-8deg);
-    }
-    40% {
-      transform: translate(1px, -0.5px) rotate(7deg);
-    }
-    60% {
-      transform: translate(-1px, 0) rotate(-6deg);
-    }
-    80% {
-      transform: translate(1px, 0.5px) rotate(8deg);
-    }
-  }
   @keyframes summon {
     from {
       transform: translate(-200px, 24px) scale(0.16);
@@ -213,8 +199,14 @@
 @utility no-drag {
   -webkit-app-region: no-drag;
 }
+/* macOS(WKWebView)는 이 속성을 따르지 않는다. 끌 자리에는 data-tauri-drag-region 도 같이 단다(누른 요소 자신에 있어야 끌린다) */
 @utility app-drag {
   -webkit-app-region: drag;
+}
+
+/* 옆 칸을 감추면 남은 칸이 그 자리까지 찬다: 칸의 flex-grow 는 비율이라 혼자 남으면 1 보다 작다 (Split) */
+[data-group]:has(> [data-panel][hidden]) > [data-panel]:not([hidden]) {
+  flex-grow: 1 !important;
 }
 
 /* 손가락(pointer: coarse)일 때만 누르는 자리를 44px 까지 넓힌다. 보이는 모양 · 마우스는 그대로 */

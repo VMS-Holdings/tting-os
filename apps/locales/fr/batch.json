@@ -64,8 +64,6 @@
   "every_minutes": "Intervalle (min)",
   "minutes_range": "{min}–{max} min · par défaut {def}",
   "weekdays_only": "Jours ouvrés uniquement",
-  "server_app": "Serveur de l’application",
-  "server_memory": "Serveur de mémoire",
   "model_role_judge": "Modèle d’évaluation",
   "model_role_batch": "Modèle de traitement par lots",
   "change_model": "Changer de modèle",

@@ -5,8 +5,8 @@ use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use tting_os_platform::pid_alive;
-use tting_os_platform::pty::{CLEAR_LINE, Output, Pty, Shell, Wait, default_shell};
+use tting_task_manager_platform::pid_alive;
+use tting_task_manager_platform::pty::{CLEAR_LINE, Output, Pty, Shell, Wait, default_shell};
 
 fn open(home: &Path) -> (Pty, Screen, Wait) {
     let sh = Shell {

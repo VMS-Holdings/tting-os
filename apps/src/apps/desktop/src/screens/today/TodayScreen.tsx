@@ -1,28 +1,27 @@
 // 오늘: 왼쪽 「내 차례」 · 오늘 할 일 · 확인할 지식, 오른쪽 일정 · 기다리는 중 · 스크럼. 새 할 일은 셸이 아래에 띄운 입력으로 적는다.
 // 처음 켰을 때는 「시작하기」 네 단계가 먼저 보인다. 보드는 할 일 탭에만 있다.
-import { Button, Card, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, Segmented, SkeletonList, cn } from '@tting-os/ui'
+import { Button, Card, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, Segmented, SkeletonList, cn } from '@tting-task-manager/ui'
 import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { Agenda, AgendaItem, Item, TurnItem } from '../../api-types'
+import type { Agenda, AgendaItem, Item } from '../../api-types'
 import { getLang, hhmm, t as tt, useT } from '../../i18n'
+import { openTurns, useClosedTurns } from '../../parts/closed-turns'
 import { changesLive, type LiveKinds, useLiveKinds } from '../../parts/live'
 import { TaskScreen } from '../../parts/screen'
 import { ScrumEditor } from '../../parts/scrum'
 import { sourceName, TaskRow } from '../../parts/task'
+import { TURN_SCOPES } from '../../parts/turn'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { CONNECTIONS, go, type ScreenProps } from '../../shell/nav'
-import { pushUndoRef } from '../../shell/undo'
 import { CheckSection } from './Checks'
 import { GettingStarted } from './GettingStarted'
 import { MyTurnSection } from './MyTurn'
-import { agendaDetail, isPast, openTurns, toCheck } from './today'
+import { agendaDetail, isPast, toCheck } from './today'
 
 const POLL_MS = 30_000
 const AGENDA_POLL_MS = 5 * 60_000
-/** 「내 차례」가 바뀌는 `changed` 범위 */
-const TURN_SCOPES = ['tasks', 'runs', 'outputs', 'accounts', 'notices']
 
 /** 기다린 동안: `15시간째` */
 function since(iso: string | null): string {
@@ -42,17 +41,11 @@ export default function TodayScreen({ active }: ScreenProps) {
   useServerEvent((e) => {
     if (changesLive(e)) turn.reload()
   })
-  const [dismissed, setDismissed] = React.useState<string[]>([])
+  const closed = useClosedTurns()
   const checkRef = React.useRef<HTMLDivElement>(null)
 
   const reload = () => {
     for (const q of [today, turn, pending, agenda, setup]) q.reload()
-  }
-  const finish = async (i: TurnItem) => {
-    if (!i.task || (await act('app.finish', { ref: i.task })) === undefined) return
-    pushUndoRef(t('today.finished'), i.task)
-    turn.reload()
-    today.reload()
   }
   const closeSetup = async () => {
     if ((await act('app.setup_close', {})) !== undefined) setup.reload()
@@ -82,15 +75,13 @@ export default function TodayScreen({ active }: ScreenProps) {
             <div className="grid grid-cols-11 gap-5">
               <div className="col-span-7 flex min-w-0 flex-col gap-5">
                 <MyTurnSection
-                  items={turn.data ? openTurns(turn.data.items, dismissed) : turn.error ? [] : undefined}
+                  items={turn.data ? openTurns(turn.data.items, closed) : turn.error ? [] : undefined}
                   knowledge={
                     check.entries.length
                       ? { total: check.entries.length, candidates: check.candidates, conflicts: check.conflicts, onShow: () => checkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
                       : null
                   }
-                  onFinish={(i) => void finish(i)}
-                  onDismiss={(i) => setDismissed((x) => [...x, i.subject])}
-                  onDecided={reload}
+                  onDone={reload}
                 />
                 <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} live={live} />
                 {check.entries.length || check.stale.count ? (

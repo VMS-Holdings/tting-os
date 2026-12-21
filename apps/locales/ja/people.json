@@ -35,7 +35,7 @@
   "connections": "タイムライン",
   "connections_desc": "過去2週間 · 今後2週間",
   "connections_empty": "この4週間、タイムラインに項目はありません",
-  "connections_memory_off": "メモリサーバーが停止しているため、タイムラインにはタスクのみ表示しています",
+  "connections_memory_off": "記憶を読み込めなかったため、タイムラインにはタスクのみ表示しています",
   "day_today": "今日",
   "day_tomorrow": "明日",
   "day_after": "明後日",

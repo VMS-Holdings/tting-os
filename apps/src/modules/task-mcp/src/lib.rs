@@ -13,20 +13,20 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_accounts::{CtxTokens, names, store::identity_of};
-use tting_os_base::{AppError, AppResult, via::Who};
-use tting_os_collect::github::github_repo;
-use tting_os_collect::work::{self, LINKS, Work};
-use tting_os_collect::{Account, env::LiveHttp};
-use tting_os_config::{AccountConfig, Config, EditOp};
-use tting_os_model::LiveModel;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, NoArgs, Rpc};
+use tting_task_manager_accounts::store::{TASK, identity_of, is_task};
+use tting_task_manager_accounts::{CtxTokens, names};
+use tting_task_manager_base::{AppError, AppResult, via::Who};
+use tting_task_manager_collect::github::github_repo;
+use tting_task_manager_collect::work::{self, LINKS, Work};
+use tting_task_manager_collect::{Account, env::LiveHttp};
+use tting_task_manager_config::{AccountConfig, Config, EditOp};
+use tting_task_manager_model::LiveModel;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use intake::Shown;
 use sync::{Place, Round};
 
-const ON: &str = "task";
 const WORKSPACE: &str = "task_workspace";
 const CRITERIA: &str = "task_criteria";
 const LINKS_MAX: usize = 20;
@@ -104,11 +104,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         set(&c, a).await
     });
     r.handle(&ctx, "task_mcp.sync", |c, a: AccountArgs| async move {
-        account_of(&c.config(), &a.account)?;
-        Ok(json!(run(&c, &a.account).await?))
+        let account = key_of(&c.config(), &a.account)?;
+        work::hurry(&account_of(&c.config(), &account)?.source, &account).await;
+        Ok(json!(run(&c, &account).await?))
     });
     r.handle(&ctx, "task_mcp.received", |c, a: ReceivedArgs| async move {
-        let rows = c.app_sqlite()?.read(move |db| match (a.id, a.account) {
+        let account = a.account.map(|n| key_of(&c.config(), &n)).transpose()?;
+        let rows = c.app_sqlite()?.read(move |db| match (a.id, account) {
             (Some(id), _) => Ok(vec![intake::one(db, &id)?]),
             (None, Some(account)) => intake::list(db, &account),
             (None, None) => Err(AppError::invalid("account or id is required")),
@@ -126,7 +128,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 /// 설정 `loops.collect` 간격마다 켜 둔 연결을 모두 읽는다.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let c = ctx.clone();
-    tting_os_runtime::every_setting(c, "collect", move || {
+    tting_task_manager_runtime::every_setting(c, "collect", move || {
         let ctx = ctx.clone();
         async move {
             let cfg = ctx.config();
@@ -135,7 +137,12 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
                 .app_sqlite()?
                 .write(move |tx| intake::prune(tx, &accounts));
             prune.await?;
-            for name in cfg.accounts.iter().filter(|(_, a)| on(a)).map(|(n, _)| n) {
+            for name in cfg
+                .accounts
+                .iter()
+                .filter(|(_, a)| is_task(a))
+                .map(|(n, _)| n)
+            {
                 if let Err(e) = run(&ctx, name).await {
                     tracing::warn!(account = %name, error = %e, "task mcp read failed");
                 }
@@ -145,8 +152,14 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
     });
 }
 
-fn on(a: &AccountConfig) -> bool {
-    a.extra.get(ON).and_then(|v| v.as_bool()) == Some(true) && work::supports(&a.source)
+/// 화면은 계정 키를, AI 는 도구 결과에서 본 연결 이름을 준다.
+fn key_of(cfg: &Config, name: &str) -> AppResult<String> {
+    if cfg.accounts.contains_key(name) {
+        return Ok(name.to_string());
+    }
+    let (key, _) =
+        tting_task_manager_accounts::names::pick(cfg, name, |_, a| work::supports(&a.source))?;
+    Ok(key.clone())
 }
 
 fn account_of<'a>(cfg: &'a Config, name: &str) -> AppResult<&'a AccountConfig> {
@@ -173,7 +186,7 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Row>> {
             let acc = Account::from_config(name, a);
             Row {
                 account: name.clone(),
-                enabled: on(a),
+                enabled: is_task(a),
                 needs_links: work::needs_links(&a.source),
                 links: acc.extra_list(LINKS),
                 workspace: acc.extra_str(WORKSPACE),
@@ -191,7 +204,7 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Row>> {
 pub async fn unsure(ctx: &Ctx) -> AppResult<Vec<Shown>> {
     let cfg = ctx.config();
     let mut rows = ctx.app_sqlite()?.read(intake::unsure).await?;
-    rows.retain(|r| cfg.accounts.get(&r.account).is_some_and(on));
+    rows.retain(|r| cfg.accounts.get(&r.account).is_some_and(is_task));
     Ok(rows)
 }
 
@@ -246,7 +259,7 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
         }
         None => Account::from_config(&a.account, account).extra_list(LINKS),
     };
-    let enabled = a.enabled.unwrap_or(on(account));
+    let enabled = a.enabled.unwrap_or(is_task(account));
     if enabled && links.is_empty() && work::needs_links(&account.source) {
         return Err(AppError::invalid("no link to read")
             .with_key("server.error.task_links_required", Default::default()));
@@ -281,10 +294,10 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
     let before = Account::from_config(&a.account, account).extra_str(CRITERIA);
     let judge_again = criteria.is_some_and(|c| c != before.as_deref().unwrap_or_default());
     ops.push(match enabled {
-        true => EditOp::set(&path(ON), true),
-        false => EditOp::delete(&path(ON)),
+        true => EditOp::set(&path(TASK), true),
+        false => EditOp::delete(&path(TASK)),
     });
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     if judge_again {
         let name = a.account.clone();
@@ -296,8 +309,9 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
     LAST.lock().expect("task mcp status").remove(&a.account);
     ctx.events.changed("accounts");
     if enabled {
-        let (ctx, name) = (ctx.clone(), a.account);
+        let (ctx, name, source) = (ctx.clone(), a.account, account.source.clone());
         tokio::spawn(async move {
+            work::hurry(&source, &name).await;
             if let Err(e) = run(&ctx, &name).await {
                 tracing::warn!(account = %name, error = %e, "task mcp read failed");
             }
@@ -326,7 +340,7 @@ async fn run(ctx: &Arc<Ctx>, name: &str) -> AppResult<Round> {
     };
     let error = res.as_ref().err().map(|e| match e.key() {
         Some(k) => ctx.t(k, &e.vars().clone().into_iter().collect()),
-        None => tting_os_scrub::scrubbed_line(e.text(), 200),
+        None => tting_task_manager_scrub::scrubbed_line(e.text(), 200),
     });
     LAST.lock().expect("task mcp status").insert(
         name.into(),
@@ -350,7 +364,7 @@ async fn judge(ctx: &Arc<Ctx>, name: &str, place: Arc<Place>) -> AppResult<Round
     let criteria = Account::from_config(name, account).extra_str(CRITERIA);
     let judged = intake::judge(ctx, &LiveModel, &place, criteria.as_deref()).await;
     judged.map_err(|e| {
-        let why = tting_os_scrub::scrubbed_line(e.text(), 200);
+        let why = tting_task_manager_scrub::scrubbed_line(e.text(), 200);
         AppError::unavailable(format!("not judged: {why}")).keyed(
             "server.error.task_not_judged",
             "reason",
@@ -368,11 +382,13 @@ async fn read_and_apply(ctx: &Arc<Ctx>, name: &str) -> AppResult<(Round, Arc<Pla
     let acc = name.to_string();
     let known = db.read(move |c| sync::known(c, &acc)).await?;
     let found: Vec<Work> = if work::is_inbox(&account.source) {
-        let memory = AgentClient::new(&cfg.ports.memory_url(), MEMORY_TIMEOUT);
         let args = json!({"account": name, "known": known});
-        match memory.call_if_up("memory.calls", args).await? {
+        match ctx
+            .call_rpc_within("memory.calls", args, MEMORY_TIMEOUT)
+            .await?
+        {
             Some(v) => serde_json::from_value(v["items"].clone())?,
-            // memory 서버가 아직 안 떴다. 다음 회차에 읽는다.
+            // 기억을 아직 못 읽는다. 다음 회차에 읽는다.
             None => return Ok((Round::default(), place)),
         }
     } else {

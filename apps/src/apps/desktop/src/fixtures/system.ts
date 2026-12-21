@@ -1,10 +1,9 @@
 // 고정 자료: settings · workspace · vault · outputs · doctor
-import { emitLocal } from '../api'
 import type { DoctorCheck, Notice, SettingsView, Vault, Workspace } from '../api-types'
 import { EMPTY, iso, TASKS } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
 const WORKSPACE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u
 export const WORKSPACES: Workspace[] = EMPTY
@@ -28,6 +27,9 @@ workspaces:
 /** Marketplace 상세가 읽는 「tting 에서 실행하기」 */
 export const cloudRuns = () => SETTINGS.tting.cloud_runs
 
+/** `?call=off` 는 AI 비서를 키로 부르지 않는 상태, `?desktop=off` 는 바탕화면 비서를 숨긴 상태, `?usage=ask` 는 사용 정보 공개를 고르기 전 */
+const ASK = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
+
 export const SETTINGS: SettingsView = {
   raw: RAW,
   revision: 'r-0007',
@@ -39,8 +41,8 @@ export const SETTINGS: SettingsView = {
   theme: 'system',
   tting: { api_url: 'https://api.tting.ai', mcp_url: 'https://mcp.tting.ai/mcp', cloud_runs: true },
   autostart: true,
-  ports: { app: 7990, memory: 7991 },
-  plugins: { repo: 'VMS-Holdings/tting-os-plugin', channel: 'stable', auto_update: true },
+  ports: { app: 7990 },
+  plugins: { repo: 'VMS-Holdings/tting-task-manager-plugin', channel: 'stable', auto_update: true },
   notifications: {
     approval: { app: true, os: true, tting: false },
     question: { app: true, os: true, tting: false },
@@ -54,12 +56,18 @@ export const SETTINGS: SettingsView = {
     tting_text: false,
   },
   shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
-  assistant: { name: null, persona: null, look: null, hold: { show_ms: 3000, voice_ms: 3000 }, voice: { enabled: true } },
+  assistant: { call: { enabled: ASK.get('call') !== 'off' }, name: null, persona: null, look: null, voice: { enabled: true }, desktop: { enabled: ASK.get('desktop') !== 'off' } },
   knowledge: { skip_issues: ['atlas'] },
+  telemetry: { usage: ASK.get('usage') === 'ask' ? null : false },
   skills: { dirs: EMPTY ? [] : ['/Users/sample/Workspace/team-skills', '/Users/sample/Workspace/old-skills'] },
   version: '0.1.0',
   platform: 'macos-arm64',
 }
+
+/** 리모트를 켠 시각. 꺼져 있으면 null. 켜면 이만큼 연결하는 중이다가 붙는다 */
+let remoteSince: number | null = null
+export const REMOTE_CONNECT_MS = 400
+export const remoteSwitchedOn = () => remoteSince
 
 const VAULT_ROOT = '/Users/alex/.tting/vault'
 const VAULTS: Vault[] = [
@@ -72,18 +80,17 @@ const failDoctor = () => new URLSearchParams(location.search).get('doctor') === 
 
 function doctor(): DoctorCheck[] {
   const checks: DoctorCheck[] = [
-    { group: 'Install', name: 'App version', ok: true, detail: 'tting-os 0.1.0 (latest)' },
+    { group: 'Install', name: 'App version', ok: true, detail: 'tting-task-manager 0.1.0 (latest)' },
     { group: 'Install', name: 'Config file', ok: true, detail: 'Read ~/.tting/config.yml' },
     { group: 'DB', name: 'app.sqlite', ok: true, detail: 'schema v1 · quick_check ok' },
     { group: 'Servers', name: 'App server', ok: true, detail: ':7990 healthy' },
-    { group: 'Servers', name: 'Memory server', ok: true, detail: ':7991 healthy' },
     { group: 'Collection', name: 'Slack auth', ok: true, detail: 'acme workspace' },
     { group: 'Collection', name: 'Linear auth', ok: true, detail: 'acme team' },
     { group: 'Vault', name: 'work sync', ok: true, detail: '3 minutes ago' },
     { group: 'Queue', name: 'Knowledge queue', ok: true, detail: '4 candidates · no backlog' },
   ]
   if (failDoctor()) {
-    checks[5] = { group: 'Collection', name: 'Slack auth', ok: false, detail: 'Token has expired', fix: 'tting-os doctor --fix slack' }
+    checks[5] = { group: 'Collection', name: 'Slack auth', ok: false, detail: 'Token has expired', fix: 'tting-task-manager doctor --fix slack' }
   }
   return checks
 }
@@ -159,17 +166,32 @@ export default {
     if (path === 'assistant.name') SETTINGS.assistant.name = String(value).trim() || null
     if (path === 'assistant.persona') SETTINGS.assistant.persona = String(value).trim() || null
     if (path === 'assistant.look') SETTINGS.assistant.look = String(value).trim() || null
-    if (path === 'assistant.hold.show_ms') SETTINGS.assistant.hold.show_ms = Number(value)
-    if (path === 'assistant.hold.voice_ms') SETTINGS.assistant.hold.voice_ms = Number(value)
     if (path === 'assistant.voice.enabled') SETTINGS.assistant.voice.enabled = value === true
+    if (path === 'assistant.desktop.enabled') SETTINGS.assistant.desktop.enabled = value === true
+    if (path === 'assistant.call.enabled') SETTINGS.assistant.call.enabled = value === true
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
+    if (path === 'telemetry.usage') SETTINGS.telemetry.usage = value === true
     if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)
+    if (path === 'remote.enabled') {
+      remoteSince = value ? Date.now() : null
+      if (value) setTimeout(() => changed('remote'), REMOTE_CONNECT_MS)
+    }
     const [, kind, field] = path.split('.')
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value
     SETTINGS.revision = `r-${Date.now()}`
     changed('settings')
     return { revision: SETTINGS.revision }
   },
+  'settings.save_raw': ({ raw, revision }) => {
+    if (revision !== SETTINGS.revision) throw new FixtureError('conflict', 'revision')
+    SETTINGS.raw = raw
+    SETTINGS.revision = `r-${Date.now()}`
+    changed('settings')
+    return { revision: SETTINGS.revision }
+  },
+  'usage.view': () => ({ ok: true }),
+  'usage.front': () => ({ ok: true }),
+  'usage.track': () => ({ ok: true }),
   'vault.list': () => ({ items: VAULTS }),
   'doctor.run': () => ({ checks: doctor() }),
 } satisfies Handlers

@@ -9,11 +9,11 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
-use tting_os_base::refs::parse_ref;
-use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::rusqlite::{Row, params};
-use tting_os_db::{Ms, Store, all, exec, first};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::{AppError, AppResult, ids::new_id};
+use tting_task_manager_db::rusqlite::{Row, params};
+use tting_task_manager_db::{Ms, Store, all, exec, first};
+use tting_task_manager_runtime::Ctx;
 
 const NAME_MAX: usize = 200;
 pub(crate) const DEFAULT_MIME: &str = "application/octet-stream";
@@ -41,7 +41,7 @@ pub struct File {
 pub(crate) const COLS: &str = "id, name, mime, size, task_id, session_id";
 
 impl File {
-    pub(crate) fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    pub(crate) fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             name: r.get("name")?,
@@ -232,7 +232,7 @@ pub async fn of(db: &Store, task: Option<&str>, session: Option<&str>) -> AppRes
             &format!(
                 "SELECT {COLS} FROM files
                  WHERE task_id = ?1 OR session_id = ?2 OR session_id IN (SELECT id FROM chat_sessions WHERE task_id = ?1)
-                 ORDER BY created_at, id"
+                 ORDER BY created_at, rowid"
             ),
             params![task, session],
             File::from_row,
@@ -284,7 +284,7 @@ pub(crate) async fn drop_session(ctx: &Ctx, session: &str) -> AppResult<()> {
 
 /// 보내지 않고 하루가 지났거나 할 일도 대화도 지워진 첨부, 표에 없는 폴더를 치운다.
 pub(crate) async fn sweep(ctx: &Ctx) -> AppResult<()> {
-    let before = tting_os_db::to_ms(Ms::now().0) - UNSENT_MS;
+    let before = tting_task_manager_db::to_ms(Ms::now().0) - UNSENT_MS;
     let (ids, known): (Vec<String>, Vec<String>) = ctx
         .app_sqlite()?
         .read(move |c| {
@@ -423,7 +423,7 @@ async fn image(ctx: &Ctx, id: &str) -> AppResult<Value> {
     Ok(json!({"url": format!("data:{};base64,{}", f.mime, STANDARD.encode(b))}))
 }
 
-pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut tting_os_server_kit::Rpc) {
+pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut tting_task_manager_server_kit::Rpc) {
     r.handle(
         ctx,
         "files.put",

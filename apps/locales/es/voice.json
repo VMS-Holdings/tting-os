@@ -1,5 +1,5 @@
 {
-  "mic_usage": "ttingOS escucha el micrófono solo mientras el modo de voz está activado y convierte lo que oye en texto en este ordenador.",
+  "mic_usage": "tting-task-manager escucha el micrófono solo mientras el modo de voz está activado y convierte lo que oye en texto en este ordenador.",
   "model_needed": "El modo de voz necesita un modelo de reconocimiento de voz ({size}). Se descarga una sola vez y se guarda en este ordenador.",
   "model_download": "Descargar el modelo de reconocimiento de voz",
   "model_downloading": "Descargando el modelo de reconocimiento de voz… {percent}%",

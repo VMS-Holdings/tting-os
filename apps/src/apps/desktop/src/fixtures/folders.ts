@@ -1,13 +1,12 @@
 // 고정 자료: Explorer 폴더. 서버 `folders.*` 의 규칙을 작게 옮겼다 (project 폴더는 맨 위 · 폴더 안 할 일은 그 project 를 따른다).
-import { emitLocal } from '../api'
 import type { FolderKind, FolderRow } from '../api-types'
 import { EMPTY, newId, NOW, TASKS } from './data'
 import { WORKSPACES } from './system'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 type Row = FolderRow & { workspace: string }
 const DAY = 86_400_000
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
 const KINDS: (FolderKind & { workspace: string | null })[] = [
   { id: 'project', name: null, emoji: '📦', preset: true, workspace: null },

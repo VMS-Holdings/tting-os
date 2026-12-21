@@ -5,13 +5,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::{model, service, service_with};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_runs::fake::FakeDriver;
+use tting_task_manager_runs::{model, service, service_with};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_testkit::TestCtx;
 
 struct Env {
     ctx: Arc<Ctx>,
@@ -50,15 +50,16 @@ async fn env() -> Env {
     std::fs::create_dir_all(&main).unwrap();
     git(&main, &["init", "-q", "-b", "main"]);
     std::fs::write(main.join("README.md"), "x").unwrap();
+    std::fs::write(main.join("app.ts"), "").unwrap();
     git(&main, &["add", "."]);
     git(&main, &["commit", "-q", "-m", "init"]);
     let ctx = t.ctx.clone();
     let fake = Arc::new(FakeDriver::default());
     service_with(&ctx, fake.clone(), Duration::from_millis(200));
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
-    tting_os_runs::tools(ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-runs"]);
+    tting_task_manager_runs::tools(ctx.clone(), &mut reg).unwrap();
     Env {
-        rpc: tting_os_runs::rpc(ctx.clone()),
+        rpc: tting_task_manager_runs::rpc(ctx.clone()),
         ctx,
         fake,
         reg,
@@ -88,9 +89,9 @@ impl Env {
 }
 
 async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
-    tting_os_app::tasks::create(
+    tting_task_manager_app::tasks::create(
         ctx.app_sqlite().unwrap(),
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: title.into(),
             ..Default::default()
         },
@@ -117,9 +118,10 @@ async fn room(e: &Env, title: &str) -> (String, model::Run, String) {
     let run = model::get(e.ctx.app_sqlite().unwrap(), r["run"].as_str().unwrap())
         .await
         .unwrap();
-    let chat = tting_os_chat::create_room(&e.ctx, Some(&format!("#{t}")), None, None, None)
-        .await
-        .unwrap();
+    let chat =
+        tting_task_manager_chat::create_room(&e.ctx, Some(&format!("#{t}")), None, None, None)
+            .await
+            .unwrap();
     (t, run, chat.id)
 }
 
@@ -130,12 +132,12 @@ async fn wrote(e: &Env, session: &str, tool: &str, path: &Path, small: bool) -> 
     } else {
         Value::Null
     };
-    tting_os_chat::store::add_message(
+    tting_task_manager_chat::store::add_message(
         e.ctx.app_sqlite().unwrap(),
         session,
         "tool",
         Some(&format!("{tool}: {p}")),
-        json!({"tool": {"id": format!("t-{p}"), "name": tool, "input": input}}),
+        json!({"tool": {"id": format!("t-{p}"), "name": tool, "input": input, "done": true}}),
     )
     .await
     .unwrap()
@@ -207,7 +209,7 @@ async fn outputs_are_found_handed_and_shown() {
     let none = e
         .tool(
             "preview_add",
-            json!({"path": code.to_string_lossy()}),
+            json!({"path": e.file("data.bin", b"\0").to_string_lossy()}),
             &chat,
         )
         .await;
@@ -589,6 +591,8 @@ async fn files_a_run_changed_in_its_worktree_are_outputs() {
     git(&wt, &["commit", "-q", "-m", "spec"]);
     std::fs::write(wt.join("plan.md"), "# plan").unwrap();
     std::fs::write(wt.join("tool.py"), "print(1)").unwrap();
+    // 있던 코드를 고친 것은 결과물이 아니다
+    std::fs::write(wt.join("app.ts"), "export {}").unwrap();
     std::fs::create_dir_all(wt.join("node_modules/x")).unwrap();
     std::fs::write(wt.join("node_modules/x/readme.md"), "no").unwrap();
     let list = e
@@ -602,7 +606,8 @@ async fn files_a_run_changed_in_its_worktree_are_outputs() {
         .map(|p| p["name"].as_str().unwrap())
         .collect();
     names.sort();
-    assert_eq!(names, ["plan.md", "spec.html"], "{list}");
+    assert_eq!(names, ["plan.md", "spec.html", "tool.py"], "{list}");
+    assert_eq!(by_name(&list, "tool.py")["kind"], "code");
     assert!(
         list["items"]
             .as_array()

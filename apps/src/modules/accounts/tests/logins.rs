@@ -4,17 +4,17 @@ use std::sync::Arc;
 
 use base64::Engine;
 use serde_json::json;
-use tting_os_accounts::clients::MemoryClientCache;
-use tting_os_accounts::flow::Env;
-use tting_os_accounts::login::{self, LoginArgs, Saved};
-use tting_os_accounts::providers::{self, API_KEY, APP_PASSWORD, CALENDAR};
-use tting_os_accounts::store;
-use tting_os_base::AppResult;
-use tting_os_config::Paths;
-use tting_os_feed::LiveFeeds;
-use tting_os_mail::fake::{FakeMailbox, FakeSmtp, SmtpMode};
-use tting_os_mcp::fake::FakeHttp;
-use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
+use tting_task_manager_accounts::clients::MemoryClientCache;
+use tting_task_manager_accounts::flow::Env;
+use tting_task_manager_accounts::login::{self, LoginArgs, Saved};
+use tting_task_manager_accounts::providers::{self, API_KEY, APP_PASSWORD, CALENDAR};
+use tting_task_manager_accounts::store;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_config::Paths;
+use tting_task_manager_feed::LiveFeeds;
+use tting_task_manager_mail::fake::{FakeMailbox, FakeSmtp, SmtpMode};
+use tting_task_manager_mcp::fake::FakeHttp;
+use tting_task_manager_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
 
 const CONFIG: &str = "vaults:\n  work: {default: true}\naccounts: {}\n";
 
@@ -42,7 +42,7 @@ impl Rig {
 
     fn env_mail(&self, http: FakeHttp, mailbox: Arc<FakeMailbox>) -> Env {
         Env {
-            cfg: tting_os_config::load(&self.paths).unwrap(),
+            cfg: tting_task_manager_config::load(&self.paths).unwrap(),
             paths: self.paths.clone(),
             http: Arc::new(http),
             secrets: self.secrets.clone(),
@@ -125,7 +125,7 @@ async fn caldav_password_logins() {
     let saved = save(&rig.env(caldav_ok()), other).await.unwrap();
     assert_eq!(saved.accounts, vec!["work_caldav".to_string()]);
     assert_eq!(saved.identity.label, "kim · dav.example.com");
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     let a = &cfg.accounts["work_caldav"];
     assert_eq!(
         store::extra(a, "server").as_deref(),
@@ -188,7 +188,7 @@ async fn naver_email_and_calendar_are_separate_and_take_many_accounts() {
     let calendar = save(&rig.env_mail(caldav_ok(), mailbox.clone()), events)
         .await
         .unwrap();
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     let names: Vec<_> = cfg.connections.values().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["네이버 메일", "네이버 캘린더", "네이버 메일 shop"]);
     assert_eq!(calendar.sources, ["caldav"]);
@@ -207,7 +207,7 @@ async fn naver_email_and_calendar_are_separate_and_take_many_accounts() {
     save(&rig.env_mail(caldav_ok(), mailbox), again)
         .await
         .unwrap();
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     assert_eq!(cfg.connections.len(), 3, "같은 계정은 다시 만들지 않는다");
 }
 
@@ -229,7 +229,7 @@ async fn naver_login_shared_with_a_calendar_keeps_both() {
         rig.secret("connections/naver/password").await.as_deref(),
         Some("new-pw")
     );
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     assert_eq!(
         cfg.accounts_of("naver"),
         ["work_caldav", "work_imap", "work_smtp"]
@@ -248,7 +248,7 @@ async fn imap_logins_for_gmail_and_any_server() {
     .unwrap();
     assert_eq!(saved.accounts, vec!["work_imap", "work_smtp"]);
     assert_eq!(saved.identity.email.as_deref(), Some("me@gmail.com"));
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     assert_eq!(cfg.connections[&saved.connection].name, "Google Gmail");
 
     let mut other = password("imap", "me@acme.com", "pw");
@@ -257,7 +257,7 @@ async fn imap_logins_for_gmail_and_any_server() {
         .await
         .unwrap();
     assert_eq!(saved.accounts.len(), 1);
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     assert_eq!(
         store::extra(&cfg.accounts[&saved.accounts[0]], "server").as_deref(),
         Some("127.0.0.1:3143")
@@ -283,7 +283,7 @@ async fn imap_logins_for_gmail_and_any_server() {
         2,
         "보내는 서버를 나중에 넣으면 보내기 계정이 더해진다"
     );
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     let server = |n: &str| store::extra(&cfg.accounts[n], "server");
     assert_eq!(
         server(&again.accounts[0]).as_deref(),
@@ -311,7 +311,7 @@ async fn login_id_is_found_for_each_server() {
         .await
         .unwrap();
     assert_eq!(saved.identity.email.as_deref(), Some("jin@icloud.com"));
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     assert_eq!(
         cfg.connections["icloud"].username.as_deref(),
         Some("jin@icloud.com")
@@ -349,13 +349,13 @@ async fn smtp_login_id_is_found_when_sending_is_turned_on() {
         .set(&key, SecretString::new("pw"))
         .await
         .unwrap();
-    let ctx = tting_os_runtime::Ctx::build(
+    let ctx = tting_task_manager_runtime::Ctx::build(
         rig.paths.clone(),
-        tting_os_config::load(&rig.paths).unwrap(),
+        tting_task_manager_config::load(&rig.paths).unwrap(),
         rig.secrets.clone(),
         Default::default(),
     );
-    let rpc = tting_os_accounts::rpc(ctx.clone());
+    let rpc = tting_task_manager_accounts::rpc(ctx.clone());
     let on = json!({"account": "work_smtp", "enabled": true});
     rpc.call("accounts.set_write", on).await.unwrap();
     let cfg = ctx.config();
@@ -379,7 +379,7 @@ async fn known_server_can_be_changed_and_is_kept() {
     let mut change = args("naver", APP_PASSWORD, "pw");
     change.2.connection = Some(saved.connection.clone());
     save(&env(), change).await.unwrap();
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     let server = |n: &str| store::extra(&cfg.accounts[n], "server");
     assert_eq!(server("work_imap").as_deref(), Some("imap2.naver.com:993"));
     assert_eq!(server("work_smtp").as_deref(), Some("smtp.naver.com:465"));
@@ -397,7 +397,7 @@ async fn password_logins_start_with_writing_on() {
     let mut dav = password("caldav", "kim", "pw");
     dav.2.server = Some("https://dav.example.com/cal/".into());
     save(&env(), dav).await.unwrap();
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     let on = |n: &str| store::writable(&cfg.accounts[n]);
     assert!(on("work_smtp") && on("work_caldav"));
     assert!(
@@ -405,13 +405,49 @@ async fn password_logins_start_with_writing_on() {
         "읽기만 하는 계정에는 쓰기를 적지 않는다"
     );
 
-    let off = tting_os_config::EditOp::set(&["accounts", "work_smtp", "write"], false);
-    tting_os_config::edit_config_file(&rig.paths, None, &[off]).unwrap();
+    let off = tting_task_manager_config::EditOp::set(&["accounts", "work_smtp", "write"], false);
+    tting_task_manager_config::edit_config_file(&rig.paths, None, &[off]).unwrap();
     let mut again = args("google", APP_PASSWORD, "pw");
     again.2.connection = Some(mail.connection);
     save(&env(), again).await.unwrap();
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     assert!(!store::writable(&cfg.accounts["work_smtp"]));
+}
+
+/// 새 계정은 Task MCP 도 켠 채 시작한다. 추가할 때 체크를 풀었으면 끈 채로, 사용자가 끈 계정은 다시 로그인해도 끈 채로 둔다.
+#[tokio::test]
+async fn password_logins_start_as_a_task_mcp_unless_unchecked() {
+    let rig = Rig::new(CONFIG);
+    let mailbox = Arc::new(FakeMailbox::new("pw"));
+    let env = || rig.env_mail(caldav_ok(), mailbox.clone());
+    let load = || tting_task_manager_config::load(&rig.paths).unwrap();
+    let mail = save(&env(), password("google", "me@gmail.com", "pw"))
+        .await
+        .unwrap();
+    let cfg = load();
+    assert!(store::is_task(&cfg.accounts["work_imap"]));
+    assert!(
+        !cfg.accounts["work_smtp"].extra.contains_key(store::TASK),
+        "보내기만 하는 계정은 할 일이 되지 않는다"
+    );
+
+    let off = tting_task_manager_config::EditOp::delete(&["accounts", "work_imap", store::TASK]);
+    tting_task_manager_config::edit_config_file(&rig.paths, None, &[off]).unwrap();
+    let mut again = args("google", APP_PASSWORD, "pw");
+    again.2.connection = Some(mail.connection);
+    save(&env(), again).await.unwrap();
+    assert!(!store::is_task(&load().accounts["work_imap"]));
+
+    let mut plain = password("naver", "kim", "pw");
+    plain.2.start = store::Start {
+        task: false,
+        write: false,
+    };
+    let naver = save(&env(), plain).await.unwrap();
+    let cfg = load();
+    for a in naver.accounts.iter().map(|n| &cfg.accounts[n]) {
+        assert!(!store::is_task(a) && !store::writable(a), "{}", a.source);
+    }
 }
 
 #[tokio::test]
@@ -421,13 +457,13 @@ async fn calendar_address_stays_in_the_secret_store() {
         "/private-7f3a/basic.ics",
         axum::routing::get(|| async { FEED }),
     );
-    let base = tting_os_testkit::serve(app).await;
+    let base = tting_task_manager_testkit::serve(app).await;
     let url = format!("{base}/private-7f3a/basic.ics");
     let rig = Rig::new(CONFIG);
     let env = || rig.env(FakeHttp::default());
     let saved = save(&env(), args("ics", "secret_url", &url)).await.unwrap();
     assert_eq!(saved.identity.label, "127.0.0.1");
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     let c = &cfg.connections[&saved.connection];
     assert_eq!(c.name, "팀 일정", "이름을 비우면 캘린더가 적은 이름");
     let key = format!("connections/{}/url", saved.connection);
@@ -476,7 +512,7 @@ async fn the_same_account_is_never_saved_twice() {
     change.2.connection = Some(lee.connection.clone());
     let e = save(&rig.env(caldav_ok()), change).await.unwrap_err();
     assert_eq!(e.key(), Some("server.error.account_already_connected"));
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&rig.paths).unwrap();
     assert_eq!(cfg.connections.len(), 2);
     assert_eq!(
         rig.secret(&format!("connections/{}/password", lee.connection))

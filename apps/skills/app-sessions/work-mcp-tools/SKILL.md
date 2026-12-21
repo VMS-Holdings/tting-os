@@ -1,10 +1,10 @@
 ---
 name: work-mcp-tools
-description: Descriptions of the 9 Work Delegation MCP tools (`/mcp/work`, also exposed on `/mcp`). External agents view and drive tting-os Runs·Chats·Tasks and carry Claude sessions over to Antigravity.
+description: Descriptions of the 9 Work Delegation MCP tools (`/mcp/work`, also exposed on `/mcp`). External agents view and drive tting-task-manager Runs·Chats·Tasks and carry Claude sessions over to Antigravity.
 ---
 # Work Delegation tools
 
-Tools other than `work_call` also exist as RPC `work.<name>` · CLI `tting-os work ...`.
+Tools other than `work_call` also exist as RPC `work.<name>` · CLI `tting-task-manager work ...`.
 
 ## work_overview
 One-shot snapshot: system models · running engine processes · live Runs · recent chat rooms · open tasks.
@@ -37,7 +37,7 @@ Gets or changes the system Run model (`models.run`). Setting an empty value foll
 `get` or `set`.
 
 ## work_engine.args.model
-Model to set (`claude-...` or `agy:<id>`).
+Model to set (`claude-...` or `agy:<id>`). A Claude model can end with an effort (`claude-opus-5-5-high`); without one the saved effort stays.
 
 ## work_handoff
 Hands an in-progress or stopped Run/chat to another engine: cut safely → turn the chat·tool progress into a carry-over record → switch the model and continue in a new engine session.
@@ -70,7 +70,7 @@ Full work spec (`start`).
 Role (`start`): developer · design · pm or my role name from settings.
 
 ## work_run_control.args.model
-Model (`start`).
+Model (`start`). A Claude model can end with an effort (`claude-opus-5-5-high`).
 
 ## work_run_control.args.state
 State filter (`list`).
@@ -85,7 +85,7 @@ Whether to allow (`approve`, default true).
 Maximum count (`list`).
 
 ## work_chat_control
-Chat control: `rooms` · `processes` · `create` · `room_of_task` · `send` · `stop` · `approve` · `set_model` · `set_done`.
+Chat control: `rooms` · `processes` · `create` · `room_of_task` · `send` · `stop` · `approve` · `set_model` · `set_done` · `delete`. `approve` and `delete` show a user approval card.
 
 ## work_chat_control.args.action
 Action to perform.
@@ -100,7 +100,7 @@ Task reference (`create` · `room_of_task`).
 Message to send (`send`).
 
 ## work_chat_control.args.model
-Model (`create` · `set_model`). A room whose chat has started can only switch to a model of the same engine.
+Model (`create` · `set_model`). A Claude model can end with an effort (`claude-opus-5-5-high`). A room whose chat has started can only switch to a model of the same engine.
 
 ## work_chat_control.args.title
 Room title (`create`).
@@ -121,7 +121,7 @@ Maximum count (`rooms`).
 The whole Tasks board (per column: backlog · todo · in_progress · in_review).
 
 ## work_call
-Escape hatch: calls one app server RPC (e.g. `app.item`, `knowledge.search`).
+Escape hatch: calls one app server RPC (e.g. `app.item`, `knowledge.search`). Use it only when no other tool does the job. Anything but reading shows a user approval card.
 
 ## work_call.args.method
 RPC name (`group.method`).

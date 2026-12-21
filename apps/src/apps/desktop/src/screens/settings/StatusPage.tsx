@@ -1,5 +1,5 @@
 // 설정 → 서비스 상태: tting 서버 주소가 살아 있는지 본다. 주소도 여기서 바꾼다.
-import { Button, Input, Status } from '@tting-os/ui'
+import { Button, Input, Status } from '@tting-task-manager/ui'
 import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import type { TtingHealth } from '../../api-types'

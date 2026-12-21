@@ -5,10 +5,10 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
-use tting_os_transfer::{Batch, Kind, Mode, Outcome, Page, PageBuilder, Tally, newer};
-use tting_os_vault::{fm, now_kst, okf};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_transfer::{Batch, Kind, Mode, Outcome, Page, PageBuilder, Tally, newer};
+use tting_task_manager_vault::{fm, now_kst, okf};
 
 use crate::pages::{self, set};
 
@@ -100,8 +100,8 @@ fn put(
     }
     let dir = crate::root(ctx).join(&p.path);
     let (title, body) = (
-        tting_os_scrub::scrub(p.title.trim()),
-        tting_os_scrub::scrub(p.body.as_deref().unwrap_or_default()),
+        tting_task_manager_scrub::scrub(p.title.trim()),
+        tting_task_manager_scrub::scrub(p.body.as_deref().unwrap_or_default()),
     );
     // 하위 페이지가 먼저 오면 폴더만 있다
     let ours = match dir.join(pages::PAGE_FILE).is_file() {
@@ -111,9 +111,9 @@ fn put(
     let outcome = match &ours {
         None => Outcome::Created,
         Some(o)
-            if tting_os_scrub::scrub(o.body.trim()) == body.trim()
+            if tting_task_manager_scrub::scrub(o.body.trim()) == body.trim()
                 && fm::get_str(&o.front, "title")
-                    .is_some_and(|t| tting_os_scrub::scrub(&t) == title) =>
+                    .is_some_and(|t| tting_task_manager_scrub::scrub(&t) == title) =>
         {
             Outcome::Unchanged
         }
@@ -131,7 +131,7 @@ fn put(
             if !pages::is_image(name) {
                 return Err(AppError::invalid(format!("not an image name: {name}")));
             }
-            Ok((name, tting_os_transfer::content(from, i)?))
+            Ok((name, tting_task_manager_transfer::content(from, i)?))
         })
         .collect::<AppResult<Vec<_>>>()?;
     std::fs::create_dir_all(&dir).map_err(AppError::internal)?;
@@ -141,7 +141,7 @@ fn put(
         pages::write_page(&keep, &o.front, &o.body)?;
     }
     let mut front = ours.map(|o| o.front).unwrap_or_default();
-    let at = |t: Option<DateTime<Utc>>| t.map_or_else(now_kst, tting_os_vault::kst_iso);
+    let at = |t: Option<DateTime<Utc>>| t.map_or_else(now_kst, tting_task_manager_vault::kst_iso);
     set(&mut front, "title", title.as_str());
     if let Some(i) = p.icon.as_deref().filter(|i| !i.trim().is_empty()) {
         set(&mut front, "icon", i);

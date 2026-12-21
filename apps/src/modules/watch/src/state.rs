@@ -1,7 +1,7 @@
 //! Watch 상태 머신 · 일정 · 5분 창.
 
 use chrono::{DateTime, Duration, NaiveTime, TimeZone, Utc};
-use tting_os_base::time::TZ;
+use tting_task_manager_base::time::TZ;
 
 pub const STATES: [&str; 4] = ["wait", "pause", "done", "delete"];
 

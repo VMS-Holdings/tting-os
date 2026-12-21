@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use half::f16;
 use rusqlite::{Connection, OptionalExtension, params};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS embeddings (

@@ -1,5 +1,5 @@
 // Run 상태 → 점 색 · 이름, Run A/B/C 이름표
-import type { Tone } from '@tting-os/ui'
+import type { Tone } from '@tting-task-manager/ui'
 import type { LiveKind, Run, RunState } from '../../api-types'
 import { t } from '../../i18n'
 import { runLive } from './run-state'

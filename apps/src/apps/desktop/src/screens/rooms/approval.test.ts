@@ -3,12 +3,12 @@ import { approvalView, toolName } from './approval'
 
 describe('승인 카드에 적을 글', () => {
   it('내부 접두사를 뗀다', () => {
-    expect(toolName('mcp__tting-os__run_request')).toBe('run_request')
+    expect(toolName('mcp__tting-task-manager__run_request')).toBe('run_request')
     expect(toolName('Bash')).toBe('Bash')
   })
 
   it('Run 시작: 무엇을 · 역할 · 모델', () => {
-    const v = approvalView({ tool: 'mcp__tting-os__run_request', input: { task: '#T1001', role: 'developer', note: 'Add weekly billing rollup view' } })
+    const v = approvalView({ tool: 'mcp__tting-task-manager__run_request', input: { task: '#T1001', role: 'developer', note: 'Add weekly billing rollup view' } })
     expect(v.title).toBe('chat.approval_run')
     expect(v.rows.map((r) => [r.label, r.value])).toEqual([
       ['chat.approval_what', 'Add weekly billing rollup view'],

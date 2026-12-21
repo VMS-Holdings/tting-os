@@ -1,6 +1,7 @@
 // 결과물 종류마다의 보기: 문서(마크다운) · HTML(스크립트 끈 iframe) · PDF(쪽 + 글자 층) · 그림(점 · 영역 · 글 넣기)
 import {
   Button,
+  CodeView,
   EmptyState,
   ErrorLine,
   Markdown,
@@ -14,7 +15,7 @@ import {
   Segmented,
   SkeletonList,
   type SurfaceMark,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { FileQuestion, MapPin, SquareDashed, Type } from 'lucide-react'
 import * as React from 'react'
 import { openPreview } from '../../api'
@@ -99,6 +100,8 @@ export function Viewer(p: ViewerProps) {
   switch (p.preview.kind) {
     case 'doc':
       return <DocViewer {...p} />
+    case 'code':
+      return <CodeViewer {...p} />
     case 'html':
       return <HtmlViewer {...p} />
     case 'pdf':
@@ -183,24 +186,68 @@ function DocViewer({ preview, comments, pick, onPick, focus, onText, active }: V
   )
 }
 
-/** iframe 안에 넣는 표시 규칙. 색은 frameCss 가 --tting-os-* 로 바꿔 넣는다 */
+/** 코드: 줄을 누르거나 글을 끌어 코멘트를 단다 */
+function CodeViewer({ preview, comments, pick, onPick, focus, onText, active }: ViewerProps) {
+  const got = useContent(preview.id, active)
+  const box = React.useRef<HTMLDivElement>(null)
+  const [root, setRoot] = React.useState<HTMLDivElement | null>(null)
+  const text = got.data?.text ?? null
+  React.useEffect(() => onText(text === null ? null : plainOf(text)), [text, onText])
+  useQuotePaint(window, root, quoteGroups(comments, new Set(), pick))
+  const marked = React.useMemo(() => {
+    const m = new Map<number, 'pick' | 'comment'>()
+    const line = (a: string | null | undefined) => Number(/^L(\d+)/.exec(a ?? '')?.[1] ?? 0)
+    for (const c of comments) if (!c.quote && line(c.anchor)) m.set(line(c.anchor), 'comment')
+    if (!pick?.quote && line(pick?.anchor)) m.set(line(pick?.anchor), 'pick')
+    return m
+  }, [comments, pick])
+  React.useEffect(() => {
+    const c = focus && comments.find((x) => x.n === focus.n)
+    const n = /^L(\d+)/.exec(c?.anchor ?? '')?.[1]
+    if (n) flashEl(box.current?.querySelector(`[data-line="${n}"]`))
+  }, [focus, comments])
+  if (text === null) return <Loading error={got.error} reload={got.reload} />
+  const up = (e: React.MouseEvent) => {
+    const r = box.current
+    if (!r) return
+    const q = selectedQuote(window, r)
+    const n = (q?.node ?? (e.target as Element)).closest?.('[data-line]')?.getAttribute('data-line')
+    if (q) onPick({ quote: q.quote, anchor: n ? `L${n}` : undefined })
+    else if (n) onPick({ anchor: `L${n}` })
+  }
+  return (
+    <div
+      ref={(el) => {
+        box.current = el
+        setRoot(el)
+      }}
+      onMouseUp={up}
+      className="h-full overflow-auto bg-muted p-3 [&_[data-line]]:cursor-pointer [&_[data-line]:hover]:bg-hover"
+      data-testid="output-code"
+    >
+      <CodeView text={text} marked={marked} />
+    </div>
+  )
+}
+
+/** iframe 안에 넣는 표시 규칙. 색은 frameCss 가 --tting-task-manager-* 로 바꿔 넣는다 */
 const FRAME_RULES = `${QUOTE_CSS}
-[data-tting-os-hover]{outline:2px solid var(--accent);outline-offset:2px}
-[data-tting-os-pick]{outline:2px solid var(--warn)!important;outline-offset:2px}
-[data-tting-os-cm]{outline:2px solid var(--accent);outline-offset:2px;position:relative}
-[data-tting-os-cm]::after{content:attr(data-tting-os-cm);position:absolute;top:-10px;right:-10px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font:600 11px/18px ui-monospace,monospace;text-align:center;z-index:2}
-[data-tting-os-done]{outline-color:var(--ok)}
-[data-tting-os-done]::after{background:var(--ok)}
+[data-tting-task-manager-hover]{outline:2px solid var(--accent);outline-offset:2px}
+[data-tting-task-manager-pick]{outline:2px solid var(--warn)!important;outline-offset:2px}
+[data-tting-task-manager-cm]{outline:2px solid var(--accent);outline-offset:2px;position:relative}
+[data-tting-task-manager-cm]::after{content:attr(data-tting-task-manager-cm);position:absolute;top:-10px;right:-10px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font:600 11px/18px ui-monospace,monospace;text-align:center;z-index:2}
+[data-tting-task-manager-done]{outline-color:var(--ok)}
+[data-tting-task-manager-done]::after{background:var(--ok)}
 [data-addressed]{outline:2px dashed var(--ok);outline-offset:3px}
 [data-flash]{outline:3px solid var(--accent)!important;outline-offset:3px}`
 
 const FRAME_VARS = ['accent', 'on-accent', 'warn', 'warn-soft', 'ok']
 
-// 셸 토큰을 그대로 넣으면 결과물 페이지의 같은 이름 변수(--accent 등)를 덮는다: 이름 앞에 tting-os 를 붙여 값만 넘긴다
+// 셸 토큰을 그대로 넣으면 결과물 페이지의 같은 이름 변수(--accent 등)를 덮는다: 이름 앞에 tting-task-manager 를 붙여 값만 넘긴다
 function frameCss(): string {
   const cs = getComputedStyle(document.documentElement)
-  const vars = FRAME_VARS.map((n) => `--tting-os-${n}:${cs.getPropertyValue(`--${n}`).trim()}`).join(';')
-  return `:root{${vars}}\n${FRAME_RULES.replaceAll('var(--', 'var(--tting-os-')}`
+  const vars = FRAME_VARS.map((n) => `--tting-task-manager-${n}:${cs.getPropertyValue(`--${n}`).trim()}`).join(';')
+  return `:root{${vars}}\n${FRAME_RULES.replaceAll('var(--', 'var(--tting-task-manager-')}`
 }
 
 /** 표시 규칙을 넣은 iframe 문서 */
@@ -250,19 +297,19 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
   useQuotePaint(doc?.defaultView, doc?.body, quoteGroups(comments, addressed, pick))
   React.useEffect(() => {
     if (!doc) return
-    doc.querySelectorAll('[data-tting-os-cm],[data-tting-os-pick]').forEach((e) => {
-      e.removeAttribute('data-tting-os-cm')
-      e.removeAttribute('data-tting-os-done')
-      e.removeAttribute('data-tting-os-pick')
+    doc.querySelectorAll('[data-tting-task-manager-cm],[data-tting-task-manager-pick]').forEach((e) => {
+      e.removeAttribute('data-tting-task-manager-cm')
+      e.removeAttribute('data-tting-task-manager-done')
+      e.removeAttribute('data-tting-task-manager-pick')
     })
     for (const c of comments) {
       if (!c.anchor || c.quote) continue
       const el = doc.querySelector(anchorSelector(c.anchor))
       if (!el) continue
-      el.setAttribute('data-tting-os-cm', `c${c.n}`)
-      if (['addressed', 'declined'].includes(stateOf(c, addressed))) el.setAttribute('data-tting-os-done', '')
+      el.setAttribute('data-tting-task-manager-cm', `c${c.n}`)
+      if (['addressed', 'declined'].includes(stateOf(c, addressed))) el.setAttribute('data-tting-task-manager-done', '')
     }
-    if (pick?.anchor && !pick.quote) doc.querySelector(anchorSelector(pick.anchor))?.setAttribute('data-tting-os-pick', '')
+    if (pick?.anchor && !pick.quote) doc.querySelector(anchorSelector(pick.anchor))?.setAttribute('data-tting-task-manager-pick', '')
   }, [doc, comments, pick, addressed])
   React.useEffect(() => {
     if (!focus || !doc) return
@@ -284,8 +331,8 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
   }
   const setHover = (el: Element | null) => {
     if (hover.current === el) return
-    hover.current?.removeAttribute('data-tting-os-hover')
-    el?.setAttribute('data-tting-os-hover', '')
+    hover.current?.removeAttribute('data-tting-task-manager-hover')
+    el?.setAttribute('data-tting-task-manager-hover', '')
     hover.current = el
   }
   // 누른 때의 문서를 바로 읽는다: 읽힌 뒤 상태가 오기 전에 눌러도 놓치지 않는다

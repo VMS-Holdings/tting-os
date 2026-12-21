@@ -39,7 +39,8 @@ test('the task room head changes the assignee, due date and project in place', a
   await page.goto(`${APP}/#/people`)
   const people = page.frameLocator('[data-screen="people"] iframe')
   await people.getByRole('rowheader', { name: /Sam Carter/ }).click()
-  await expect(people.getByText('Review extending impression log S3 retention from 90 to 180 days')).toBeVisible()
+  // 그 할 일의 실행 기록 줄에도 같은 제목이 들어 있어 할 일 줄만 집는다
+  await expect(people.getByText('Review extending impression log S3 retention from 90 to 180 days', { exact: true })).toBeVisible()
 })
 
 test('a task that came from outside says the original stays as it is', async ({ page }) => {

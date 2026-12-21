@@ -11,8 +11,10 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
-use tting_os_base::chat_models::{Engine, engine_model_id, engine_of_model};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::chat_models::{
+    Engine, engine_model_id, engine_of_model, split_effort,
+};
+use tting_task_manager_base::{AppError, AppResult};
 
 pub use split::{Chunk, split_batches};
 
@@ -67,7 +69,7 @@ pub struct TextCall<'a> {
     pub model: &'a str,
     pub system: &'a str,
     pub input: &'a str,
-    /// claude `--effort`. 비우면 엔진 기본.
+    /// `model` 에 노력이 없을 때의 claude `--effort`. 비우면 엔진 기본.
     pub effort: &'a str,
     pub timeout: Duration,
 }
@@ -105,7 +107,18 @@ impl JsonModel for LiveModel {
 }
 
 fn command(bin: &str) -> Command {
-    Command::new(tting_os_platform::resolve_bin(bin))
+    Command::new(tting_task_manager_platform::resolve_bin(bin))
+}
+
+/// claude 의 `--model` · `--effort`. 모델 값에 노력이 있으면 `fallback` 보다 앞선다.
+pub fn claude_model_args<'a>(model: &'a str, fallback: &'a str) -> Vec<&'a str> {
+    let (id, effort) = split_effort(model);
+    let effort = effort.unwrap_or(fallback);
+    let mut a = vec!["--model", id];
+    if !effort.is_empty() {
+        a.extend(["--effort", effort]);
+    }
+    a
 }
 
 const CLEAN: &[&str] = &["--safe-mode", "--no-session-persistence"];
@@ -145,7 +158,7 @@ pub async fn run_json_seeing(call: ModelCall<'_>, dir: &Path) -> AppResult<Model
         .args(CLEAN)
         .arg("--add-dir")
         .arg(dir)
-        .args(["--model", &model])
+        .args(claude_model_args(&model, ""))
         .args(["--system-prompt", &system_with(&call, SEE_RULE)])
         .args(["--json-schema", &schema]);
     let stdout = collect(c, Some(call.input), call.timeout).await?;
@@ -175,7 +188,7 @@ async fn json_with(call: ModelCall<'_>, flags: &[&str]) -> AppResult<ModelOutput
             let mut c = command("claude");
             c.args(NO_TOOLS)
                 .args(flags)
-                .args(["--model", &model])
+                .args(claude_model_args(&model, ""))
                 .args(["--system-prompt", &system])
                 .args(["--json-schema", &schema]);
             c
@@ -205,11 +218,8 @@ async fn run_text(call: TextCall<'_>) -> AppResult<String> {
             let mut c = command("claude");
             c.args(NO_TOOLS)
                 .args(CLEAN)
-                .args(["--model", &model])
+                .args(claude_model_args(&model, call.effort))
                 .args(["--system-prompt", call.system]);
-            if !call.effort.is_empty() {
-                c.args(["--effort", call.effort]);
-            }
             c
         }
         Engine::Agy => {
@@ -240,7 +250,7 @@ async fn collect(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Ap
     cmd.current_dir(dir.path())
         .env(
             "PATH",
-            tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+            tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
         )
         .stdin(match stdin {
             Some(_) => std::process::Stdio::piped(),
@@ -263,8 +273,12 @@ async fn collect(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Ap
         .map_err(AppError::internal)?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() && stdout.trim().is_empty() {
-        let err = tting_os_scrub::scrubbed_line(&String::from_utf8_lossy(&out.stderr), 400);
-        return Err(AppError::unavailable(format!("model CLI failed: {err}")));
+        let err =
+            tting_task_manager_scrub::scrubbed_line(&String::from_utf8_lossy(&out.stderr), 400);
+        return Err(AppError::unavailable(format!(
+            "model CLI failed ({}): {err}",
+            tting_task_manager_platform::describe_exit(&out.status)
+        )));
     }
     Ok(stdout.into_owned())
 }
@@ -315,6 +329,19 @@ fn parse_output(stdout: &str, engine: Engine) -> AppResult<ModelOutput> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn effort_in_the_model_wins_over_the_fallback() {
+        assert_eq!(claude_model_args("m", ""), ["--model", "m"]);
+        assert_eq!(
+            claude_model_args("m", "low"),
+            ["--model", "m", "--effort", "low"]
+        );
+        assert_eq!(
+            claude_model_args("m-high", "low"),
+            ["--model", "m", "--effort", "high"]
+        );
+    }
 
     #[test]
     fn adds_language_rule_only_when_set() {

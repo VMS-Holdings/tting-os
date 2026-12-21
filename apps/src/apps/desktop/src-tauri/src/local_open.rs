@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 const RUNNABLE_EXT: &[&str] = &[
     // 셸 · 스크립트
     "sh", "bash", "zsh", "csh", "ksh", "fish", "command", "tool", "py", "pyw", "pl", "rb", "php", "jar", "scpt", "applescript",
-    "terminal", "ps1", "psm1", "vbs", "vbe", "wsf", "bat", "cmd", "com", "scr", "exe", "msi", "msix", "appx",
+    "terminal", "ps1", "psm1", "vbs", "vbe", "wsf", "wsh", "jse", "vb", "hta", "reg", "cpl", "msc", "scf", "chm", "application", "bat", "cmd", "com", "scr", "exe", "msi", "msix", "appx",
     // 설치 · 마운트 · 바로가기
     "pkg", "mpkg", "dmg", "deb", "rpm", "appimage", "url", "webloc", "inetloc", "fileloc", "desktop", "lnk",
 ];
@@ -55,12 +55,17 @@ fn runnable(p: &Path, is_dir: bool) -> bool {
         BUNDLE_EXT.contains(&ext.as_str())
     } else {
         RUNNABLE_EXT.contains(&ext.as_str())
+            || (tting_task_manager_platform::OPENING_JS_RUNS_IT && ext == "js")
     }
 }
 
-/// `~/` 를 편 절대 경로. 절대 경로가 아니면 `None`
+/// `~/` 를 편 절대 경로. 절대 경로가 아니면 `None`.
+/// `//서버/…` · `\\서버\…` 도 받지 않는다: Windows 는 여는 것만으로 그 서버에 로그인 정보를 보낸다.
 pub fn expand(raw: &str, user_home: &Path) -> Option<PathBuf> {
     let raw = raw.trim();
+    if raw.starts_with("//") || raw.starts_with("\\\\") {
+        return None;
+    }
     let p = if raw == "~" {
         user_home.to_path_buf()
     } else if let Some(rest) = raw.strip_prefix("~/") {
@@ -74,12 +79,12 @@ pub fn expand(raw: &str, user_home: &Path) -> Option<PathBuf> {
 /// 무엇을 할지 정한다. 파일 시스템을 읽기만 한다.
 pub fn plan(raw: &str, user_home: &Path) -> Result<(PathBuf, Action), Refusal> {
     let asked = expand(raw, user_home).ok_or(Refusal::NotAbsolute)?;
-    let real = std::fs::canonicalize(&asked).map_err(|_| Refusal::Missing)?;
+    let real = dunce::canonicalize(&asked).map_err(|_| Refusal::Missing)?;
     let is_dir = real.is_dir();
     // 링크 이름(asked)과 가리키는 곳(real) 둘 다 본다: `report.pdf` → `run.sh` 링크도 실행 쪽이다
     let run = runnable(&asked, is_dir)
         || runnable(&real, is_dir)
-        || (!is_dir && tting_os_platform::is_executable_file(&real));
+        || (!is_dir && tting_task_manager_platform::is_executable_file(&real));
     Ok((real, if run { Action::Reveal } else { Action::Open }))
 }
 
@@ -96,14 +101,14 @@ mod tests {
     /// 홈 아래 file · dir · app 묶음 · 스크립트 · 실행 권한 파일
     fn fx() -> Fx {
         let dir = tempfile::tempdir().unwrap();
-        let home = fs::canonicalize(dir.path()).unwrap();
+        let home = dunce::canonicalize(dir.path()).unwrap();
         fs::create_dir_all(home.join("out/sub")).unwrap();
         fs::write(home.join("out/자금조달계획서 조용진.pdf"), b"%PDF").unwrap();
         fs::create_dir_all(home.join("out/Tool.app/Contents")).unwrap();
         fs::write(home.join("out/run.sh"), b"echo hi").unwrap();
         fs::write(home.join("out/Setup.PKG"), b"x").unwrap();
         fs::write(home.join("out/bin-tool"), b"x").unwrap();
-        tting_os_platform::set_executable(&home.join("out/bin-tool")).unwrap();
+        tting_task_manager_platform::set_executable(&home.join("out/bin-tool")).unwrap();
         Fx { _dir: dir, home }
     }
 
@@ -127,12 +132,18 @@ mod tests {
     #[test]
     fn pairwise_target_by_input() {
         let f = fx();
+        // Windows 에는 실행 권한이 없다
+        let exec_bit =
+            match tting_task_manager_platform::is_executable_file(&f.home.join("out/bin-tool")) {
+                true => Action::Reveal,
+                false => Action::Open,
+            };
         let cases: &[(&str, &str, Result<Action, Refusal>)] = &[
             ("file", "out/자금조달계획서 조용진.pdf", Ok(Action::Open)),
             ("dir", "out/sub", Ok(Action::Open)),
             ("app_bundle", "out/Tool.app", Ok(Action::Reveal)),
             ("script_ext", "out/run.sh", Ok(Action::Reveal)),
-            ("exec_bit", "out/bin-tool", Ok(Action::Reveal)),
+            ("exec_bit", "out/bin-tool", Ok(exec_bit)),
             ("missing", "out/없는 파일.pdf", Err(Refusal::Missing)),
         ];
         for (target, rel, want) in cases {
@@ -148,7 +159,7 @@ mod tests {
                 if let Ok((p, _)) = plan(&raw, &f.home) {
                     assert_eq!(
                         p,
-                        fs::canonicalize(f.home.join(rel)).unwrap(),
+                        dunce::canonicalize(f.home.join(rel)).unwrap(),
                         "{target} × {kind} 경로"
                     );
                 }
@@ -169,7 +180,7 @@ mod tests {
     fn symlink_to_script_is_revealed() {
         let f = fx();
         let link = f.home.join("out/report.pdf");
-        if tting_os_platform::symlink_file(&f.home.join("out/run.sh"), &link).is_ok() {
+        if tting_task_manager_platform::symlink_file(&f.home.join("out/run.sh"), &link).is_ok() {
             assert_eq!(
                 plan("~/out/report.pdf", &f.home).map(|(_, a)| a),
                 Ok(Action::Reveal)
@@ -179,16 +190,14 @@ mod tests {
 
     #[test]
     fn expand_tilde_and_reject_others() {
-        let home = PathBuf::from("/Users/jin");
+        let home = std::env::temp_dir();
         assert_eq!(
             expand("~/a b/보고서.pdf", &home),
-            Some(PathBuf::from("/Users/jin/a b/보고서.pdf"))
+            Some(home.join("a b/보고서.pdf"))
         );
         assert_eq!(expand("~", &home), Some(home.clone()));
-        assert_eq!(
-            expand("  /tmp/x.pdf ", &home),
-            Some(PathBuf::from("/tmp/x.pdf"))
-        );
+        let abs = home.join("x.pdf");
+        assert_eq!(expand(&format!("  {} ", abs.display()), &home), Some(abs));
         for bad in [
             "",
             "   ",
@@ -197,6 +206,8 @@ mod tests {
             "./a.pdf",
             "../a.pdf",
             "file:///tmp/a.pdf",
+            "//server/share/a.pdf",
+            r"\\server\share\a.pdf",
         ] {
             assert_eq!(expand(bad, &home), None, "{bad}");
         }
@@ -205,8 +216,8 @@ mod tests {
     /// 성질: 편 경로를 다시 펴도 같다 (idempotence)
     #[test]
     fn expand_is_idempotent() {
-        let home = PathBuf::from("/Users/jin");
-        for raw in ["~/a.pdf", "/tmp/한글 폴더/b.md", "~", "~/x/../y.txt"] {
+        let home = std::env::temp_dir();
+        for raw in ["~/a.pdf", "~/한글 폴더/b.md", "~", "~/x/../y.txt"] {
             let once = expand(raw, &home).unwrap();
             assert_eq!(
                 expand(&once.to_string_lossy(), &home),

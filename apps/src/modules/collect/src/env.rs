@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{AccountConfig, Config};
-use tting_os_db::Store;
-use tting_os_mcp::Session;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{AccountConfig, Config};
+use tting_task_manager_db::Store;
+use tting_task_manager_mcp::Session;
 
-pub use tting_os_accounts::client::Tokens;
-pub use tting_os_mcp::{Body, Exchange, Http, LiveHttp};
+pub use tting_task_manager_accounts::client::Tokens;
+pub use tting_task_manager_mcp::{Body, Exchange, Http, LiveHttp};
 
 #[derive(Clone)]
 pub struct CollectEnv {
@@ -20,8 +20,10 @@ pub struct CollectEnv {
     pub http: Arc<dyn Http>,
     /// OAuth · API 키 토큰. 수집기는 갱신하지 않고 이것으로만 받는다.
     pub tokens: Arc<dyn Tokens>,
-    pub mailbox: Arc<dyn tting_os_mail::Mailbox>,
-    pub feeds: Arc<dyn tting_os_feed::Feeds>,
+    pub mailbox: Arc<dyn tting_task_manager_mail::Mailbox>,
+    pub feeds: Arc<dyn tting_task_manager_feed::Feeds>,
+    pub kakaotalk: Arc<dyn tting_task_manager_kakaotalk::KakaoTalk>,
+    pub teams: Arc<dyn tting_task_manager_teams::Teams>,
 }
 
 /// 계정 하나 (`<vault>_<source>`).
@@ -41,7 +43,7 @@ impl Account {
             name: name.into(),
             source: a.source.clone(),
             vault: a.vault.clone(),
-            collect_from: tting_os_store::parse_collect_from(a.collect_from.as_deref()),
+            collect_from: tting_task_manager_store::parse_collect_from(a.collect_from.as_deref()),
             channels: a.channels.clone(),
             extra: a.extra.clone(),
         }

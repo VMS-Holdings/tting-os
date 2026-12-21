@@ -1,11 +1,12 @@
 // 앱 셸: 창 전체 높이 사이드바 | heading + 경고 띠 + 살려 둔 화면(keep-alive). 설정은 사이드바 자리에 메뉴를, 화면 자리에 내용을 연다.
-import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
+import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { watchFileDrag } from '../parts/plugin-drag'
 import { call, errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
 import type { WatchdogState } from '../api-types'
 import { tKey, useT, t as tt } from '../i18n'
 import { PluginAskDialog } from '../parts/plugin-grants'
+import { providerName } from '../parts/providers'
 import { locOf } from '../screens/explorer/model'
 import { SCREENS } from '../screens/registry'
 import SearchDialog from '../screens/search/SearchDialog'
@@ -13,9 +14,12 @@ import { isMenu } from '../screens/settings/menus'
 import { SettingsNav } from '../screens/settings/SettingsNav'
 import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
+import { MessageDialog } from '../screens/today/MessageDialog'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { Assistant } from './Assistant'
-import { held, interrupted, released, setHoldTimes, useAssistantMode } from './assistant-state'
+import { isCallOn, setCallOn, summon, useAssistantMode } from './assistant-state'
+import { CliReadyProvider, useCliReady } from './CliReady'
+import { CliSetup } from './CliSetup'
 import { useLatest, useServerEvent } from './data'
 import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
@@ -24,14 +28,19 @@ import { Heading } from './Heading'
 import { watchHold } from './hold'
 import { LiveWork } from './LiveWork'
 import { MergeDialog } from './MergeDialog'
-import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from './nav'
+import { back, forward, fromTarget, go, peekRoute, replace, type Route, useRoute } from './nav'
 import { NewProjectDialog } from './NewProjectDialog'
 import { Notices } from './Notices'
+import { QuitDialog } from './QuitDialog'
+import { useRail } from './rail'
 import { canOpen, type NoticeTarget, openNotice } from './open-notice'
+import { handleZoomKey } from './zoom-app'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
 import { UpdateBadge } from './UpdateBadge'
+import { useUsageScreen } from './usage'
+import { UsageAsk } from './UsageAsk'
 import { UsageRings } from './UsageRings'
 import { goPlace, PLACES, remember } from './views'
 import { useTheme } from './theme'
@@ -65,14 +74,17 @@ export function App() {
   return (
     <TooltipProvider>
       <SettingsProvider>
-        <Shell />
+        <CliReadyProvider>
+          <Shell />
+        </CliReadyProvider>
       </SettingsProvider>
       <PluginAskDialog />
-      <Tutorial />
       <Toaster theme={theme} />
     </TooltipProvider>
   )
 }
+
+const closeMessage = () => replace({ screen: 'today' })
 
 type FrameScreen = Exclude<Route['screen'], 'settings'>
 
@@ -86,9 +98,11 @@ function Shell() {
   const [mergeOpen, setMergeOpen] = React.useState(false)
   const [projectOpen, setProjectOpen] = React.useState(false)
   const [workspaceOpen, setWorkspaceOpen] = React.useState(false)
+  const [askLater, setAskLater] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
   const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
   const failed = useDoctorFailures()
+  const { clis, none: noCli, setup: settingUp, openSetup } = useCliReady()
   const { data: settings } = useSettings()
   const [wd, setWd] = React.useState<WatchdogState>('healthy')
   const [lastScreen, setLastScreen] = React.useState<Route>({ screen: 'today' })
@@ -122,8 +136,8 @@ function Shell() {
     }
     void watchdogState().then(onWd)
     const offs: (() => void)[] = []
-    void onShellEvent<WatchdogState>('tting-os://watchdog', onWd).then((f) => offs.push(f))
-    void onShellEvent<NoticeTarget>('tting-os://route', openNotice).then((f) => offs.push(f))
+    void onShellEvent<WatchdogState>('tting-task-manager://watchdog', onWd).then((f) => offs.push(f))
+    void onShellEvent<NoticeTarget>('tting-task-manager://route', openNotice).then((f) => offs.push(f))
     return () => offs.forEach((f) => f())
   }, [])
 
@@ -132,13 +146,15 @@ function Shell() {
   // 대화가 `current_screen` 으로 지금 화면을 물을 수 있게 알려 둔다
   React.useEffect(() => void call('assistant.screen', { screen: route }).catch((e: unknown) => console.debug('[assistant.screen]', e)), [route])
 
+  useUsageScreen(route)
+  const askUsage = settings?.telemetry.usage === null && !askLater
+
   const mac = (settings?.platform ?? 'macos').startsWith('macos')
-  const hold = settings?.assistant.hold
-  const voiceOn = settings?.assistant.voice.enabled
+  const callOn = settings?.assistant.call.enabled
   React.useEffect(() => {
-    if (hold) setHoldTimes({ showMs: hold.show_ms, voiceMs: voiceOn ? hold.voice_ms : null })
-  }, [hold, voiceOn])
-  React.useEffect(() => watchHold({ mac: () => mac, tick: held, release: released, cancel: interrupted }), [mac])
+    if (callOn !== undefined) setCallOn(callOn)
+  }, [callOn])
+  React.useEffect(() => watchHold({ on: isCallOn, twice: summon }), [])
   const assistantOut = useAssistantMode() !== 'idle'
 
   // 보기 칸에서 다른 화면을 열면 초점이 가려진 칸에 남아 Esc 같은 셸 단축키가 듣지 않는다
@@ -154,6 +170,7 @@ function Shell() {
         else if (a === 'new_project') setProjectOpen(true)
         else if (a === 'new_workspace') setWorkspaceOpen(true)
         else if (a === 'new_task') startNewTask()
+        else if (a === 'cli_setup') openSetup()
         else runInPlace(a, ownsMerge(peekRoute()), () => setMergeOpen(true))
       }),
     [],
@@ -161,10 +178,11 @@ function Shell() {
   // 창에서 다른 화면으로 가면 창을 닫는다
   React.useEffect(() => setMergeOpen(false), [route])
 
-  // 전역 단축키 (shortcuts.ts)
+  // 전역 단축키 (shortcuts.ts). 준비 화면이 앱을 가린 동안에는 크기 조절만 받는다
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
+      if (handleZoomKey(e) !== null || settingUp) return
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setSearchOpen((o) => !o)
@@ -190,7 +208,7 @@ function Shell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [settingUp])
 
   // 설정은 화면들을 내리지 않고 가리기만 한다 (쓰던 글이 남게)
   const inSettings = route.screen === 'settings'
@@ -198,14 +216,22 @@ function Shell() {
   const menu = isMenu(route.tab) ? route.tab : 'appearance'
   const leaveSettings = () => go(lastScreen)
   const windowButtons = mac
+  const rail = useRail()
+  const signIn = clis?.find((c) => c.installed)
 
   return (
     <>
-      <div data-shell-main className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
+      {settingUp ? (
+        <div data-shell-main className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-ink">
+          <div data-tauri-drag-region className="app-drag h-heading shrink-0" />
+          <CliSetup platform={settings?.platform ?? 'macos'} />
+        </div>
+      ) : null}
+      <div data-shell-main={settingUp ? undefined : ''} hidden={!!settingUp} className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
         <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={windowButtons} hidden={inSettings} />
         {inSettings ? <SettingsNav menu={menu} onBack={leaveSettings} windowButtons={windowButtons} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <Heading route={route}>
+          <Heading route={route} clear={rail && windowButtons && !inSettings}>
             <LiveWork />
             <UsageRings />
             <Notices />
@@ -226,6 +252,18 @@ function Shell() {
               }
             >
               {wd === 'down' ? t('shell.server_down') : t('shell.server_recovering')}
+            </TopStrip>
+          ) : null}
+          {noCli ? (
+            <TopStrip
+              tone="danger"
+              actions={
+                <Button size="sm" variant="ghost" onClick={() => (inSettings && leaveSettings(), openSetup())}>
+                  {t('shell.cli_prepare')}
+                </Button>
+              }
+            >
+              {signIn ? t('shell.cli_strip_login', { name: providerName(signIn.id) }) : t('shell.cli_strip_missing')}
             </TopStrip>
           ) : null}
           {failed.length ? (
@@ -273,7 +311,11 @@ function Shell() {
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} />
       <NewProjectDialog open={projectOpen} onOpenChange={setProjectOpen} />
+      {route.screen === 'today' && route.key ? <MessageDialog key={route.key} id={route.key} onClose={closeMessage} /> : null}
       <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
+      {askUsage ? <UsageAsk onSkip={() => setAskLater(true)} /> : null}
+      {settings && !askUsage && settingUp === false ? <Tutorial /> : null}
+      <QuitDialog />
     </>
   )
 }

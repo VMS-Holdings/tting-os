@@ -1,5 +1,5 @@
 // 고른 칸의 속: 문제마다 네 번의 점수, 누른 점수의 답과 채점 까닭, 그리고 그 글로 바꾸기.
-import { Button, ErrorLine, Markdown, Section, SkeletonList, cn } from '@tting-os/ui'
+import { Button, ErrorLine, Markdown, Section, SkeletonList, cn } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { LabBench, LabCell } from '../../api-types'
 import { useT } from '../../i18n'

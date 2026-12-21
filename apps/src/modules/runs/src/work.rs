@@ -4,14 +4,15 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_app::tasks;
-use tting_os_base::{AppError, AppResult, refs::to_ref};
-use tting_os_mcp::{
+use tting_task_manager_app::tasks;
+use tting_task_manager_base::{AppError, AppResult, refs::to_ref};
+use tting_task_manager_config::WorkArea;
+use tting_task_manager_mcp::{
     Arg, ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, object, req, require_str,
     str_arg, string,
 };
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
 
 use crate::model::{self, NewRun};
 use crate::service::service;
@@ -28,7 +29,7 @@ const RUN_ACTIONS: [&str; 10] = [
     "accept",
     "discard",
 ];
-const CHAT_ACTIONS: [&str; 9] = [
+const CHAT_ACTIONS: [&str; 10] = [
     "rooms",
     "processes",
     "create",
@@ -38,11 +39,12 @@ const CHAT_ACTIONS: [&str; 9] = [
     "approve",
     "set_model",
     "set_done",
+    "delete",
 ];
 
 async fn messages(ctx: &Arc<Ctx>, session: &str, limit: i64) -> AppResult<Value> {
     Ok(json!(
-        tting_os_chat::store::messages(ctx.app_sqlite()?, session, None, limit).await?
+        tting_task_manager_chat::store::messages(ctx.app_sqlite()?, session, None, limit).await?
     ))
 }
 
@@ -54,7 +56,7 @@ async fn overview(ctx: &Arc<Ctx>) -> AppResult<Value> {
         .iter()
         .map(|r| json!({"id": r.id, "task": to_ref(&r.task_id), "state": r.state, "role": r.role, "session": r.session_id, "waiting_for": r.waiting_for}))
         .collect();
-    let rooms: Vec<Value> = tting_os_chat::store::list(pool, &tting_os_chat::store::RoomFilter { limit: Some(20), ..Default::default() })
+    let rooms: Vec<Value> = tting_task_manager_chat::store::list(pool, &tting_task_manager_chat::store::RoomFilter { limit: Some(20), ..Default::default() })
         .await?
         .iter()
         .map(|s| json!({"id": s.id, "title": s.title, "task": s.task_id.as_deref().map(to_ref), "model": s.model, "turns": s.turns, "last_at": s.last_at}))
@@ -66,7 +68,7 @@ async fn overview(ctx: &Arc<Ctx>) -> AppResult<Value> {
         .collect();
     Ok(json!({
         "system_models": m.system(),
-        "processes": tting_os_chat::engine(ctx).processes(),
+        "processes": tting_task_manager_chat::engine(ctx).processes(),
         "runs": runs, "rooms": rooms, "tasks": today,
     }))
 }
@@ -83,14 +85,14 @@ async fn inspect(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
         };
         let mut v = json!({"type": "run", "run": run.to_json(), "messages": msgs});
         if let (Some(t), Some(sid)) = (str_arg(a, "trace"), &run.session_id) {
-            v["trace"] = tting_os_chat::trace_of(ctx, sid, t).await?;
+            v["trace"] = tting_task_manager_chat::trace_of(ctx, sid, t).await?;
         }
         return Ok(v);
     }
-    if let Ok(sess) = tting_os_chat::store::get(pool, id).await {
-        let mut v = json!({"type": "session", "session": tting_os_chat::session_json(ctx, &sess), "messages": messages(ctx, id, limit).await?});
+    if let Ok(sess) = tting_task_manager_chat::store::get(pool, id).await {
+        let mut v = json!({"type": "session", "session": tting_task_manager_chat::session_json(ctx, &sess), "messages": messages(ctx, id, limit).await?});
         if let Some(t) = str_arg(a, "trace") {
-            v["trace"] = tting_os_chat::trace_of(ctx, id, t).await?;
+            v["trace"] = tting_task_manager_chat::trace_of(ctx, id, t).await?;
         }
         return Ok(v);
     }
@@ -107,7 +109,7 @@ async fn inspect(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
     .iter()
     .map(|r| r.to_json())
     .collect();
-    let chat = tting_os_chat::store::task_chat(pool, &task.id).await?;
+    let chat = tting_task_manager_chat::store::task_chat(pool, &task.id).await?;
     let chat_msgs = match &chat {
         Some(c) => messages(ctx, &c.id, limit).await?,
         None => json!([]),
@@ -118,15 +120,18 @@ async fn inspect(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
 }
 
 fn engine_cmd(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
+    let effort = || ctx.config().effort_for(WorkArea::Run, None);
     match str_arg(a, "action").unwrap_or("get") {
         "get" => {
             let m = ctx.config().models;
-            Ok(json!({"run": m.run_model(), "configured": m.run, "conversation": m.conversation}))
+            Ok(
+                json!({"run": m.run_model(), "configured": m.run, "conversation": m.conversation, "effort": effort()}),
+            )
         }
         "set" => {
             let model = str_arg(a, "model").unwrap_or("");
-            tting_os_chat::set_system_model(ctx, "run", model)?;
-            Ok(json!({"run": ctx.config().models.run_model()}))
+            tting_task_manager_chat::set_system_model(ctx, "run", model, None)?;
+            Ok(json!({"run": ctx.config().models.run_model(), "effort": effort()}))
         }
         x => Err(AppError::invalid(format!("unknown action: {x}"))),
     }
@@ -137,7 +142,7 @@ async fn handoff(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
     let pool = ctx.app_sqlite()?;
     let target = require_str(a, "target")?.trim_start_matches('#');
     let model = require_str(a, "model")?;
-    if !tting_os_base::chat_models::is_valid_model_setting(model) {
+    if !tting_task_manager_base::chat_models::is_valid_model_setting(model) {
         return Err(AppError::invalid(format!("invalid model: {model}")));
     }
     let svc = service(ctx);
@@ -148,13 +153,16 @@ async fn handoff(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
                 .ok_or_else(|| AppError::conflict("the run has not started yet"))?,
             Some(r),
         ),
-        Err(_) => (tting_os_chat::store::get(pool, target).await?.id, None),
+        Err(_) => (
+            tting_task_manager_chat::store::get(pool, target).await?.id,
+            None,
+        ),
     };
     svc.driver().handoff(&session, model).await?;
     let msg = ctx.skills.get().render(
         "delegated-runs/run-handoff-message",
         "message",
-        &tting_os_skills::slots! {"model" => model},
+        &tting_task_manager_skills::slots! {"model" => model},
     )?;
     match run {
         Some(r) => {
@@ -190,7 +198,7 @@ async fn run_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
         }
         "start" => svc
             .request(NewRun {
-                task_id: tting_os_base::refs::parse_ref(require_str(a, "task")?)?,
+                task_id: tting_task_manager_base::refs::parse_ref(require_str(a, "task")?)?,
                 note: require_str(a, "note")?.into(),
                 role: str_arg(a, "role").map(String::from),
                 model: str_arg(a, "model").map(String::from),
@@ -210,7 +218,7 @@ async fn run_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
             let sid = r
                 .session_id
                 .ok_or_else(|| AppError::conflict("no session"))?;
-            tting_os_chat::engine(ctx).approve(
+            tting_task_manager_chat::engine(ctx).approve(
                 &sid,
                 require_str(a, "request_id")?,
                 a.get("allow").and_then(Value::as_bool).unwrap_or(true),
@@ -228,28 +236,28 @@ async fn run_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
 
 async fn chat_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
     let pool = ctx.app_sqlite()?;
-    let eng = tting_os_chat::engine(ctx);
+    let eng = tting_task_manager_chat::engine(ctx);
     let action = require_str(a, "action")?;
     let session = || require_str(a, "session");
     Ok(match action {
         "rooms" => {
-            let items: Vec<Value> = tting_os_chat::store::list(
+            let items: Vec<Value> = tting_task_manager_chat::store::list(
                 pool,
-                &tting_os_chat::store::RoomFilter {
+                &tting_task_manager_chat::store::RoomFilter {
                     limit: a.get("limit").and_then(Value::as_i64),
                     ..Default::default()
                 },
             )
             .await?
             .iter()
-            .map(|x| tting_os_chat::session_json(ctx, x))
+            .map(|x| tting_task_manager_chat::session_json(ctx, x))
             .collect();
             json!({"items": items})
         }
         "processes" => json!({"items": eng.processes()}),
-        "create" => tting_os_chat::session_json(
+        "create" => tting_task_manager_chat::session_json(
             ctx,
-            &tting_os_chat::create_room(
+            &tting_task_manager_chat::create_room(
                 ctx,
                 str_arg(a, "task"),
                 str_arg(a, "model"),
@@ -259,9 +267,9 @@ async fn chat_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
             .await?,
         ),
         "room_of_task" => {
-            let t = tting_os_base::refs::parse_ref(require_str(a, "task")?)?;
-            match tting_os_chat::store::task_chat(pool, &t).await? {
-                Some(x) => tting_os_chat::session_json(ctx, &x),
+            let t = tting_task_manager_base::refs::parse_ref(require_str(a, "task")?)?;
+            match tting_task_manager_chat::store::task_chat(pool, &t).await? {
+                Some(x) => tting_task_manager_chat::session_json(ctx, &x),
                 None => Value::Null,
             }
         }
@@ -279,17 +287,21 @@ async fn chat_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
             )?;
             json!({"ok": true})
         }
-        "set_model" => tting_os_chat::session_json(
+        "set_model" => tting_task_manager_chat::session_json(
             ctx,
-            &tting_os_chat::set_model(ctx, session()?, require_str(a, "model")?).await?,
+            &tting_task_manager_chat::set_model(ctx, session()?, require_str(a, "model")?).await?,
         ),
         "set_done" => {
-            tting_os_chat::store::set_done(
+            tting_task_manager_chat::store::set_done(
                 pool,
                 session()?,
                 a.get("done").and_then(Value::as_bool).unwrap_or(true),
             )
             .await?;
+            json!({"ok": true})
+        }
+        "delete" => {
+            tting_task_manager_chat::delete_room(ctx, session()?).await?;
             json!({"ok": true})
         }
         x => {
@@ -328,7 +340,7 @@ async fn dispatch(ctx: &Arc<Ctx>, name: &str, a: Value) -> AppResult<Value> {
         "overview" => overview(ctx).await,
         "inspect" => inspect(ctx, &a).await,
         "trace" => {
-            tting_os_chat::trace_of(
+            tting_task_manager_chat::trace_of(
                 ctx,
                 require_str(&a, "session")?,
                 require_str(&a, "tool_id")?,

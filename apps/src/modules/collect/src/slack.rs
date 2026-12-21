@@ -1,21 +1,21 @@
-//! Slack: 명부 사람 글 + 소식 채널 + 감시 스레드. 1:1·그룹 DM 은 저장 전에 버린다.
+//! Slack: 나를 부른 글 + 명부 사람 글 + 소식 채널 + 감시 스레드. 1:1·그룹 DM 은 저장 전에 버린다.
 
 use std::sync::LazyLock;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{Duration, Utc};
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_store::items::{self, Item, NewItem};
-use tting_os_store::ops;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_slack::{Api, ts_time};
+use tting_task_manager_store::items::{self, Item, NewItem};
+use tting_task_manager_store::ops;
 
 use crate::Collector;
-use crate::common::{mention_person, query, record_link_refs, save};
-use crate::env::{Account, CollectEnv, Http, Report};
+use crate::common::{mention_person, record_link_refs, save};
+use crate::env::{Account, CollectEnv, Report};
 
-const API: &str = "https://slack.com/api/";
 static USER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<@([UW][A-Z0-9]+)(?:\|[^>]*)?>").expect("re"));
 static GROUP_RE: LazyLock<Regex> =
@@ -36,11 +36,6 @@ pub fn is_dm(channel_id: &str, ch: Option<&Value>) -> bool {
             .is_some_and(|n| n.starts_with("mpdm-"))
 }
 
-pub fn ts_time(ts: &str) -> Option<DateTime<Utc>> {
-    let secs: f64 = ts.parse().ok()?;
-    DateTime::from_timestamp_millis((secs * 1000.0) as i64)
-}
-
 fn first_line(text: &str, max: usize) -> String {
     let l = text
         .lines()
@@ -48,41 +43,6 @@ fn first_line(text: &str, max: usize) -> String {
         .unwrap_or("")
         .trim();
     clip(l, max)
-}
-
-pub(crate) struct Api<'a> {
-    pub http: &'a dyn Http,
-    pub token: String,
-}
-
-impl Api<'_> {
-    pub async fn call(&self, method: &str, params: &[(&str, String)]) -> AppResult<Value> {
-        let pairs: Vec<(&str, &str)> = params.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        let url = format!("{API}{method}?{}", query(&pairs));
-        let v = self
-            .http
-            .request(
-                "GET",
-                &url,
-                &[("Authorization".into(), format!("Bearer {}", self.token))],
-                None,
-            )
-            .await?;
-        if v.get("ok").and_then(Value::as_bool) != Some(true) {
-            let err = v.get("error").and_then(Value::as_str).unwrap_or("unknown");
-            return Err(
-                if matches!(
-                    err,
-                    "invalid_auth" | "not_authed" | "token_revoked" | "missing_scope"
-                ) {
-                    AppError::forbidden(format!("slack {method}: {err}"))
-                } else {
-                    AppError::unavailable(format!("slack {method}: {err}"))
-                },
-            );
-        }
-        Ok(v)
-    }
 }
 
 /// 저장 단위로 정리한 글 하나.
@@ -99,10 +59,12 @@ impl Collector for Slack {
     }
 
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
-        let token = env.tokens.access_token(&acc.name, None).await?;
+        // 연결하지 않은 계정은 읽을 것이 없어도 건너뛴다고 남긴다
+        env.tokens.access_token(&acc.name, None).await?;
         let api = Api {
             http: env.http.as_ref(),
-            token,
+            tokens: env.tokens.as_ref(),
+            account: &acc.name,
         };
         let me_slack = env.config.me().and_then(|p| p.slack.clone());
         let ctx = Run {
@@ -112,69 +74,19 @@ impl Collector for Slack {
             me_slack: me_slack.as_deref(),
         };
 
-        // 1) 명부 사람 글
-        for p in env.config.people.iter().filter(|p| p.slack.is_some()) {
-            let uid = p.slack.clone().unwrap_or_default();
-            let sub =
-                ops::ensure_subscription(&env.store, &acc.name, "slack", "person", &uid, None)
+        // 1) 나를 부른 글
+        if let Some(me) = me_slack.as_deref() {
+            ctx.found("mentions", me, &format!("<@{me}>"), rep).await?;
+        }
+        // 2) 명부 사람 글
+        for p in &env.config.people {
+            if let Some(uid) = p.slack.as_deref() {
+                ctx.found("person", uid, &format!("from:<@{uid}>"), rep)
                     .await?;
-            let cursor = ops::get_cursor(&env.store, &sub.id).await?;
-            let after = cursor
-                .as_deref()
-                .and_then(ts_time)
-                .or(acc.collect_from)
-                .map(|t| (t - Duration::days(1)).format("%Y-%m-%d").to_string());
-            let mut q = format!("from:<@{uid}>");
-            if let Some(a) = after {
-                q.push_str(&format!(" after:{a}"));
             }
-            let v = api
-                .call(
-                    "search.messages",
-                    &[
-                        ("query", q),
-                        ("sort", "timestamp".into()),
-                        ("sort_dir", "asc".into()),
-                        ("count", "100".into()),
-                    ],
-                )
-                .await?;
-            let mut last = cursor.clone();
-            for m in v
-                .pointer("/messages/matches")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default()
-            {
-                let ch = m.get("channel");
-                let cid = ch
-                    .and_then(|c| c.get("id"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let ts = m.get("ts").and_then(Value::as_str).unwrap_or("");
-                if cursor.as_deref().is_some_and(|c| ts_le(ts, c)) {
-                    continue;
-                }
-                if is_dm(cid, ch) {
-                    rep.bump("dropped_dm");
-                    continue;
-                }
-                let name = ch.and_then(|c| c.get("name")).and_then(Value::as_str);
-                ctx.save_msg(
-                    &Msg {
-                        channel_id: cid,
-                        channel_name: name,
-                        v: &m,
-                    },
-                    rep,
-                )
-                .await?;
-                last = Some(ts.to_string());
-            }
-            ops::set_sync(&env.store, &sub.id, last.as_deref(), "ok", None).await?;
         }
 
-        // 2) 소식 채널
+        // 3) 소식 채널
         for ch in &acc.channels {
             let cid = ch.trim_start_matches('#');
             let sub =
@@ -234,7 +146,7 @@ impl Collector for Slack {
             ops::set_sync(&env.store, &sub.id, last.as_deref(), "ok", None).await?;
         }
 
-        // 3) 감시 스레드 (기한 안)
+        // 4) 감시 스레드 (기한 안)
         for w in ops::watched_threads(&env.store, true, 100).await? {
             if w.account.as_deref().is_some_and(|a| a != acc.name) || is_dm(&w.channel_id, None) {
                 continue;
@@ -269,7 +181,7 @@ impl Collector for Slack {
             rep.bump("threads_checked");
         }
 
-        // 4) 내가 🤖(:robot_face:) 를 단 글 → 맡기기(handoff) 활동. 실패해도 수집은 계속한다.
+        // 5) 내가 🤖(:robot_face:) 를 단 글 → 맡기기(handoff) 활동. 실패해도 수집은 계속한다.
         if let Some(me) = me_slack.as_deref()
             && let Err(e) = ctx.handoffs(me, rep).await
         {
@@ -319,6 +231,68 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
+    /// 지난번 뒤에 찾은 글을 쌓는다.
+    async fn found(&self, kind: &str, scope: &str, q: &str, rep: &mut Report) -> AppResult<()> {
+        let store = &self.env.store;
+        let sub =
+            ops::ensure_subscription(store, &self.acc.name, "slack", kind, scope, None).await?;
+        let cursor = ops::get_cursor(store, &sub.id).await?;
+        let after = cursor
+            .as_deref()
+            .and_then(ts_time)
+            .or(self.acc.collect_from);
+        // `after:` 는 그 날짜를 빼고 찾는다
+        let q = match after {
+            Some(t) => format!("{q} after:{}", (t - Duration::days(1)).format("%Y-%m-%d")),
+            None => q.to_string(),
+        };
+        let v = self
+            .api
+            .call(
+                "search.messages",
+                &[
+                    ("query", q),
+                    ("sort", "timestamp".into()),
+                    ("sort_dir", "asc".into()),
+                    ("count", "100".into()),
+                ],
+            )
+            .await?;
+        let mut last = cursor.clone();
+        for m in v
+            .pointer("/messages/matches")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let ch = m.get("channel");
+            let cid = ch
+                .and_then(|c| c.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let ts = m.get("ts").and_then(Value::as_str).unwrap_or("");
+            if cursor.as_deref().is_some_and(|c| ts_le(ts, c)) {
+                continue;
+            }
+            if is_dm(cid, ch) {
+                rep.bump("dropped_dm");
+                continue;
+            }
+            let name = ch.and_then(|c| c.get("name")).and_then(Value::as_str);
+            self.save_msg(
+                &Msg {
+                    channel_id: cid,
+                    channel_name: name,
+                    v: m,
+                },
+                rep,
+            )
+            .await?;
+            last = Some(ts.to_string());
+        }
+        ops::set_sync(store, &sub.id, last.as_deref(), "ok", None).await
+    }
+
     /// `reactions.list(user=me)` 에서 🤖 단 글을 찾아 `handoff` 활동으로 남긴다.
     /// 처음 읽을 때 이미 달려 있던 반응은 `baseline` (Run 을 띄우지 않는다). DM 은 버린다.
     async fn handoffs(&self, me: &str, rep: &mut Report) -> AppResult<()> {
@@ -390,7 +364,7 @@ impl Run<'_> {
                 .unwrap_or_else(|| {
                     format!("https://slack.com/archives/{cid}/p{}", ts.replace('.', ""))
                 });
-            let ev = tting_os_store::items::NewActivity {
+            let ev = tting_task_manager_store::items::NewActivity {
                 source: "slack".into(),
                 source_event_id: format!("handoff:{cid}:{ts}"),
                 verb: "handoff".into(),

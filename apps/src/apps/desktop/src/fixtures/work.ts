@@ -1,24 +1,20 @@
 // 작업 설계(agents.work · set_area · save_role · delete_role) · 지침(skills.*) · 시스템 배치(settings.loops) 고정 자료
-import { emitLocal } from '../api'
-import type { AreaSetting, Effort, LoopSetting, RoleSetting, SkillDoc, WorkArea, WorkDesign } from '../api-types'
-import { AGENTS } from './chat'
+import type { AreaSetting, LoopSetting, RoleSetting, SkillDoc, WorkArea, WorkDesign } from '../api-types'
+import { AGENTS, followsChat, setArea } from './chat'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 30)
 
-const EFFORTS: Exclude<Effort, ''>[] = ['low', 'medium', 'high', 'xhigh', 'max']
-const TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Read', 'Grep', 'Glob', 'Agent', 'mcp__tting-os', 'mcp__tting-os-memory']
+const TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Read', 'Grep', 'Glob', 'Agent', 'mcp__tting-task-manager', 'mcp__tting-task-manager-memory']
 const BUILTIN = ['developer', 'design', 'pm']
 const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/
 
-type AreaState = Omit<AreaSetting, 'model' | 'follows'>
+type AreaState = Omit<AreaSetting, 'model' | 'effort' | 'follows'>
 const AREAS: Record<WorkArea, AreaState> = {
-  chat: { effort: '', ask: [], deny: [], skills: ['app-sessions/app-mcp-instructions'] },
-  task_chat: { effort: 'medium', ask: ['Bash'], deny: [], skills: ['app-sessions/app-mcp-instructions', 'app-sessions/task-chat-room-rules'] },
-  run: { effort: 'high', ask: [], deny: ['WebFetch'], skills: ['delegated-runs/run-rules', 'delegated-runs/run-start-message'] },
+  chat: { ask: [], deny: [], skills: ['app-sessions/app-mcp-instructions'] },
+  task_chat: { ask: ['Bash'], deny: [], skills: ['app-sessions/app-mcp-instructions', 'app-sessions/task-chat-room-rules'] },
+  run: { ask: [], deny: ['WebFetch'], skills: ['delegated-runs/run-rules', 'delegated-runs/run-start-message'] },
 }
-/** 할 일 대화방 모델 ('' = 일반 대화를 따름) */
-let taskModel = ''
 
 const ROLES: RoleSetting[] = [
   { name: 'developer', title: '', builtin: true, model: '', effort: 'high', skill: 'roles/role-developer' },
@@ -43,7 +39,7 @@ const SKILLS: Record<string, SkillState> = {
     sections: [
       sec(
         'rules',
-        'Today is {{today}} and I am {{me}}. Reply in {{language}}.\n- Read and write tasks, knowledge, and outputs with the tting-os MCP tools.\n- Flag anything unverified as a guess.\n- Get approval through queue_output before sending anything externally.',
+        'Today is {{today}} and I am {{me}}. Reply in {{language}}.\n- Read and write tasks, knowledge, and outputs with the tting-task-manager MCP tools.\n- Flag anything unverified as a guess.\n- Get approval through queue_output before sending anything externally.',
       ),
       sec('merged-summary', 'Summary of the previous conversation:\n{{summary}}'),
     ],
@@ -107,7 +103,7 @@ const SKILLS: Record<string, SkillState> = {
   'enrich/day-digest': { title: 'Day digest', description: 'Summarizes one day of a channel.', custom: false, sections: [sec('prompt', 'Summarize the day in three lines.\n\n{{messages}}')] },
   'knowledge/knowledge-extract': { title: 'Knowledge extract', description: 'Extracts confirmed knowledge from sent outputs and finished Runs.', custom: false, sections: [sec('prompt', 'List what was decided, with its source.\n\n{{text}}')] },
   'skillhub/skill-review': { title: 'Skill review', description: 'Reviews how well a skill folder is made.', custom: false, sections: [sec('prompt', 'Score the skill from 0 to 100.\n\n{{skill}}')] },
-  'agents/tting-os': { title: 'tting-os', description: 'Shows and records which skills and MCP servers were used, and works with tting-os tasks.', custom: false, sections: [sec('tting-os', 'Use the tools of tting-os-connect.')] },
+  'agents/tting-task-manager': { title: 'tting-task-manager', description: 'Shows and records which skills and MCP servers were used, and works with tting-task-manager tasks.', custom: false, sections: [sec('tting-task-manager', 'Use the tools of tting-task-manager-connect.')] },
 }
 
 const slotsOf = (s: string | null) => [...new Set([...(s ?? '').matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]!))]
@@ -126,26 +122,26 @@ function skillDoc(id: string): SkillDoc {
 }
 
 function design(): WorkDesign {
-  const m = AGENTS.system_models
+  const now = AGENTS.areas
   return {
     areas: {
-      chat: { ...AREAS.chat, model: m.conversation },
-      task_chat: { ...AREAS.task_chat, model: taskModel || m.conversation, follows: !taskModel },
-      run: { ...AREAS.run, model: m.run || m.conversation },
+      chat: { ...AREAS.chat, ...now.chat },
+      task_chat: { ...AREAS.task_chat, ...now.task_chat, follows: followsChat() },
+      run: { ...AREAS.run, ...now.run },
     },
     roles: ROLES,
-    efforts: EFFORTS,
     tools: TOOLS,
     chat_models: AGENTS.chat_models,
+    model_efforts: AGENTS.model_efforts,
   }
 }
 
 const LOOPS: LoopSetting[] = [
-  { name: 'collect', server: 'memory', every_minutes: 10, default_minutes: 10, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: null },
-  { name: 'enrich', server: 'memory', every_minutes: 60, default_minutes: 60, min_minutes: 30, max_minutes: 1440, enabled: true, weekdays_only: true, model_role: 'batch' },
-  { name: 'knowledge', server: 'app', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
-  { name: 'knowledge_layers', server: 'app', every_minutes: 30, default_minutes: 30, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: 'batch' },
-  { name: 'watch', server: 'app', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
+  { name: 'collect', every_minutes: 10, default_minutes: 10, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: null },
+  { name: 'enrich', every_minutes: 60, default_minutes: 60, min_minutes: 30, max_minutes: 1440, enabled: true, weekdays_only: true, model_role: 'batch' },
+  { name: 'knowledge', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
+  { name: 'knowledge_layers', every_minutes: 30, default_minutes: 30, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: 'batch' },
+  { name: 'watch', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
 ]
 
 export default {
@@ -153,12 +149,7 @@ export default {
   'agents.set_area': ({ area, model, effort, ask, deny }) => {
     const a = AREAS[area]
     if (!a) throw new FixtureError('invalid', `area ${area}`)
-    if (model !== undefined) {
-      if (area === 'chat') AGENTS.system_models.conversation = model
-      else if (area === 'run') AGENTS.system_models.run = model
-      else taskModel = model
-    }
-    if (effort !== undefined) a.effort = effort
+    setArea(area, { model, effort })
     if (ask) {
       a.ask = ask
       a.deny = a.deny.filter((x) => !ask.includes(x))
@@ -167,7 +158,7 @@ export default {
       a.deny = deny
       a.ask = a.ask.filter((x) => !deny.includes(x))
     }
-    changed('settings')
+    changed('settings', 30)
     return design()
   },
   'agents.save_role': ({ name, title, model, effort, rules }) => {
@@ -184,7 +175,7 @@ export default {
       const sk = SKILLS[prev.skill]
       if (rules !== undefined && !prev.builtin && sk) sk.sections[0]!.text = rules
     }
-    changed('settings')
+    changed('settings', 30)
     return design()
   },
   'agents.delete_role': ({ name }) => {
@@ -193,7 +184,7 @@ export default {
     if (ROLES[i]!.builtin) throw new FixtureError('invalid', 'Built-in roles can\'t be deleted')
     delete SKILLS[ROLES[i]!.skill]
     ROLES.splice(i, 1)
-    changed('settings')
+    changed('settings', 30)
     return design()
   },
   'skills.list': () => ({
@@ -221,7 +212,7 @@ export default {
       }
       x.text = text
     }
-    changed('skills')
+    changed('skills', 30)
     return skillDoc(id)
   },
   'skills.reset': ({ id }) => {
@@ -229,7 +220,7 @@ export default {
     if (!s) throw new FixtureError('not_found', `skill ${id}`)
     if (s.custom) throw new FixtureError('invalid', 'Custom role instructions have no original to restore')
     for (const x of s.sections) x.text = x.original ?? x.text
-    changed('skills')
+    changed('skills', 30)
     return skillDoc(id)
   },
   'settings.loops': () => ({ items: LOOPS }),
@@ -243,7 +234,7 @@ export default {
     }
     if (enabled !== undefined) l.enabled = enabled
     if (weekdays_only !== undefined && l.weekdays_only !== null) l.weekdays_only = weekdays_only
-    changed('settings')
+    changed('settings', 30)
     return { items: LOOPS }
   },
 } satisfies Handlers

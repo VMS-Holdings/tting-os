@@ -8,11 +8,11 @@ use chrono::{DateTime, Local, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-use tting_os_base::AppResult;
-use tting_os_db::rusqlite::{Connection, Row, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, scalar};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{EventBus, NoticeSink, Rpc};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::rusqlite::{Connection, Row, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, scalar};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{EventBus, NoticeSink, Rpc};
 
 const KEEP_DAYS: i64 = 30;
 const LIST_DEFAULT: i64 = 30;
@@ -60,7 +60,7 @@ pub struct Notice {
 }
 
 impl Notice {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             kind: r.get("kind")?,
@@ -134,7 +134,7 @@ async fn resolve(db: &Store, subject: String) -> AppResult<usize> {
 }
 
 /// 풀렸는지 DB 로 아는 일: (subject 모양, 아직 답을 기다리는 줄이 있는가).
-const STILL_OPEN: [(&str, &str); 4] = [
+const STILL_OPEN: [(&str, &str); 7] = [
     (
         "run:%:waiting",
         "SELECT 1 FROM runs r WHERE notices.subject = 'run:' || r.id || ':waiting' AND r.state = 'waiting'",
@@ -150,6 +150,18 @@ const STILL_OPEN: [(&str, &str); 4] = [
     (
         "mail:%",
         "SELECT 1 FROM outputs o WHERE notices.subject = 'mail:' || o.id AND o.state IN ('held', 'failed')",
+    ),
+    (
+        "kakaotalk:%",
+        "SELECT 1 FROM outputs o WHERE notices.subject = 'kakaotalk:' || o.id AND o.state IN ('held', 'failed')",
+    ),
+    (
+        "slack:%",
+        "SELECT 1 FROM outputs o WHERE notices.subject = 'slack:' || o.id AND o.state IN ('held', 'failed')",
+    ),
+    (
+        "teams:%",
+        "SELECT 1 FROM outputs o WHERE notices.subject = 'teams:' || o.id AND o.state IN ('held', 'failed')",
     ),
 ];
 
@@ -217,7 +229,7 @@ impl NoticeSink for Sink {
         let now = Local::now();
         let id = match data["id"].as_str() {
             Some(id) => id.to_string(),
-            None => tting_os_base::ids::new_id(),
+            None => tting_task_manager_base::ids::new_id(),
         };
         data["id"] = json!(id);
         data["kind"] = json!(kind);
@@ -280,7 +292,7 @@ async fn write(db: Store, events: EventBus, sink: Arc<Sink>, mut rx: mpsc::Unbou
         if let Some(restart) = check.take() {
             let open = async {
                 let n = reconcile(&db, restart).await?;
-                Ok::<_, tting_os_base::AppError>((n, open_subjects(&db).await?))
+                Ok::<_, tting_task_manager_base::AppError>((n, open_subjects(&db).await?))
             };
             match open.await {
                 Ok((n, list)) => {

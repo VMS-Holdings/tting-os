@@ -4,11 +4,11 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::time::today_kst;
-use tting_os_db::rusqlite::{Connection, Row};
-use tting_os_db::{RowExt, all, first};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::time::today_kst;
+use tting_task_manager_db::rusqlite::{Connection, Row};
+use tting_task_manager_db::{RowExt, all, first};
+use tting_task_manager_runtime::Ctx;
 
 use crate::decide;
 use crate::tasks::{self, ITEM_COLUMNS, Item};
@@ -57,7 +57,7 @@ pub(crate) struct MergeRow {
 }
 
 impl RefRow {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             rel: r.get("rel")?,
             r#ref: r.get("ref")?,
@@ -69,7 +69,7 @@ impl RefRow {
 }
 
 impl RunRow {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             state: r.get("state")?,
@@ -92,7 +92,7 @@ impl RunRow {
 }
 
 impl MergeRow {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             merged_id: r.get("merged_id")?,
             title: r.get("title")?,

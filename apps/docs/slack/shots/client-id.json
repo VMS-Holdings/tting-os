@@ -1,0 +1,16 @@
+{
+  "width": 960,
+  "height": 400,
+  "marks": [
+    {
+      "box": [
+        281,
+        336,
+        638,
+        36
+      ],
+      "kind": "look",
+      "label": "Client ID"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-//! AI 비서 (`assistant.*`): ⌘ · Ctrl 을 눌러 부른 비서에게 앱 전체를 두고 시킨 말을 일반 대화 하나로 받는다.
+//! AI 비서 (`assistant.*`): Ctrl 을 눌러 부른 비서에게 앱 전체를 두고 시킨 말을 일반 대화 하나로 받는다.
 //!
 //! 비서가 연 대화도 일반 대화다. 다른 것은 이름과 persona 를 담은 규칙이 더 붙는 것뿐이고,
 //! 지금 보는 화면을 알려 주는 도구와 화면을 여는 도구는 모든 앱 대화가 같이 쓴다.
@@ -16,13 +16,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_chat::{SessionExtras, create_room, engine};
-use tting_os_mcp::ToolRegistry;
-use tting_os_model::{JsonModel, SeeingModel};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc, require_screen};
-use tting_os_skills::slots;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_chat::{SessionExtras, create_room, engine};
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_model::{JsonModel, SeeingModel};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc, require_screen};
+use tting_task_manager_skills::slots;
 
 const RULES: &str = "app-sessions/assistant-rules";
 const DEFAULT_NAME: &str = "Tting";
@@ -226,7 +226,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_testkit::TestCtx;
 
     use super::*;
 

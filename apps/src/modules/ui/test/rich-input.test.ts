@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it } from 'vitest'
-import { markdownExtensions, markdownOf } from '../src/components/rich-input'
+import { ComposingEnter, markdownExtensions, markdownOf } from '../src/components/rich-input'
 
 const made: Editor[] = []
 const editor = (content = '') => {
@@ -42,5 +42,19 @@ describe('마크다운 입력칸', () => {
   })
   it('한 문단 안의 줄바꿈은 줄바꿈으로 남는다 (예전에 쓴 글)', () => {
     expect(out(editor('첫 줄\n둘째 줄'))).toBe('첫 줄\n둘째 줄')
+  })
+  it('입력기가 조합 중인 Enter 는 글을 바꾸지 않는다 (조합 이벤트 없이 와도)', () => {
+    const e = new Editor({ element: document.createElement('div'), extensions: [...markdownExtensions(), ComposingEnter], content: '첫 줄', contentType: 'markdown' })
+    made.push(e)
+    e.commands.focus('end')
+    const enter = (isComposing: boolean) => {
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true, cancelable: true })
+      e.view.dom.dispatchEvent(ev)
+      return ev.defaultPrevented
+    }
+    expect(enter(true)).toBe(true)
+    expect(e.getJSON().content).toHaveLength(1)
+    enter(false)
+    expect(e.getJSON().content).toHaveLength(2)
   })
 })

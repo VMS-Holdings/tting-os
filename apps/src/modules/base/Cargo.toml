@@ -1,5 +1,5 @@
 [package]
-name = "tting-os-base"
+name = "tting-task-manager-base"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use chrono::{Duration, Utc};
 use serde_json::json;
-use tting_os_collect::fake::{FakeHttp, FakeTokens};
-use tting_os_collect::{CollectEnv, collect_all};
-use tting_os_store::items;
+use tting_task_manager_collect::fake::{FakeHttp, FakeTokens};
+use tting_task_manager_collect::{CollectEnv, collect_all};
+use tting_task_manager_store::items;
 
 const CONFIG: &str = r#"
 people:
@@ -38,7 +38,7 @@ fn http(start: &str) -> FakeHttp {
 
 #[tokio::test]
 async fn events_link_roster_people() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let start = (Utc::now() + Duration::days(3))
         .format("%Y%m%dT010000Z")
         .to_string();
@@ -48,8 +48,10 @@ async fn events_link_roster_people() {
         config: serde_yaml::from_str(CONFIG).unwrap(),
         http: fake.clone(),
         tokens: Arc::new(FakeTokens::default().with("work_caldav", "app-password")),
-        mailbox: Arc::new(tting_os_mail::LiveMailbox),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     };
     let reps = collect_all(&env, Some("caldav")).await.unwrap();
     assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);
@@ -78,11 +80,15 @@ async fn events_link_roster_people() {
         "비밀번호는 본문 · 주소에 없다"
     );
 
-    let today = tting_os_base::time::today_kst();
-    let conns =
-        tting_os_store::query::connections(&db.store, today, today + Duration::days(10), 50)
-            .await
-            .unwrap();
+    let today = tting_task_manager_base::time::today_kst();
+    let conns = tting_task_manager_store::query::connections(
+        &db.store,
+        today,
+        today + Duration::days(10),
+        50,
+    )
+    .await
+    .unwrap();
     assert!(
         conns
             .iter()

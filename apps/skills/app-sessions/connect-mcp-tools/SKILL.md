@@ -1,13 +1,22 @@
 ---
 name: connect-mcp-tools
-description: Tool descriptions for the external-agent MCP (`/mcp/connect`). MCP clients outside the app, such as Claude Code · Claude Desktop, read and drive tting-os tasks · chats · Runs.
+description: Tool descriptions for the external-agent MCP (`/mcp/connect`). MCP clients outside the app, such as Claude Code · Claude Desktop, read and drive tting-task-manager tasks · chats · Runs. The tools for the other data are in `shared-mcp-tools` and the tool files of the app MCP.
 ---
 # External agent tools
 
-tting-os is a work app running on this computer. Tasks are referenced as `#<id>`. States are `backlog` · `todo` · `in_progress` · `in_review` · `done` · `canceled`. Chats are referenced by session id, and handed-off work (Run) by Run id. A Run is an execution in which an agent inside the app handles one task on your behalf.
+tting-task-manager is a work app running on this computer. Tasks are referenced as `#<id>`. States are `backlog` · `todo` · `in_progress` · `in_review` · `done` · `canceled`. Chats are referenced by session id, and handed-off work (Run) by Run id. A Run is an execution in which an agent inside the app handles one task on your behalf.
 
 ## list_tasks
 Shows the task list, most recently changed first. Can filter by state · topic · search terms.
+
+## list_tasks.args.workspace
+Workspace name (`list_workspaces`). Empty means the first workspace.
+
+## list_tasks.args.project
+Only this project (`list_workspaces`).
+
+## list_tasks.args.kind
+`task` (default) or `note` (memos).
 
 ## list_tasks.args.status
 One state (`backlog` · `todo` · `in_progress` · `in_review` · `done` · `canceled`), `open` for all open ones, empty for all.
@@ -30,6 +39,9 @@ Task reference (`#<id>`).
 ## get_today
 Today's summary: counts of requests · checks · waiting, up to 20 tasks per status (Backlog/Todo/In progress/In review/Done), deferred tasks, and today's scrum post.
 
+## get_today.args.workspace
+Workspace name. Empty means the first workspace.
+
 ## create_task
 Creates a new task. First check with `search_all` whether the same work already exists. Links in the title·body automatically become watch targets.
 
@@ -51,8 +63,20 @@ Due date `YYYY-MM-DD` (KST, optional).
 ## create_task.args.tags
 Tag list (optional).
 
+## create_task.args.kind
+`task` (default) or `note` (memo).
+
+## create_task.args.workspace
+Workspace to create it in. Empty means the first workspace.
+
+## create_task.args.project
+Project in that workspace (`list_workspaces`). Empty means a task for the whole workspace.
+
+## create_task.args.assignee
+Handle of the person it is for (`list_people`). Empty means it is mine.
+
 ## update_task
-Edits a task's title · body · priority · due date · tags. Only what you pass changes. Use `move_task` for state and `report_task(kind=done)` to finish.
+Edits a task's title · body · priority · due date · tags · project · assignee. Only what you pass changes. Use `move_task` for state and `report_task(kind=done)` to finish.
 
 ## update_task.args.ref
 Task reference (`#<id>`).
@@ -72,6 +96,12 @@ New body.
 ## update_task.args.tags
 Full tag list (replaced entirely if given).
 
+## update_task.args.project
+Project to move it to (`list_workspaces`). Empty string makes it a task for the whole workspace.
+
+## update_task.args.assignee
+Handle of the person it is for. Empty string makes it mine.
+
 ## move_task
 Moves a task to another column (state). To finish while notifying the external ticket, use `report_task(kind=done)`.
 
@@ -82,7 +112,7 @@ Task reference (`#<id>`).
 State to move to.
 
 ## decide_task
-Decides a task's disposition: `tomorrow` (again tomorrow) · `date` (defer until that date, needs `until`) · `today` (make it today's task) · `ignore` (won't do). Undo it in the app.
+Decides a task's disposition: `tomorrow` (again tomorrow) · `date` (defer until that date, needs `until`) · `today` (make it today's task) · `ignore` (won't do). Undo it with `manage_task(action=undo)`.
 
 ## decide_task.args.ref
 Task reference (`#<id>`).
@@ -115,16 +145,16 @@ Searches tasks · Runs · chats · date records · memos · Note pages at once. 
 Search terms.
 
 ## search_all.args.sections
-Only these sections (empty means all).
+Only these sections: `tasks` · `runs` · `chats` · `days` · `memos` · `pages` (Note pages). Empty means all.
 
 ## search_all.args.limit
 Maximum count per section.
 
 ## list_models
-List of models selectable for chats (`chat_models`) and default models per role. `model` of `create_chat` is chosen from this list.
+List of models selectable for chats (`chat_models`), the efforts each Claude model takes (`model_efforts`) and default models per role. `model` of `create_chat` and `start_run` is chosen from this list; a Claude model can end with one of its efforts (`claude-opus-5-5-high`).
 
 ## list_chats
-Shows chat rooms, most recent first. Each room comes with whether it is running (`running` · `busy`) and pending approval requests.
+Shows chat rooms, most recent first. Each room comes with whether it is running (`running` · `busy`) and pending approval requests. `topics` are the names that group chats without a task; `topic_id` of a chat points to one, and `parent_session_id` to the chat that delegated it.
 
 ## list_chats.args.task
 Only rooms attached to this task (`#<id>`).
@@ -150,6 +180,30 @@ Only messages before this sequence number.
 ## get_chat.args.limit
 Maximum number of messages (default 30, max 100).
 
+## edit_chat
+Changes a chat room, or a topic that groups chats. `set_done`: moves it to the Done group, or back with `done: false`. `set_model`: answers with another model from now on. `set_topic`: moves it into a topic, or out of its topic when `topic` is empty. `resume`: continues an answer that was cut off (`interrupted_at` is set). `leave_interrupted`: keeps the cut-off answer as it is. `delete`: deletes the chat, the work it delegated and their attachments; it cannot be undone, so do it only when the user asked for it. `create_topic` · `rename_topic` · `delete_topic`: a deleted topic keeps its chats.
+
+## edit_chat.args.session
+Chat session id. Not needed for the topic actions.
+
+## edit_chat.args.action
+`set_done` · `set_model` · `set_topic` · `resume` · `leave_interrupted` · `delete` · `create_topic` · `rename_topic` · `delete_topic`.
+
+## edit_chat.args.done
+With `set_done` (default true).
+
+## edit_chat.args.model
+With `set_model`: a model from `list_models`. A chat that has started can only switch to a model of the same engine.
+
+## edit_chat.args.topic
+A topic id from `list_chats`, with `set_topic` (empty takes the chat out of its topic), `rename_topic` and `delete_topic`.
+
+## edit_chat.args.title
+With `create_topic` and `rename_topic`: the name of the topic.
+
+## edit_chat.args.workspace
+With `create_topic`: the workspace it belongs to. Empty means the first workspace.
+
 ## create_chat
 Creates a chat room. Given a task, returns that task's chat room (one per task), or the existing one if it already exists.
 
@@ -161,6 +215,12 @@ Model (one of `chat_models` from `list_models`). Empty means the default chat mo
 
 ## create_chat.args.title
 Room title (optional; if empty, set from the first message).
+
+## create_chat.args.workspace
+Workspace of a chat without a task. Empty means the first workspace.
+
+## create_chat.args.topic
+Topic of a chat without a task: a topic id from `list_chats`.
 
 ## send_chat_message
 Sends a message to a chat room and, by default, waits until that turn's answer finishes and returns the answer text (`reply`). `state` is `done` · `approval` (waiting for tool approval) · `error` · `running` (did not finish within the time limit; use `get_chat` later) · `sent` (did not wait).

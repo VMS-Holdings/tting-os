@@ -5,61 +5,24 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::refs::{parse_ref, to_ref};
-use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::rusqlite::{Connection, Row, params};
-use tting_os_db::{Json, Ms, RowExt, all, exec, first, scalar};
-use tting_os_runtime::Ctx;
-use tting_os_skills::slots;
+use tting_task_manager_base::refs::{parse_ref, to_ref};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id};
+use tting_task_manager_chat::made_files::{self, Found, file_facts, kind_of, skipped};
+use tting_task_manager_db::rusqlite::{Connection, Row, params};
+use tting_task_manager_db::{Json, Ms, RowExt, all, exec, first, scalar};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_skills::slots;
 
 use crate::model::{self, Run};
 use crate::service::service;
 
-const DOC_MAX: u64 = 5 * 1024 * 1024;
-const FILE_MAX: u64 = 64 * 1024 * 1024;
 const FOUND_MAX: usize = 200;
 const SCAN_EVERY: Duration = Duration::from_secs(3);
 const BODY_MAX: usize = 4000;
 const NOTE_MAX: usize = 2000;
-/// 파일을 쓰는 도구. 경로는 `input.file_path`, 입력이 크면 줄 글(`이름: 경로`)에만 남는다.
-const WRITE_TOOLS: [&str; 4] = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
-const SKIP_DIRS: [&str; 4] = ["node_modules", ".git", "target", ".venv"];
-
-pub(crate) fn kind_of(path: &Path) -> Option<&'static str> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "md" | "markdown" | "txt" => "doc",
-        "html" | "htm" => "html",
-        "pdf" => "pdf",
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" => "image",
-        "docx" | "doc" | "pptx" | "ppt" | "xlsx" | "xls" | "key" | "pages" | "numbers" | "csv" => {
-            "other"
-        }
-        _ => return None,
-    })
-}
-
-fn mime_of(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .as_deref()
-    {
-        Some("pdf") => "application/pdf",
-        Some("png") => "image/png",
-        Some("jpg" | "jpeg") => "image/jpeg",
-        Some("gif") => "image/gif",
-        Some("webp") => "image/webp",
-        Some("svg") => "image/svg+xml",
-        _ => "application/octet-stream",
-    }
-}
 
 // ---------- 결과물 ----------
 
@@ -81,7 +44,7 @@ const P_COLS: &str =
     "id, task_id, run_id, session_id, path, kind, origin, seq, created_at, updated_at";
 
 impl Preview {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             task_id: r.get("task_id")?,
@@ -96,36 +59,33 @@ impl Preview {
         })
     }
 
-    fn name(&self) -> String {
-        Path::new(&self.path)
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| self.path.clone())
+    /// 코드 파일은 표에 문서(`doc`)로 두고, 화면에는 `code` 로 알린다.
+    fn shown_kind(&self) -> &str {
+        if self.kind == "doc" && kind_of(Path::new(&self.path)) == Some("code") {
+            "code"
+        } else {
+            &self.kind
+        }
     }
 
     pub(crate) fn to_json(&self) -> Value {
-        let meta = std::fs::metadata(&self.path).ok().filter(|m| m.is_file());
-        let mtime = meta
-            .as_ref()
-            .and_then(|m| m.modified().ok())
-            .map(|t| DateTime::<Utc>::from(t).to_rfc3339());
-        json!({
-            "id": self.id,
-            "task": to_ref(&self.task_id),
-            "run_id": self.run_id,
-            "session_id": self.session_id,
-            "path": self.path,
-            "name": self.name(),
-            "kind": self.kind,
-            "origin": self.origin,
-            "size": meta.as_ref().map(|m| m.len()),
-            "mtime": mtime,
-            "exists": meta.is_some(),
-            "seq": self.seq,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-        })
+        let mut v = file_facts(&self.path);
+        v["id"] = json!(self.id);
+        v["task"] = json!(to_ref(&self.task_id));
+        v["run_id"] = json!(self.run_id);
+        v["session_id"] = json!(self.session_id);
+        v["kind"] = json!(self.shown_kind());
+        v["origin"] = json!(self.origin);
+        v["seq"] = json!(self.seq);
+        v["created_at"] = json!(self.created_at);
+        v["updated_at"] = json!(self.updated_at);
+        v
     }
+}
+
+/// 표에 두는 종류. 코드 파일은 문서와 같은 글 결과물이다.
+fn stored_kind(kind: &'static str) -> &'static str {
+    if kind == "code" { "doc" } else { kind }
 }
 
 fn get_in(c: &Connection, id: &str) -> AppResult<Preview> {
@@ -143,6 +103,10 @@ async fn get(ctx: &Arc<Ctx>, id: &str) -> AppResult<Preview> {
     ctx.app_sqlite()?.read(move |c| get_in(c, &id)).await
 }
 
+pub(crate) fn output_kind(path: &Path) -> Option<&'static str> {
+    kind_of(path).map(stored_kind)
+}
+
 /// 결과물로 넣을 파일인지 본다: 절대 경로 · 있는 파일 · 아는 종류.
 pub(crate) fn check_output(p: &str) -> AppResult<(PathBuf, &'static str)> {
     let path = PathBuf::from(p.trim());
@@ -154,9 +118,9 @@ pub(crate) fn check_output(p: &str) -> AppResult<(PathBuf, &'static str)> {
     if !path.is_file() {
         return Err(AppError::invalid(format!("output file not found: {p}")));
     }
-    let kind = kind_of(&path).ok_or_else(|| {
+    let kind = output_kind(&path).ok_or_else(|| {
         AppError::invalid(format!(
-            "unsupported output type: {p} (doc · html · pdf · image · office files)"
+            "unsupported output type: {p} (doc · code · html · pdf · image · office files)"
         ))
     })?;
     Ok((path, kind))
@@ -225,14 +189,6 @@ pub(crate) async fn last_seq(ctx: &Arc<Ctx>, session: Option<&str>) -> AppResult
 
 // ---------- 찾기 ----------
 
-struct Found {
-    path: String,
-    kind: &'static str,
-    run_id: Option<String>,
-    session_id: Option<String>,
-    seq: Option<i64>,
-}
-
 static SCANNED: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -248,38 +204,9 @@ fn due(task_id: &str) -> bool {
     }
 }
 
-fn skipped(p: &Path) -> bool {
-    p.components()
-        .any(|c| SKIP_DIRS.iter().any(|s| c.as_os_str() == *s))
-}
-
-/// 도구 줄의 경로: 입력의 `file_path`, 없으면 줄 글 `이름: 경로`.
-fn tool_path(name: &str, text: Option<&str>, input_path: Option<&str>) -> Option<String> {
-    if let Some(p) = input_path.filter(|p| !p.is_empty()) {
-        return Some(p.to_owned());
-    }
-    let rest = text?.strip_prefix(name)?.strip_prefix(": ")?;
-    Some(rest.trim().to_owned()).filter(|p| !p.is_empty())
-}
-
-type ToolRow = (String, i64, String, Option<String>, Option<String>);
-
-fn tool_rows(c: &Connection, sessions: &[String]) -> AppResult<Vec<ToolRow>> {
-    all(
-        c,
-        "SELECT session_id, seq, meta ->> '$.tool.name', text, meta ->> '$.tool.input.file_path'
-         FROM chat_messages
-         WHERE role = 'tool' AND session_id IN (SELECT value FROM json_each(?1))
-           AND meta ->> '$.tool.name' IN ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
-           AND COALESCE(meta ->> '$.tool.isError', 0) IN (0, 'false')
-         ORDER BY seq",
-        [Json(sessions)],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-    )
-}
-
-async fn git_changed(ctx: &Arc<Ctx>, run: &Run, wt: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = Vec::new();
+/// Run 작업 폴더의 git 변경: 파일과, 이 Run 이 새로 만든 파일인지.
+async fn git_changed(ctx: &Arc<Ctx>, run: &Run, wt: &Path) -> Vec<(PathBuf, bool)> {
+    let mut out: Vec<(PathBuf, bool)> = Vec::new();
     if let Ok((true, st)) = crate::workspace::git(
         wt,
         &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
@@ -296,7 +223,7 @@ async fn git_changed(ctx: &Arc<Ctx>, run: &Run, wt: &Path) -> Vec<PathBuf> {
                 parts.next();
             }
             if !code.contains('D') {
-                out.push(wt.join(rel));
+                out.push((wt.join(rel), code.starts_with("??") || code.contains('A')));
             }
         }
     }
@@ -307,9 +234,12 @@ async fn git_changed(ctx: &Arc<Ctx>, run: &Run, wt: &Path) -> Vec<PathBuf> {
         for from in [format!("origin/{base}"), base] {
             let range = format!("{from}...HEAD");
             if let Ok((true, diff)) =
-                crate::workspace::git(wt, &["diff", "--name-only", "--no-renames", &range]).await
+                crate::workspace::git(wt, &["diff", "--name-status", "--no-renames", &range]).await
             {
-                out.extend(diff.lines().filter(|l| !l.is_empty()).map(|l| wt.join(l)));
+                out.extend(diff.lines().filter_map(|l| {
+                    let (code, rel) = l.split_once('\t')?;
+                    Some((wt.join(rel), code == "A"))
+                }));
                 break;
             }
         }
@@ -317,7 +247,7 @@ async fn git_changed(ctx: &Arc<Ctx>, run: &Run, wt: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// 그 할 일의 세션들이 쓴 파일과 Run 작업 폴더의 git 변경을 결과물로 넣는다. 새로 넣은 것이 있으면 알린다.
+/// 그 할 일의 대화들이 만든 파일(`chat_files`)을 결과물로 넣는다. 코드는 새로 만든 파일만. 새로 넣은 것이 있으면 알린다.
 pub(crate) async fn scan(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<()> {
     if !due(task_id) {
         return Ok(());
@@ -336,9 +266,9 @@ pub(crate) async fn scan(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<()> {
         .iter()
         .filter_map(|r| Some((r.session_id.clone()?, r.id.clone())))
         .collect();
-    let rooms = tting_os_chat::store::list(
+    let rooms = tting_task_manager_chat::store::list(
         pool,
-        &tting_os_chat::store::RoomFilter {
+        &tting_task_manager_chat::store::RoomFilter {
             task: Some(task_id.to_owned()),
             kind: Some("all".into()),
             limit: Some(200),
@@ -351,54 +281,34 @@ pub(crate) async fn scan(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<()> {
     sessions.sort();
     sessions.dedup();
 
-    let mut found: Vec<Found> = Vec::new();
-    let rows = pool.read(move |c| tool_rows(c, &sessions)).await?;
-    for (sid, seq, name, text, input) in rows {
-        if !WRITE_TOOLS.contains(&name.as_str()) {
-            continue;
-        }
-        let Some(p) = tool_path(&name, text.as_deref(), input.as_deref()) else {
-            continue;
-        };
-        let path = PathBuf::from(&p);
-        let Some(kind) = kind_of(&path) else { continue };
-        if !path.is_absolute() || skipped(&path) || !path.is_file() {
-            continue;
-        }
-        let run_id = run_of.get(&sid).cloned();
-        found.push(Found {
-            path: p,
-            kind,
-            session_id: run_id.is_none().then_some(sid),
-            run_id,
-            seq: Some(seq),
-        });
-    }
+    let mut changed: Vec<Found> = Vec::new();
     for r in &runs {
-        let Some(wt) = r.worktree.as_deref().map(PathBuf::from) else {
+        let (Some(wt), Some(session)) = (r.worktree.as_deref().map(PathBuf::from), &r.session_id)
+        else {
             continue;
         };
         if !wt.join(".git").exists() {
             continue;
         }
-        for path in git_changed(ctx, r, &wt).await {
+        for (path, created) in git_changed(ctx, r, &wt).await {
+            let in_tree = path.strip_prefix(&wt).unwrap_or(&path);
             let Some(kind) = kind_of(&path) else { continue };
-            if skipped(path.strip_prefix(&wt).unwrap_or(&path)) || !path.is_file() {
+            if skipped(in_tree) || !path.is_file() || (kind == "code" && !created) {
                 continue;
             }
-            found.push(Found {
+            changed.push(Found {
+                session_id: session.clone(),
                 path: path.to_string_lossy().to_string(),
-                kind,
-                run_id: Some(r.id.clone()),
-                session_id: None,
-                seq: None,
+                created,
             });
         }
     }
+    changed.truncate(FOUND_MAX);
+    let mut files = made_files::sync(ctx, sessions, changed, made_files::Want::Outputs).await?;
     let mut seen = HashSet::new();
-    found.retain(|f| seen.insert(f.path.clone()));
-    found.truncate(FOUND_MAX);
-    if found.is_empty() {
+    files.retain(|f| seen.insert(f.path.clone()));
+    files.truncate(FOUND_MAX);
+    if files.is_empty() {
         return Ok(());
     }
     let task = task_id.to_owned();
@@ -406,12 +316,15 @@ pub(crate) async fn scan(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<()> {
         .write(move |tx| {
             let now = Ms::now();
             let mut n = 0;
-            for f in &found {
+            for f in &files {
+                let run = run_of.get(&f.session_id);
+                let session = run.is_none().then_some(&f.session_id);
+                let kind = if f.kind == "code" { "doc" } else { &f.kind };
                 n += exec(
                     tx,
                     "INSERT OR IGNORE INTO previews (id, task_id, run_id, session_id, path, kind, origin, seq, created_at, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'found', ?7, ?8, ?8)",
-                    params![new_id(), task, f.run_id, f.session_id, f.path, f.kind, f.seq, now],
+                    params![new_id(), task, run, session, f.path, kind, f.seq, now],
                 )?;
             }
             Ok(n)
@@ -459,32 +372,16 @@ fn addressed_in(html: &str) -> Vec<String> {
     out
 }
 
-fn read_capped(p: &Path, max: u64) -> AppResult<Vec<u8>> {
-    let meta = std::fs::metadata(p)
-        .map_err(|e| AppError::not_found(format!("output file {}: {e}", p.display())))?;
-    if meta.len() > max {
-        return Err(AppError::invalid(format!(
-            "output file is too large to show ({} bytes)",
-            meta.len()
-        )));
-    }
-    std::fs::read(p).map_err(|e| AppError::not_found(format!("output file {}: {e}", p.display())))
-}
-
 pub(crate) async fn content(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
     let p = get(ctx, id).await?;
     let path = PathBuf::from(&p.path);
     let mut v = json!({"preview": p.to_json()});
     match p.kind.as_str() {
-        "doc" => {
-            let b = read_capped(&path, DOC_MAX)?;
-            v["text"] = json!(String::from_utf8_lossy(&b));
-        }
+        "doc" => v["text"] = json!(made_files::read_text(&path)?),
         "html" => {
-            let b = read_capped(&path, DOC_MAX)?;
-            let raw = String::from_utf8_lossy(&b);
+            let raw = made_files::read_text(&path)?;
             v["addressed"] = json!(addressed_in(&raw));
-            v["html"] = json!(crate::rules::strip_scripts(&raw));
+            v["html"] = json!(made_files::strip_scripts(&raw));
         }
         _ => {}
     }
@@ -493,15 +390,7 @@ pub(crate) async fn content(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
 
 pub(crate) async fn file(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
     let p = get(ctx, id).await?;
-    if !matches!(p.kind.as_str(), "pdf" | "image") {
-        return Err(AppError::invalid(format!(
-            "no file view for a {} output",
-            p.kind
-        )));
-    }
-    let path = PathBuf::from(&p.path);
-    let b = read_capped(&path, FILE_MAX)?;
-    Ok(json!({"url": format!("data:{};base64,{}", mime_of(&path), STANDARD.encode(b))}))
+    Ok(json!({"url": made_files::data_url(Path::new(&p.path), &p.kind)?}))
 }
 
 pub(crate) async fn path(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
@@ -538,7 +427,7 @@ pub(crate) struct Comment {
 const C_COLS: &str = "id, task_id, n, preview_id, run_id, anchor, quote, page, rect, mark, body, sent_at, sent_to, answer_state, answer, answered_at, created_at";
 
 impl Comment {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             task_id: r.get("task_id")?,
@@ -626,8 +515,8 @@ pub(crate) async fn comments(ctx: &Arc<Ctx>, a: &CommentsArgs) -> AppResult<Valu
         if p.kind != "html" {
             continue;
         }
-        if let Ok(b) = read_capped(Path::new(&p.path), DOC_MAX) {
-            for c in addressed_in(&String::from_utf8_lossy(&b)) {
+        if let Ok(raw) = made_files::read_text(Path::new(&p.path)) {
+            for c in addressed_in(&raw) {
                 addressed.insert((id.clone(), c));
             }
         }
@@ -733,7 +622,7 @@ pub(crate) async fn add(ctx: &Arc<Ctx>, a: AddArgs) -> AppResult<Value> {
         a.page,
         check_rect(a.rect)?,
         mark,
-        tting_os_scrub::scrub(&body.chars().take(BODY_MAX).collect::<String>()),
+        tting_task_manager_scrub::scrub(&body.chars().take(BODY_MAX).collect::<String>()),
     );
     let c = ctx
         .app_sqlite()?
@@ -784,7 +673,7 @@ pub(crate) async fn edit(ctx: &Arc<Ctx>, id: &str, body: &str) -> AppResult<Valu
     }
     let args = (
         c.id.clone(),
-        tting_os_scrub::scrub(&body.chars().take(BODY_MAX).collect::<String>()),
+        tting_task_manager_scrub::scrub(&body.chars().take(BODY_MAX).collect::<String>()),
     );
     let c = ctx
         .app_sqlite()?
@@ -1055,8 +944,14 @@ pub(crate) async fn send(ctx: &Arc<Ctx>, a: SendArgs) -> AppResult<Value> {
                 format!("run:{r}")
             }
             Dest::Chat => {
-                let s = tting_os_chat::create_room(ctx, Some(&to_ref(&task_id)), None, None, None)
-                    .await?;
+                let s = tting_task_manager_chat::create_room(
+                    ctx,
+                    Some(&to_ref(&task_id)),
+                    None,
+                    None,
+                    None,
+                )
+                .await?;
                 meta["task"] = json!(to_ref(&task_id));
                 service(ctx)
                     .driver()
@@ -1094,7 +989,7 @@ pub(crate) struct Answer {
 /// 세션이 일하는 할 일: 그 세션의 할 일, 아니면 그 세션을 쓰는 Run 의 할 일.
 pub(crate) async fn task_of_session(ctx: &Arc<Ctx>, session: &str) -> AppResult<Option<String>> {
     let pool = ctx.app_sqlite()?;
-    if let Ok(s) = tting_os_chat::store::get(pool, session).await
+    if let Ok(s) = tting_task_manager_chat::store::get(pool, session).await
         && let Some(t) = s.task_id
     {
         return Ok(Some(t));
@@ -1147,7 +1042,9 @@ pub(crate) async fn answer(ctx: &Arc<Ctx>, task_id: &str, items: Vec<Answer>) ->
             (
                 i.n,
                 i.state,
-                tting_os_scrub::scrub(&i.note.trim().chars().take(NOTE_MAX).collect::<String>()),
+                tting_task_manager_scrub::scrub(
+                    &i.note.trim().chars().take(NOTE_MAX).collect::<String>(),
+                ),
             )
         })
         .collect();
@@ -1191,30 +1088,6 @@ pub(crate) async fn html(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn kinds_by_extension() {
-        assert_eq!(kind_of(Path::new("/a/b.MD")), Some("doc"));
-        assert_eq!(kind_of(Path::new("/a/b.htm")), Some("html"));
-        assert_eq!(kind_of(Path::new("/a/b.pdf")), Some("pdf"));
-        assert_eq!(kind_of(Path::new("/a/b.svg")), Some("image"));
-        assert_eq!(kind_of(Path::new("/a/b.xlsx")), Some("other"));
-        assert_eq!(kind_of(Path::new("/a/b.rs")), None);
-        assert_eq!(kind_of(Path::new("/a/Makefile")), None);
-    }
-
-    #[test]
-    fn tool_paths_from_input_or_line() {
-        assert_eq!(
-            tool_path("Write", Some("Write: /x/a.md"), None).as_deref(),
-            Some("/x/a.md")
-        );
-        assert_eq!(
-            tool_path("Edit", Some("Edit: ignored"), Some("/y/b.html")).as_deref(),
-            Some("/y/b.html")
-        );
-        assert_eq!(tool_path("Write", Some("Bash: ls"), None), None);
-    }
 
     #[test]
     fn addressed_marks() {

@@ -1,7 +1,8 @@
 // 대화 · Run 트랜스크립트 씨앗 (chat · runs 묶음 공용)
 import { emitLocal } from '../api'
 import type { Approval, ChatEvent, Message, Meta } from '../api-types'
-import { EMPTY, iso, SESSIONS } from './data'
+import { EMPTY, iso, LINKED, SESSIONS } from './data'
+import { changed } from './changed'
 
 export const MESSAGES: Record<string, Message[]> = {}
 
@@ -72,6 +73,15 @@ push('S3002', 'assistant', 'The mockup Run made two card variants (big number ·
 tool('S3002', 'w1', 'Write', '/Users/alex/.tting/workspace/acme/cvr-card-notes.md', 87)
 push('S3002', 'assistant', 'I wrote the decision notes to a document. Leave comments on it and I will apply them.', {}, 86)
 
+push('S3008', 'user', 'Is keeping impression logs for 180 days worth the cost?', {}, 10)
+push(
+  'S3008',
+  'assistant',
+  'Yes, if billing disputes go back more than a quarter. Storage grows from about **1.2 TB to 2.4 TB**, roughly $28 more a month on S3 Standard-IA.\n\n- Disputes older than 90 days last year: 7\n- Queries stay fast if the extra 90 days move to a cold prefix',
+  {},
+  8,
+)
+
 push('S3004', 'user', 'Figure out why the pixel fires twice', {}, 60)
 push('S3004', 'assistant', 'I started a Run, but it stopped on a worktree conflict. Use `Restart session` to start over on a fresh branch.', {}, 49)
 
@@ -102,6 +112,12 @@ push('S3005', 'system', null, { loop_break: true, is_error: true }, 305)
 
 push('S3006', 'user', 'How long does a Neo4j index rebuild take?', {}, 60 * 26 + 5)
 push('S3006', 'assistant', 'About **40 seconds** for 1,284 nodes and 3,902 relationships. Around 3 minutes if you regenerate embeddings too.', {}, 60 * 26)
+if (LINKED) {
+  push('S3007', 'user', 'Fill in the loan plan form and save it as a PDF.', {}, 26)
+  push('S3007', 'assistant', 'The PDF is saved under out/loan-plan.pdf.', {}, 25)
+  push('S3007', 'user', 'Also add a task: tighten the Slack bot permissions.', {}, 22)
+  push('S3007', 'assistant', 'Added #T1003 and handed it to a run.', {}, 20)
+}
 
 // Run 트랜스크립트 (실행 로그 · 서브에이전트 트리)
 
@@ -121,10 +137,13 @@ tool('S3101', 'r6', 'Edit', 'jobs/schedule.yml (+6)', 4, { done: false })
 
 push('S3102', 'user', 'Design the message format for posting the aggregation results to Slack #ads-report daily at 09:00.', {}, 60)
 tool('S3102', 'b1', 'Read', 'templates/slack/*.json', 55)
+tool('S3102', 'b2', 'run_draft', 'Billing report Slack message', 27)
+tool('S3102', 'b3', 'run_done', 'Drafted the Slack Block Kit message', 27)
 push('S3102', 'assistant', 'Drafted the Block Kit layout. With many advertisers it may hit the length limit, so I left a question.', {}, 26)
 
 push('S3103', 'user', 'Build the campaign dashboard conversion rate card mockup in HTML. Add a data-anchor to each section.', {}, 120)
 tool('S3103', 'd1', 'Write', 'preview.html (2 card variants)', 80)
+tool('S3103', 'd2', 'run_done', 'Made two versions of the conversion rate card', 71)
 push('S3103', 'assistant', 'Mockup is up. Leave comments and I\'ll apply them.', {}, 70)
 
 // 흘려보내기 (고정 자료에서 대답 흉내)
@@ -142,6 +161,9 @@ function chat(e: ChatEvent) {
 
 /** 지금 답하고 있는 대화 (heading 「진행 중인 작업」에 뜬다) */
 export const ANSWERING = new Set<string>()
+
+/** 답이 끝난 뒤 아직 방을 열지 않은 대화 (서버의 `answered_at` > `seen_at`). `chat.seen` 이 지운다 */
+export const UNSEEN = new Set<string>(EMPTY ? [] : ['S3008'])
 
 /** 사용자 말에 대한 가짜 대답: 글 조각 → 도구 → Agent 하위 단계 → 끝 */
 export function simulateReply(session: string, reply: string): void {
@@ -175,7 +197,8 @@ export function simulateReply(session: string, reply: string): void {
   later((at += 200), () => {
     push(sid, 'assistant', reply)
     ANSWERING.delete(sid)
+    UNSEEN.add(sid)
     chat({ type: 'done', sessionId: sid, text: reply, costUsd: 0.04, isError: false, subtype: 'success', continues: false })
-    emitLocal({ kind: 'changed', data: { scope: 'chat' } })
+    changed('chat')
   })
 }

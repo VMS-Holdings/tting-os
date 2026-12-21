@@ -4,10 +4,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_app::notices;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoticeLevel, ReceivedNotice, Rpc};
-use tting_os_testkit::TestCtx;
+use tting_task_manager_app::notices;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoticeLevel, ReceivedNotice, Rpc};
+use tting_task_manager_testkit::TestCtx;
 
 async fn env(cfg: &str) -> (Arc<Ctx>, Rpc, TestCtx) {
     let t = TestCtx::sqlite(cfg).await;
@@ -222,12 +222,12 @@ async fn a_run_that_stops_waiting_reads_its_notice() {
     let (ctx, rpc, _t) = env("{}").await;
     let db = ctx.app_sqlite().unwrap().clone();
     db.write(|tx| {
-        tting_os_db::exec(
+        tting_task_manager_db::exec(
             tx,
             "INSERT INTO items (id, kind, title, source, source_id, workspace) VALUES ('T1', 'task', 't', 'manual', 'T1', 'default')",
             [],
         )?;
-        tting_os_db::exec(
+        tting_task_manager_db::exec(
             tx,
             "INSERT INTO runs (id, task_id, state, pending_result, started_at, updated_at) VALUES ('R1', 'T1', 'waiting', 1, 0, 0)",
             [],
@@ -247,9 +247,11 @@ async fn a_run_that_stops_waiting_reads_its_notice() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     until(&rpc, 2, 2).await;
 
-    db.write(|tx| tting_os_db::exec(tx, "UPDATE runs SET state = 'working' WHERE id = 'R1'", []))
-        .await
-        .unwrap();
+    db.write(|tx| {
+        tting_task_manager_db::exec(tx, "UPDATE runs SET state = 'working' WHERE id = 'R1'", [])
+    })
+    .await
+    .unwrap();
     ctx.events.emit(
         "run",
         json!({"run": "R1", "task": "#T1", "state": "working"}),
@@ -263,9 +265,11 @@ async fn a_run_that_stops_waiting_reads_its_notice() {
         .unwrap();
     assert_eq!(open["subject"], "run:R1:result");
 
-    db.write(|tx| tting_os_db::exec(tx, "UPDATE runs SET pending_result = 0 WHERE id = 'R1'", []))
-        .await
-        .unwrap();
+    db.write(|tx| {
+        tting_task_manager_db::exec(tx, "UPDATE runs SET pending_result = 0 WHERE id = 'R1'", [])
+    })
+    .await
+    .unwrap();
     ctx.events.changed("tasks");
     until(&rpc, 2, 0).await;
 }

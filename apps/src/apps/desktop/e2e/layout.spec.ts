@@ -9,7 +9,7 @@ const tab = (page: Page, name: string) => page.getByRole('radiogroup', { name: '
 const side = (page: Page, screen: string) => sidebar(page).getByTestId(`nav-${screen}`)
 
 test('the side navigation and the heading stay on every screen but Settings, which has its own menu there', async ({ page }) => {
-  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help']) {
+  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help', 'work']) {
     await open(page, hash)
     await expect(sidebar(page), hash).toBeVisible()
     await expect(page.getByTestId('nav-back'), hash).toBeVisible()
@@ -18,7 +18,9 @@ test('the side navigation and the heading stay on every screen but Settings, whi
   const box = await sidebar(page).boundingBox()
   expect(box?.y).toBe(0)
   expect(box?.height).toBe(page.viewportSize()!.height)
-  await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Free chats/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/, /^Tting/, /Alex Morgan$/])
+  // 맨 앞은 글이 없는 접기 단추
+  await expect(sidebar(page).getByTestId('nav-rail')).toHaveAccessibleName('Collapse sidebar')
+  await expect(sidebar(page).getByRole('button')).toHaveText([/^$/, /^Today/, /^Explorer/, /^Task/, /^Free chats/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/, /^Tting/, /Alex Morgan$/])
   await open(page, 'settings')
   await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible()
   await expect(page.getByTestId('nav-back')).toBeVisible()
@@ -176,7 +178,7 @@ test('old addresses land on the new screens', async ({ page }) => {
   await open(page, 'docs')
   await expect(page).toHaveURL(/#\/help\?tab=docs$/)
   await expect(page.getByRole('tab', { name: 'Docs' })).toHaveAttribute('data-state', 'active')
-  await expect(page.getByText(/^tting-os \d/)).toBeVisible()
+  await expect(page.getByText(/^tting-task-manager \d/)).toBeVisible()
 })
 
 test('switching the workspace changes tasks, chats and today together', async ({ page }) => {
@@ -195,29 +197,19 @@ test('switching the workspace changes tasks, chats and today together', async ({
   await page.getByRole('menuitemradio', { name: 'acme' }).click()
   await side(page, 'tasks').click()
   await tab(page, 'Chatting').click()
-  await expect(page.getByText('3 rooms')).toBeVisible()
+  await expect(page.getByText('4 rooms')).toBeVisible()
   await side(page, 'chats').click()
   await expect(page.getByText('3 chats')).toBeVisible()
 })
 
-test('the tutorial starts on Today, then shows the three tabs on the Task screen', async ({ page }) => {
+test('the tutorial starts on Today from any screen, and the next card opens the Task screen', async ({ page }) => {
   await page.goto(`${APP}/?tour=0#/mail`)
   const card = page.getByRole('dialog')
-  await expect(card.getByText('Welcome to tting-os')).toBeVisible()
+  await expect(card.getByText('Gather tasks, hand them over, answer')).toBeVisible()
   await expect(page).toHaveURL(/#\/today$/)
   await page.keyboard.press('ArrowRight')
-  await expect(card.getByText('The app opens on Today, the first item in the sidebar', { exact: false })).toBeVisible()
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('ArrowRight')
-  await expect(card.getByText('This input floats at the bottom of Today, Task, Chatting and Explorer.', { exact: false })).toBeVisible()
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
-  await page.keyboard.press('ArrowRight')
-  await expect(card.getByText('Three tabs')).toBeVisible()
-  await expect(card.getByText('three ways to look at your tasks', { exact: false })).toBeVisible()
+  await expect(card.getByText('Where tasks gather')).toBeVisible()
   await expect(page).toHaveURL(/#\/tasks$/)
   await expect(tab(page, 'Task')).toBeChecked()
   await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
-  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
-  await expect(card.getByText('Today is at the top.', { exact: false })).toBeVisible()
 })

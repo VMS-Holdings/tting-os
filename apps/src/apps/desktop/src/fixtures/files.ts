@@ -1,8 +1,8 @@
 // files.* 고정 자료: 올린 파일을 메모리에 둔다.
-import { emitLocal } from '../api'
 import type { AttachedFile } from '../api-types'
 import { SESSIONS } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 interface Kept extends AttachedFile {
   task: string | null
@@ -36,7 +36,6 @@ export function sendFiles(session: string, ids: string[] | undefined) {
   })
 }
 
-const changed = () => emitLocal({ kind: 'changed', data: { scope: 'files' } })
 
 export default {
   'files.put': ({ id, name, mime, offset, data }) => {
@@ -55,7 +54,7 @@ export default {
   'files.attach': ({ task, files }) => {
     const items = files.map(file)
     for (const f of items) f.task = task
-    changed()
+    changed('files')
     return { items: items.map(view) }
   },
   'files.list': ({ task, session }) => {
@@ -70,7 +69,7 @@ export default {
   'files.path': ({ id }) => ({ path: `/Users/alex/.tting/data/files/${id}/${file(id).name}` }),
   'files.remove': ({ id }) => {
     FILES.splice(FILES.indexOf(file(id)), 1)
-    changed()
+    changed('files')
     return { ok: true }
   },
 } satisfies Handlers

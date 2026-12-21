@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// `why` 최소 길이.
 pub const MIN_WHY_CHARS: usize = 40;
@@ -28,7 +28,7 @@ pub const STATES: [&str; 7] = [
 pub const KINDS: [&str; 4] = ["doc", "code", "reply", "other"];
 
 /// Run 역할: 기본 역할(developer · design · pm) 또는 설정 → 작업 설계의 내 역할
-pub fn check_role(cfg: &tting_os_config::Config, role: &str) -> AppResult<()> {
+pub fn check_role(cfg: &tting_task_manager_config::Config, role: &str) -> AppResult<()> {
     if cfg.role_known(role) {
         Ok(())
     } else {
@@ -96,8 +96,9 @@ pub fn check_branch(b: &str) -> AppResult<()> {
 
 /// project 참조 `'{workspace}/{project}'`. 두 이름 모두 폴더 이름으로 쓸 수 있어야 한다.
 pub fn check_project(r: &str) -> AppResult<()> {
-    let ok = tting_os_config::split_project_ref(r)
-        .is_some_and(|(w, p)| tting_os_config::valid_name(w) && tting_os_config::valid_name(p));
+    let ok = tting_task_manager_config::split_project_ref(r).is_some_and(|(w, p)| {
+        tting_task_manager_config::valid_name(w) && tting_task_manager_config::valid_name(p)
+    });
     if ok {
         Ok(())
     } else {
@@ -151,26 +152,6 @@ pub fn normalize_note(s: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
-}
-
-/// 미리보기 HTML 에서 스크립트를 뺀다 (`<script>` · `on*=` 속성 · `javascript:` URL · `<iframe>`/`<object>`/`<embed>`).
-pub fn strip_scripts(html: &str) -> String {
-    static SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?is)<script\b.*?</script\s*>|<script\b[^>]*/?>").expect("re")
-    });
-    static EMBED: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?is)<iframe\b.*?</iframe\s*>|<object\b.*?</object\s*>|<embed\b.*?</embed\s*>|</?(iframe|object|embed)\b[^>]*>").expect("re")
-    });
-    static ON_ATTR: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)"#).expect("re")
-    });
-    static JS_URL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?i)(href|src|action)\s*=\s*(["']?)\s*javascript:[^"'\s>]*"#).expect("re")
-    });
-    let s = SCRIPT.replace_all(html, "");
-    let s = EMBED.replace_all(&s, "");
-    let s = ON_ATTR.replace_all(&s, "");
-    JS_URL.replace_all(&s, "$1=$2#").into_owned()
 }
 
 #[cfg(test)]
@@ -230,16 +211,5 @@ mod tests {
         assert!(!needs_ticket(Some(90), true, "app"));
         assert!(!needs_ticket(Some(90), false, "schedule"));
         assert!(!needs_ticket(Some(60), false, "app"));
-    }
-
-    #[test]
-    fn strips_scripts() {
-        let h = r#"<div data-anchor="a" onclick="x()">hi<script>alert(1)</script><a href="javascript:evil()">l</a><iframe src="x"></iframe></div>"#;
-        let s = strip_scripts(h);
-        assert!(!s.contains("script"));
-        assert!(!s.contains("onclick"));
-        assert!(!s.contains("javascript:"));
-        assert!(!s.contains("iframe"));
-        assert!(s.contains(r#"data-anchor="a""#));
     }
 }

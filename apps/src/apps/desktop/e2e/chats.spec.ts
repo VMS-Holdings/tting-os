@@ -24,7 +24,9 @@ test('Free chats sits right under Task in the sidebar and belongs to no tab', as
 
 test('Free chats lists chats with no task and terminal sessions by day, Chatting lists task rooms only', async ({ page }) => {
   await open(page, 'chats')
-  await expect(list(page, 'chats').getByRole('button')).toHaveText([/Billing SQL question/, /acme\/web terminal session.*Terminal/, /Neo4j index question/])
+  // 주제가 하나도 없으면 날짜로 묶는다
+  const rows = list(page, 'chats').getByRole('button').filter({ hasText: /Claude|Gemini/ })
+  await expect(rows).toHaveText([/Billing SQL question/, /acme\/web terminal session.*Terminal/, /Neo4j index question/])
   await expect(list(page, 'chats').getByText('Today')).toBeVisible()
   await expect(list(page, 'chats').getByText('Yesterday')).toBeVisible()
   await expect(chats(page).getByTestId('new-chat')).toBeVisible()
@@ -32,7 +34,7 @@ test('Free chats lists chats with no task and terminal sessions by day, Chatting
 
   await open(page, 'rooms')
   await expect(rooms(page).locator('[data-screen-head]')).toContainText('Chatting')
-  await expect(rooms(page).locator('[data-screen-head]')).toContainText('3 rooms')
+  await expect(rooms(page).locator('[data-screen-head]')).toContainText('4 rooms')
   await expect(list(page, 'rooms').getByText('Automate ad billing report')).toBeVisible()
   await expect(list(page, 'rooms').getByText('Campaign dashboard mockup')).toBeVisible()
   await expect(list(page, 'rooms').getByText('Billing SQL question')).toHaveCount(0)
@@ -72,6 +74,7 @@ test('an old address of a chat with no task opens on Free chats, and a task room
 
 test('⌘K opens a chat with no task on Free chats and a task chat in its room', async ({ page }) => {
   await open(page, 'today')
+  await expect(side(page, 'chats')).toBeVisible()
   await page.keyboard.press('Meta+k')
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('combobox')).toBeFocused()

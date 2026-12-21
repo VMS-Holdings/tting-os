@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RUNS, SESSIONS } from '../../fixtures/data'
-import { byDay, continueCommand, type Room, roomGroups, roomList } from './room-list'
+import { below, chatGroups, chatNodes, continueCommand, liveUnder, type Room, roomGroups, roomList, topicFor } from './room-list'
 
 const sessions = SESSIONS.filter((s) => s.kind !== 'run')
 const run = { ...RUNS[0]!, task_id: 'T9', task_ref: '#T9', task_title: 'New task', task_status: 'in_review' as const, state: 'done' as const }
@@ -23,7 +23,17 @@ describe('대화 목록', () => {
     const open = { ref: '#T9', title: 'New task', status: 'todo' as const, at: new Date().toISOString() }
     expect(roomList([], [], open)).toMatchObject([{ task_ref: '#T9', title: 'New task', task_status: 'todo' }])
     expect(roomList(sessions, [], { ...open, ref: '#T1001' })).toHaveLength(sessions.length)
-    expect(byDay(roomList(sessions, [], open))[0]![1][0]!.task_ref).toBe('#T9')
+    expect(roomGroups(roomList(sessions, [], open)).flatMap((g) => g.rooms).some((r) => r.task_ref === '#T9')).toBe(true)
+  })
+  it('일반 대화 목록에서는 할 일에 붙은 대화도 처음 보낸 글이 이름이고, 대화 탭에서는 할 일 제목이다', () => {
+    const linked = { ...sessions.find((s) => s.id === 'S3001')!, id: 'S9', title: 'Fill in the loan plan PDF', from_free: true }
+    expect(roomList([linked], [], null, true)[0]!.title).toBe('Fill in the loan plan PDF')
+    expect(roomList([linked], [], null)[0]!.title).toBe(linked.task_title)
+    expect(roomList([{ ...linked, title: null }], [], null, true)[0]!.title).toBe(linked.task_title)
+    // 왕복: 이름 말고는 그대로다
+    const { title: _a, ...rest } = roomList([linked], [], null, true)[0]!
+    const { title: _b, ...orig } = linked
+    expect(rest).toEqual(orig)
   })
   it('지운 할 일의 Run 은 넣지 않는다', () => {
     expect(roomList([], [{ ...run, task_title: null }], null)).toEqual([])
@@ -72,5 +82,49 @@ describe('터미널에서 이어 가기', () => {
     expect(term.cwd).not.toMatch(/\.tting$/)
     expect(continueCommand({ claude_session_id: 'a', cwd: "/Users/a/it's", engine: 'agy' })).toBe(`cd '/Users/a/it'\\''s' && agy --resume a`)
     expect(continueCommand({ claude_session_id: null, cwd: '/a', engine: 'claude' })).toBeNull()
+  })
+})
+
+describe('일반 대화 묶음', () => {
+  const room = (id: string, more: Partial<Room> = {}): Room => ({ id, kind: 'app', task_ref: null, task_title: null, task_status: null, date: '2026-12-21', title: id, model: null, last_at: `2026-12-21T0${id.length}:00:00Z`, ...more })
+  const topics = [
+    { id: 'a', workspace: null, title: 'A', layout: null },
+    { id: 'b', workspace: null, title: 'B', layout: null },
+  ]
+  const rooms = [room('x', { topic_id: 'a' }), room('xx', { topic_id: 'a', parent_session_id: 'x' }), room('xxx', { project: 'acme/web' }), room('xxxx', { topic_id: 'gone', date: '2026-12-20' })]
+  it('맡긴 일은 맡긴 대화 아래에 있고, 그 대화가 없으면 보통 대화다', () => {
+    expect(chatNodes(rooms).map((n) => [n.room.id, n.children.map((c) => c.room.id)])).toEqual([
+      ['xxxx', []],
+      ['xxx', []],
+      ['x', ['xx']],
+    ])
+    expect(chatNodes([rooms[1]!])[0]!.room.id).toBe('xx')
+  })
+  it('다시 맡긴 일은 맡은 대화 아래에 들어가고, 접힌 줄에는 그 아래까지 급한 것이 뜬다', () => {
+    const deep = [...rooms, room('xxxxx', { parent_session_id: 'xx' })]
+    const top = chatNodes(deep).find((n) => n.room.id === 'x')!
+    expect(top.children[0]!.children.map((c) => c.room.id)).toEqual(['xxxxx'])
+    expect(below(top).map((r) => r.id)).toEqual(['xx', 'xxxxx'])
+    const live = new Map([['xx', 'answered' as const], ['xxxxx', 'question' as const]])
+    expect(liveUnder(deep, live, 'xx')).toBe('question')
+    expect(liveUnder(deep, live, 'xxx')).toBeUndefined()
+  })
+  it('주제는 만든 순서대로, 주제가 없거나 지운 주제의 대화는 맨 끝에 모인다', () => {
+    expect(chatGroups(rooms, topics, 'topic').map((g) => [g.key, g.rows.length])).toEqual([
+      ['topic:a', 1],
+      ['topic:b', 0],
+      ['topic:', 2],
+    ])
+  })
+  it('주제가 하나도 없거나 날짜로 묶으면 날짜별이다', () => {
+    const days = ['day:2026-12-21', 'day:2026-12-20']
+    expect(chatGroups(rooms, [], 'topic').map((g) => g.key)).toEqual(days)
+    expect(chatGroups(rooms, topics, 'day').map((g) => g.key)).toEqual(days)
+  })
+  it('같은 project 폴더의 대화가 든 주제를 권한다', () => {
+    const all = [...rooms, room('xxxxx', { topic_id: 'b', project: 'acme/web' })]
+    expect(topicFor(rooms[2]!, all, topics)?.id).toBe('b')
+    expect(topicFor(rooms[0]!, all, topics)).toBeNull()
+    expect(topicFor(rooms[2]!, rooms, topics)).toBeNull()
   })
 })

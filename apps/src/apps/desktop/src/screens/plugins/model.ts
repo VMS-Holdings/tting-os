@@ -1,17 +1,16 @@
 // 플러그인 화면의 순수 계산 (화면 · 시험이 같이 쓴다)
 import type { PluginCatalog, PluginCatalogItem, PluginFrameInfo, PluginItem, PluginView, PluginViews } from '../../api-types'
 
-const SCHEME_BASE = 'tting-os-plugin://'
-const WINDOWS_BASE = 'http://tting-os-plugin.localhost/'
-/** 개발 전용 VITE_TTING_OS_LIVE=1 브라우저: Vite 가 plugins.ui_root 로 찾아 낸다 (vite.config.ts) */
+const SCHEME = 'tting-task-manager-plugin'
+/** 개발 전용 VITE_TTING_TASK_MANAGER_LIVE=1 브라우저: Vite 가 plugins.ui_root 로 찾아 낸다 (vite.config.ts) */
 export const LIVE_BASE = '/__plugin-ui/'
 /** 내장 `window` 의 보기는 앱과 함께 묶여 나가 앱 출처에서 연다 (vite.config.ts 의 plugin-ui 입력) */
 export const BUILTIN_BASE = '/plugin-ui/'
-/** 정적 UI 주소. Windows WebView2 는 커스텀 프로토콜을 http 의 localhost 하위 이름으로만 연다 */
+/** 정적 UI 주소. 플러그인마다 출처가 갈린다. Windows WebView2 는 커스텀 프로토콜을 `http://<scheme>.` 으로 시작하는 이름으로만 연다 */
 export function frameSrc(f: Pick<PluginFrameInfo, 'id' | 'entry' | 'version' | 'builtin'>, platform: string | undefined, live = false): string {
   const path = `${f.entry.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(f.version)}`
-  const base = f.builtin ? BUILTIN_BASE : live ? LIVE_BASE : platform?.startsWith('windows') ? WINDOWS_BASE : SCHEME_BASE
-  return `${base}${f.id}/${path}`
+  if (f.builtin || live) return `${f.builtin ? BUILTIN_BASE : LIVE_BASE}${f.id}/${path}`
+  return platform?.startsWith('windows') ? `http://${SCHEME}.${f.id}.localhost/${path}` : `${SCHEME}://${f.id}/${path}`
 }
 
 /** 카탈로그와 설치본을 한 줄로 합친 칸 */
@@ -41,6 +40,12 @@ export function mergeEntries(list: PluginItem[], catalog: PluginCatalog | undefi
     })
   }
   return [...out.values()]
+}
+
+/** 설치 단추의 상태. 그 플러그인의 설치 요청에 답이 오기까지는 진행 중(installing), 이 컴퓨터에 깔 수 없으면 unavailable */
+export function installState(entry: Entry, busy: string | null): 'ready' | 'installing' | 'unavailable' {
+  if (!entry.catalog?.available) return 'unavailable'
+  return busy === entry.id ? 'installing' : 'ready'
 }
 
 /** 플러그인 화면의 검색 칸과 ⌘K 가 같은 글로 찾는다 */
@@ -160,6 +165,6 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
 /** 칸에 초점이 있을 때 부모 창에 다시 낼 셸 단축키 (shell/App.tsx 의 전역 단축키) */
 export function isShellKey(m: Record<string, unknown>): boolean {
   const key = String(m.key ?? '')
-  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '[', ']'].includes(key)
+  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '[', ']', '=', '+', '-', '_', '0'].includes(key)
   return !m.altKey && (/^[1-9]$/.test(key) || key === 'z' || key === 'n')
 }

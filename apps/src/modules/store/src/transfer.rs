@@ -1,4 +1,4 @@
-//! 모은 기억 내보내기와 가져오기. memory.sqlite 는 memory 서버만 쓰므로 앱 서버가 RPC 로 부른다.
+//! 모은 기억 내보내기와 가져오기. exchange 는 store 에 기대지 않으므로 RPC 이름으로 부른다.
 
 use std::path::PathBuf;
 
@@ -6,12 +6,12 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, Transaction, params};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tting_os_base::ids::new_id;
-use tting_os_base::text::clip_line;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::{Json, Ms, RowExt, all, exec, first};
-use tting_os_runtime::Ctx;
-use tting_os_transfer::{
+use tting_task_manager_base::ids::new_id;
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::{Json, Ms, RowExt, all, exec, first};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_transfer::{
     Batch, Kind, Mode, Outcome, Page, PageBuilder, Tally, import_rows, is_own, newer, resolve,
     set_alias, trying,
 };
@@ -254,7 +254,7 @@ fn item(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome> {
     };
     let id = match (&outcome, &ours) {
         (Outcome::Created | Outcome::Updated, _) => {
-            // tting-os 에서 온 것은 보강이 남았으면 남은 대로 이어 간다
+            // tting-task-manager 에서 온 것은 보강이 남았으면 남은 대로 이어 간다
             let meta = match is_own(&given) {
                 true => i.meta,
                 false => quiet(i.meta, i.title.as_deref(), i.body.as_deref()),
@@ -264,7 +264,7 @@ fn item(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome> {
                 &NewItem {
                     id: ours
                         .is_none()
-                        .then(|| tting_os_transfer::local_id(Kind::Memory, &given)),
+                        .then(|| tting_task_manager_transfer::local_id(Kind::Memory, &given)),
                     kind: i.kind,
                     title: i.title,
                     body: i.body,
@@ -308,7 +308,11 @@ fn item(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome> {
 }
 
 fn same(o: &Item, i: &In) -> bool {
-    let s = |x: &Option<String>| x.as_deref().map(tting_os_scrub::scrub).unwrap_or_default();
+    let s = |x: &Option<String>| {
+        x.as_deref()
+            .map(tting_task_manager_scrub::scrub)
+            .unwrap_or_default()
+    };
     s(&o.title) == s(&i.title)
         && s(&o.body) == s(&i.body)
         && (i.status.is_none() || o.status == i.status)
@@ -377,7 +381,8 @@ fn activity(tx: &Transaction<'_>, v: &Value) -> AppResult<Outcome> {
     let at: DateTime<Utc> = s("occurred_at")
         .parse()
         .map_err(|e| AppError::invalid(format!("occurred_at: {e}")))?;
-    let payload = (!v["payload"].is_null()).then(|| tting_os_scrub::scrub_value(&v["payload"]));
+    let payload =
+        (!v["payload"].is_null()).then(|| tting_task_manager_scrub::scrub_value(&v["payload"]));
     let n = exec(
         tx,
         "INSERT INTO activities (id, source, source_event_id, verb, actor_id, object_id, target_id, occurred_at, observed_at, payload)

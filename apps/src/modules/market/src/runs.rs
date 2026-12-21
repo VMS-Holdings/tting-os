@@ -1,10 +1,10 @@
 //! 클라우드 실행: tting 이 돌리고, 결과는 `~/.tting/market/runs/<id>/` 에 Artifact 로 남긴다.
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_server_kit::NoticeLevel;
-use tting_os_tting::paths;
-use tting_os_tting::port::{CloudRun, CloudRunRequest, RunStart};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_server_kit::NoticeLevel;
+use tting_task_manager_tting::paths;
+use tting_task_manager_tting::port::{CloudRun, CloudRunRequest, RunStart};
 
 use crate::db::{self, Run};
 use crate::{Market, run_kind};
@@ -24,8 +24,8 @@ pub async fn start(
             .with_key("server.error.market_run_needs_confirm", Default::default()));
     }
     let db = m.ctx.app_sqlite()?;
-    if !tting_os_tting::signed_in(&m.ctx).await {
-        return Err(tting_os_tting::signed_out());
+    if !tting_task_manager_tting::signed_in(&m.ctx).await {
+        return Err(tting_task_manager_tting::signed_out());
     }
     let (d, _, _) = m.detail(sku_id).await?;
     let Some(workflow_name) = d.workflow_name.clone().filter(|_| d.cloud_runnable()) else {
@@ -45,7 +45,7 @@ pub async fn start(
         }
     };
     let row = Run {
-        id: tting_os_base::ids::new_id(),
+        id: tting_task_manager_base::ids::new_id(),
         sku_id: d.sku_id.clone(),
         name: d.name.clone(),
         tting_run_id: cr.run_id.clone(),
@@ -105,7 +105,7 @@ async fn settle(m: &Market, row: &Run, cr: &CloudRun) -> AppResult<()> {
     let error = cr
         .error
         .as_deref()
-        .map(|e| tting_os_scrub::scrubbed_line(e, 300));
+        .map(|e| tting_task_manager_scrub::scrubbed_line(e, 300));
     db::update_run(
         m.ctx.app_sqlite()?,
         &row.id,
@@ -116,7 +116,7 @@ async fn settle(m: &Market, row: &Run, cr: &CloudRun) -> AppResult<()> {
     )
     .await?;
     emit(m, &row.id, &row.sku_id, cr.state.as_str());
-    if cr.state == tting_os_tting::port::RunState::Succeeded {
+    if cr.state == tting_task_manager_tting::port::RunState::Succeeded {
         m.notice(
             NoticeLevel::Info,
             "server.notice.market_run_done",
@@ -144,10 +144,10 @@ fn save_artifact(m: &Market, row: &Run, cr: &CloudRun) -> AppResult<Vec<String>>
         Ok(())
     };
     match &cr.result {
-        Some(Value::String(s)) => write("result.md", tting_os_scrub::scrub(s))?,
+        Some(Value::String(s)) => write("result.md", tting_task_manager_scrub::scrub(s))?,
         Some(v) => write(
             "result.json",
-            tting_os_scrub::scrub(&serde_json::to_string_pretty(v)?),
+            tting_task_manager_scrub::scrub(&serde_json::to_string_pretty(v)?),
         )?,
         None => {}
     }
@@ -159,7 +159,7 @@ fn save_artifact(m: &Market, row: &Run, cr: &CloudRun) -> AppResult<Vec<String>>
         "tting_workflow_id": row.tting_workflow_id,
         "state": cr.state.as_str(),
         "points": cr.points,
-        "error": cr.error.as_deref().map(tting_os_scrub::scrub),
+        "error": cr.error.as_deref().map(tting_task_manager_scrub::scrub),
         "tting_artifacts": cr.artifacts,
         "finished_at": chrono::Utc::now(),
     });

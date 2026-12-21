@@ -1,34 +1,38 @@
-//! 묶음 왕복 · 남의 레코드 · 겹침 처리. memory 서버는 같은 맥락의 RPC 를 빈 포트에 띄워 대신한다.
+//! 묶음 왕복 · 남의 레코드 · 겹침 처리. memory 쪽은 앱 서버처럼 같은 맥락의 RPC 로 단다.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_mcp::ToolRegistry;
-use tting_os_server_kit::rpc_route;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_testkit::TestCtx;
 
 struct Home {
     t: TestCtx,
     reg: ToolRegistry,
-    index: Arc<tting_os_index::IndexJob>,
+    index: Arc<tting_task_manager_index::IndexJob>,
+    _memory: Arc<Rpc>,
 }
 
 impl Home {
     async fn new() -> Self {
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = l.local_addr().unwrap().port();
-        let yml = format!("ports: {{app: 9, memory: {port}}}\n");
-        let t = TestCtx::sqlite(&yml).await;
+        let yml = "ports: {app: 9}\n";
+        let t = TestCtx::sqlite(yml).await;
         // 가져오면 설정을 파일에서 다시 읽는다
         std::fs::create_dir_all(&t.paths().home).unwrap();
         std::fs::write(t.paths().config_file(), yml).unwrap();
-        let router = rpc_route(Arc::new(tting_os_store::memory_rpc(t.ctx.clone())));
-        tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
-        let index = tting_os_index::open(&t.ctx, None).await.unwrap();
+        let memory = Arc::new(tting_task_manager_store::memory_rpc(t.ctx.clone()));
+        t.ctx.set_rpc(&memory);
+        let index = tting_task_manager_index::open(&t.ctx, None).await.unwrap();
         index.rebuild().await.unwrap();
         let mut reg = ToolRegistry::new("t", &["app-sessions/data-mcp-tools"]);
-        tting_os_exchange::tools(t.ctx.clone(), &mut reg).unwrap();
-        Self { t, reg, index }
+        tting_task_manager_exchange::tools(t.ctx.clone(), &mut reg).unwrap();
+        Self {
+            t,
+            reg,
+            index,
+            _memory: memory,
+        }
     }
 
     async fn call(&self, tool: &str, args: Value) -> Value {
@@ -65,6 +69,22 @@ impl Home {
         }
     }
 
+    async fn lay_out(&self, topic: &Value, task: &Value, room: &Value) {
+        let (topic, room) = (topic.to_string(), room.to_string());
+        let task = task.as_str().unwrap().to_owned();
+        let db = self.t.ctx.app_sqlite().unwrap();
+        db.write(move |tx| {
+            tting_task_manager_db::exec(tx, "UPDATE chat_topics SET layout = ?1", [topic])?;
+            tting_task_manager_db::exec(
+                tx,
+                "INSERT INTO task_layouts (task_id, layout, updated_at) VALUES (?1, ?2, 1)",
+                [task, room],
+            )
+        })
+        .await
+        .unwrap();
+    }
+
     async fn one(&self, section: &str, record: &str, title: &str) -> Value {
         self.all(&[section])
             .await
@@ -98,6 +118,12 @@ fn foreign() -> Value {
          "created_at": "2026-12-14T00:00:00Z", "updated_at": "2026-12-15T00:00:00Z"},
         {"record": "task", "kind": "comment", "id": "jira:c1", "title": "Started", "parent": "jira:OPS-12", "updated_at": "2026-12-15T00:00:00Z"},
         {"record": "chat", "id": "gpt:1", "title": "Renewal", "task": "jira:OPS-12", "started_at": "2026-12-15T01:00:00Z", "messages": long},
+        {"record": "folder", "id": "jira:s1", "name": "Week 51", "kind": "Iteration", "kind_emoji": "🗓", "parent": "jira:e1", "workspace": "acme",
+         "tasks": ["jira:OPS-12", "jira:gone"], "created_at": "2026-12-14T00:00:00Z", "updated_at": "2026-12-15T00:00:00Z"},
+        {"record": "folder", "id": "jira:e1", "name": "Certificates", "kind": "epic", "workspace": "acme", "created_at": "2026-12-14T00:00:00Z", "updated_at": "2026-12-14T00:00:00Z"},
+        {"record": "preview_comment", "id": "review:c1", "task": "jira:OPS-12", "n": 1, "body": "Add the renewal date", "file": "/tmp/report.md", "run": "agent:1",
+         "quote": "expires soon", "sent_at": "2026-12-15T03:00:00Z", "sent_to": "run:agent:1", "answer_state": "addressed", "answer": "Added", "answered_at": "2026-12-15T04:00:00Z",
+         "created_at": "2026-12-15T02:30:00Z"},
         {"record": "file", "id": "jira:f1", "name": "notes.txt", "mime": "text/plain", "task": "jira:OPS-12", "base64": "aGVsbG8="},
         {"record": "memory", "kind": "person", "source": "roster", "source_id": "kim", "title": "Kim",
          "identities": [{"source": "slack", "account_id": "U1", "handle": "kim"}]},
@@ -155,6 +181,23 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
         (&run["state"], &run["task"]),
         (&json!("stopped"), &task["id"])
     );
+    let tasks = a.all(&["tasks"]).await;
+    let of =
+        |record: &str| -> Vec<&Value> { tasks.iter().filter(|r| r["record"] == record).collect() };
+    let folders = of("folder");
+    assert_eq!(folders[0]["name"], "Certificates", "부모가 먼저 나온다");
+    assert_eq!(folders[1]["parent"], folders[0]["id"]);
+    assert_eq!(folders[1]["kind"], "Iteration");
+    assert_eq!(folders[1]["tasks"], json!([task["id"]]));
+    let note = of("preview_comment")[0];
+    assert_eq!(
+        (&note["task"], &note["run"], &note["file"]),
+        (&task["id"], &run["id"], &json!("/tmp/report.md"))
+    );
+    assert_eq!(
+        note["sent_to"],
+        format!("run:{}", run["id"].as_str().unwrap())
+    );
     let comment = a.one("tasks", "task", "Started").await;
     assert_eq!(comment["parent"], task["id"]);
     let names: Vec<String> =
@@ -209,7 +252,7 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
 
     // 색인이 한 번 돌면 찾을 수 있다
     a.index.run_once().await.unwrap();
-    let rpc = tting_os_app::rpc(a.t.ctx.clone());
+    let rpc = tting_task_manager_app::rpc(a.t.ctx.clone());
     for (q, section) in [
         ("certificate", "tasks"),
         ("399", "chats"),
@@ -227,13 +270,13 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
     let folder = std::path::PathBuf::from(file["path"].as_str().unwrap());
     let name = folder.file_name().unwrap().to_string_lossy().into_owned();
     assert!(
-        name.starts_with("tting-os-") && !name.ends_with(".part"),
+        name.starts_with("tting-task-manager-") && !name.ends_with(".part"),
         "{name}"
     );
     let read = |rel: &str| std::fs::read_to_string(folder.join(rel)).unwrap_or_default();
-    assert!(read("README.md").starts_with("# tting-os data folder"));
+    assert!(read("README.md").starts_with("# tting-task-manager data folder"));
     let schema: Value = serde_json::from_str(&read("schema.json")).unwrap();
-    assert_eq!(schema["$defs"].as_object().unwrap().len(), 14);
+    assert_eq!(schema["$defs"].as_object().unwrap().len(), 16);
     let m: Value = serde_json::from_str(&read("manifest.json")).unwrap();
     assert_eq!(
         (
@@ -243,7 +286,7 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
             &m["counts"]["task"]
         ),
         (
-            &json!("tting-os-data"),
+            &json!("tting-task-manager-data"),
             &json!(2),
             &json!("Asia/Seoul"),
             &json!(2)
@@ -504,7 +547,7 @@ async fn bad_records_and_bundles_are_refused_one_by_one() {
     std::fs::create_dir_all(folder.join("records")).unwrap();
     std::fs::write(
         folder.join("manifest.json"),
-        r#"{"format":"tting-os-data","version":3}"#,
+        r#"{"format":"tting-task-manager-data","version":3}"#,
     )
     .unwrap();
     let e = a
@@ -527,7 +570,7 @@ async fn bad_records_and_bundles_are_refused_one_by_one() {
     );
 
     let s = a.call("get_data_schema", json!({})).await;
-    assert_eq!(s["records"].as_array().unwrap().len(), 14);
+    assert_eq!(s["records"].as_array().unwrap().len(), 16);
     let s = a.call("get_data_schema", json!({"record": "chat"})).await;
     assert_eq!(s["required"], json!(["record", "id"]));
 }
@@ -614,7 +657,7 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     // 이미 있는 manifest 는 두고 설명서만 새로 쓴다
     std::fs::write(
         work.join("manifest.json"),
-        r#"{"format":"tting-os-data","version":2,"made_by":"convert.py"}"#,
+        r#"{"format":"tting-task-manager-data","version":2,"made_by":"convert.py"}"#,
     )
     .unwrap();
     a.call("prepare_data_folder", json!({"dir": work})).await;
@@ -634,7 +677,7 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     std::fs::create_dir_all(old.join("records")).unwrap();
     std::fs::write(
         old.join("manifest.json"),
-        r#"{"format":"tting-os-data","version":1}"#,
+        r#"{"format":"tting-task-manager-data","version":1}"#,
     )
     .unwrap();
     std::fs::write(
@@ -645,8 +688,22 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     let t = a.call("import_data", json!({"path": old})).await;
     assert_eq!(counts(&t, "task"), [1, 0, 0, 0, 0], "{t}");
 
+    // 다른 형식 이름은 거절한다
+    let other = out.path().join("other");
+    std::fs::create_dir_all(other.join("records")).unwrap();
+    std::fs::write(
+        other.join("manifest.json"),
+        json!({"format": "other-data", "version": 1}).to_string(),
+    )
+    .unwrap();
+    assert!(
+        a.try_call("import_data", json!({"path": other}))
+            .await
+            .is_err()
+    );
+
     // 설정 화면 RPC: 바꾸는 일은 화면에서 누른 것만 받는다
-    let rpc = tting_os_exchange::rpc(a.t.ctx.clone());
+    let rpc = tting_task_manager_exchange::rpc(a.t.ctx.clone());
     let info = rpc.call("data.info", json!({})).await.unwrap();
     assert!(info["default_dir"].as_str().is_some_and(|d| !d.is_empty()));
     let dry = rpc
@@ -661,4 +718,79 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     ] {
         assert!(rpc.call(m, args).await.is_err(), "{m}");
     }
+}
+
+/// 이미 있는 폴더는 이름과 자리로 알아보고, 할 일은 여기서 넣어 둔 폴더에 남는다.
+#[tokio::test(flavor = "multi_thread")]
+async fn folders_meet_the_ones_already_here() {
+    let a = Home::new().await;
+    let at = "2026-12-14T00:00:00Z";
+    a.put(json!([
+        {"record": "task", "id": "x:1", "title": "One", "updated_at": at},
+        {"record": "task", "id": "x:2", "title": "Two", "updated_at": at},
+        {"record": "folder", "id": "x:f", "name": "Release", "tasks": ["x:1"], "updated_at": at},
+        {"record": "folder", "id": "x:g", "name": "Later", "updated_at": at},
+    ]))
+    .await;
+    let again = json!([
+        {"record": "folder", "id": "y:f", "name": "Release", "tasks": ["x:2"], "updated_at": at},
+        {"record": "folder", "id": "y:g", "name": "Later", "tasks": ["x:1"], "updated_at": at},
+    ]);
+    let t = a.put(again.clone()).await;
+    assert_eq!(counts(&t, "folder"), [0, 1, 1, 0, 0], "{t}");
+    let names = |v: Vec<Value>| -> Vec<(String, usize)> {
+        let folder = |r: &&Value| r["record"] == "folder";
+        let one = |r: &Value| {
+            let n = r["tasks"].as_array().map_or(0, Vec::len);
+            (r["name"].as_str().unwrap().to_string(), n)
+        };
+        let mut l: Vec<_> = v.iter().filter(folder).map(one).collect();
+        l.sort();
+        l
+    };
+    let kept = [("Later".to_string(), 0), ("Release".to_string(), 2)];
+    assert_eq!(names(a.all(&["tasks"]).await), kept);
+
+    let over = json!({"records": again, "mode": "overwrite"});
+    a.call("import_data", over).await;
+    let moved = [("Later".to_string(), 1), ("Release".to_string(), 1)];
+    assert_eq!(names(a.all(&["tasks"]).await), moved);
+}
+
+/// 주제는 이름으로, 맡긴 일은 부모 대화의 id 로 옮긴다.
+#[tokio::test(flavor = "multi_thread")]
+async fn topics_and_delegated_chats_keep_their_place() {
+    let a = Home::new().await;
+    let hi = json!([{"role": "user", "text": "hi", "at": "2026-12-15T01:00:00Z"}]);
+    let t = a
+        .put(json!([
+            {"record": "chat", "id": "gpt:p", "title": "Event", "topic": "Autumn event", "messages": hi},
+            {"record": "chat", "id": "gpt:c", "title": "Prices", "topic": "Autumn event", "parent": "gpt:p", "role": "research", "messages": hi},
+        ]))
+        .await;
+    assert_eq!(t["problems"], json!([]), "{t}");
+    let out = a.all(&["chats"]).await;
+    let of = |v: &[Value], title: &str| v.iter().find(|c| c["title"] == title).unwrap().clone();
+    assert_eq!(of(&out, "Prices")["parent"], of(&out, "Event")["id"]);
+
+    a.put(json!([{"record": "task", "id": "gpt:t", "title": "Venue"}]))
+        .await;
+    let task = a.one("tasks", "task", "Venue").await["id"].clone();
+    let pane = |id: &Value| json!({"open": format!("chat:{}", id.as_str().unwrap())});
+    let (chats, room) = (pane(&of(&out, "Event")["id"]), json!({"open": "run:R1"}));
+    a.lay_out(&chats, &task, &room).await;
+    let out = a.all(&["tasks", "chats"]).await;
+    assert_eq!(of(&out, "Event")["topic_layout"], chats);
+    assert!(of(&out, "Prices")["topic_layout"].is_null());
+    assert_eq!(of(&out, "Venue")["layout"], room);
+
+    let b = Home::new().await;
+    b.put(json!(out)).await;
+    let moved = b.all(&["tasks", "chats"]).await;
+    assert_eq!(of(&moved, "Event")["topic_layout"], chats);
+    assert_eq!(of(&moved, "Venue")["layout"], room);
+    let child = of(&moved, "Prices");
+    assert_eq!(child["topic"], "Autumn event");
+    assert_eq!(child["role"], "research");
+    assert_eq!(child["parent"], of(&moved, "Event")["id"]);
 }

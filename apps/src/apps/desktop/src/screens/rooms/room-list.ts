@@ -1,8 +1,10 @@
 // 왼쪽 대화 목록의 줄: 대화 세션 + 아직 대화는 없지만 Run 이 있거나 지금 열어 둔 할 일 방
-import type { Run, Session, TaskStatus } from '../../api-types'
+import type { LiveKind, Run, Session, TaskStatus, Topic } from '../../api-types'
+import type { LiveKinds } from '../../parts/live'
+import { urgent } from '../../parts/live-order'
 
 /** `title`: 할 일 방이면 그 할 일의 제목, 자유 대화면 처음 보낸 글 */
-export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at'>
+export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at' | 'from_free' | 'project' | 'topic_id' | 'parent_session_id' | 'role'>
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const day = (iso: string) => ymd(new Date(iso))
@@ -20,8 +22,9 @@ const taskRoom = (ref: string, title: string | null, status: TaskStatus | null, 
   last_at: at,
 })
 
-export function roomList(sessions: Session[], runs: Run[], open: { ref: string; title: string | null; status: TaskStatus | null; at: string } | null): Room[] {
-  const out: Room[] = sessions.map((s) => ({ ...s, title: s.task_title || s.title }))
+/** `free`: 일반 대화 목록이면 할 일에 붙은 대화도 처음 보낸 글을 이름으로 쓴다 */
+export function roomList(sessions: Session[], runs: Run[], open: { ref: string; title: string | null; status: TaskStatus | null; at: string } | null, free = false): Room[] {
+  const out: Room[] = sessions.map((s) => ({ ...s, title: free ? s.title || s.task_title : s.task_title || s.title }))
   const has = new Set(sessions.map((s) => s.task_ref))
   for (const r of [...runs].sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
     if (!r.task_ref || !r.task_title || has.has(r.task_ref)) continue
@@ -32,11 +35,66 @@ export function roomList(sessions: Session[], runs: Run[], open: { ref: string; 
   return out
 }
 
-/** 날짜별 묶음 (새것부터) */
-export function byDay(rooms: Room[]): [string, Room[]][] {
-  const m = new Map<string, Room[]>()
-  for (const r of [...rooms].sort((a, b) => b.last_at.localeCompare(a.last_at))) m.set(r.date, [...(m.get(r.date) ?? []), r])
-  return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+export interface ChatNode {
+  room: Room
+  children: ChatNode[]
+}
+export const below = (n: ChatNode): Room[] => n.children.flatMap((c) => [c.room, ...below(c)])
+export type ChatGroupBy = 'topic' | 'day'
+export type ChatGroup = { key: string; rows: ChatNode[] } & ({ kind: 'day'; day: string } | { kind: 'topic'; topic: Topic | null })
+
+const newest = (a: Room, b: Room) => b.last_at.localeCompare(a.last_at)
+
+/** 맡긴 일은 맡긴 대화 아래에 둔다 (맡긴 순). 맡긴 대화가 목록에 없으면 보통 대화다 */
+export function chatNodes(rooms: Room[]): ChatNode[] {
+  const ids = new Set(rooms.map((r) => r.id))
+  const under = (r: Room) => !!r.parent_session_id && ids.has(r.parent_session_id)
+  const node = (room: Room): ChatNode => ({
+    room,
+    children: rooms
+      .filter((r) => r.parent_session_id === room.id)
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(node),
+  })
+  return rooms
+    .filter((r) => !under(r))
+    .sort(newest)
+    .map(node)
+}
+
+/** 맡긴 일의 표시: 그 대화와 다시 맡긴 일 가운데 가장 급한 것 */
+export function liveUnder(rooms: Room[], live: LiveKinds, id: string): LiveKind | undefined {
+  const at = (nodes: ChatNode[]): ChatNode | undefined => {
+    for (const n of nodes) {
+      const found = n.room.id === id ? n : at(n.children)
+      if (found) return found
+    }
+  }
+  const n = at(chatNodes(rooms))
+  return n && urgent([n.room, ...below(n)].map((r) => live.get(r.id)))?.kind
+}
+
+/** 일반 대화 묶음: 주제별(만든 순, 주제 없는 것은 맨 끝) 또는 날짜별(새것부터). 주제가 하나도 없으면 날짜별이다 */
+export function chatGroups(rooms: Room[], topics: Topic[], by: ChatGroupBy): ChatGroup[] {
+  const nodes = chatNodes(rooms)
+  if (by === 'topic' && topics.length) {
+    const of = (id: string | null) => nodes.filter((n) => (topics.some((t) => t.id === n.room.topic_id) ? n.room.topic_id : null) === id)
+    const rest = of(null)
+    return [
+      ...topics.map((topic): ChatGroup => ({ kind: 'topic', key: `topic:${topic.id}`, topic, rows: of(topic.id) })),
+      ...(rest.length ? [{ kind: 'topic' as const, key: 'topic:', topic: null, rows: rest }] : []),
+    ]
+  }
+  const m = new Map<string, ChatNode[]>()
+  for (const n of nodes) m.set(n.room.date, [...(m.get(n.room.date) ?? []), n])
+  return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([d, rows]) => ({ kind: 'day', key: `day:${d}`, day: d, rows }))
+}
+
+/** 주제가 없는 대화에 권할 주제: 같은 project 폴더의 대화가 든 주제 */
+export function topicFor(room: Room, rooms: Room[], topics: Topic[]): Topic | null {
+  if (!room.project || room.topic_id) return null
+  const same = rooms.find((r) => r.topic_id && r.project === room.project)
+  return topics.find((t) => t.id === same?.topic_id) ?? null
 }
 
 export type GroupStatus = 'in_review' | 'in_progress' | 'todo' | 'done'

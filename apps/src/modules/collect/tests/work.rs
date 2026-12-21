@@ -2,13 +2,13 @@
 
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_collect::Account;
-use tting_os_collect::fake::{FakeHttp, FakeTokens};
-use tting_os_collect::work::{Known, Work, inbox, read};
-use tting_os_config::Config;
-use tting_os_db::DbFile;
-use tting_os_store::items::{self, NewAsk, NewItem};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_collect::Account;
+use tting_task_manager_collect::fake::{FakeHttp, FakeTokens};
+use tting_task_manager_collect::work::{Known, Work, inbox, read};
+use tting_task_manager_config::Config;
+use tting_task_manager_db::DbFile;
+use tting_task_manager_store::items::{self, NewAsk, NewItem};
 
 fn at(s: &str) -> DateTime<Utc> {
     s.parse().unwrap()
@@ -64,7 +64,7 @@ async fn run_since(
     known: &[Known],
     last_read: Option<DateTime<Utc>>,
 ) -> AppResult<Vec<Work>> {
-    let cfg: Config = tting_os_config::parse(yml).unwrap();
+    let cfg: Config = tting_task_manager_config::parse(yml).unwrap();
     let (name, a) = cfg.accounts.iter().next().unwrap();
     let tokens = FakeTokens::default().with(name, "tok");
     let acc = Account::from_config(name, a);
@@ -89,7 +89,7 @@ async fn linear_reads_open_issues_and_what_became_of_the_rest() {
     let issue = |id: &str, kind: &str, name: &str| {
         json!({"id": id, "title": format!("{id} 제목"), "url": format!("https://linear.app/x/issue/{id}"),
             "status": name, "statusType": kind, "dueDate": "2026-12-20", "priority": {"value": 2, "name": "High"},
-            "updatedAt": "2026-12-15T00:00:00Z", "assigneeId": "me-1"})
+            "createdAt": "2026-11-03T00:00:00Z", "updatedAt": "2026-12-15T00:00:00Z", "assigneeId": "me-1"})
     };
     let page = |v: Vec<Value>| tool(json!({"issues": v, "hasNextPage": false}));
     let mut lost = issue("T-4", "started", "In Progress");
@@ -118,6 +118,7 @@ async fn linear_reads_open_issues_and_what_became_of_the_rest() {
     let w = found.iter().find(|w| w.id == "T-2").unwrap();
     assert_eq!(w.priority.as_deref(), Some("high"));
     assert_eq!(w.due.unwrap().to_string(), "2026-12-20");
+    assert_eq!(w.created_at, Some(at("2026-11-03T00:00:00Z")));
     assert_eq!(w.comments.len(), 1, "지난번에 읽은 뒤의 댓글만");
     assert_eq!(w.comments[0].author.as_deref(), Some("Bob"));
 
@@ -186,7 +187,7 @@ async fn linear_reads_comments_that_call_me() {
 async fn linear_reads_the_same_with_an_api_key() {
     let issue = |id: &str, who: &str, kind: &str| {
         json!({"id": id, "identifier": id, "title": id, "url": format!("https://linear.app/x/issue/{id}/slug"), "priority": 2,
-            "state": {"name": kind, "type": kind}, "assignee": {"id": who}, "updatedAt": ago(1)})
+            "state": {"name": kind, "type": kind}, "assignee": {"id": who}, "createdAt": "2026-11-03T00:00:00Z", "updatedAt": ago(1)})
     };
     let notice = json!({"id": "n1", "category": "mentions", "createdAt": ago(1), "actor": {"name": "Bob"},
         "issue": {"title": "남의 이슈", "url": "https://linear.app/x/issue/T-9/slug"},
@@ -222,13 +223,19 @@ async fn linear_reads_the_same_with_an_api_key() {
     let called = found.iter().find(|w| w.judge && !w.status_only).unwrap();
     assert_eq!(called.from.as_deref(), Some("Bob"));
     assert_eq!(called.body.as_deref(), Some("@me 확인 부탁"));
+    assert_eq!(found[0].created_at, Some(at("2026-11-03T00:00:00Z")));
+    assert!(
+        called.created_at.is_some() && called.created_at == called.updated_at,
+        "나를 부른 글은 그 글을 쓴 때"
+    );
 }
 
 #[tokio::test]
 async fn github_tells_review_requests_from_my_work() {
     let item = |n: i64, pr: bool| {
         let mut v = json!({"repository_url": "https://api.github.com/repos/acme/app", "number": n, "title": format!("#{n}"),
-            "state": "open", "html_url": format!("https://github.com/acme/app/issues/{n}"), "updated_at": "2026-12-15T00:00:00Z"});
+            "state": "open", "html_url": format!("https://github.com/acme/app/issues/{n}"),
+            "created_at": "2026-11-03T00:00:00Z", "updated_at": "2026-12-15T00:00:00Z"});
         if pr {
             v["pull_request"] = json!({"merged_at": null});
         }
@@ -279,6 +286,10 @@ async fn github_tells_review_requests_from_my_work() {
     );
     let of = |id: &str| found.iter().find(|w| w.id == id).unwrap();
     assert!(of("acme/app#3").review && !of("acme/app#2").review);
+    assert_eq!(
+        of("acme/app#1").created_at,
+        Some(at("2026-11-03T00:00:00Z"))
+    );
     assert!(
         found.iter().all(|w| !w.judge),
         "이미 내 일이면 나를 부른 글로 세지 않는다"
@@ -341,6 +352,10 @@ async fn github_reads_what_called_me() {
     assert_eq!(first.body.as_deref(), Some("@me 확인 부탁"));
     assert_eq!(first.from.as_deref(), Some("eve"));
     assert_eq!(first.thread.as_deref(), Some("acme/app#1"));
+    assert!(
+        first.created_at.is_some() && first.created_at == first.updated_at,
+        "이슈가 아니라 나를 부른 댓글을 쓴 때"
+    );
     let calls = http.calls.lock().unwrap().join("\n");
     assert!(
         !calls.contains("issues/5/comments"),
@@ -352,7 +367,8 @@ async fn github_reads_what_called_me() {
 async fn jira_reads_every_site() {
     let issue = |key: &str, category: &str| {
         json!({"key": key, "fields": {"summary": "배포 점검", "status": {"name": "진행 중", "statusCategory": {"key": category}},
-            "priority": {"name": "Highest"}, "duedate": "2026-12-19", "updated": "2026-12-15T09:00:00.000+0900",
+            "priority": {"name": "Highest"}, "duedate": "2026-12-19",
+            "created": "2026-11-03T09:00:00.000+0900", "updated": "2026-12-15T09:00:00.000+0900",
             "assignee": {"accountId": "712020:me"}}})
     };
     let http = mcp(&["getJiraIssue"])
@@ -379,6 +395,7 @@ accounts: {a: {source: jira, connection: j, mcp_url: 'https://mcp.atlassian.com/
     );
     assert_eq!(found[0].title, "OPS-1 배포 점검");
     assert_eq!(found[0].priority.as_deref(), Some("urgent"));
+    assert_eq!(found[0].created_at, Some(at("2026-11-03T00:00:00Z")));
     assert_eq!(
         found[0].url.as_deref(),
         Some("https://acme.atlassian.net/browse/OPS-1")
@@ -421,6 +438,7 @@ async fn figma_turns_mentions_into_work() {
         "새로 받는 것은 최근 글만"
     );
     assert!(found[0].judge && found[0].from.as_deref() == Some("bob"));
+    assert_eq!(found[0].created_at, Some(at("2026-12-09T00:00:00Z")));
     assert_eq!(found[0].comments.len(), 1);
     assert_eq!(found[0].comments[0].body, "급합니다");
 }
@@ -509,8 +527,8 @@ async fn notion_without_a_status_is_an_error() {
 
 #[tokio::test]
 async fn what_came_to_me_is_read_from_the_store() {
-    let t = tting_os_testkit::sqlite(DbFile::Memory).await;
-    let cfg: Config = tting_os_config::parse(
+    let t = tting_task_manager_testkit::sqlite(DbFile::Memory).await;
+    let cfg: Config = tting_task_manager_config::parse(
         "people: [{handle: me, name: Me, me: true, slack: U1}, {handle: bob, name: Bob, slack: U2}]",
     )
     .unwrap();
@@ -551,6 +569,8 @@ async fn what_came_to_me_is_read_from_the_store() {
     put("old", "message", 30, &bob, true, thread("t5")).await;
     put("mail", "mail", 1, &bob, false, json!({})).await;
     put("bulk", "mail", 1, &bob, false, json!({"automated": true})).await;
+    let notion = json!({"automated": true, "from": {"name": "Notion Team", "email": "notify@mail.notion.com"}});
+    put("notion", "mail", 1, &bob, false, notion).await;
     put("sent", "mail", 1, &bob, false, json!({"sent": true})).await;
     let mut asks = Vec::new();
     for (id, thread_key) in [("closed", "t6"), ("kept", "t7")] {
@@ -579,6 +599,7 @@ async fn what_came_to_me_is_read_from_the_store() {
             ("closed", "done"),
             ("kept", "todo"),
             ("mail", "todo"),
+            ("notion", "todo"),
         ],
         "내가 쓴 것 · 남의 대화 · 자동 메일 · 보낸 메일 · 오래된 것은 빠진다"
     );
@@ -587,7 +608,14 @@ async fn what_came_to_me_is_read_from_the_store() {
     assert_eq!(of("call").title, "call 검토 부탁드려요");
     assert_eq!(of("call").from.as_deref(), Some("Bob"));
     assert_eq!(of("call").thread.as_deref(), Some("t1"));
+    assert!(
+        of("call")
+            .created_at
+            .is_some_and(|c| Utc::now() - c >= Duration::hours(23)),
+        "가져온 때가 아니라 그 글을 쓴 때"
+    );
     assert_eq!(of("mail").origin.as_ref().unwrap()["kind"], "mail");
+    assert!(of("notion").judge && !of("notion").digest);
     assert_eq!(of("kept").title, "kept 정리한 제목");
     assert_eq!(of("kept").comments[0].id, "reply");
     let found = inbox::mine(&t, "w_slack", &[]).await.unwrap();

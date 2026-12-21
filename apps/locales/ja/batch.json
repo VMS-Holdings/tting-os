@@ -64,8 +64,6 @@
   "every_minutes": "間隔 (分)",
   "minutes_range": "{min}〜{max} 分 · 既定 {def} 分",
   "weekdays_only": "平日のみ",
-  "server_app": "アプリサーバー",
-  "server_memory": "メモリサーバー",
   "model_role_judge": "判定モデル",
   "model_role_batch": "バッチモデル",
   "change_model": "モデルを変更",

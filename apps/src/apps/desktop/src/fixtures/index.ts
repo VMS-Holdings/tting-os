@@ -1,4 +1,4 @@
-// 고정 자료 전송: 계약 모양 그대로 답한다. 등록되지 않은 RPC 는 not_found (화면이 계약 밖 이름을 부르면 드러난다).
+// 고정 자료 전송: 계약 모양 그대로 곧바로 답한다(같은 화면은 돌릴 때마다 같게 그려진다). 계약의 RPC 는 모두 고정 자료가 있어야 한다.
 import type { RpcError } from '../api'
 
 type Envelope = { ok: true; value: unknown } | { ok: false; error: RpcError }
@@ -14,6 +14,7 @@ import knowledge from './knowledge'
 import dataIo from './data-io'
 import lab from './lab'
 import mail from './mail'
+import messenger from './messenger'
 import plugins from './plugins'
 import projects from './projects'
 import market from './market'
@@ -23,17 +24,15 @@ import runs from './runs'
 import previews from './previews'
 import skillhub from './skillhub'
 import system from './system'
+import topics from './topics'
 import trigger from './trigger'
 import work from './work'
 import { FixtureError, type Handlers } from './types'
 
-const handlers: Handlers = { ...app, ...assistant, ...files, ...find, ...folders, ...projects, ...chat, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo }
+const handlers = { ...app, ...assistant, ...files, ...find, ...folders, ...projects, ...chat, ...topics, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...messenger, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo } satisfies Required<Handlers>
 const table = handlers as Record<string, ((a: unknown) => unknown) | undefined>
 
-const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
 async function one(method: string, args: unknown): Promise<Envelope> {
-  await delay(60 + Math.random() * 80)
   const h = table[method]
   if (!h) {
     console.warn(`[fixture] unregistered RPC: ${method}`)

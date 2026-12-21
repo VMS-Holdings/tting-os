@@ -1,4 +1,4 @@
-//! 데이터 묶음(`tting-os-data`)의 공용 부분: 레코드 종류 · 스키마 검사 · 날짜 폴더 · 쪽 나누기 · id 맞추기 · 결과 집계.
+//! 데이터 묶음(`tting-task-manager-data`)의 공용 부분: 레코드 종류 · 스키마 검사 · 날짜 폴더 · 쪽 나누기 · id 맞추기 · 결과 집계.
 //! 표와 파일을 읽고 쓰는 일은 그 자료의 주인 크레이트 `transfer` 모듈이 한다.
 
 mod batch;
@@ -11,11 +11,11 @@ mod tally;
 pub use batch::{Batch, RECORDS, content};
 pub use ids::{is_own, local_id, resolve, set_alias};
 pub use page::{Page, PageBuilder};
-pub use tally::{Counts, Outcome, Problem, Tally, import_rows, newer, trying};
+pub use tally::{Counts, Outcome, Problem, Tally, import_list, import_rows, newer, trying};
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT: &str = "tting-os-data";
+pub const FORMAT: &str = "tting-task-manager-data";
 /// 2: 레코드를 날짜별 폴더에 나눈다. 1 의 `records/<종류>.jsonl` 도 읽는다.
 pub const VERSION: u64 = 2;
 
@@ -24,8 +24,10 @@ pub const VERSION: u64 = 2;
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Task,
+    Folder,
     Chat,
     Run,
+    PreviewComment,
     File,
     Memory,
     MemoryLink,
@@ -40,10 +42,12 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 14] = [
+    pub const ALL: [Kind; 16] = [
         Kind::Task,
+        Kind::Folder,
         Kind::Chat,
         Kind::Run,
+        Kind::PreviewComment,
         Kind::File,
         Kind::Memory,
         Kind::MemoryLink,
@@ -61,8 +65,10 @@ impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Kind::Task => "task",
+            Kind::Folder => "folder",
             Kind::Chat => "chat",
             Kind::Run => "run",
+            Kind::PreviewComment => "preview_comment",
             Kind::File => "file",
             Kind::Memory => "memory",
             Kind::MemoryLink => "memory_link",
@@ -79,7 +85,7 @@ impl Kind {
 
     pub fn section(self) -> &'static str {
         match self {
-            Kind::Task => "tasks",
+            Kind::Task | Kind::Folder | Kind::PreviewComment => "tasks",
             Kind::Chat => "chats",
             Kind::Run => "runs",
             Kind::File => "files",

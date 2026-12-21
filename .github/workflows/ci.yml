@@ -13,6 +13,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  GGML_NATIVE: "OFF"
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -36,18 +39,14 @@ jobs:
       - run: pnpm -r typecheck
       - name: 플러그인 레포 언어 목록과 같은가
         run: |
-          curl -fsSL https://raw.githubusercontent.com/VMS-Holdings/tting-os-plugin/main/languages.json -o /tmp/plugin-languages.json || exit 0
+          curl -fsSL https://raw.githubusercontent.com/VMS-Holdings/tting-task-manager-plugin/main/languages.json -o /tmp/plugin-languages.json || exit 0
           diff <(jq -S . locales/languages.json) <(jq -S . /tmp/plugin-languages.json)
 
   test:
     strategy:
       fail-fast: false
       matrix:
-        # 지금은 macOS arm64 만 (2026-12-14). 다른 OS 는 다시 열 때 주석을 푼다.
-        os:
-          - macos-15
-          # - ubuntu-24.04
-          # - windows-2025
+        os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -73,7 +72,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps -> target
-          key: ${{ matrix.os }}
+          key: ${{ matrix.os }}-ggml-portable
+          # PR 마다 캐시를 저장하면 저장소 한도(10GB)를 넘어 main 캐시가 밀려나고 Windows · Ubuntu 가 매번 처음부터 빌드한다
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Lindera 사전(ko-dic · IPADIC · Jieba): 바이너리에 넣지 않고 scripts/lindera/fetch.sh 가 받아 둔다 (SHA-256 은 dicts.lock).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -90,9 +91,11 @@ jobs:
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       # tauri::generate_context! 가 frontendDist(../dist) 를 요구한다
-      - run: pnpm --filter @tting-os/desktop build
+      - run: pnpm --filter @tting-task-manager/desktop build
+      - if: runner.os == 'Linux'
+        run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # 실제 OS 키 저장소 시험은 #[ignore] (로컬에서 `cargo test -p tting-os-secrets -- --ignored`).
+      # 실제 OS 키 저장소 시험은 #[ignore] (로컬에서 `cargo test -p tting-task-manager-secrets -- --ignored`).
       - name: cargo test
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -124,5 +127,5 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @tting-os/desktop exec playwright install webkit
-      - run: pnpm --filter @tting-os/desktop e2e --shard ${{ matrix.shard }}/2
+      - run: pnpm --filter @tting-task-manager/desktop exec playwright install webkit
+      - run: pnpm --filter @tting-task-manager/desktop e2e --shard ${{ matrix.shard }}/2

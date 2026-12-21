@@ -64,8 +64,6 @@
   "every_minutes": "Every (min)",
   "minutes_range": "{min}–{max} min · default {def}",
   "weekdays_only": "Weekdays only",
-  "server_app": "App server",
-  "server_memory": "Memory server",
   "model_role_judge": "Judge model",
   "model_role_batch": "Batch model",
   "change_model": "Change model",

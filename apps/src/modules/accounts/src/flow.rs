@@ -4,12 +4,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, EditOp, Paths};
-use tting_os_mcp::{Body, Http, Session};
-use tting_os_secrets::SecretStore;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, EditOp, Paths};
+use tting_task_manager_mcp::{Body, Http, Session};
+use tting_task_manager_secrets::SecretStore;
 
 use crate::clients::ClientCache;
 use crate::device;
@@ -21,11 +22,13 @@ use crate::providers::{
     self, Auth, CUSTOM, CUSTOM_CAPS, CUSTOM_NAME_KEY, CUSTOM_OAUTH, CapScopes, Method, OAuth,
     PROVIDERS, Provider, TTING, TTING_NAME_KEY, TTING_OAUTH,
 };
-use crate::store::{self, AccountEntry, Identity, Owner, Save};
+use crate::slack;
+use crate::store::{self, AccountEntry, Identity, Owner, Save, Start};
 
 pub const CALLBACK_PATH: &str = "/oauth/callback";
 /// tting 이 정적 호스팅하는 CIMD 문서 (원본 `apps/oauth/client.json`).
-pub const CIMD_URL: &str = "https://os.tting.ai/oauth/client.json";
+pub const CIMD_URL: &str = "https://task-manager.tting.ai/oauth/client.json";
+pub const CANCELED: &str = "server.error.oauth_canceled";
 const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
 const CIMD_RETRY: Duration = Duration::from_secs(60);
 static CIMD_HOSTED: LazyLock<Mutex<HashMap<String, (bool, Instant)>>> =
@@ -42,8 +45,8 @@ pub struct Env {
     pub http: Arc<dyn Http>,
     pub secrets: Arc<dyn SecretStore>,
     pub clients: Arc<dyn ClientCache>,
-    pub feeds: Arc<dyn tting_os_feed::Feeds>,
-    pub mailbox: Arc<dyn tting_os_mail::Mailbox>,
+    pub feeds: Arc<dyn tting_task_manager_feed::Feeds>,
+    pub mailbox: Arc<dyn tting_task_manager_mail::Mailbox>,
     /// GitHub CLI. 설치돼 있지 않으면 없다.
     pub gh: Option<std::path::PathBuf>,
     pub redirect_uri: String,
@@ -56,7 +59,11 @@ pub struct Env {
 impl Env {
     /// 이름을 안 정한 연결의 이름.
     pub(crate) fn default_name(&self, name_key: &str, identity: &Identity) -> String {
-        let base = tting_os_i18n::Catalog::embedded().t(&self.lang, name_key, &Default::default());
+        let base = tting_task_manager_i18n::Catalog::embedded().t(
+            &self.lang,
+            name_key,
+            &Default::default(),
+        );
         names::for_account(&self.cfg, &base, &identity.label)
     }
 }
@@ -75,8 +82,12 @@ pub struct TargetEndpoint {
 pub struct Target {
     pub provider: String,
     pub name_key: &'static str,
+    /// 설정 `connections.<키>.setup`
+    pub setup: &'static str,
     pub oauth: &'static OAuth,
     pub gh: bool,
+    /// 사용자가 등록한 앱의 Client ID
+    pub own_app: Option<String>,
     pub endpoints: Vec<TargetEndpoint>,
 }
 
@@ -89,7 +100,9 @@ impl Target {
             oauth: setup
                 .oauth()
                 .ok_or_else(|| providers::no_browser_login(p.id))?,
+            setup: setup.id,
             gh: matches!(setup.auth, Auth::Gh(_)),
+            own_app: None,
             endpoints: setup
                 .endpoints
                 .iter()
@@ -106,14 +119,41 @@ impl Target {
         Self {
             provider: provider.into(),
             name_key,
+            setup: providers::OAUTH,
             oauth,
             gh: false,
+            own_app: None,
             endpoints: vec![TargetEndpoint {
                 source: None,
                 mcp_url: Some(url.trim().to_string()),
                 caps: CUSTOM_CAPS,
             }],
         }
+    }
+
+    /// 사용자가 만든 Slack 앱. `client_id` 는 [`slack::client_id`] 로 확인한 것.
+    pub fn slack(client_id: String) -> AppResult<Self> {
+        static OAUTH: OAuth = OAuth {
+            base_scopes: &[],
+            whoami: &[],
+            workspace: None,
+        };
+        let p = providers::provider(slack::PROVIDER)?;
+        let setup = p.setup(Some(providers::OWN_APP))?;
+        let endpoints = setup.endpoints.iter().map(|e| TargetEndpoint {
+            source: e.source,
+            mcp_url: None,
+            caps: e.caps,
+        });
+        Ok(Self {
+            provider: p.id.into(),
+            name_key: p.name_key,
+            setup: setup.id,
+            oauth: &OAUTH,
+            gh: false,
+            own_app: Some(client_id),
+            endpoints: endpoints.collect(),
+        })
     }
 
     pub fn tting(mcp_url: &str) -> Self {
@@ -161,9 +201,11 @@ pub struct Request {
     pub connection: Option<String>,
     pub name: Option<String>,
     pub note: Option<String>,
+    #[serde(flatten)]
+    pub start: Start,
     /// 쓰기 동의를 더 받을 계정.
     #[serde(skip)]
-    pub write: Option<String>,
+    pub consent: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -206,14 +248,44 @@ pub(crate) struct Grantee {
     connection: Option<String>,
     name: Option<String>,
     note: Option<String>,
-    write: Option<String>,
+    start: Start,
+    consent: Option<String>,
+}
+
+impl Grantee {
+    /// 대기는 대상 하나에 하나다: 다시 잇는 연결, 새 계정이면 서비스(사용자 지정 MCP 는 그 주소).
+    fn slot(&self) -> (Option<String>, String, String) {
+        (
+            self.connection.clone(),
+            self.target.provider.clone(),
+            canonical_resource(self.target.mcp_url()),
+        )
+    }
 }
 
 struct Pending {
+    /// 화면이 취소 · 다시 열기로 가리키는 이름. `state` 와 다른 값이다.
+    id: String,
     who: Grantee,
     verifier: String,
     redirect_uri: String,
+    /// 브라우저에 연 인가 주소. 다시 열 때 그대로 준다.
+    url: String,
     created: Instant,
+    started_at: DateTime<Utc>,
+}
+
+/// 브라우저에서 마치기를 기다리는 로그인 하나. `state` · `code_verifier` 는 싣지 않는다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PendingLogin {
+    pub id: String,
+    pub provider: String,
+    /// 다시 잇는 연결의 키. 새 계정을 더하는 로그인과 tting 로그인은 없다.
+    pub connection: Option<String>,
+    /// RFC3339
+    pub started_at: String,
+    /// 이때가 지나면 대기가 사라진다. RFC3339
+    pub expires_at: String,
 }
 
 #[derive(Debug, Clone)]
@@ -229,9 +301,20 @@ pub struct Connected {
     pub renewed: bool,
 }
 
-#[derive(Default)]
 pub struct Flows {
     pending: Mutex<HashMap<String, Pending>>,
+    ttl: Duration,
+}
+
+impl Default for Flows {
+    fn default() -> Self {
+        Self::lasting(PENDING_TTL)
+    }
+}
+
+fn expired() -> AppError {
+    AppError::invalid("unknown or expired state")
+        .with_key("server.error.oauth_state_invalid", Default::default())
 }
 
 /// 인가 서버가 CIMD 를 받아도 문서를 실제로 내지 못하면 인가가 실패한다. 성공은 프로세스 동안, 실패는 잠깐 기억한다.
@@ -294,6 +377,14 @@ pub(crate) fn granted(scope: &str, need: &[&str]) -> bool {
 }
 
 impl Flows {
+    /// 대기를 `ttl` 동안만 두는 것. 시험이 짧게 잡는다.
+    pub fn lasting(ttl: Duration) -> Self {
+        Self {
+            pending: Mutex::default(),
+            ttl,
+        }
+    }
+
     pub async fn begin(
         &self,
         env: &Env,
@@ -324,6 +415,8 @@ impl Flows {
                 resource: canonical_resource(target.mcp_url()),
                 ..Default::default()
             }
+        } else if target.own_app.is_some() {
+            slack::auth_server()
         } else {
             discover::discover(env.http.as_ref(), target.mcp_url()).await?
         };
@@ -337,23 +430,25 @@ impl Flows {
             connection: req.connection.clone(),
             name,
             note,
-            write: req.write.clone(),
+            start: req.start,
+            consent: req.consent.clone(),
         };
         if who.target.gh {
             let (o, w) = gh::start(env, who).await?;
             return Ok((o, Some(w)));
         }
-        (who.method, who.client_id) =
-            if who.auth.cimd_supported && cimd_hosted(env.http.as_ref(), &env.cimd_url).await {
-                (Method::Cimd, env.cimd_url.clone())
-            } else if !providers::dcr_allowed(&who.target.provider, who.target.mcp_url()) {
-                return Err(AppError::unavailable("tting: client metadata not accepted")
-                    .with_key("server.error.tting_unavailable", Default::default()));
-            } else if let Some(ep) = who.auth.registration_endpoint.clone() {
-                (Method::Dcr, self.dcr_client(env, &who, &ep).await?)
-            } else {
-                return Err(providers::no_browser_login(who.target.mcp_url()));
-            };
+        (who.method, who.client_id) = if let Some(id) = who.target.own_app.clone() {
+            (Method::MyApp, id)
+        } else if who.auth.cimd_supported && cimd_hosted(env.http.as_ref(), &env.cimd_url).await {
+            (Method::Cimd, env.cimd_url.clone())
+        } else if !providers::dcr_allowed(&who.target.provider, who.target.mcp_url()) {
+            return Err(AppError::unavailable("tting: client metadata not accepted")
+                .with_key("server.error.tting_unavailable", Default::default()));
+        } else if let Some(ep) = who.auth.registration_endpoint.clone() {
+            (Method::Dcr, self.dcr_client(env, &who, &ep).await?)
+        } else {
+            return Err(providers::no_browser_login(who.target.mcp_url()));
+        };
         Ok((self.browser(env, who)?, None))
     }
 
@@ -385,9 +480,13 @@ impl Flows {
             ("state", state.clone()),
             ("code_challenge", pkce_challenge(&verifier)),
             ("code_challenge_method", "S256".into()),
-            ("resource", who.auth.resource.clone()),
         ];
-        if !who.scope.is_empty() {
+        if !who.auth.resource.is_empty() {
+            params.push(("resource", who.auth.resource.clone()));
+        }
+        if who.target.own_app.is_some() {
+            params.push(("user_scope", who.scope.replace(' ', ",")));
+        } else if !who.scope.is_empty() {
             params.push(("scope", who.scope.clone()));
         }
         let mut url = url::Url::parse(&who.auth.authorization_endpoint).map_err(|e| {
@@ -397,46 +496,93 @@ impl Flows {
             ))
         })?;
         url.query_pairs_mut().extend_pairs(params);
+        let url = url.to_string();
         let method = who.method;
+        let slot = who.slot();
         let mut pending = self.pending.lock().expect("pending");
-        pending.retain(|_, p| p.created.elapsed() < PENDING_TTL);
+        // 지난 것과, 같은 대상에서 앞서 시작한 것을 지운다
+        pending.retain(|_, p| p.created.elapsed() < self.ttl && p.who.slot() != slot);
         pending.insert(
             state,
             Pending {
+                id: random_token(),
                 who,
                 verifier,
                 redirect_uri: env.redirect_uri.clone(),
+                url: url.clone(),
                 created: Instant::now(),
+                started_at: Utc::now(),
             },
         );
-        Ok(Outcome::Browser {
-            url: url.to_string(),
-            method,
-        })
+        Ok(Outcome::Browser { url, method })
+    }
+
+    /// 브라우저에서 기다리는 로그인. 먼저 시작한 것부터, 지난 것은 지우고 뺀다.
+    pub fn waiting(&self) -> Vec<PendingLogin> {
+        let mut pending = self.pending.lock().expect("pending");
+        pending.retain(|_, p| p.created.elapsed() < self.ttl);
+        let mut left: Vec<&Pending> = pending.values().collect();
+        left.sort_by_key(|p| p.created);
+        let rfc3339 = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Millis, true);
+        left.into_iter()
+            .map(|p| PendingLogin {
+                id: p.id.clone(),
+                provider: p.who.target.provider.clone(),
+                connection: p.who.connection.clone(),
+                started_at: rfc3339(p.started_at),
+                expires_at: rfc3339(p.started_at + self.ttl),
+            })
+            .collect()
+    }
+
+    /// 기다리는 로그인의 인가 주소. 새 `state` 를 만들지 않고 처음 연 주소 그대로다.
+    pub fn url(&self, id: &str) -> AppResult<String> {
+        let pending = self.pending.lock().expect("pending");
+        pending
+            .values()
+            .find(|p| p.id == id && p.created.elapsed() < self.ttl)
+            .map(|p| p.url.clone())
+            .ok_or_else(expired)
+    }
+
+    /// 대기를 지운다. 그 뒤 브라우저에서 마친 콜백은 모르는 `state` 로 끝난다. 지운 것이 있으면 `true`.
+    pub fn cancel(&self, id: &str) -> bool {
+        let mut pending = self.pending.lock().expect("pending");
+        let before = pending.len();
+        pending.retain(|_, p| p.id != id);
+        pending.len() < before
     }
 
     /// `state` 하나에 한 번. 모르는 · 지난 `state` 는 토큰 교환 없이 실패한다.
     fn take(&self, state: Option<&str>) -> AppResult<Pending> {
         state
             .and_then(|s| self.pending.lock().expect("pending").remove(s))
-            .filter(|p| p.created.elapsed() < PENDING_TTL)
-            .ok_or_else(|| {
-                AppError::invalid("unknown or expired state")
-                    .with_key("server.error.oauth_state_invalid", Default::default())
-            })
+            .filter(|p| p.created.elapsed() < self.ttl)
+            .ok_or_else(expired)
     }
 
     pub async fn finish(&self, env: &Env, q: CallbackQuery) -> AppResult<Connected> {
-        let p = self.take(q.state.as_deref())?;
-        if let Some(e) = q.error {
-            let why = tting_os_scrub::scrubbed_line(&q.error_description.unwrap_or(e), 200);
-            return Err(
-                AppError::forbidden(format!("authorization denied: {why}")).keyed(
-                    "server.error.oauth_denied",
-                    "reason",
-                    why,
-                ),
-            );
+        self.settle(env, q).await.1
+    }
+
+    /// 콜백 하나를 마친다. 앞의 값은 `state` 가 가리킨 진행 중이던 로그인의 제공자. 모르는 · 지난 `state` 면 없다.
+    pub async fn settle(
+        &self,
+        env: &Env,
+        q: CallbackQuery,
+    ) -> (Option<String>, AppResult<Connected>) {
+        match self.take(q.state.as_deref()) {
+            Ok(p) => (
+                Some(p.who.target.provider.clone()),
+                self.exchange(env, p, q).await,
+            ),
+            Err(e) => (None, Err(e)),
+        }
+    }
+
+    async fn exchange(&self, env: &Env, p: Pending, q: CallbackQuery) -> AppResult<Connected> {
+        if let Some(code) = q.error {
+            return Err(denied(&code, q.error_description.as_deref()));
         }
         let code = q.code.filter(|c| !c.is_empty()).ok_or_else(|| {
             AppError::invalid("no authorization code")
@@ -448,8 +594,10 @@ impl Flows {
             ("redirect_uri".into(), p.redirect_uri.clone()),
             ("client_id".into(), p.who.client_id.clone()),
             ("code_verifier".into(), p.verifier.clone()),
-            ("resource".into(), p.who.auth.resource.clone()),
         ];
+        if !p.who.auth.resource.is_empty() {
+            form.push(("resource".into(), p.who.auth.resource.clone()));
+        }
         if p.who.target.provider == TTING {
             form.extend(device::fields(&env.paths.home).await);
         }
@@ -473,11 +621,23 @@ impl Flows {
     }
 }
 
+/// 인가 서버가 콜백에 실어 보낸 실패. 동의 화면에서 거절한 것(`access_denied`)은 사용자가 취소한 것으로 알린다.
+fn denied(code: &str, description: Option<&str>) -> AppError {
+    let description = description.map(str::trim).filter(|d| !d.is_empty());
+    let why = tting_task_manager_scrub::scrubbed_line(description.unwrap_or(code), 200);
+    let e = AppError::forbidden(format!("authorization denied: {why}"));
+    match (code, description) {
+        ("access_denied", _) => e.with_key(CANCELED, Default::default()),
+        (_, Some(_)) => e.keyed("server.error.oauth_denied", "reason", why),
+        (_, None) => e.keyed("server.error.oauth_failed_code", "code", why),
+    }
+}
+
 fn token_failed(t: &Target, status: u16, v: &Value) -> AppError {
     let err = v.get("error").and_then(Value::as_str).unwrap_or("?");
     AppError::unavailable(format!(
         "token exchange failed {status}: {}",
-        tting_os_scrub::scrubbed_line(err, 80)
+        tting_task_manager_scrub::scrubbed_line(err, 80)
     ))
     .keyed(
         "server.error.oauth_token_failed",
@@ -489,7 +649,11 @@ fn token_failed(t: &Target, status: u16, v: &Value) -> AppError {
 /// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 연결의 토큰만 바꾼다.
 pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
     let t = &who.target;
-    let identity = identify(env.http.as_ref(), t, &g.access_token).await?;
+    let http = env.http.as_ref();
+    let identity = match t.own_app {
+        Some(_) => slack::identify(http, &g.access_token).await?,
+        None => identify(http, t, &g.access_token).await?,
+    };
     let mut b = TokenBundle {
         token_endpoint: who.auth.token_endpoint.clone(),
         client_id: who.client_id.clone(),
@@ -514,14 +678,14 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
     if t.provider == TTING {
         store::save_bundle(env.secrets.as_ref(), &Owner::account(TTING), &b).await?;
         let ops = store::plain_account_ops(&env.cfg, TTING, TTING, method, t.mcp_url(), &identity);
-        tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+        tting_task_manager_config::edit_config_file(&env.paths, None, &ops)?;
         return Ok(done(TTING.into(), vec![TTING.into()]));
     }
     let custom_url = (t.provider == CUSTOM).then(|| t.mcp_url());
     let (key, renewed) = store::connection_for(
         &env.cfg,
         &t.provider,
-        providers::OAUTH,
+        t.setup,
         custom_url,
         &identity,
         who.connection.as_deref(),
@@ -537,7 +701,7 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
         &key,
         &Save {
             provider: &t.provider,
-            setup: providers::OAUTH,
+            setup: t.setup,
             method,
             username: None,
             identity: &identity,
@@ -568,11 +732,12 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
         }
     }
     for (e, n) in t.endpoints.iter().zip(&accounts) {
-        if granted(&b.scope, &providers::scopes(e.caps, true)) {
-            ops.extend(store::write_on(&env.cfg, n, e.caps));
+        if !who.start.write || granted(&b.scope, &providers::scopes(e.caps, true)) {
+            ops.extend(store::start_write(&env.cfg, n, e.caps, who.start));
         }
+        ops.extend(store::start_task(&env.cfg, n, e.source, who.start));
     }
-    let refused = who.write.as_ref().is_some_and(|w| {
+    let refused = who.consent.as_ref().is_some_and(|w| {
         let source = env.cfg.accounts.get(w).map(|a| a.source.as_str());
         let caps = t
             .endpoints
@@ -587,7 +752,7 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
     let owner = Owner::connection(&key);
     store::save_bundle(env.secrets.as_ref(), &owner, &b).await?;
     env.secrets.delete(&owner.key(store::TOKEN)?).await?;
-    tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&env.paths, None, &ops)?;
     if refused {
         return Err(
             AppError::forbidden(format!("{}: write scope not granted", t.provider))
@@ -707,6 +872,9 @@ pub fn parse_identity(v: &Value) -> Option<Identity> {
 
 /// 인가 서버에 토큰 폐기 요청 (RFC 7009). 실패해도 계정 삭제는 계속한다.
 pub async fn revoke(http: &dyn Http, b: &TokenBundle) -> bool {
+    if b.provider == slack::PROVIDER {
+        return slack::revoke(http, b).await;
+    }
     let Some(ep) = b.revocation_endpoint.as_deref() else {
         return false;
     };

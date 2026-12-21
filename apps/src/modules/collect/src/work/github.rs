@@ -2,7 +2,7 @@
 
 use chrono::{Duration, SecondsFormat};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use super::{Comment, Reader, Work, called_since, closed_or_todo, gone, issue_of};
 use crate::common::{parse_time, ptr_str, query};
@@ -60,6 +60,7 @@ fn work(v: &Value, why: Why) -> Option<Work> {
         review: why == Why::Review,
         judge: why == Why::Called,
         from: ptr_str(v, "/user/login").map(str::to_string),
+        created_at: parse_time(ptr_str(v, "/created_at")),
         updated_at: parse_time(ptr_str(v, "/updated_at")),
         ..Default::default()
     })
@@ -79,6 +80,7 @@ fn called(issue: &Work, v: &Value, id: String) -> Work {
         body: ptr_str(v, "/body").map(str::to_string),
         url: ptr_str(v, "/html_url").map(str::to_string),
         from: ptr_str(v, "/user/login").map(str::to_string),
+        created_at: parse_time(ptr_str(v, "/created_at")),
         updated_at: parse_time(ptr_str(v, "/created_at")),
         status: "todo".into(),
         thread: Some(issue.id.clone()),

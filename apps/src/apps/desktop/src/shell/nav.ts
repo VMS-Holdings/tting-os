@@ -3,6 +3,7 @@ import * as React from 'react'
 
 export type ScreenId =
   | 'today'
+  | 'work'
   | 'tasks'
   | 'explorer'
   | 'note'
@@ -28,7 +29,7 @@ export interface Route {
   /** note: 받은 메모에서 강조할 ref */
   ref?: string
   date?: string
-  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · 설정의 스킬: 연 스킬 · MCP 서버 */
+  /** today: 보내기 전에 확인할 카카오톡 글 · tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · 설정의 스킬: 연 스킬 · MCP 서버 */
   key?: string
   /** help: 문서 id · 설정의 스킬: `usage` 면 사용 기록, `setup` 이면 「CLI 에 설치」 창 */
   doc?: string
@@ -118,10 +119,10 @@ export function toHash(r: Route): string {
 }
 
 /** `#/<screen>?...` → Route. `#/quick` 은 빠른 패널 창, 모르면 null */
-export function parseHash(hash: string): Route | 'quick' | null {
+export function parseHash(hash: string): Route | 'quick' | 'desk' | null {
   const h = hash.replace(/^#?\/?/, '')
   if (!h) return null
-  if (h === 'quick') return 'quick'
+  if (h === 'quick' || h === 'desk') return h
   const [screen, query] = h.split('?')
   const params: Record<string, unknown> = Object.fromEntries(new URLSearchParams(query ?? ''))
   if (typeof params.seq === 'string' && /^\d+$/.test(params.seq)) params.seq = Number(params.seq)
@@ -130,7 +131,7 @@ export function parseHash(hash: string): Route | 'quick' | null {
 
 /** 주소창 해시를 지금 화면에 맞춘다 (replaceState 라 hashchange 는 안 난다) */
 function syncHash(): void {
-  if (window.location.hash === '#/quick') return
+  if (window.location.hash === '#/quick' || window.location.hash === '#/desk') return
   const h = toHash(route)
   if (window.location.hash !== h) window.history.replaceState(window.history.state, '', h)
 }
@@ -192,7 +193,7 @@ const movedChat = (r: Route): Route => (r.screen === 'rooms' && r.session && !r.
 
 const moved = (r: Route): Route => (r.screen === 'settings' && r.tab && MOVED_SETTINGS[r.tab] ? { ...MOVED_SETTINGS[r.tab]! } : movedChat(r))
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
+const SCREENS: ScreenId[] = ['today', 'work', 'tasks', 'explorer', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
 /** 이름이 바뀌거나 다른 화면 안으로 들어간 화면 (예전 알림 · 해시) */
 const MOVED: Record<string, Route> = {
   members: { screen: 'people' },

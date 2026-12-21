@@ -1,5 +1,4 @@
 // 고정 자료: 설정의 스킬 (에이전트 여섯 · 디렉토리 여덟 · MCP 서버 일곱 · 보관함 셋 · 내 디렉토리 둘 · 사용 기록 30일 · 설치 상태). 저장 · 넣기 · 빼기 · 지우기 · 평가 · 다시 읽기 · 설치가 자료를 바꾼다.
-import { emitLocal } from '../api'
 import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubDir, HubEvent, HubEventFilter, HubLibrarySkill, HubMcp, HubMcpCheck, HubMcpDetail, HubReview, HubScan, HubSetup, HubSetupAgent, HubSkill, HubSkillDetail, HubUsage, HubUsageGrid, InstallState, SkillHubProvider, SkillSource } from '../api-types'
 import { getLang, hhmm } from '../i18n'
 import { AGENTS } from '../parts/agents'
@@ -7,10 +6,10 @@ import { folderName, isKept, libraryKey, mcpTitle } from '../screens/skills/mode
 import { ALL_AGENTS, day, EMPTY, iso, MANY, NOW } from './data'
 import { SETTINGS } from './system'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 const DAY_MIN = 1440
 const ago = (days: number) => iso(days * DAY_MIN + 37)
-const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'skillhub' } }), 0)
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const CHECK_IDS: HubCheckId[] = ['frontmatter', 'name_matches', 'description_length', 'description_when', 'body_present', 'body_size', 'links_resolve']
@@ -328,9 +327,9 @@ const setupOf = (agent: AgentProvider, o: Partial<HubSetupAgent> = {}): HubSetup
   return { agent, installed: p.installed, usage: p.usage, needs_hook: agent === 'cursor', mcp: 'absent', skill: p.installed ? 'absent' : 'unavailable', ...o }
 }
 const SETUP: HubSetup = {
-  mcp_name: 'tting-os-connect',
+  mcp_name: 'tting-task-manager-connect',
   mcp_url: 'http://127.0.0.1:7990/mcp/connect',
-  skill_name: 'tting-os',
+  skill_name: 'tting-task-manager',
   agents: [setupOf('claude'), setupOf('agy', { mcp: 'installed', skill: 'differs' }), setupOf('codex'), setupOf('grok'), setupOf('gemini', { mcp: 'unavailable' }), setupOf('cursor')],
 }
 
@@ -394,7 +393,7 @@ export default {
       const at = new Date().toISOString()
       Object.assign(scan, { running: false, scanned_at: at, files: scan.files + 3 })
       if (!EMPTY) EVENTS.push({ id: EVENTS.length + 1, at, time: hhmm(at), agent: 'claude', kind: 'mcp', name: 'github', tool: 'search_code', key: 'claude:github' })
-      changed()
+      changed('skillhub')
     }, 1500)
     return scan
   },
@@ -414,7 +413,7 @@ export default {
     if (part === 'mcp') a.mcp = on ? 'installed' : 'absent'
     if (part === 'skill') a.skill = on ? 'installed' : 'absent'
     if (part === 'hook') a.usage = PROVIDERS.find((p) => p.id === agent)!.usage = on ? 'hook' : 'none'
-    changed()
+    changed('skillhub')
     return SETUP
   },
   'skillhub.save': ({ key, replace }) => {
@@ -427,7 +426,7 @@ export default {
     if (had) Object.assign(had, next)
     else LIBRARY.push(next)
     resync(name, s)
-    changed()
+    changed('skillhub')
     return had ?? next
   },
   'skillhub.install': ({ key, provider, replace }) => {
@@ -440,7 +439,7 @@ export default {
     if (there) there.saved = 'same'
     else SKILLS.push(skill(provider, name, dir, { description: l.description, files: l.files, saved: 'same', origin: dir === DIRS.shared ? '.agents' : null }))
     l.installs[provider] = 'installed'
-    changed()
+    changed('skillhub')
     return l
   },
   'skillhub.uninstall': ({ key, provider }) => {
@@ -448,13 +447,13 @@ export default {
     const there = inAgent(l.name, provider)
     if (there) SKILLS.splice(SKILLS.indexOf(there), 1)
     l.installs[provider] = absent(provider)
-    changed()
+    changed('skillhub')
     return l
   },
   'skillhub.delete': ({ name }) => {
     LIBRARY.splice(LIBRARY.indexOf(saved(libraryKey(name))), 1)
     resync(name)
-    changed()
+    changed('skillhub')
     return {}
   },
   'skillhub.reveal': () => ({}),
@@ -468,7 +467,7 @@ export default {
       m.checking = true
       setTimeout(() => {
         settle(m, m.needs_login ? 'needs_login' : 'connected')
-        changed()
+        changed('skillhub')
       }, 800)
     } else if (!check.running && (force || !fresh)) {
       check.running = true
@@ -476,10 +475,10 @@ export default {
       setTimeout(() => {
         Object.assign(check, { running: false, checked_at: new Date().toISOString() })
         for (const m of MCP.filter((x) => x.provider === provider)) m.checking = false
-        changed()
+        changed('skillhub')
       }, 1200)
     }
-    changed()
+    changed('skillhub')
     return check
   },
   'skillhub.mcp_login': ({ key }) => {
@@ -488,25 +487,25 @@ export default {
     m.login = { url: null }
     setTimeout(() => {
       if (m.login) m.login = { url: 'https://auth.example.com/authorize' }
-      changed()
+      changed('skillhub')
     }, 400)
     setTimeout(() => {
       if (m.login) settle(m, 'connected')
-      changed()
+      changed('skillhub')
     }, 2000)
-    changed()
+    changed('skillhub')
     return {}
   },
   'skillhub.mcp_login_cancel': ({ key }) => {
     mcpRow(key).login = null
-    changed()
+    changed('skillhub')
     return {}
   },
   'skillhub.review': async ({ key }) => {
     if (!isKept(key)) find(key)
     await wait(1400)
     REVIEWS.set(key, { at: new Date().toISOString(), model: JUDGE, current: true, score: 78 + (hash(key) % 17) })
-    changed()
+    changed('skillhub')
     return reviewOf(key)!
   },
 } satisfies Handlers

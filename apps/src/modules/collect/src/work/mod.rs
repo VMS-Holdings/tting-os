@@ -8,18 +8,20 @@ pub mod inbox;
 mod jira;
 mod linear;
 mod notion;
+mod notion_notices;
 mod trello;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Person};
+use tting_task_manager_accounts::providers::task_source;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, Person};
 
 use crate::env::{Account, Http, Tokens};
 
 /// 메신저 · 메일은 모아 둔 글을 memory 에서 읽는다 ([`inbox`]).
-const INBOX: [&str; 4] = ["slack", "imap", "gmail", "outlook"];
+const INBOX: [&str; 6] = ["slack", "imap", "gmail", "outlook", "kakaotalk", "teams"];
 /// 나를 부른 글은 이만큼 지난 것까지 받는다.
 const CALLED_DAYS: i64 = 14;
 
@@ -40,9 +42,15 @@ pub struct Work {
     /// 나에게 온 리뷰 요청
     #[serde(default)]
     pub review: bool,
+    /// 무슨 일을 알리는 글인가 (Notion)
+    #[serde(default)]
+    pub event: Option<Event>,
     /// 나에게 왔지만 할 일인지는 모른다
     #[serde(default)]
     pub judge: bool,
+    /// 여러 변경을 모은 알림. 판정하지 않고 받은 것에만 둔다
+    #[serde(default)]
+    pub digest: bool,
     /// 원본에서 상태만 다시 읽었다. 나머지 칸은 지난번 그대로다
     #[serde(default)]
     pub status_only: bool,
@@ -52,10 +60,22 @@ pub struct Work {
     pub thread: Option<String>,
     /// 앱에서 열 수 있는 원문 (메일). 할 일의 `meta.origin` 이 된다.
     pub origin: Option<Value>,
+    /// 원본에서 만든 시각. 할 일의 `created_at` 이 되고, 원본이 주지 않으면 가져온 때가 된다.
+    pub created_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
     /// 지난번에 읽은 뒤 달린 댓글
     #[serde(default)]
     pub comments: Vec<Comment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Event {
+    /// 사람 칸(담당자 · 참석자 …)에 들어감
+    Assigned,
+    Mentioned,
+    Commented,
+    Edited,
 }
 
 impl Work {
@@ -150,11 +170,7 @@ fn called_since() -> DateTime<Utc> {
 
 /// Task MCP 로 쓸 수 있는 소스인가.
 pub fn supports(source: &str) -> bool {
-    is_inbox(source)
-        || matches!(
-            source,
-            "linear" | "jira" | "github" | "notion" | "figma" | "trello"
-        )
+    task_source(source)
 }
 
 /// memory 가 모아 둔 글에서 읽는 소스인가.
@@ -177,12 +193,19 @@ fn closed_or_todo(issue: &Work) -> &str {
 
 /// 할 일인지 판정해야 하는 것도 오는 소스인가.
 pub fn judges(source: &str) -> bool {
-    is_inbox(source) || matches!(source, "linear" | "github" | "figma")
+    is_inbox(source) || matches!(source, "linear" | "github" | "figma" | "notion")
 }
 
-/// 어디를 볼지 링크로 골라야 하는 소스인가.
+/// 어디를 볼지 링크로 골라야 읽을 것이 생기는 소스인가. Notion 은 링크 없이도 알림을 읽는다.
 pub fn needs_links(source: &str) -> bool {
-    matches!(source, "notion" | "figma")
+    source == "figma"
+}
+
+/// 사용자가 지금 읽으라고 했다. 쉬엄쉬엄 읽는 소스도 다음 회차에 바로 읽는다.
+pub async fn hurry(source: &str, account: &str) {
+    if source == "notion" {
+        notion_notices::hurry(account).await;
+    }
 }
 
 /// `source` 가 읽을 수 있는 링크인가.
@@ -320,8 +343,18 @@ mod tests {
     #[test]
     fn sources() {
         for s in [
-            "linear", "jira", "github", "notion", "figma", "trello", "slack", "imap", "gmail",
+            "linear",
+            "jira",
+            "github",
+            "notion",
+            "figma",
+            "trello",
+            "slack",
+            "imap",
+            "gmail",
             "outlook",
+            "kakaotalk",
+            "teams",
         ] {
             assert!(supports(s), "{s}");
         }

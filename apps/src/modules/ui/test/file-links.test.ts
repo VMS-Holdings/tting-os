@@ -94,7 +94,7 @@ describe('parseFileRef — code', () => {
     expect(parseFileRef('~/Downloads', 'code')).toEqual({ path: '~/Downloads' })
   })
   it('코드 · 명령 · 글롭 · 한 마디 · 여러 줄은 링크가 아니다', () => {
-    for (const s of ['DISTINCT ON', '(advertiser_id, user_key)', '/today', '/src/**/*.ts', 'ls /tmp/a.txt', '/a/b\n/c/d', '$HOME/a.txt', '~user/a.txt', '/', '~/'])
+    for (const s of ['DISTINCT ON', '(advertiser_id, user_key)', '/today', '/src/**/*.ts', 'ls /tmp/a.txt', '/a/b\n/c/d', '$HOME/a.txt', '~user/a.txt', '/', '~/', '//server/share/a.pdf'])
       expect(parseFileRef(s, 'code'), s).toBeNull()
   })
   it('code 는 퍼센트 글자를 풀지 않는다 (글자 그대로의 경로)', () => {

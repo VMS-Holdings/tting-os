@@ -3,8 +3,8 @@ import { emitLocal } from '../api'
 import type { BatchJob, BatchJobRun, Recur } from '../api-types'
 import { iso, newId, RUNS, TASKS } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 30)
 
 const LIVE = ['queued', 'planning', 'working', 'waiting']
 const START_LIMIT_MAX = 50
@@ -30,7 +30,9 @@ const BRIEF = `## Look at these first today
 
 > 4 tasks finished yesterday · 2 open Runs · 3 new knowledge candidates`
 
-const HISTORY: BatchJobRun[] = [
+export const SEEN_JOBS = new Set<string>()
+
+export const HISTORY: BatchJobRun[] = [
   { id: 'JR701', job_id: 'J701', state: 'done', origin: 'schedule', output: BRIEF, error: null, cost_usd: 0.042, started_at: iso(60 * 7), finished_at: iso(60 * 7 - 1) },
   { id: 'JR702', job_id: 'J701', state: 'skipped', origin: 'schedule', output: null, error: 'The Mac was asleep, so it didn\'t run on time', cost_usd: null, started_at: iso(60 * 31), finished_at: iso(60 * 31) },
   { id: 'JR703', job_id: 'J702', state: 'failed', origin: 'schedule', output: null, error: 'claude CLI didn\'t finish within 15 minutes (timeout)', cost_usd: 0.31, started_at: iso(60 * 50), finished_at: iso(60 * 50 - 15) },
@@ -43,7 +45,7 @@ const job = (j: Omit<BatchJob, 'next_at' | 'last' | 'created_at'>): BatchJob => 
   created_at: iso(60 * 24 * 9),
 })
 
-const JOBS: BatchJob[] = [
+export const JOBS: BatchJob[] = [
   job({
     id: 'J701',
     title: 'Morning briefing',
@@ -111,13 +113,13 @@ export default {
     const j = prev ? Object.assign(prev, fields) : job({ id: newId('J'), ...fields })
     if (!prev) JOBS.push(j)
     refresh(j)
-    changed('jobs')
+    changed('jobs', 30)
     return j
   },
   'jobs.delete': ({ id }) => {
     const i = JOBS.findIndex((x) => x.id === id)
     if (i >= 0) JOBS.splice(i, 1)
-    changed('jobs')
+    changed('jobs', 30)
     return { ok: true }
   },
   'jobs.run_now': ({ id }) => {
@@ -126,17 +128,22 @@ export default {
     const run: BatchJobRun = { id: newId('JR'), job_id: id, state: 'running', origin: 'manual', output: null, error: null, cost_usd: null, started_at: new Date().toISOString(), finished_at: null }
     HISTORY.unshift(run)
     refresh(j)
-    changed('jobs')
+    changed('jobs', 30)
     setTimeout(() => {
       run.state = 'done'
       run.output = `**${j.title}** result (fixture)\n\n- Ran once with the given instructions.\n- Tools: ${j.tools === 'read' ? 'read' : 'none'}`
       run.cost_usd = 0.018
       run.finished_at = new Date().toISOString()
       refresh(j)
-      changed('jobs')
+      changed('jobs', 30)
       if (j.notify) emitLocal({ kind: 'notice', data: { key: 'server.notice.job_done', vars: { title: j.title }, level: 'ok' } })
     }, 1800)
     return run
+  },
+  'jobs.seen': ({ id }) => {
+    SEEN_JOBS.add(id)
+    changed('jobs')
+    return { ok: true }
   },
   'jobs.history': ({ id, limit = 20 }) => ({ items: HISTORY.filter((r) => r.job_id === id).slice(0, limit) }),
   'runs.start_many': ({ status = 'open', topic, q, refs, note, limit = 20 }) => {
@@ -156,7 +163,7 @@ export default {
       else if (RUNS.some((r) => r.task_id === t.id && LIVE.includes(r.state))) skipped.push({ ref: t.ref, reason: 'A Run is already in progress' })
       else started.push({ ref: t.ref, run: newId('R') })
     }
-    changed('runs')
+    changed('runs', 30)
     return { started, skipped }
   },
 } satisfies Handlers

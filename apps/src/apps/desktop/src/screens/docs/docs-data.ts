@@ -1,6 +1,7 @@
 // apps/docs/<slug>/index.<lang>.md 를 번들에 넣는다 (오프라인에서도 보인다)
-import type { FigureMark } from '@tting-os/ui'
+import type { FigureMark } from '@tting-task-manager/ui'
 import { getLang } from '../../i18n'
+import { keyText } from '../../shell/hotkey'
 
 const RAW = import.meta.glob('../../../../../../docs/*/index*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const SHOT_JSON = import.meta.glob('../../../../../../docs/*/shots/*.json', { import: 'default', eager: true }) as Record<
@@ -54,7 +55,7 @@ export function guides(): Guide[] {
         summary: meta.summary ?? '',
         group: meta.group ?? '',
         order: Number(meta.order ?? 99),
-        body,
+        body: keyText(body),
       }
     })
     .sort((a, b) => {

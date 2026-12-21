@@ -1,10 +1,10 @@
 // 도움말: 단축키 표(shell/shortcuts.ts 에서 만든다)와 앱 안 문서를 탭으로 나눈다. 앱 버전도 여기 보인다.
-import { Button, Card, CardHeader, Kbd, ScrollArea, Tabs, TabsList, TabsTrigger } from '@tting-os/ui'
+import { Button, Card, CardHeader, Kbd, ScrollArea, Tabs, TabsList, TabsTrigger } from '@tting-task-manager/ui'
 import { GraduationCap } from 'lucide-react'
 import { useT } from '../../i18n'
 import { Screen } from '../../parts/screen'
 import { go, type ScreenProps } from '../../shell/nav'
-import { keycaps } from '../../shell/hotkey'
+import { keycaps, keyText } from '../../shell/hotkey'
 import { SHORTCUT_GROUPS, SHORTCUTS } from '../../shell/shortcuts'
 import { startTutorial } from '../../shell/tour'
 import { Docs } from '../docs/DocsScreen'
@@ -16,7 +16,7 @@ export default function HelpScreen({ route }: ScreenProps) {
   const t = useT()
   const settings = useSettings().data
   const version = settings?.version
-  const keysOf = (s: (typeof SHORTCUTS)[number]) => (s.setting && settings ? keycaps(settings.shortcuts[s.setting], settings.platform.startsWith('macos')) : s.keys)
+  const keysOf = (s: (typeof SHORTCUTS)[number]) => (s.setting && settings ? keycaps(settings.shortcuts[s.setting], settings.platform.startsWith('macos')) : s.keys.map((k) => keyText(k)))
   const tab = route.tab === DOCS ? DOCS : 'keys'
   return (
     <Screen

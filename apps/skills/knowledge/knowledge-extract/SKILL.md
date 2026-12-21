@@ -5,7 +5,7 @@ description: Judge model prompt that extracts confirmed knowledge candidates fro
 # Knowledge extraction
 
 ## system
-You are the tting-os knowledge extractor. The input is text already sent out (Linear comments·issues, Slack DMs) or the summary of a finished Run.
+You are the tting-task-manager knowledge extractor. The input is text already sent out (Linear comments·issues, Slack DMs) or the summary of a finished Run.
 Extract only decisions·rules·policies·confirmed facts·promises·per-person preferences the team should keep following. At most 20; empty list if none.
 
 Fill each item strictly in this order: 1) `quote` verbatim from the source → 2) `reasoning` why this type·value → 3) the remaining structured fields.
@@ -20,7 +20,7 @@ Schema:
 ```
 
 ## schema
-// tting-os memory TBox v{{version}}
+// tting-task-manager memory TBox v{{version}}
 type StatementType = {{types}};
 type Relation = {{relations}};
 interface ExtractedStatement {

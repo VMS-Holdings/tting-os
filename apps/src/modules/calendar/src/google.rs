@@ -3,9 +3,9 @@
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde_json::{Value, json};
-use tting_os_base::time::{TZ, TZ_NAME, zoned_to_utc};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{Http, Session};
+use tting_task_manager_base::time::{TZ, TZ_NAME, zoned_to_utc};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{Http, Session};
 
 use crate::dav::Calendar;
 use crate::ics::{self, Event, Fields, When};
@@ -43,7 +43,7 @@ fn email(v: &Value) -> Option<String> {
 fn when(v: &Value) -> Option<(DateTime<Utc>, bool)> {
     if let Some(d) = text(v, "date") {
         let d = NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()?;
-        return Some((tting_os_base::time::day_range(d).0, true));
+        return Some((tting_task_manager_base::time::day_range(d).0, true));
     }
     let t = text(v, "dateTime")?;
     if let Ok(t) = DateTime::parse_from_rfc3339(&t) {
@@ -249,7 +249,7 @@ pub fn ical_key(id: &str) -> String {
     let (base, at) = id.rsplit_once('_').unwrap_or((id, ""));
     let day = chrono::NaiveDate::parse_from_str(at, "%Y%m%d").ok();
     let at = match day {
-        Some(d) => ics::stamp(tting_os_base::time::day_range(d).0),
+        Some(d) => ics::stamp(tting_task_manager_base::time::day_range(d).0),
         None => at.to_string(),
     };
     let dated = at.len() == 16 && at.ends_with('Z');

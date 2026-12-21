@@ -1,4 +1,4 @@
-@import "@tting-os/ui/theme.css";
+@import "@tting-task-manager/ui/theme.css";
 @source "../../../modules/ui/src";
 @source "./";
 
@@ -10,9 +10,21 @@
 /* 터미널에서 조합 중인 글자. 터미널 스타일은 나중에 실리므로 더 좁게 고른다 */
 .xterm .xterm-helpers .composition-view { background: var(--bg); color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 
+/* 확대(⌘+)로 CSS 폭이 좁아지면(960px 창을 150% 로 보면 640, 200% 면 480) 사이드바를 좁혀 본문 자리를 남긴다 */
+@media (max-width: 720px) {
+  :root { --spacing-nav: 168px; }
+}
+
 /* 낮은 창에서는 설정 메뉴의 줄 간격을 좁혀 모두 보이게 한다 */
 @media (max-height: 700px) {
   [data-settings-menus] { padding-block: 0; }
   [data-settings-menus] > div { padding-block: calc(var(--spacing) * 0.5); }
   [data-settings-menus] button { height: calc(var(--spacing) * 6); }
+}
+
+/* 바탕화면의 AI 비서 창은 투명하다: 캐릭터와 말풍선만 보인다 */
+html[data-desk],
+html[data-desk] body,
+html[data-desk] #root {
+  background: transparent;
 }

@@ -46,14 +46,15 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_mcp::ToolRegistry;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use live::{
-    Kind as LiveKind, Live, chatting as live_chats, entries as live_entries, next_scheduled,
-    running_jobs,
+    Detail as LiveDetail, Ended, Kind as LiveKind, Live, chatting as live_chats,
+    details as live_details, ended as live_ended, entries as live_entries,
+    interrupted as live_interrupted, next_scheduled, running_jobs,
 };
 pub use model::{NewRun, Run};
 pub use service::{Driver, TICKET_WAIT, service, service_with};
@@ -110,13 +111,15 @@ async fn run_detail(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
     let r = model::get(ctx.app_sqlite()?, id).await?;
     let mut v = r.to_json();
     v["messages"] = match &r.session_id {
-        Some(s) => json!(tting_os_chat::store::messages(ctx.app_sqlite()?, s, None, 500).await?),
+        Some(s) => {
+            json!(tting_task_manager_chat::store::messages(ctx.app_sqlite()?, s, None, 500).await?)
+        }
         None => json!([]),
     };
     v["busy"] = json!(
         r.session_id
             .as_deref()
-            .is_some_and(|s| tting_os_chat::engine(ctx).is_busy(s))
+            .is_some_and(|s| tting_task_manager_chat::engine(ctx).is_busy(s))
     );
     Ok(v)
 }
@@ -125,7 +128,7 @@ async fn list_runs(ctx: &Arc<Ctx>, f: &model::ListFilter) -> AppResult<Value> {
     let pool = ctx.app_sqlite()?;
     let runs = model::list(pool, f).await?;
     let ids: Vec<String> = runs.iter().map(|r| r.task_id.clone()).collect();
-    let tasks = tting_os_app::tasks::briefs(pool, ids).await?;
+    let tasks = tting_task_manager_app::tasks::briefs(pool, ids).await?;
     let asking = live::asking(ctx);
     let items: Vec<Value> = runs
         .iter()
@@ -150,7 +153,7 @@ async fn list_runs(ctx: &Arc<Ctx>, f: &model::ListFilter) -> AppResult<Value> {
 async fn start_run(ctx: &Arc<Ctx>, a: StartArgs) -> AppResult<Value> {
     let run = service(ctx)
         .request(NewRun {
-            task_id: tting_os_base::refs::parse_ref(&a.task)?,
+            task_id: tting_task_manager_base::refs::parse_ref(&a.task)?,
             note: a.note,
             role: a.role.filter(|x| !x.is_empty()),
             model: a.model.filter(|x| !x.is_empty()),
@@ -199,10 +202,18 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         service(&c).restart_session(&a.run).await
     });
     r.handle(&ctx, "runs.seen", |c, a: RunArgs| async move {
+        let pool = c.app_sqlite()?;
         let seen = json!({"seen_at": chrono::Utc::now().to_rfc3339()});
-        Ok(model::patch(c.app_sqlite()?, &a.run, &seen)
-            .await?
-            .to_json())
+        let before = model::get(pool, &a.run).await?;
+        let run = model::patch(pool, &a.run, &seen).await?;
+        // 끝난 것을 처음 봤을 때만 작업 현황을 다시 읽게 한다
+        if before
+            .finished_at
+            .is_some_and(|f| before.seen_at.is_none_or(|s| s < f))
+        {
+            c.events.changed("runs");
+        }
+        Ok(run.to_json())
     });
     r.handle(&ctx, "preview.list", |c, a: TaskArgs| async move {
         preview::list(&c, &a.task).await
@@ -270,6 +281,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "jobs.run_now", |c, a: IdArgs| async move {
         Ok(json!(jobs::run_now(&c, &a.id).await?))
+    });
+    r.handle(&ctx, "jobs.seen", |c, a: IdArgs| async move {
+        jobs::mark_seen(&c, &a.id).await?;
+        Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "jobs.history", |c, a: jobs::HistoryArgs| async move {
         Ok(json!({"items": jobs::history(&c, &a.id, a.limit).await?}))
@@ -414,12 +429,12 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         }
     });
     let s = svc;
-    tting_os_runtime::every("runs.tick", Duration::from_secs(15), move || {
+    tting_task_manager_runtime::every("runs.tick", Duration::from_secs(15), move || {
         let s = s.clone();
         async move { s.tick().await.map(|_| ()) }
     });
     let c = ctx.clone();
-    tting_os_runtime::every("projects.sync", PROJECT_SYNC_EVERY, move || {
+    tting_task_manager_runtime::every("projects.sync", PROJECT_SYNC_EVERY, move || {
         let c = c.clone();
         async move {
             for r in sync_projects(&c, None).await {
@@ -431,18 +446,18 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         }
     });
     let c = ctx.clone();
-    tting_os_runtime::every("runs.schedules", Duration::from_secs(60), move || {
+    tting_task_manager_runtime::every("runs.schedules", Duration::from_secs(60), move || {
         let c = c.clone();
         async move { schedules::tick(&c, chrono::Utc::now()).await.map(|_| ()) }
     });
     let c = ctx.clone();
-    tting_os_runtime::every("runs.jobs", Duration::from_secs(60), move || {
+    tting_task_manager_runtime::every("runs.jobs", Duration::from_secs(60), move || {
         let c = c.clone();
         async move { jobs::tick(&c, chrono::Utc::now()).await.map(|_| ()) }
     });
     // 자동 트리거 (runs.auto_triggers 가 켜졌을 때만 실제로 읽는다)
     let feed: Arc<dyn triggers::Feed> = Arc::new(triggers::HttpFeed::new(&ctx));
-    tting_os_runtime::every("runs.triggers", Duration::from_secs(60), move || {
+    tting_task_manager_runtime::every("runs.triggers", Duration::from_secs(60), move || {
         let c = ctx.clone();
         let f = feed.clone();
         async move {

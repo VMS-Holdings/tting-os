@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_collect::fake::{FakeHttp, FakeTokens, fixture};
-use tting_os_collect::{CollectEnv, collect_all};
-use tting_os_config::Config;
-use tting_os_db::{Json, Store, db_err};
-use tting_os_store::items;
-use tting_os_testkit::TestStore;
+use tting_task_manager_collect::fake::{FakeHttp, FakeTokens, fixture};
+use tting_task_manager_collect::{CollectEnv, collect_all};
+use tting_task_manager_config::Config;
+use tting_task_manager_db::{Json, Store, db_err};
+use tting_task_manager_store::items;
+use tting_task_manager_testkit::TestStore;
 
 fn fx() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -150,7 +150,7 @@ async fn count(store: &Store, sql: &str) -> i64 {
 }
 
 async fn memory() -> TestStore {
-    tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await
+    tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await
 }
 
 async fn by_source(store: &Store, source: &str, sid: &str) -> items::Item {
@@ -178,8 +178,10 @@ async fn all_collectors_against_fixtures() {
         config: config(),
         http: env_http.clone(),
         tokens: tokens.clone(),
-        mailbox: Arc::new(tting_os_mail::LiveMailbox),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     };
 
     let reps = collect_all(&env, None).await.unwrap();
@@ -189,8 +191,8 @@ async fn all_collectors_against_fixtures() {
     let rep = |a: &str| reps.iter().find(|r| r.account == a).unwrap().clone();
 
     // Slack — DM 두 건은 저장 전에 버림, collect_from 이전 글도 버림
-    // 사람 두 명 검색에 DM 두 건씩 + 🤖 반응 단 DM 한 건
-    assert_eq!(rep("work_slack").counts["dropped_dm"], 5);
+    // 나를 부른 글 · 사람 두 명 검색에 DM 두 건씩 + 🤖 반응 단 DM 한 건
+    assert_eq!(rep("work_slack").counts["dropped_dm"], 7);
     assert_eq!(
         count(
             &store,
@@ -218,7 +220,7 @@ async fn all_collectors_against_fixtures() {
         2,
         "멘션 + 그룹 전개: {links:?}"
     );
-    let watched = tting_os_store::ops::watched_threads(&store, true, 10)
+    let watched = tting_task_manager_store::ops::watched_threads(&store, true, 10)
         .await
         .unwrap();
     assert_eq!(watched.len(), 1);
@@ -276,7 +278,7 @@ async fn all_collectors_against_fixtures() {
     assert_eq!(rels(&pl, "assigned_to"), 1);
     // 받은 사람(target)이 있는 활동 → 자동 트리거 피드
     let me = items::me_person(&store).await.unwrap().unwrap();
-    let feed = tting_os_store::query::activity_feed(&store, Some(&me.id), None, 0, 100)
+    let feed = tting_task_manager_store::query::activity_feed(&store, Some(&me.id), None, 0, 100)
         .await
         .unwrap();
     assert!(
@@ -291,7 +293,7 @@ async fn all_collectors_against_fixtures() {
     );
     let after = feed.last().unwrap().seq;
     assert!(
-        tting_os_store::query::activity_feed(&store, Some(&me.id), None, after, 100)
+        tting_task_manager_store::query::activity_feed(&store, Some(&me.id), None, after, 100)
             .await
             .unwrap()
             .is_empty()
@@ -302,7 +304,7 @@ async fn all_collectors_against_fixtures() {
     );
     by_source(&store, "github", "o/r@abc123").await;
     assert!(rep("work_github").counts["seeded"] >= 1);
-    let subs = tting_os_store::ops::list_subscriptions(&store, Some("github"), 10)
+    let subs = tting_task_manager_store::ops::list_subscriptions(&store, Some("github"), 10)
         .await
         .unwrap();
     assert!(
@@ -477,8 +479,10 @@ async fn missing_token_skips_cleanly() {
         config: cfg,
         http: Arc::new(FakeHttp::default()),
         tokens: Arc::new(FakeTokens::default()),
-        mailbox: Arc::new(tting_os_mail::LiveMailbox),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     };
     let reps = collect_all(&env, None).await.unwrap();
     assert_eq!(reps.len(), 3);
@@ -494,7 +498,7 @@ async fn missing_token_skips_cleanly() {
             .unwrap()
             .contains("not connected")
     );
-    let subs = tting_os_store::ops::list_subscriptions(&store, None, 10)
+    let subs = tting_task_manager_store::ops::list_subscriptions(&store, None, 10)
         .await
         .unwrap();
     assert!(
@@ -513,11 +517,15 @@ struct FakeApp {
 }
 
 #[async_trait::async_trait]
-impl tting_os_mcp::ToolCaller for FakeApp {
-    async fn call_tool(&self, name: &str, args: Value) -> tting_os_base::AppResult<Value> {
+impl tting_task_manager_mcp::ToolCaller for FakeApp {
+    async fn call_tool(
+        &self,
+        name: &str,
+        args: Value,
+    ) -> tting_task_manager_base::AppResult<Value> {
         assert_eq!(name, "slack_handoff");
         if self.down.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(tting_os_base::AppError::unavailable("꺼짐"));
+            return Err(tting_task_manager_base::AppError::unavailable("꺼짐"));
         }
         self.calls.lock().unwrap().push(args.clone());
         let outcome = if args["baseline"] == true {
@@ -558,8 +566,10 @@ async fn slack_robot_reaction_handoff_pushed_once() {
         config: cfg.clone(),
         http,
         tokens: Arc::new(FakeTokens::default().with("w_slack", "xoxb-1")),
-        mailbox: Arc::new(tting_os_mail::LiveMailbox),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     };
     // 1회차: 이미 달린 반응은 baseline
     let env = mk(reactions(json!([msg("1797043204.000001", "옛 맡기기")])));
@@ -578,14 +588,14 @@ async fn slack_robot_reaction_handoff_pushed_once() {
     let app = FakeApp::default();
     app.down.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        tting_os_collect::handoff::push_pending(&store, &app)
+        tting_task_manager_collect::handoff::push_pending(&store, &app)
             .await
             .unwrap(),
         0
     );
     app.down.store(false, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        tting_os_collect::handoff::push_pending(&store, &app)
+        tting_task_manager_collect::handoff::push_pending(&store, &app)
             .await
             .unwrap(),
         2
@@ -599,7 +609,7 @@ async fn slack_robot_reaction_handoff_pushed_once() {
     assert_eq!(calls[1]["author"], "UBOB");
     // 한 번만
     assert_eq!(
-        tting_os_collect::handoff::push_pending(&store, &app)
+        tting_task_manager_collect::handoff::push_pending(&store, &app)
             .await
             .unwrap(),
         0

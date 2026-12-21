@@ -1,12 +1,11 @@
 // 고정 자료: 프롬프트/스킬 테스트. 「PM」 역할에는 끝난 테스트가, Run 영역에는 중간에 실패한 테스트가 있다. 실행하면 답이 차례로 채워진다.
-import { emitLocal } from '../api'
 import type { LabAnswer, LabBench, LabCandidate, LabCase, LabCell, LabSubject } from '../api-types'
 import { getLang, type MsgKey, t } from '../i18n'
 import { TURNS, turnScores } from '../screens/lab/model'
 import { iso } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope = 'lab') => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 const ko = () => getLang() === 'ko'
 const JUDGE = 'claude-sonnet-5-5'
 const OPUS = 'claude-opus-5-5'
@@ -140,6 +139,7 @@ function view(s: Saved): LabBench {
     best: best ? { candidate: best.candidate, name: nameOf(best.candidate).name, model: best.model, score: best.score! } : null,
     run_at: cells.length ? s.run_at : null,
     judge: JUDGE,
+    effort: s.subject.id === 'area:run' || s.subject.id === 'role:pm' ? 'high' : '',
     models: s.models,
     candidates: candidates(s),
     cases: s.cases,
@@ -170,7 +170,7 @@ export default {
     if (next?.some((c) => s.subject.kind !== 'mine' && /^## /m.test(c.text))) throw new FixtureError('invalid', 'a line starting with `## ` would split this prompt; use `### `')
     Object.assign(s, { target: target ?? s.target, models: models ?? s.models, cases: cases ?? s.cases })
     if (next) s.candidates = next.filter((c) => c.id !== NOW).map(({ id: cid, name, text }) => ({ id: cid, name, text }))
-    changed()
+    changed('lab')
     return view(s)
   },
   'lab.run': ({ id }) => {
@@ -189,7 +189,7 @@ export default {
         for (const x of next) fill(s, x.c, x.model, x.no, x.turn)
         if (s.running) s.running.done += next.length
         if (!todo.length) stop(s)
-        changed()
+        changed('lab')
       }, 250),
     )
     return view(s)
@@ -206,7 +206,7 @@ export default {
     if (!picked) throw new FixtureError('not_found', candidate)
     s.candidates = list.map((c) => ({ id: c.id === NOW ? `was-${list.length}` : c.id, name: c.name || t('lab.was', { day: '2026-12-13' }), text: c.text }))
     prompts[id] = picked.text
-    changed()
+    changed('lab')
     return view(s)
   },
   'lab.answer': ({ id, candidate, model, case: c, turn }) => {

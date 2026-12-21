@@ -1,5 +1,5 @@
 //! 예약 프롬프트 작업: 적어 둔 지시를 주기마다 모델로 돌리고 결과를 남긴다 (할 일 · Run 없이).
-//! `tools = read` 면 tting-os 읽기 도구(`/mcp/connect` 의 get_ · list_ · search_ 와 memory)만 쓴다.
+//! `tools = read` 면 tting-task-manager 읽기 도구(`/mcp/connect` 의 get_ · list_ · search_ 와 memory, 연결했으면 Slack)만 쓴다.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,13 +8,14 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
-use tting_os_base::chat_models::{Engine, engine_of_model};
-use tting_os_base::{AppError, AppResult, ids::new_id, text::clip};
-use tting_os_db::rusqlite::{Row, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
-use tting_os_model::catalog;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::NoticeLevel;
+use tting_task_manager_base::chat_models::{Engine, engine_of_model, split_effort};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id, text::clip};
+use tting_task_manager_db::rusqlite::{Row, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
+use tting_task_manager_model::catalog;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::NoticeLevel;
+use tting_task_manager_slack as slack;
 
 use crate::recur::{Action, Recur};
 
@@ -29,16 +30,31 @@ const NOTICE_CHARS: usize = 80;
 const SKILL: &str = "batch/prompt-job";
 
 /// `tools = read` 일 때 허락하는 도구 (쓰기 도구는 목록에 없어 거절된다)
-const READ_TOOLS: [&str; 9] = [
-    "mcp__tting-os__get_today",
-    "mcp__tting-os__list_tasks",
-    "mcp__tting-os__get_task",
-    "mcp__tting-os__search_all",
-    "mcp__tting-os__list_chats",
-    "mcp__tting-os__get_chat",
-    "mcp__tting-os__list_runs",
-    "mcp__tting-os__get_run",
-    "mcp__tting-os-memory",
+const READ_TOOLS: [&str; 24] = [
+    "mcp__tting-task-manager__get_today",
+    "mcp__tting-task-manager__list_tasks",
+    "mcp__tting-task-manager__get_task",
+    "mcp__tting-task-manager__search_all",
+    "mcp__tting-task-manager__list_chats",
+    "mcp__tting-task-manager__get_chat",
+    "mcp__tting-task-manager__list_runs",
+    "mcp__tting-task-manager__get_run",
+    "mcp__tting-task-manager__list_notes",
+    "mcp__tting-task-manager__get_note",
+    "mcp__tting-task-manager__list_folders",
+    "mcp__tting-task-manager__list_task_files",
+    "mcp__tting-task-manager__list_mail",
+    "mcp__tting-task-manager__list_automations",
+    "mcp__tting-task-manager__list_task_intake",
+    "mcp__tting-task-manager__list_notices",
+    "mcp__tting-task-manager__get_work_summary",
+    "mcp__tting-task-manager__list_pending_knowledge",
+    "mcp__tting-task-manager__get_knowledge",
+    "mcp__tting-task-manager__search_knowledge",
+    "mcp__tting-task-manager__get_team_memory",
+    "mcp__tting-task-manager__list_calendar_events",
+    "mcp__tting-task-manager__list_outputs",
+    "mcp__tting-task-manager-memory",
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,7 +110,7 @@ pub struct HistoryArgs {
 }
 
 impl Job {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             title: r.get("title")?,
@@ -116,7 +132,7 @@ impl Job {
 }
 
 impl JobRun {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             job_id: r.get("job_id")?,
@@ -206,7 +222,7 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
         .map(|m| m.trim().to_string())
         .filter(|m| !m.is_empty());
     if let Some(m) = &model
-        && !tting_os_base::chat_models::is_valid_model_setting(m)
+        && !tting_task_manager_base::chat_models::is_valid_model_setting(m)
     {
         return Err(AppError::invalid(format!("invalid model: {m}")));
     }
@@ -215,7 +231,7 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
         .map(|e| e.trim().to_string())
         .filter(|e| !e.is_empty());
     if let Some(e) = &effort
-        && !tting_os_config::EFFORTS.contains(&e.as_str())
+        && !tting_task_manager_config::EFFORTS.contains(&e.as_str())
     {
         return Err(AppError::invalid(format!("unknown effort: {e}")));
     }
@@ -273,6 +289,21 @@ pub async fn delete(ctx: &Arc<Ctx>, id: &str) -> AppResult<()> {
     let id = id.to_owned();
     ctx.app_sqlite()?
         .write(move |tx| exec(tx, "DELETE FROM batch_jobs WHERE id = ?1", [&id]))
+        .await?;
+    ctx.events.changed("jobs");
+    Ok(())
+}
+
+pub(crate) async fn mark_seen(ctx: &Arc<Ctx>, run: &str) -> AppResult<()> {
+    let run = run.to_owned();
+    ctx.app_sqlite()?
+        .write(move |tx| {
+            exec(
+                tx,
+                "UPDATE batch_job_runs SET seen_at = ?2 WHERE id = ?1",
+                params![run, Ms::now()],
+            )
+        })
         .await?;
     ctx.events.changed("jobs");
     Ok(())
@@ -387,7 +418,7 @@ async fn finish(
     let (state, output, error, cost) = match result {
         Ok((text, cost)) => (
             "done",
-            Some(clip(&tting_os_scrub::scrub(&text), OUTPUT_MAX)),
+            Some(clip(&tting_task_manager_scrub::scrub(&text), OUTPUT_MAX)),
             None,
             Some(cost),
         ),
@@ -509,8 +540,8 @@ fn rules(ctx: &Ctx, job: &Job) -> AppResult<String> {
     skills.render(
         SKILL,
         "rules",
-        &tting_os_skills::slots! {
-            "today" => tting_os_base::time::today_kst().to_string(),
+        &tting_task_manager_skills::slots! {
+            "today" => tting_task_manager_base::time::today_kst().to_string(),
             "language" => cfg.language(),
             "tools" => tools.unwrap_or_default(),
         },
@@ -528,7 +559,7 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     let system = rules(ctx, job)?;
     if engine_of_model(&model) == Engine::Agy {
         // agy 는 도구를 끄고 글 하나만 받는다
-        let out = tting_os_model::run_json(tting_os_model::ModelCall {
+        let out = tting_task_manager_model::run_json(tting_task_manager_model::ModelCall {
             model: &model,
             system: &system,
             input: &job.prompt,
@@ -549,8 +580,6 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         "-p".into(),
         "--output-format".into(),
         "json".into(),
-        "--model".into(),
-        model,
         "--system-prompt".into(),
         system,
         "--strict-mcp-config".into(),
@@ -559,35 +588,39 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         "--permission-prompts".into(),
         "none".into(),
     ];
-    if let Some(e) = job.effort.as_ref().filter(|e| !e.is_empty()) {
-        args.extend(["--effort".into(), e.clone()]);
-    }
+    let (id, own) = split_effort(&model);
+    let effort = job.effort.as_deref().or(own).unwrap_or_default();
+    let model = tting_task_manager_model::claude_model_args(id, effort);
+    args.extend(model.into_iter().map(String::from));
     if job.tools == "read" {
         let mcp = dir.path().join("mcp.json");
-        let ports = ctx.config().ports;
-        let (app, mem) = (ports.app_url(), ports.memory_url());
-        std::fs::write(
-            &mcp,
-            json!({"mcpServers": {
-                "tting-os": {"type": "http", "url": format!("{app}/mcp/connect")},
-                "tting-os-memory": {"type": "http", "url": format!("{mem}/mcp")},
-            }})
-            .to_string(),
-        )
-        .map_err(AppError::internal)?;
+        let cfg = ctx.config();
+        let (app, mem) = (cfg.ports.app_url(), cfg.ports.memory_mcp_url());
+        let mut servers = json!({
+            "tting-task-manager": {"type": "http", "url": format!("{app}/mcp/connect")},
+            "tting-task-manager-memory": {"type": "http", "url": mem},
+        });
+        let mut tools = READ_TOOLS.map(String::from).to_vec();
+        if slack::connected(&cfg) {
+            servers[slack::MCP_NAME] =
+                json!({"type": "http", "url": format!("{app}{}", slack::MCP_PATH)});
+            tools.extend(slack::READ_TOOLS.map(|t| format!("mcp__{}__{t}", slack::MCP_NAME)));
+        }
+        std::fs::write(&mcp, json!({"mcpServers": servers}).to_string())
+            .map_err(AppError::internal)?;
         args.extend(["--mcp-config".into(), mcp.to_string_lossy().to_string()]);
-        args.extend(["--allowedTools".into(), READ_TOOLS.join(",")]);
+        args.extend(["--allowedTools".into(), tools.join(",")]);
     }
-    let mut cmd = tokio::process::Command::new(tting_os_chat::cli_bin(
-        tting_os_base::chat_models::Engine::Claude,
+    let mut cmd = tokio::process::Command::new(tting_task_manager_chat::cli_bin(
+        tting_task_manager_base::chat_models::Engine::Claude,
     ));
-    tting_os_platform::prepare_tokio_command(&mut cmd);
+    tting_task_manager_platform::prepare_tokio_command(&mut cmd);
     let mut child = cmd
         .args(&args)
         .current_dir(dir.path())
         .env(
             "PATH",
-            tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+            tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
         )
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -602,7 +635,13 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
             .map_err(AppError::internal)?;
     }
     let out = child.wait_with_output().await.map_err(AppError::internal)?;
-    parse_result(&out.stdout, &out.stderr)
+    parse_result(&out.stdout, &out.stderr).map_err(|e| {
+        if out.status.success() {
+            return e;
+        }
+        let exit = tting_task_manager_platform::describe_exit(&out.status);
+        AppError::unavailable(clip(&format!("claude CLI {exit}: {}", e.text()), 500))
+    })
 }
 
 /// `--output-format json` 결과 한 덩어리 → (본문, 비용)

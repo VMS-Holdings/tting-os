@@ -56,6 +56,7 @@ export const host = <T>(method: string, args: Record<string, unknown> = {}) => a
 export const openTask = (ref: string) => post({ kind: 'open_task', ref })
 export const toast = (text: string, level: 'info' | 'ok' | 'warn' | 'error' = 'info') => post({ kind: 'toast', text, level })
 export const undoable = (label: string, ref: string) => post({ kind: 'undo', label, ref })
+export const turnClosed = (key: string) => post({ kind: 'turn_closed', key })
 /** 놓으면 카드가 다른 칸으로 옮겨 그려져 `dragend` 가 오지 않으므로 창에서 놓기까지 듣고 끝을 알린다 */
 export function dragStart(label: string, ref?: string): void {
   post({ kind: 'drag_start', label, ref })
@@ -99,7 +100,7 @@ function forwardKeys() {
   })
 }
 
-/** ⌘ · Ctrl 을 혼자 누르고 있는 시간(AI 비서 부르기)은 셸이 센다. 칸은 누름 · 뗌 · 끊김만 알린다 */
+/** Ctrl 을 혼자 누르고 있는 시간(AI 비서 부르기)은 셸이 센다. 칸은 누름 · 뗌 · 끊김만 알린다 */
 function forwardHold() {
   let holding = false
   const end = (on: 'up' | 'cancel') => {
@@ -111,14 +112,14 @@ function forwardHold() {
     'keydown',
     (e) => {
       if (e.repeat) return
-      if ((e.key === 'Meta' || e.key === 'Control') && !e.altKey && !e.shiftKey) {
+      if (e.key === 'Control' && !e.altKey && !e.shiftKey && !e.metaKey) {
         holding = true
         post({ kind: 'hold', on: 'down', key: e.key })
       } else end('cancel')
     },
     true,
   )
-  window.addEventListener('keyup', (e) => (e.key === 'Meta' || e.key === 'Control') && end('up'), true)
+  window.addEventListener('keyup', (e) => e.key === 'Control' && end('up'), true)
   window.addEventListener('pointerdown', () => end('cancel'), true)
   window.addEventListener('blur', () => end('cancel'))
 }

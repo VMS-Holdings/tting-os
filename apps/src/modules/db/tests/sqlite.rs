@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use tting_os_db::rusqlite::params;
-use tting_os_db::{
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{
     Alert, DbFile, Ms, Op, STORAGE_FULL_KEY, STORAGE_READ_ONLY_KEY, Store, db_err, outbox,
 };
 
@@ -86,7 +86,7 @@ async fn failed_closure_rolls_back_with_its_outbox_row() {
             )
             .map_err(db_err)?;
             outbox(tx, "subscriptions", "a", Op::Upsert)?;
-            Err::<(), _>(tting_os_base::AppError::invalid("stop"))
+            Err::<(), _>(tting_task_manager_base::AppError::invalid("stop"))
         })
         .await
         .unwrap_err();
@@ -115,7 +115,7 @@ async fn readers_cannot_write_and_constraints_map_to_codes() {
         .unwrap_err();
     assert_eq!(err.code(), "internal");
 
-    let insert = |tx: &tting_os_db::rusqlite::Transaction<'_>| {
+    let insert = |tx: &tting_task_manager_db::rusqlite::Transaction<'_>| {
         tx.execute(
             "INSERT INTO items (id, kind, source, source_id, workspace) VALUES ('t1', 'task', 'manual', 'x', 'w')",
             [],
@@ -208,7 +208,7 @@ async fn newer_schema_opens_read_only() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("memory.sqlite");
     {
-        let c = tting_os_db::rusqlite::Connection::open(&path).unwrap();
+        let c = tting_task_manager_db::rusqlite::Connection::open(&path).unwrap();
         c.pragma_update(None, "user_version", 999).unwrap();
     }
     let db = open(dir.path(), DbFile::Memory).await;
@@ -238,7 +238,7 @@ async fn daily_backup_once_per_day() {
     let made = db.backup_daily(root.clone()).await.unwrap().unwrap();
     assert!(made.ends_with("app.sqlite"));
     assert_eq!(db.backup_daily(root).await.unwrap(), None);
-    let snap = tting_os_db::rusqlite::Connection::open(&made).unwrap();
+    let snap = tting_task_manager_db::rusqlite::Connection::open(&made).unwrap();
     let cursor: String = snap
         .query_row("SELECT cursor FROM trigger_cursors", [], |r| r.get(0))
         .unwrap();

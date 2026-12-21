@@ -1,4 +1,4 @@
-// @tting-os/i18n — 화면 문구. Rust `tting-os-i18n` 과 같은 `apps/locales/<lang>/<ns>.json` 을 읽는다.
+// @tting-task-manager/i18n — 화면 문구. Rust `tting-task-manager-i18n` 과 같은 `apps/locales/<lang>/<ns>.json` 을 읽는다.
 import { IntlMessageFormat } from 'intl-messageformat'
 
 export type Lang = 'en' | 'ja' | 'zh-Hans' | 'ko' | 'es' | 'fr' | 'pt-BR'
@@ -19,7 +19,7 @@ export type Vars = Record<string, string | number | boolean | null | undefined>
 export type Messages = Record<string, Record<string, string>>
 
 /** `{ "en/common.json": {...} }` 모양(Vite `import.meta.glob`)을 카탈로그로 바꾼다. */
-export function fromFiles(files: Record<string, Record<string, string>>): Messages {
+export function fromFiles(files: Record<string, Record<string, string>>, write: (text: string) => string = (s) => s): Messages {
   const out: Messages = {}
   for (const [path, obj] of Object.entries(files)) {
     const m = /([^/]+)\/([^/]+)\.json$/.exec(path)
@@ -27,7 +27,7 @@ export function fromFiles(files: Record<string, Record<string, string>>): Messag
     const [, lang, ns] = m as unknown as [string, string, string]
     if (lang.startsWith('_')) continue
     const dst = (out[lang] ??= {})
-    for (const [k, v] of Object.entries(obj)) if (typeof v === 'string') dst[`${ns}.${k}`] = v
+    for (const [k, v] of Object.entries(obj)) if (typeof v === 'string') dst[`${ns}.${k}`] = write(v)
   }
   return out
 }

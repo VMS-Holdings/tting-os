@@ -7,8 +7,8 @@ use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde::Serialize;
 use serde_yaml::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_skills::{Skills, slots};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_skills::{Skills, slots};
 
 /// `same_work_as` 연결 요소 폐포 상한.
 const CLOSURE_MAX_NODES: usize = 20;
@@ -560,7 +560,9 @@ mod tests {
         );
         let id = "knowledge/knowledge-extract";
         let p = t.schema_prompt(&skills, id).unwrap();
-        assert!(p.starts_with("// tting-os memory TBox v1.0\ntype StatementType = \"claim\" | "));
+        assert!(p.starts_with(
+            "// tting-task-manager memory TBox v1.0\ntype StatementType = \"claim\" | "
+        ));
         assert!(p.contains("\"work_item\"") && p.contains("type Relation = \""));
         assert!(p.contains("  fact_key?: string;      // required for fact. /^[a-z0-9]"));
         assert!(p.contains("\n// decision (⊂ claim): A decision made by the team\n"));

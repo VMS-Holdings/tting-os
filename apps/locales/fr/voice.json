@@ -1,5 +1,5 @@
 {
-  "mic_usage": "ttingOS n’écoute le micro que lorsque le mode vocal est activé et transforme ce qu’il entend en texte sur cet ordinateur.",
+  "mic_usage": "tting-task-manager n’écoute le micro que lorsque le mode vocal est activé et transforme ce qu’il entend en texte sur cet ordinateur.",
   "model_needed": "Le mode vocal a besoin d’un modèle de reconnaissance vocale ({size}). Il est téléchargé une seule fois et conservé sur cet ordinateur.",
   "model_download": "Télécharger le modèle de reconnaissance vocale",
   "model_downloading": "Téléchargement du modèle de reconnaissance vocale… {percent} %",

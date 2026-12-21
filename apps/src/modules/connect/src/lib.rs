@@ -2,25 +2,40 @@
 //! 동작은 전부 기존 RPC(`app.*` · `chat.*` · `runs.*`)를 부른다. 설명은 `skills/app-sessions/connect-mcp-tools/SKILL.md`.
 
 mod chat;
+mod shared;
+
+pub use shared::shared_tools;
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_mcp::{
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{
     Arg, ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, integer, limit_arg,
     list_limit, req, require_str, str_arg, string,
 };
-use tting_os_model::catalog;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_task_manager_model::catalog;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_skills::Skills;
 
 const PRIORITIES: [&str; 4] = ["P0", "P1", "P2", "P3"];
 /// 바깥에서 고를 수 있는 처리 결정 (끝내기는 `report_task(kind=done)`).
 const DECIDE_ACTIONS: [&str; 4] = ["tomorrow", "date", "today", "ignore"];
 /// `app.search` 섹션 중 RPC 가 직접 채우는 것.
-const SEARCH_SECTIONS: [&str; 5] = ["tasks", "runs", "chats", "days", "memos"];
+const SEARCH_SECTIONS: [&str; 6] = ["tasks", "runs", "chats", "days", "memos", "pages"];
 const ROOM_KINDS: [&str; 3] = ["app", "run", "all"];
+const CHAT_ACTIONS: [&str; 9] = [
+    "set_done",
+    "set_model",
+    "set_topic",
+    "resume",
+    "leave_interrupted",
+    "delete",
+    "create_topic",
+    "rename_topic",
+    "delete_topic",
+];
 
 #[derive(Clone)]
 struct Connect {
@@ -29,6 +44,16 @@ struct Connect {
 }
 
 type Summary = fn(&Value) -> String;
+/// RPC 하나를 인자 그대로 부르는 도구: (도구, RPC, 인자, 요약).
+type Forward = (&'static str, &'static str, Vec<Arg>, Summary);
+
+/// 활동 기록에 사람이 아니라 AI 가 한 일로 남게 한다.
+fn signed(mut a: Value) -> Value {
+    if let Some(m) = a.as_object_mut() {
+        m.insert("_via".into(), json!({"agent": true}));
+    }
+    a
+}
 
 fn count(v: &Value) -> usize {
     v["items"].as_array().map_or(0, Vec::len)
@@ -51,17 +76,19 @@ fn run_line(v: &Value) -> String {
     )
 }
 
-/// RPC 하나를 인자 그대로 부르는 도구: (도구, RPC, 인자, 요약).
-fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
+fn forwards() -> Vec<Forward> {
     let task = || req("ref", string());
     let session = || req("session", string());
     let run = || req("run", string());
-    let statuses = || enumeration(&tting_os_app::tasks::STATUSES);
+    let statuses = || enumeration(&tting_task_manager_app::tasks::STATUSES);
     vec![
         (
             "list_tasks",
             "app.tasks",
             vec![
+                arg("workspace", string()),
+                arg("project", string()),
+                arg("kind", enumeration(&["task", "note"])),
                 arg("status", string()),
                 arg("topic", string()),
                 arg("q", string()),
@@ -73,13 +100,18 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
             let live = v["live_runs"].as_array().map_or(0, Vec::len);
             format!("{} · {live} live runs", item_line(&v["item"]))
         }),
-        ("get_today", "app.today", vec![], |v| {
-            let s = &v["summary"];
-            format!(
-                "Requests {} · Check {} · Waiting {}",
-                s["requests"], s["check"], s["waiting"]
-            )
-        }),
+        (
+            "get_today",
+            "app.today",
+            vec![arg("workspace", string())],
+            |v| {
+                let s = &v["summary"];
+                format!(
+                    "Requests {} · Check {} · Waiting {}",
+                    s["requests"], s["check"], s["waiting"]
+                )
+            },
+        ),
         (
             "create_task",
             "app.capture",
@@ -90,6 +122,10 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                 arg("priority", enumeration(&PRIORITIES)),
                 arg("due", string()),
                 arg("tags", array_of(string())),
+                arg("kind", enumeration(&["task", "note"])),
+                arg("workspace", string()),
+                arg("project", string()),
+                arg("assignee", string()),
             ],
             |v| format!("Created: {}", item_line(v)),
         ),
@@ -103,6 +139,8 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                 arg("priority", string()),
                 arg("due", string()),
                 arg("tags", array_of(string())),
+                arg("project", string()),
+                arg("assignee", string()),
             ],
             |v| format!("Updated: {}", item_line(v)),
         ),
@@ -128,7 +166,10 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
             "app.report",
             vec![
                 task(),
-                req("kind", enumeration(&tting_os_app::finish::REPORT_KINDS)),
+                req(
+                    "kind",
+                    enumeration(&tting_task_manager_app::finish::REPORT_KINDS),
+                ),
                 req("text", string()),
             ],
             |v| {
@@ -157,23 +198,14 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
             },
         ),
         (
-            "list_chats",
-            "chat.rooms",
-            vec![
-                arg("task", string()),
-                arg("date", string()),
-                arg("kind", enumeration(&ROOM_KINDS)),
-                limit_arg(),
-            ],
-            |v| format!("{} chats", count(v)),
-        ),
-        (
             "create_chat",
             "chat.create",
             vec![
                 arg("task", string()),
                 arg("model", string()),
                 arg("title", string()),
+                arg("workspace", string()),
+                arg("topic", string()),
             ],
             |v| {
                 format!(
@@ -230,6 +262,26 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
     ]
 }
 
+fn register_forwards(
+    c: &Connect,
+    skills: &Skills,
+    reg: &mut ToolRegistry,
+    list: Vec<Forward>,
+) -> AppResult<()> {
+    for (name, method, args, summarize) in list {
+        let limited = args.iter().any(|a| a.name == "limit");
+        reg.define_with(c, skills, name, args, move |c, mut a, _| async move {
+            let n = list_limit(&a);
+            if limited && let Some(m) = a.as_object_mut() {
+                m.insert("limit".into(), json!(n));
+            }
+            let v = c.rpc.call(method, signed(a)).await?;
+            Ok(ToolOutput::new(summarize(&v), v))
+        })?;
+    }
+    Ok(())
+}
+
 /// `/mcp/connect` 도구. `rpc` 는 앱 서버가 만든 것(`app.*` · `chat.*` · `runs.*` 포함)을 받는다.
 pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<()> {
     let c = Connect {
@@ -238,18 +290,79 @@ pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<
     };
     let skills = ctx.skills.get();
 
-    for (name, method, args, summarize) in forwards() {
-        let limited = args.iter().any(|a| a.name == "limit");
-        reg.define_with(&c, &skills, name, args, move |c, mut a, _| async move {
-            let n = list_limit(&a);
-            if limited && let Some(m) = a.as_object_mut() {
-                m.insert("limit".into(), json!(n));
-            }
-            let v = c.rpc.call(method, a).await?;
-            Ok(ToolOutput::new(summarize(&v), v))
-        })?;
-    }
+    register_forwards(&c, &skills, reg, forwards())?;
 
+    reg.define_with(
+        &c,
+        &skills,
+        "edit_chat",
+        vec![
+            arg("session", string()),
+            req("action", enumeration(&CHAT_ACTIONS)),
+            arg("done", boolean()),
+            arg("model", string()),
+            arg("topic", string()),
+            arg("title", string()),
+            arg("workspace", string()),
+        ],
+        |c, a, _| async move {
+            let session = || require_str(&a, "session");
+            let topic = || require_str(&a, "topic");
+            let title = || require_str(&a, "title");
+            let (method, args) = match require_str(&a, "action")? {
+                "set_done" => {
+                    let done = a["done"].as_bool().unwrap_or(true);
+                    (
+                        "chat.set_done",
+                        json!({"session": session()?, "done": done}),
+                    )
+                }
+                "set_model" => (
+                    "chat.set_model",
+                    json!({"session": session()?, "model": require_str(&a, "model")?}),
+                ),
+                "set_topic" => (
+                    "chat.set_topic",
+                    json!({"session": session()?, "topic": str_arg(&a, "topic")}),
+                ),
+                "resume" => ("chat.resume", json!({"session": session()?})),
+                "leave_interrupted" => ("chat.leave_interrupted", json!({"session": session()?})),
+                "delete" => ("chat.delete", json!({"session": session()?})),
+                "create_topic" => (
+                    "chat.save_topic",
+                    json!({"title": title()?, "workspace": str_arg(&a, "workspace")}),
+                ),
+                "rename_topic" => (
+                    "chat.save_topic",
+                    json!({"id": topic()?, "title": title()?}),
+                ),
+                "delete_topic" => ("chat.delete_topic", json!({"id": topic()?})),
+                x => return Err(AppError::invalid(format!("unknown action: {x}"))),
+            };
+            let v = c.rpc.call(method, args).await?;
+            Ok(ToolOutput::new("Changed the chat", v))
+        },
+    )?;
+    reg.define_with(
+        &c,
+        &skills,
+        "list_chats",
+        vec![
+            arg("task", string()),
+            arg("date", string()),
+            arg("kind", enumeration(&ROOM_KINDS)),
+            limit_arg(),
+        ],
+        |c, mut a, _| async move {
+            a["limit"] = json!(list_limit(&a));
+            let of_task = str_arg(&a, "task").is_some();
+            let mut v = c.rpc.call("chat.rooms", a).await?;
+            if !of_task {
+                v["topics"] = c.rpc.call("chat.topics", json!({})).await?["items"].take();
+            }
+            Ok(ToolOutput::new(format!("{} chats", count(&v)), v))
+        },
+    )?;
     reg.define_with(
         &c,
         &skills,
@@ -278,6 +391,7 @@ pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<
         );
         let v = json!({
             "chat_models": chat,
+            "model_efforts": catalog::current().efforts(),
             "system_models": system,
         });
         Ok(ToolOutput::new(line, v))

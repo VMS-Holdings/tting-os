@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "assistant",
+  "description": "desktop assistant window",
+  "windows": ["assistant"],
+  "permissions": ["core:default", "core:event:default", "core:window:allow-start-dragging", "core:webview:allow-set-webview-zoom"]
+}

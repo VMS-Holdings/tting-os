@@ -1,6 +1,6 @@
 // 플러그인이 화면에 보기를 더하면 제목 줄에 생기는 전환. 셸과 내장 화면 칸이 같은 모양으로 그린다.
 // 내장 화면은 칸(iframe) 안에서 제목 줄을 그리므로, 셸이 보기 목록을 `context.views` 로 주고 칸은 고른 것을 셸에 알린다.
-import { Segmented } from '@tting-os/ui'
+import { Segmented } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { type SlotChoice, ViewChooser } from './view-chooser'

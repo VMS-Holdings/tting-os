@@ -1,5 +1,5 @@
-// 서버 RPC 계층. Tauri 안에서는 invoke('tting_os_call' | 'tting_os_batch'), 브라우저에서는 고정 자료,
-// 개발 전용 VITE_TTING_OS_LIVE=1 이면 Vite 프록시(/agent)로 실제 서버를 부른다. 렌더러는 127.0.0.1 로 직접 fetch 하지 않는다.
+// 서버 RPC 계층. Tauri 안에서는 invoke('tting_task_manager_call' | 'tting_task_manager_batch'), 브라우저에서는 고정 자료,
+// 개발 전용 VITE_TTING_TASK_MANAGER_LIVE=1 이면 Vite 프록시(/agent)로 실제 서버를 부른다. 렌더러는 127.0.0.1 로 직접 fetch 하지 않는다.
 import type * as T from './api-types'
 
 type Ok = { ok: true } | Record<string, unknown> | null
@@ -33,6 +33,8 @@ interface Methods {
   'app.today': [Ws, T.TodayResult]
   'app.tasks': [Ws & { status?: string; topic?: string; q?: string; limit?: number; requests?: boolean }, { items: T.Item[] }]
   'app.item': [{ ref: string }, T.ItemDetail]
+  'app.layout': [{ ref: string }, { layout: unknown }]
+  'app.set_layout': [{ ref: string; layout: unknown }, Ok]
   'app.capture': [
     Ws & {
       kind: 'task' | 'note'
@@ -73,7 +75,18 @@ interface Methods {
   'app.find': [Ws & { q: string; limit?: number }, { sections: Record<T.FoundSection, T.FoundHit[]> }]
   'chat.rooms': [Ws & { date?: string; task?: string; kind?: T.RoomKind }, { items: T.Session[] }]
   'chat.room': [{ session: string }, T.Session]
-  'chat.create': [Ws & { task?: string; model?: string; title?: string }, T.Session]
+  'chat.create': [Ws & { task?: string; model?: string; title?: string; topic?: string }, T.Session]
+  'chat.topics': [Ws, { items: T.Topic[] }]
+  'chat.save_topic': [Ws & { id?: string; title: string }, T.Topic]
+  'chat.delete_topic': [{ id: string }, Ok]
+  'chat.set_topic': [{ session: string; topic: string | null }, Ok]
+  'chat.set_layout': [{ id: string; layout: unknown }, Ok]
+  'chat.resume': [{ session: string }, Ok]
+  'chat.leave_interrupted': [{ session: string }, Ok]
+  'chat.files': [{ session: string }, { items: T.ChatFile[] }]
+  'chat.file': [{ id: string }, T.ChatFileContent]
+  'chat.file_data': [{ id: string }, { url: string }]
+  'chat.file_path': [{ id: string }, { path: string }]
   'chat.messages': [{ session: string; before_seq?: number; limit?: number }, { items: T.Message[] }]
   'chat.send': [{ session: string; text: string; files?: string[] }, Ok]
   /** 파일을 조각으로 보낸다. 첫 조각이 파일을 만들고, 돌려받은 `id` 로 이어 보낸다 */
@@ -87,11 +100,13 @@ interface Methods {
   'chat.approve': [{ session: string; request_id: string; allow: boolean }, Ok]
   'chat.set_model': [{ session: string; model: string }, Ok]
   'chat.set_done': [{ session: string; done: boolean }, Ok]
+  'chat.seen': [{ session: string }, Ok]
   'chat.delete': [{ session: string }, Ok]
   'chat.trace': [{ session: string; tool_id: string }, T.TraceResult]
   'agents.overview': [{}, T.AgentsOverview]
   'agents.today': [{}, T.AgentsToday]
-  'agents.set_system_model': [{ role: T.SystemModelRole; model: string }, Ok]
+  'agents.clis': [{}, { items: T.CliState[] }]
+  'agents.set_system_model': [{ role: T.SystemModelRole; model: string; effort?: T.Effort }, Ok]
   'agents.switch': [{ provider: string; account: string }, Ok]
   'agents.login': [{ provider: string }, Ok]
   'agents.cancel_login': [{ provider: string }, Ok]
@@ -126,7 +141,8 @@ interface Methods {
   'skills.reset': [{ id: string }, T.SkillDoc]
   'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
   'runs.live': [Ws, { items: T.LiveTask[] }]
-  'app.live': [Ws, T.LiveWork]
+  /** `since`(YYYY-MM-DD) 를 주면 그날부터 끝난 일도 */
+  'app.live': [Ws & { since?: string }, T.LiveWork]
   'app.my_turn': [Ws, { items: T.TurnItem[] }]
   'app.agenda': [{}, T.Agenda]
   'app.setup': [{}, T.StartState]
@@ -147,13 +163,11 @@ interface Methods {
   'preview.list': [{ task: string }, { items: T.Preview[] }]
   'preview.get': [{ id: string }, T.PreviewContent]
   'preview.file': [{ id: string }, { url: string }]
-  'preview.path': [{ id: string }, { path: string }]
   'preview.comments': [{ task: string } | { preview: string } | { run: string }, { items: T.PreviewComment[] }]
   'preview.add': [T.NewPreviewComment, T.PreviewComment]
   'preview.edit': [{ id: string; body: string }, T.PreviewComment]
   'preview.remove': [{ id: string }, Ok]
   'preview.send': [T.SendComments, { sent: number; to: string[] }]
-  'preview.html': [{ run: string }, { html: string }]
   'schedules.list': [{}, { items: T.Schedule[] }]
   'schedules.save': [
     { id?: string; title: string; note: string; recur: T.Recur; enabled: boolean; role?: string; model?: string },
@@ -167,6 +181,7 @@ interface Methods {
   ]
   'jobs.delete': [{ id: string }, Ok]
   'jobs.run_now': [{ id: string }, T.BatchJobRun]
+  'jobs.seen': [{ id: string }, Ok]
   'jobs.history': [{ id: string; limit?: number }, { items: T.BatchJobRun[] }]
   'knowledge.search': [{ q: string; limit?: number; semantic?: boolean }, { items: T.KnowledgeHit[]; preparing?: boolean }]
   'knowledge.graph': [{ types?: string[]; tier?: string; q?: string }, T.GraphResult]
@@ -206,12 +221,21 @@ interface Methods {
   'notices.list': [{ limit?: number }, { items: T.Notice[]; unread: number }]
   'notices.read': [{ id?: string }, { read: number }]
   'accounts.catalog': [{}, T.ConnectionCatalog]
-  'accounts.list': [{}, { items: T.AccountConnection[] }]
+  'accounts.list': [{}, { items: T.AccountConnection[]; logins: T.PendingLogin[] }]
+  /** 기다리는 로그인의 인가 주소 (처음 연 것 그대로) */
+  'accounts.login_url': [{ id: string }, { url: string }]
+  /** 앱이 기다리던 것만 지운다. 브라우저에서 마쳐도 연결되지 않는다 */
+  'accounts.login_cancel': [{ id: string }, { canceled: boolean }]
   'accounts.connect': [T.ConnectArgs, T.ConnectOutcome]
-  'accounts.add_custom_mcp': [{ url: string; connection?: string; name?: string; note?: string }, T.ConnectOutcome]
+  'accounts.add_custom_mcp': [{ url: string } & Pick<T.ConnectArgs, 'connection' | 'name' | 'note' | 'write'>, T.ConnectOutcome]
   'accounts.rename': [{ connection: string; name: string; note?: string }, { connection: string; name: string }]
   'accounts.remove': [{ connection: string }, { connection: string; revoked: boolean; accounts: string[] }]
   'accounts.set_write': [{ account: string; enabled: boolean }, T.ConnectOutcome | { account: string; write: boolean }]
+  'local_app.status': [{ app: T.LocalApp }, T.LocalAppStatus]
+  /** 시스템 설정에서 그 허락 화면을 연다 */
+  'local_app.permit': [{ app: T.LocalApp; pane: 'accessibility' | 'full_disk' }, Ok]
+  'local_app.launch': [{ app: T.LocalApp }, Ok]
+  'kakaotalk.set_open_rooms': [{ account: string; enabled: boolean }, { account: string; open_rooms: boolean }]
   'mail.accounts': [{}, { items: T.MailAccount[] }]
   'mail.list': [{}, { items: T.MailRow[]; waiting: number }]
   'mail.received': [{ q?: string; limit?: number }, { items: T.ReceivedMail[] }]
@@ -221,11 +245,16 @@ interface Methods {
   'mail.detach': [{ id: string; file: string }, T.MailRow]
   'mail.discard': [{ id: string }, Ok]
   'mail.mark_sent': [{ id: string }, Ok]
+  'outputs.cancel': [{ id: string }, unknown]
   'outputs.release': [{ id: string; revision?: string; again?: boolean }, Ok]
   'tting.status': [{}, T.TtingStatus]
   'tting.check': [{}, { items: T.TtingHealth[] }]
   'tting.sign_in': [{}, T.ConnectOutcome]
   'tting.sign_out': [{}, { signed_in: false }]
+  'remote.status': [{}, T.RemoteStatus]
+  'usage.view': [{ path: string }, Ok]
+  'usage.front': [{ on: boolean }, Ok]
+  'usage.track': [{ name: 'open_quick_chat' | 'summon_assistant' | 'start_voice' }, Ok]
   'market.home': [{}, T.MarketHome]
   'market.search': [T.MarketQuery, T.MarketSearch]
   'market.detail': [{ sku_id: string }, T.MarketDetail]
@@ -246,7 +275,6 @@ interface Methods {
   'plugins.configure': [{ id: string; key: string; value: unknown; revision?: string }, { id: string; values: Record<string, unknown>; revision: string }]
   'plugins.set_secret': [{ id: string; key: string; value: string }, Ok]
   'plugins.delete_secret': [{ id: string; key: string }, Ok]
-  'plugins.mcp_command': [{ id: string; client: T.McpClient }, { command: string }]
   'plugins.call': [{ id: string; method: string; args?: unknown }, unknown]
   'plugins.frame': [{ id: string; view?: string }, T.PluginFrameInfo]
   'plugins.views': [{ slot: string }, T.PluginViews]
@@ -254,7 +282,6 @@ interface Methods {
   'plugins.permissions': [{ id: string }, { items: T.PluginGrant[] }]
   'plugins.grant': [{ id: string; scope: string; state: T.PluginGrantState | null }, Ok]
   'plugins.host_call': [{ id: string; method: string; args?: unknown }, unknown]
-  'plugins.drop_target': [{ id: string; name: string }, { path: string }]
   'skillhub.overview': [{}, T.HubOverview]
   /** key 는 `HubSkill.key`, 보관한 스킬은 `library:<name>` */
   'skillhub.skill': [{ key: string }, T.HubSkillDetail]
@@ -333,6 +360,11 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+/** 플러그인이 낸 오류는 그 화면이 번역하는 문구 키라 그대로 넘긴다 */
+export function pluginErrorText(e: unknown): string {
+  return e instanceof CallError && e.code === 'invalid' && !e.error.key ? e.error.message : errorText(e)
+}
+
 export function withTimeout<R>(p: Promise<R>, ms: number): Promise<R> {
   return new Promise((resolve, reject) => {
     const h = setTimeout(() => reject(new CallError({ code: 'timeout', message: `${ms / 1000}s` })), ms)
@@ -346,9 +378,9 @@ export function withTimeout<R>(p: Promise<R>, ms: number): Promise<R> {
 /** 내장 window 보기 칸(`/plugin-ui/window/`) 안. 앱 자료는 셸 `host` 메시지로만 받는다 */
 export const inFrame = typeof location !== 'undefined' && location.pathname.startsWith('/plugin-ui/')
 export const inTauri = !inFrame && '__TAURI_INTERNALS__' in globalThis
-export const liveBrowser = !inFrame && !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
-/** 고정 자료 모드: 브라우저(라이브 아님) 또는 VITE_TTING_OS_FIXTURE=1 */
-export const fixtureMode = !inFrame && ((!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_OS_FIXTURE === '1')
+export const liveBrowser = !inFrame && !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_TASK_MANAGER_LIVE === '1'
+/** 고정 자료 모드: 브라우저(라이브 아님) 또는 VITE_TTING_TASK_MANAGER_FIXTURE=1 */
+export const fixtureMode = !inFrame && ((!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_TASK_MANAGER_FIXTURE === '1')
 
 export type Envelope = { ok: true; value: unknown } | { ok: false; error: RpcError }
 export type Transport = {
@@ -365,7 +397,7 @@ export function setRequestLanguage(l: string) {
 const post = async <R,>(body: unknown): Promise<R> => {
   const r = await fetch('/agent/call', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-tting-os-lang': lang },
+    headers: { 'content-type': 'application/json', 'x-tting-task-manager-lang': lang },
     body: JSON.stringify(body),
   })
   return (await r.json()) as R
@@ -392,8 +424,8 @@ function getTransport(): Promise<Transport> {
       : liveBrowser
         ? Promise.resolve(liveTransport)
         : import('@tauri-apps/api/core').then(({ invoke }) => ({
-            call: (method, args) => invoke<Envelope>('tting_os_call', { method, args }),
-            batch: (calls) => invoke<{ results: Envelope[] }>('tting_os_batch', { calls }),
+            call: (method, args) => invoke<Envelope>('tting_task_manager_call', { method, args }),
+            batch: (calls) => invoke<{ results: Envelope[] }>('tting_task_manager_batch', { calls }),
           }))
   }
   return transport
@@ -415,6 +447,8 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.my_turn',
   'chat.rooms',
   'chat.create',
+  'chat.topics',
+  'chat.save_topic',
   'runs.live',
   'runs.start_many',
   'projects.create',
@@ -496,7 +530,7 @@ export async function updateStatus(): Promise<T.UpdateStatus | null> {
 }
 
 export async function onUpdate(cb: (s: T.UpdateStatus) => void): Promise<() => void> {
-  if (inTauri) return onShellEvent<T.UpdateStatus>('tting-os://update', cb)
+  if (inTauri) return onShellEvent<T.UpdateStatus>('tting-task-manager://update', cb)
   updateSubs.add(cb)
   return () => updateSubs.delete(cb)
 }
@@ -533,6 +567,24 @@ export async function openPreview(id: string): Promise<boolean> {
   if (!env) return false
   if (!env.ok) throw new CallError(env.error)
   return true
+}
+
+/** 끝낼지 물은 창의 답. 거짓이면 창만 닫고 트레이에 남는다 */
+export const quitAnswer = (quit: boolean) => shell<void>('quit_answer', { quit })
+
+/** 대화가 만든 파일을 OS 의 기본 앱으로 연다. Tauri 밖에서는 열지 못한다(false) */
+export async function openChatFile(id: string): Promise<boolean> {
+  const env = await shell<Envelope>('open_chat_file', { id })
+  if (!env) return false
+  if (!env.ok) throw new CallError(env.error)
+  return true
+}
+
+/** 스크립트를 켠 HTML 을 돌리는 곳. 앱 화면의 CSP 는 문서 안 스크립트를 막아 데스크톱에서는 따로 둔 출처(page_scheme.rs)에서 연다 */
+export function livePage(id: string, version: string, html: string): { src: string } | { srcDoc: string } {
+  if (!inTauri) return { srcDoc: html }
+  const windows = navigator.userAgent.includes('Windows')
+  return { src: `${windows ? 'http://tting-task-manager-page.localhost/' : 'tting-task-manager-page://file/'}${encodeURIComponent(id)}?v=${encodeURIComponent(version)}` }
 }
 
 /** 붙인 파일을 OS 의 기본 앱으로 연다. Tauri 밖에서는 열지 못한다(false) */
@@ -581,17 +633,22 @@ export function emitLocal(e: T.ServerEvent): void {
   for (const l of listeners) l(e)
 }
 
+/** 개발용 브라우저는 SSE 이벤트 이름마다 따로 듣는다. 빠진 종류가 있으면 타입 검사가 막는다 */
+const SERVER_EVENT_KINDS = ['chat', 'run', 'task', 'notice', 'changed', 'market_run', 'plugin_ask', 'open_screen'] as const
+const everyKind: Exclude<T.ServerEvent['kind'], (typeof SERVER_EVENT_KINDS)[number]> extends never ? true : never = true
+void everyKind
+
 export function onServerEvent(l: Listener): () => void {
   listeners.add(l)
   if (!wired) {
     wired = true
     if (inTauri) {
       void import('@tauri-apps/api/event').then(({ listen }) => {
-        void listen<T.ServerEvent>('tting-os://event', (ev) => emitLocal(ev.payload))
+        void listen<T.ServerEvent>('tting-task-manager://event', (ev) => emitLocal(ev.payload))
       })
     } else if (liveBrowser) {
       const es = new EventSource('/agent/events')
-      for (const kind of ['chat', 'run', 'task', 'notice', 'changed', 'market_run', 'plugin_ask']) {
+      for (const kind of SERVER_EVENT_KINDS) {
         es.addEventListener(kind, (ev) => emitLocal(JSON.parse((ev as MessageEvent<string>).data) as T.ServerEvent))
       }
     }
@@ -599,7 +656,7 @@ export function onServerEvent(l: Listener): () => void {
   return () => listeners.delete(l)
 }
 
-export async function onShellEvent<P>(name: 'tting-os://watchdog' | 'tting-os://theme' | 'tting-os://route' | 'tting-os://update' | 'tting-os://voice', cb: (p: P) => void): Promise<() => void> {
+export async function onShellEvent<P>(name: 'tting-task-manager://watchdog' | 'tting-task-manager://theme' | 'tting-task-manager://route' | 'tting-task-manager://update' | 'tting-task-manager://voice' | 'tting-task-manager://desk' | 'tting-task-manager://quit', cb: (p: P) => void): Promise<() => void> {
   if (!inTauri) return () => {}
   const { listen } = await import('@tauri-apps/api/event')
   return listen<P>(name, (ev) => cb(ev.payload))
@@ -638,7 +695,7 @@ export async function dropFile(plugin: string, file: File): Promise<T.DroppedFil
   const { invoke } = await import('@tauri-apps/api/core')
   const body = new Uint8Array(await file.arrayBuffer())
   const env = await invoke<Envelope>('plugin_drop_file', body, {
-    headers: { 'x-tting-os-plugin': encodeURIComponent(plugin), 'x-tting-os-name': encodeURIComponent(file.name) },
+    headers: { 'x-tting-task-manager-plugin': encodeURIComponent(plugin), 'x-tting-task-manager-name': encodeURIComponent(file.name) },
   })
   if (!env.ok) throw new CallError(env.error)
   return env.value as T.DroppedFile

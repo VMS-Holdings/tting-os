@@ -14,7 +14,7 @@ const MAX_BYTES: u64 = 10 * 1024 * 1024;
 const KEEP: usize = 5;
 /// whisper.cpp 는 모델을 읽을 때마다 수십 줄을 남긴다.
 const DEFAULT_FILTER: &str = "info,hyper=warn,whisper_rs=warn";
-const FILTER_ENV: &str = "TTING_OS_LOG";
+const FILTER_ENV: &str = "TTING_TASK_MANAGER_LOG";
 
 /// `logs_dir` 가 `None` 이거나 파일을 열 수 없으면 표준 오류에만 쓴다.
 pub fn init_tracing(service: &str, logs_dir: Option<&Path>) {
@@ -91,7 +91,7 @@ impl State {
 
 impl Write for RotatingFile {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let line = tting_os_scrub::scrub(&String::from_utf8_lossy(buf));
+        let line = tting_task_manager_scrub::scrub(&String::from_utf8_lossy(buf));
         let mut s = self.0.lock().expect("log file lock");
         if s.size > 0 && s.size + line.len() as u64 > MAX_BYTES {
             s.rotate()?;

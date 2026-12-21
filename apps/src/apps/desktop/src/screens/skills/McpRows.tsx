@@ -1,5 +1,5 @@
 // CLI 의 MCP 서버 목록(안 쓴 순): 서버 · 에이전트 · 종류 · 설정한 곳 · 사용 빈도 · 토큰 · 많이 쓴 도구.
-import { Badge } from '@tting-os/ui'
+import { Badge } from '@tting-task-manager/ui'
 import type { HubMcp, McpTransport } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'

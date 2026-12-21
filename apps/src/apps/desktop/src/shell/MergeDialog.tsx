@@ -1,5 +1,5 @@
 // 할 일 화면 밖에서 「할 일 합치기」를 누르면 뜨는 창: 할 일을 찾아 둘 이상 고르고 남길 것을 정해 합친다.
-import { Button, Dialog, DialogContent, ErrorLine, Input, Select, SkeletonList } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, ErrorLine, Input, Select, SkeletonList } from '@tting-task-manager/ui'
 import { Search } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'

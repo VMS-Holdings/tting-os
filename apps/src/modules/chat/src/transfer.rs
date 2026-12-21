@@ -5,15 +5,16 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::time::kst_date;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, Transaction, params};
-use tting_os_db::{Json, Ms, Op, RowExt, all, exec, outbox, scalar};
-use tting_os_runtime::Ctx;
-use tting_os_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer, resolve};
+use tting_task_manager_base::time::kst_date;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, Transaction, params};
+use tting_task_manager_db::{Json, Ms, Op, RowExt, all, exec, outbox, scalar};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer, resolve};
 
 use crate::files::{self, File};
 use crate::store::{self, Message, Session};
+use crate::topics::{self, Topic};
 
 const CHATS: i64 = 50;
 const MESSAGES: i64 = 200;
@@ -44,7 +45,11 @@ pub fn page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Pag
                 let s = store::get_in(c, &id)?;
                 let (messages, last) = messages(c, &id, seq, out.room())?;
                 let more = last.is_some();
-                let go_on = out.push(record(s, messages));
+                let topic = match &s.topic_id {
+                    Some(t) => topics::get(c, t)?,
+                    None => None,
+                };
+                let go_on = out.push(record(s, topic, messages));
                 seq = last.unwrap_or(0);
                 if !go_on {
                     return Ok(out.finish(Some(format!("{row}:{seq}"))));
@@ -89,11 +94,13 @@ fn messages(
     }
 }
 
-/// 엔진 세션 id · 폴더 · 기록 파일은 이 컴퓨터의 것이라 내지 않는다.
-fn record(s: Session, messages: Vec<Value>) -> Value {
+/// 엔진 세션 id · 폴더 · 기록 파일은 이 컴퓨터의 것이라 내지 않는다. 주제는 이름으로, 그 배치는 칸에 열려 있던 대화에 실어 낸다.
+fn record(s: Session, topic: Option<Topic>, messages: Vec<Value>) -> Value {
+    let (topic, layout) = topic.map_or((None, None), |t| (Some(t.title), t.layout));
+    let layout = layout.filter(|l| l.to_string().contains(&s.id));
     json!({
         "id": s.id, "kind": s.kind, "title": s.title, "task": s.task_id, "workspace": s.workspace,
-        "project": s.project, "model": s.model, "turns": s.turns, "cost_usd": s.cost_usd,
+        "project": s.project, "topic": topic, "topic_layout": layout, "parent": s.parent_session_id, "role": s.role, "model": s.model, "turns": s.turns, "cost_usd": s.cost_usd,
         "started_at": s.started_at, "last_at": s.last_at, "done_at": s.done_at, "messages": messages,
     })
 }
@@ -106,6 +113,10 @@ struct In {
     task: Option<String>,
     workspace: Option<String>,
     project: Option<String>,
+    topic: Option<String>,
+    topic_layout: Option<Value>,
+    parent: Option<String>,
+    role: Option<String>,
     model: Option<String>,
     turns: Option<i64>,
     cost_usd: Option<f64>,
@@ -162,18 +173,35 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
         .unwrap_or_else(Utc::now);
     let last = s.last_at.or(last_at).unwrap_or(started);
     if ours.is_none() {
+        let topic = match s.topic.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            Some(t) => Some(topics::named(
+                tx,
+                t,
+                s.workspace.as_deref(),
+                s.topic_layout.as_ref(),
+            )?),
+            None => None,
+        };
+        let parent = match &s.parent {
+            Some(p) => Some(resolve(tx, Kind::Chat, p)?),
+            None => None,
+        };
+        let parent = match parent {
+            Some(p) if exists(tx, "chat_sessions", &p)? => Some(p),
+            _ => None,
+        };
         let answers = s.messages.iter().filter(|m| m.role == "assistant").count() as i64;
         exec(
             tx,
-            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, project, workspace, model, started_at, last_at, done_at, turns, cost_usd)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, project, workspace, model, started_at, last_at, done_at, turns, cost_usd, topic_id, parent_session_id, role, reported_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17, CASE WHEN ?16 IS NOT NULL THEN ?11 END)",
             params![
                 id,
                 s.kind.as_deref().unwrap_or("app"),
                 store::new_uuid(),
                 task,
                 kst_date(started),
-                s.title.as_deref().map(tting_os_scrub::scrub),
+                s.title.as_deref().map(tting_task_manager_scrub::scrub),
                 s.project,
                 s.workspace,
                 s.model,
@@ -182,16 +210,19 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
                 s.done_at.map(Ms),
                 s.turns.unwrap_or(answers),
                 s.cost_usd.unwrap_or(0.0),
+                topic,
+                parent,
+                s.role,
             ],
         )?;
     }
     let (mut added, mut differs) = (0, 0);
     for (i, m) in s.messages.iter().enumerate() {
         let seq = m.seq.unwrap_or(i as i64 + 1);
-        let text = m.text.as_deref().map(tting_os_scrub::scrub);
+        let text = m.text.as_deref().map(tting_task_manager_scrub::scrub);
         let have: Option<Message> = store::message(tx, &id, seq)?;
         match have {
-            Some(h) if h.text.as_deref().map(tting_os_scrub::scrub) == text => continue,
+            Some(h) if h.text.as_deref().map(tting_task_manager_scrub::scrub) == text => continue,
             Some(_) if mode != Mode::Overwrite => {
                 differs += 1;
                 continue;
@@ -207,7 +238,7 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
                 m.role,
                 text,
                 Json(if m.meta.is_object() {
-                    tting_os_scrub::scrub_value(&m.meta)
+                    tting_task_manager_scrub::scrub_value(&m.meta)
                 } else {
                     json!({})
                 }),
@@ -318,7 +349,7 @@ pub fn import_file(
     if exists(tx, "files", &id)? {
         return Ok(Outcome::Unchanged);
     }
-    let bytes = tting_os_transfer::content(dir, v)?;
+    let bytes = tting_task_manager_transfer::content(dir, v)?;
     let f = File {
         id,
         name: files::safe_name(s("name").unwrap_or_default()),

@@ -4,12 +4,13 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::ids::new_id;
-use tting_os_base::text::clip_line;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::{Json, Ms, Op, Store, all, db_err, first, outbox};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::ids::new_id;
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::{Json, Ms, Op, Store, all, db_err, first, outbox};
 
+use crate::notices::FROM_PEOPLE;
 use crate::rel::check_rel;
 
 pub const ITEM_COLS: &str = "id, kind, title, body, source, source_id, account, url, status, priority, due, tags, meta, content_hash, created_at, updated_at, done_at, observed_at, invalid_at";
@@ -164,8 +165,8 @@ pub(crate) fn upsert_in(tx: &Transaction<'_>, n: &NewItem) -> AppResult<Upserted
     if n.source_id.is_empty() || n.kind.is_empty() {
         return Err(AppError::invalid("kind and source_id are required"));
     }
-    let title = n.title.as_deref().map(tting_os_scrub::scrub);
-    let body = n.body.as_deref().map(tting_os_scrub::scrub);
+    let title = n.title.as_deref().map(tting_task_manager_scrub::scrub);
+    let body = n.body.as_deref().map(tting_task_manager_scrub::scrub);
     let hash = sha256_hex(format!(
         "{}\u{1}{}",
         title.as_deref().unwrap_or(""),
@@ -175,7 +176,7 @@ pub(crate) fn upsert_in(tx: &Transaction<'_>, n: &NewItem) -> AppResult<Upserted
     let meta = if n.meta.is_null() {
         json!({})
     } else {
-        tting_os_scrub::scrub_value(&n.meta)
+        tting_task_manager_scrub::scrub_value(&n.meta)
     };
     let prev = one_item(
         tx,
@@ -382,6 +383,9 @@ fn set_status_in(tx: &Transaction<'_>, id: &str, status: &str) -> AppResult<()> 
     outbox(tx, ITEMS_TABLE, id, Op::Upsert)
 }
 
+/// 원문을 모델에 보내 요약하지 않는 소스. 사적인 대화라 할 일 판정(Task MCP)을 켠 때만 모델이 읽는다.
+const NOT_ENRICHED: [&str; 2] = ["kakaotalk", "teams"];
+
 /// 보강 대기 원문 (meta.summary 없음).
 pub async fn pending_enrich(store: &Store, kinds: &[&str], limit: i64) -> AppResult<Vec<Item>> {
     let kinds = Json(kinds.iter().map(|s| s.to_string()).collect::<Vec<_>>());
@@ -391,9 +395,11 @@ pub async fn pending_enrich(store: &Store, kinds: &[&str], limit: i64) -> AppRes
                 c,
                 &format!(
                     "SELECT {ITEM_COLS} FROM items WHERE kind IN (SELECT value FROM json_each(?1))
-                       AND json_type(meta, '$.summary') IS NULL AND invalid_at IS NULL ORDER BY seq LIMIT ?2"
+                       AND json_type(meta, '$.summary') IS NULL AND invalid_at IS NULL 
+                       AND source NOT IN (SELECT value FROM json_each(?3))
+                     ORDER BY seq LIMIT ?2"
                 ),
-                params![kinds, limit],
+                params![kinds, limit, Json(&NOT_ENRICHED)],
             )
         })
         .await
@@ -462,7 +468,10 @@ pub async fn insert_activity(
             "activities before collect_from({from}) are skipped"
         )));
     }
-    let payload = a.payload.as_ref().map(tting_os_scrub::scrub_value);
+    let payload = a
+        .payload
+        .as_ref()
+        .map(tting_task_manager_scrub::scrub_value);
     store
         .write(move |tx| {
             let n = tx
@@ -559,7 +568,7 @@ pub(crate) fn add_link_in(
             changed = true;
         }
     }
-    let ev = evidence.map(tting_os_scrub::scrub);
+    let ev = evidence.map(tting_task_manager_scrub::scrub);
     let n = tx
         .execute(
             "INSERT INTO links (src, dst, rel, origin, evidence, observed_at) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT DO NOTHING",
@@ -718,13 +727,16 @@ pub(crate) fn identities_in(c: &Connection, person_id: &str) -> rusqlite::Result
 }
 
 /// config.yml `people` 명부를 사람 노드 + 확정 매핑으로 넣는다. 명부에서 지우거나 바꾼 id 의 매핑은 뺀다.
-pub async fn seed_roster(store: &Store, people: &[tting_os_config::Person]) -> AppResult<usize> {
+pub async fn seed_roster(
+    store: &Store,
+    people: &[tting_task_manager_config::Person],
+) -> AppResult<usize> {
     let people = people.to_vec();
     store
         .write(move |tx| {
             for p in &people {
                 let item = upsert_in(tx, &person_item(&p.handle, p.name.as_deref(), p.me))?.item;
-                let ids: Vec<(&str, &str)> = tting_os_config::PERSON_ID_FIELDS
+                let ids: Vec<(&str, &str)> = tting_task_manager_config::PERSON_ID_FIELDS
                     .iter()
                     .filter_map(|f| Some((*f, p.id(f).filter(|v| !v.is_empty())?)))
                     .collect();
@@ -898,7 +910,7 @@ pub async fn open_asks(store: &Store, person_id: Option<&str>, limit: i64) -> Ap
         .await
 }
 
-/// `account` 로 `me` 에게 온 글: 나를 부른 메시지 · 사람이 보낸 메일. 최근 것부터.
+/// `account` 로 `me` 에게 온 글: 나를 부른 메시지 · 사람이 보낸 메일 · Notion 알림 메일. 최근 것부터.
 /// `keep` 에 든 `source_id` 는 오래됐어도 낸다.
 pub async fn calls_to(
     store: &Store,
@@ -917,7 +929,7 @@ pub async fn calls_to(
                 &format!(
                     "SELECT {ITEM_COLS} FROM items
                      WHERE account = ?1 AND invalid_at IS NULL AND kind IN ('message', 'mail')
-                       AND COALESCE(json_extract(meta, '$.automated'), 0) = 0
+                       AND {FROM_PEOPLE}
                        AND json_extract(meta, '$.sent') IS NULL
                        AND NOT EXISTS (SELECT 1 FROM links WHERE src = items.id AND rel = 'from' AND dst = ?2)
                        AND (kind = 'mail' OR EXISTS (SELECT 1 FROM links WHERE src = items.id AND rel = 'mentions' AND dst = ?2))
@@ -934,7 +946,7 @@ pub async fn calls_to(
 /// 자동 닫기 (스레드 재판정). Today Done 에서 다시 열 수 있게 meta.auto_closed 를 남긴다.
 pub async fn close_ask(store: &Store, id: &str, reason: &str, auto: bool) -> AppResult<()> {
     let id = id.to_string();
-    let patch = json!({"auto_closed": auto, "close_reason": tting_os_scrub::scrub(reason), "closed_at": Utc::now()});
+    let patch = json!({"auto_closed": auto, "close_reason": tting_task_manager_scrub::scrub(reason), "closed_at": Utc::now()});
     store
         .write(move |tx| {
             set_status_in(tx, &id, "done")?;

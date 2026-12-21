@@ -378,6 +378,7 @@ checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
  "axum-macros",
+ "base64 0.22.1",
  "bytes",
  "form_urlencoded",
  "futures-util",
@@ -396,8 +397,10 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "serde_urlencoded",
+ "sha1",
  "sync_wrapper",
  "tokio",
+ "tokio-tungstenite",
  "tower",
  "tower-layer",
  "tower-service",
@@ -1390,6 +1393,12 @@ name = "dasp_sample"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
+
+[[package]]
+name = "data-encoding"
+version = "2.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
 name = "datasketches"
@@ -2545,7 +2554,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
- "webpki-roots",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -3759,6 +3768,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-application-services"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69282c2b5bc58fba07cb9de2113619532eb551e98efe3d8d695509ef45fbd53b"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-audio-toolbox"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3861,6 +3881,7 @@ checksum = "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807"
 dependencies = [
  "bitflags 2.13.2",
  "dispatch2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-io-surface",
@@ -4812,7 +4833,7 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams 0.4.2",
  "web-sys",
- "webpki-roots",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
@@ -5597,6 +5618,12 @@ dependencies = [
  "objc2-service-management",
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "snap"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "199905e6153d6405f9728fe44daace35f8f837bbf830bb6e85fbd5828709a886"
 
 [[package]]
 name = "socket2"
@@ -6580,6 +6607,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokio-tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+dependencies = [
+ "futures-util",
+ "log",
+ "rustls",
+ "rustls-pki-types",
+ "tokio",
+ "tokio-rustls",
+ "tungstenite",
+ "webpki-roots 0.26.11",
+]
+
+[[package]]
 name = "tokio-util"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6778,7 +6821,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
-name = "tting-os-accounts"
+name = "tting-task-manager-accounts"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -6797,24 +6840,26 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-feed",
- "tting-os-i18n",
- "tting-os-mail",
- "tting-os-mcp",
- "tting-os-platform",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-feed",
+ "tting-task-manager-i18n",
+ "tting-task-manager-kakaotalk",
+ "tting-task-manager-mail",
+ "tting-task-manager-mcp",
+ "tting-task-manager-platform",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-teams",
+ "tting-task-manager-testkit",
  "url",
 ]
 
 [[package]]
-name = "tting-os-app"
+name = "tting-task-manager-app"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -6826,23 +6871,23 @@ dependencies = [
  "serde_yaml",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-index",
- "tting-os-mcp",
- "tting-os-note",
- "tting-os-outputs",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-testkit",
- "tting-os-transfer",
- "tting-os-vault",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-index",
+ "tting-task-manager-mcp",
+ "tting-task-manager-note",
+ "tting-task-manager-outputs",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
+ "tting-task-manager-transfer",
+ "tting-task-manager-vault",
 ]
 
 [[package]]
-name = "tting-os-app-server"
+name = "tting-task-manager-app-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -6852,43 +6897,49 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-app",
- "tting-os-assistant",
- "tting-os-base",
- "tting-os-calendar",
- "tting-os-chat",
- "tting-os-config",
- "tting-os-connect",
- "tting-os-db",
- "tting-os-doctor",
- "tting-os-eval",
- "tting-os-exchange",
- "tting-os-i18n",
- "tting-os-index",
- "tting-os-knowledge",
- "tting-os-lab",
- "tting-os-market",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-note",
- "tting-os-outputs",
- "tting-os-platform",
- "tting-os-plugins",
- "tting-os-runs",
- "tting-os-runtime",
- "tting-os-server-kit",
- "tting-os-settings",
- "tting-os-skillhub",
- "tting-os-task-mcp",
- "tting-os-testkit",
- "tting-os-tting",
- "tting-os-vault",
- "tting-os-watch",
+ "tting-task-manager-accounts",
+ "tting-task-manager-app",
+ "tting-task-manager-assistant",
+ "tting-task-manager-base",
+ "tting-task-manager-calendar",
+ "tting-task-manager-chat",
+ "tting-task-manager-collect",
+ "tting-task-manager-config",
+ "tting-task-manager-connect",
+ "tting-task-manager-db",
+ "tting-task-manager-doctor",
+ "tting-task-manager-enrich",
+ "tting-task-manager-eval",
+ "tting-task-manager-exchange",
+ "tting-task-manager-i18n",
+ "tting-task-manager-index",
+ "tting-task-manager-knowledge",
+ "tting-task-manager-lab",
+ "tting-task-manager-market",
+ "tting-task-manager-mcp",
+ "tting-task-manager-model",
+ "tting-task-manager-note",
+ "tting-task-manager-outputs",
+ "tting-task-manager-platform",
+ "tting-task-manager-plugins",
+ "tting-task-manager-remote",
+ "tting-task-manager-runs",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-settings",
+ "tting-task-manager-skillhub",
+ "tting-task-manager-slack",
+ "tting-task-manager-store",
+ "tting-task-manager-task-mcp",
+ "tting-task-manager-testkit",
+ "tting-task-manager-tting",
+ "tting-task-manager-usage",
+ "tting-task-manager-vault",
+ "tting-task-manager-watch",
 ]
 
 [[package]]
-name = "tting-os-assistant"
+name = "tting-task-manager-assistant"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -6900,19 +6951,19 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-chat",
- "tting-os-db",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-runtime",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-chat",
+ "tting-task-manager-db",
+ "tting-task-manager-mcp",
+ "tting-task-manager-model",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-testkit",
 ]
 
 [[package]]
-name = "tting-os-base"
+name = "tting-task-manager-base"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -6926,7 +6977,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tting-os-calendar"
+name = "tting-task-manager-calendar"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -6941,28 +6992,27 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-base",
- "tting-os-config",
- "tting-os-feed",
- "tting-os-mcp",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-testkit",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-feed",
+ "tting-task-manager-mcp",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
  "ulid",
  "url",
 ]
 
 [[package]]
-name = "tting-os-chat"
+name = "tting-task-manager-chat"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
  "chrono",
- "dirs 6.0.0",
  "imagesize",
  "proptest",
  "regex",
@@ -6972,27 +7022,28 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-base",
- "tting-os-chat",
- "tting-os-config",
- "tting-os-db",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-platform",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-testkit",
- "tting-os-transfer",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-chat",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-mcp",
+ "tting-task-manager-model",
+ "tting-task-manager-platform",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-slack",
+ "tting-task-manager-testkit",
+ "tting-task-manager-transfer",
  "ulid",
  "walkdir",
 ]
 
 [[package]]
-name = "tting-os-cli"
+name = "tting-task-manager-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -7003,51 +7054,55 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "tting-os-accounts",
- "tting-os-base",
- "tting-os-config",
- "tting-os-i18n",
- "tting-os-mcp",
- "tting-os-platform",
- "tting-os-plugins",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-skillhub",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-i18n",
+ "tting-task-manager-mcp",
+ "tting-task-manager-platform",
+ "tting-task-manager-plugins",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skillhub",
 ]
 
 [[package]]
-name = "tting-os-collect"
+name = "tting-task-manager-collect"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "futures",
  "regex",
  "serde",
  "serde_json",
  "serde_yaml",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-base",
- "tting-os-calendar",
- "tting-os-collect",
- "tting-os-config",
- "tting-os-db",
- "tting-os-feed",
- "tting-os-mail",
- "tting-os-mcp",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-store",
- "tting-os-testkit",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-calendar",
+ "tting-task-manager-collect",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-feed",
+ "tting-task-manager-kakaotalk",
+ "tting-task-manager-mail",
+ "tting-task-manager-mcp",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-slack",
+ "tting-task-manager-store",
+ "tting-task-manager-teams",
+ "tting-task-manager-testkit",
  "url",
 ]
 
 [[package]]
-name = "tting-os-config"
+name = "tting-task-manager-config"
 version = "0.1.0"
 dependencies = [
  "proptest",
@@ -7055,35 +7110,37 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "tempfile",
- "tting-os-base",
- "tting-os-platform",
- "tting-os-scrub",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
+ "tting-task-manager-scrub",
 ]
 
 [[package]]
-name = "tting-os-connect"
+name = "tting-task-manager-connect"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "reqwest 0.12.28",
  "serde_json",
  "tempfile",
  "tokio",
- "tting-os-app",
- "tting-os-base",
- "tting-os-chat",
- "tting-os-config",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-platform",
- "tting-os-runs",
- "tting-os-runtime",
- "tting-os-server-kit",
- "tting-os-testkit",
+ "tting-task-manager-app",
+ "tting-task-manager-base",
+ "tting-task-manager-chat",
+ "tting-task-manager-config",
+ "tting-task-manager-mcp",
+ "tting-task-manager-model",
+ "tting-task-manager-platform",
+ "tting-task-manager-runs",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-testkit",
 ]
 
 [[package]]
-name = "tting-os-db"
+name = "tting-task-manager-db"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -7093,14 +7150,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
 ]
 
 [[package]]
-name = "tting-os-desktop"
+name = "tting-task-manager-desktop"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "futures",
  "reqwest 0.12.28",
  "serde",
@@ -7116,17 +7174,17 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-i18n",
- "tting-os-platform",
- "tting-os-server-kit",
- "tting-os-voice",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-i18n",
+ "tting-task-manager-platform",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-voice",
  "url",
 ]
 
 [[package]]
-name = "tting-os-doctor"
+name = "tting-task-manager-doctor"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -7136,22 +7194,22 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-knowledge",
- "tting-os-outputs",
- "tting-os-platform",
- "tting-os-plugins",
- "tting-os-runs",
- "tting-os-runtime",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-knowledge",
+ "tting-task-manager-outputs",
+ "tting-task-manager-platform",
+ "tting-task-manager-plugins",
+ "tting-task-manager-runs",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-testkit",
 ]
 
 [[package]]
-name = "tting-os-enrich"
+name = "tting-task-manager-enrich"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7162,22 +7220,22 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-store",
- "tting-os-testkit",
- "tting-os-vault",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-mcp",
+ "tting-task-manager-model",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-store",
+ "tting-task-manager-testkit",
+ "tting-task-manager-vault",
 ]
 
 [[package]]
-name = "tting-os-eval"
+name = "tting-task-manager-eval"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -7185,17 +7243,17 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "tokio",
- "tting-os-base",
- "tting-os-index",
- "tting-os-knowledge",
- "tting-os-runtime",
- "tting-os-search",
- "tting-os-server-kit",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-index",
+ "tting-task-manager-knowledge",
+ "tting-task-manager-runtime",
+ "tting-task-manager-search",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
 ]
 
 [[package]]
-name = "tting-os-exchange"
+name = "tting-task-manager-exchange"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -7208,39 +7266,39 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-app",
- "tting-os-base",
- "tting-os-chat",
- "tting-os-config",
- "tting-os-db",
- "tting-os-index",
- "tting-os-knowledge",
- "tting-os-mcp",
- "tting-os-note",
- "tting-os-runs",
- "tting-os-runtime",
- "tting-os-server-kit",
- "tting-os-store",
- "tting-os-testkit",
- "tting-os-transfer",
- "tting-os-vault",
+ "tting-task-manager-app",
+ "tting-task-manager-base",
+ "tting-task-manager-chat",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-index",
+ "tting-task-manager-knowledge",
+ "tting-task-manager-mcp",
+ "tting-task-manager-note",
+ "tting-task-manager-runs",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-store",
+ "tting-task-manager-testkit",
+ "tting-task-manager-transfer",
+ "tting-task-manager-vault",
 ]
 
 [[package]]
-name = "tting-os-feed"
+name = "tting-task-manager-feed"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
  "reqwest 0.12.28",
  "tokio",
- "tting-os-base",
- "tting-os-secrets",
+ "tting-task-manager-base",
+ "tting-task-manager-secrets",
  "url",
 ]
 
 [[package]]
-name = "tting-os-i18n"
+name = "tting-task-manager-i18n"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -7248,7 +7306,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tting-os-index"
+name = "tting-task-manager-index"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7264,17 +7322,33 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-index",
- "tting-os-note",
- "tting-os-runtime",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-index",
+ "tting-task-manager-note",
+ "tting-task-manager-runtime",
  "usearch",
 ]
 
 [[package]]
-name = "tting-os-knowledge"
+name = "tting-task-manager-kakaotalk"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "plist",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tting-task-manager-base",
+ "tting-task-manager-db",
+ "tting-task-manager-platform",
+]
+
+[[package]]
+name = "tting-task-manager-knowledge"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7289,28 +7363,28 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-app",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-index",
- "tting-os-knowledge",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-search",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-testkit",
- "tting-os-transfer",
- "tting-os-vault",
+ "tting-task-manager-app",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-index",
+ "tting-task-manager-knowledge",
+ "tting-task-manager-mcp",
+ "tting-task-manager-model",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-search",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-testkit",
+ "tting-task-manager-transfer",
+ "tting-task-manager-vault",
  "walkdir",
 ]
 
 [[package]]
-name = "tting-os-lab"
+name = "tting-task-manager-lab"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7321,19 +7395,19 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-model",
- "tting-os-runtime",
- "tting-os-server-kit",
- "tting-os-skillhub",
- "tting-os-skills",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-model",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skillhub",
+ "tting-task-manager-skills",
+ "tting-task-manager-testkit",
 ]
 
 [[package]]
-name = "tting-os-mail"
+name = "tting-task-manager-mail"
 version = "0.1.0"
 dependencies = [
  "async-imap",
@@ -7347,12 +7421,12 @@ dependencies = [
  "serde",
  "tokio",
  "tokio-rustls",
- "tting-os-base",
- "webpki-roots",
+ "tting-task-manager-base",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]
-name = "tting-os-market"
+name = "tting-task-manager-market"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -7363,21 +7437,21 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-market",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-testkit",
- "tting-os-tting",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-market",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
+ "tting-task-manager-tting",
  "url",
 ]
 
 [[package]]
-name = "tting-os-mcp"
+name = "tting-task-manager-mcp"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7387,34 +7461,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "tting-os-base",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-skills",
+ "tting-task-manager-base",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
 ]
 
 [[package]]
-name = "tting-os-memory-server"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "tokio",
- "tracing",
- "tting-os-accounts",
- "tting-os-collect",
- "tting-os-config",
- "tting-os-enrich",
- "tting-os-index",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-runtime",
- "tting-os-server-kit",
- "tting-os-store",
-]
-
-[[package]]
-name = "tting-os-model"
+name = "tting-task-manager-model"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7423,14 +7477,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "tting-os-base",
- "tting-os-config",
- "tting-os-platform",
- "tting-os-scrub",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-platform",
+ "tting-task-manager-scrub",
 ]
 
 [[package]]
-name = "tting-os-note"
+name = "tting-task-manager-note"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
@@ -7441,18 +7495,18 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-db",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-testkit",
- "tting-os-transfer",
- "tting-os-vault",
+ "tting-task-manager-base",
+ "tting-task-manager-db",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
+ "tting-task-manager-transfer",
+ "tting-task-manager-vault",
 ]
 
 [[package]]
-name = "tting-os-outputs"
+name = "tting-task-manager-outputs"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -7465,22 +7519,25 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-mail",
- "tting-os-mcp",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-testkit",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-kakaotalk",
+ "tting-task-manager-mail",
+ "tting-task-manager-mcp",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-slack",
+ "tting-task-manager-teams",
+ "tting-task-manager-testkit",
  "walkdir",
 ]
 
 [[package]]
-name = "tting-os-platform"
+name = "tting-task-manager-platform"
 version = "0.1.0"
 dependencies = [
  "block2",
@@ -7488,21 +7545,26 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-app-kit",
+ "objc2-application-services",
  "objc2-av-foundation",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
  "open",
  "portable-pty",
+ "serde",
  "serde_json",
  "sys-locale",
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
+ "tting-task-manager-base",
  "url",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
-name = "tting-os-plugins"
+name = "tting-task-manager-plugins"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -7526,23 +7588,49 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
- "tting-os-accounts",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-i18n",
- "tting-os-model",
- "tting-os-platform",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-testkit",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-i18n",
+ "tting-task-manager-model",
+ "tting-task-manager-platform",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
  "ulid",
 ]
 
 [[package]]
-name = "tting-os-runs"
+name = "tting-task-manager-remote"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "futures",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "tting-task-manager-accounts",
+ "tting-task-manager-app",
+ "tting-task-manager-base",
+ "tting-task-manager-mcp",
+ "tting-task-manager-platform",
+ "tting-task-manager-remote",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-settings",
+ "tting-task-manager-testkit",
+ "tting-task-manager-tting",
+ "url",
+]
+
+[[package]]
+name = "tting-task-manager-runs"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7554,27 +7642,28 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-app",
- "tting-os-base",
- "tting-os-chat",
- "tting-os-config",
- "tting-os-db",
- "tting-os-knowledge",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-outputs",
- "tting-os-platform",
- "tting-os-runs",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-testkit",
- "tting-os-transfer",
+ "tting-task-manager-app",
+ "tting-task-manager-base",
+ "tting-task-manager-chat",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-knowledge",
+ "tting-task-manager-mcp",
+ "tting-task-manager-model",
+ "tting-task-manager-outputs",
+ "tting-task-manager-platform",
+ "tting-task-manager-runs",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-slack",
+ "tting-task-manager-testkit",
+ "tting-task-manager-transfer",
 ]
 
 [[package]]
-name = "tting-os-runtime"
+name = "tting-task-manager-runtime"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -7582,27 +7671,27 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-i18n",
- "tting-os-platform",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-skills",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-i18n",
+ "tting-task-manager-platform",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
 ]
 
 [[package]]
-name = "tting-os-scrub"
+name = "tting-task-manager-scrub"
 version = "0.1.0"
 dependencies = [
  "regex",
  "serde_json",
- "tting-os-base",
+ "tting-task-manager-base",
 ]
 
 [[package]]
-name = "tting-os-search"
+name = "tting-task-manager-search"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -7611,14 +7700,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "tting-os-base",
- "tting-os-db",
- "tting-os-index",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-db",
+ "tting-task-manager-index",
+ "tting-task-manager-testkit",
 ]
 
 [[package]]
-name = "tting-os-secrets"
+name = "tting-task-manager-secrets"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7631,14 +7720,14 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-platform",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
  "ulid",
  "zeroize",
 ]
 
 [[package]]
-name = "tting-os-server-kit"
+name = "tting-task-manager-server-kit"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -7651,38 +7740,37 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "tting-os-base",
- "tting-os-platform",
- "tting-os-scrub",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
+ "tting-task-manager-scrub",
 ]
 
 [[package]]
-name = "tting-os-settings"
+name = "tting-task-manager-settings"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
  "tokio",
- "tting-os-base",
- "tting-os-config",
- "tting-os-i18n",
- "tting-os-platform",
- "tting-os-runtime",
- "tting-os-secrets",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-i18n",
+ "tting-task-manager-platform",
+ "tting-task-manager-runtime",
+ "tting-task-manager-secrets",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-testkit",
  "url",
 ]
 
 [[package]]
-name = "tting-os-skillhub"
+name = "tting-task-manager-skillhub"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "dirs 6.0.0",
  "futures",
  "hex",
  "memchr",
@@ -7696,32 +7784,51 @@ dependencies = [
  "tokio",
  "toml",
  "tracing",
- "tting-os-base",
- "tting-os-db",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-platform",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-db",
+ "tting-task-manager-mcp",
+ "tting-task-manager-model",
+ "tting-task-manager-platform",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
  "url",
  "walkdir",
 ]
 
 [[package]]
-name = "tting-os-skills"
+name = "tting-task-manager-skills"
 version = "0.1.0"
 dependencies = [
  "serde",
  "tempfile",
  "tracing",
- "tting-os-base",
+ "tting-task-manager-base",
  "walkdir",
 ]
 
 [[package]]
-name = "tting-os-store"
+name = "tting-task-manager-slack"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-mcp",
+ "tting-task-manager-runtime",
+ "url",
+]
+
+[[package]]
+name = "tting-task-manager-store"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -7730,20 +7837,20 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-index",
- "tting-os-mcp",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-testkit",
- "tting-os-transfer",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-index",
+ "tting-task-manager-mcp",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
+ "tting-task-manager-transfer",
 ]
 
 [[package]]
-name = "tting-os-task-mcp"
+name = "tting-task-manager-task-mcp"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7753,35 +7860,52 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-app",
- "tting-os-base",
- "tting-os-collect",
- "tting-os-config",
- "tting-os-db",
- "tting-os-model",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-testkit",
+ "tting-task-manager-accounts",
+ "tting-task-manager-app",
+ "tting-task-manager-base",
+ "tting-task-manager-collect",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-model",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-testkit",
 ]
 
 [[package]]
-name = "tting-os-testkit"
+name = "tting-task-manager-teams"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "serde",
+ "serde_json",
+ "snap",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
+ "url",
+]
+
+[[package]]
+name = "tting-task-manager-testkit"
 version = "0.1.0"
 dependencies = [
  "axum",
  "serde_json",
  "tempfile",
  "tokio",
- "tting-os-config",
- "tting-os-db",
- "tting-os-runtime",
+ "tting-task-manager-config",
+ "tting-task-manager-db",
+ "tting-task-manager-runtime",
 ]
 
 [[package]]
-name = "tting-os-transfer"
+name = "tting-task-manager-transfer"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
@@ -7789,13 +7913,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "tting-os-base",
- "tting-os-db",
- "tting-os-scrub",
+ "tting-task-manager-base",
+ "tting-task-manager-db",
+ "tting-task-manager-scrub",
 ]
 
 [[package]]
-name = "tting-os-tting"
+name = "tting-task-manager-tting"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7805,21 +7929,41 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-app",
- "tting-os-base",
- "tting-os-config",
- "tting-os-mcp",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-testkit",
- "tting-os-tting",
+ "tting-task-manager-accounts",
+ "tting-task-manager-app",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-mcp",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
+ "tting-task-manager-tting",
  "url",
 ]
 
 [[package]]
-name = "tting-os-vault"
+name = "tting-task-manager-usage"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-settings",
+ "tting-task-manager-testkit",
+ "tting-task-manager-usage",
+]
+
+[[package]]
+name = "tting-task-manager-vault"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -7831,18 +7975,18 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-testkit",
- "tting-os-transfer",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-testkit",
+ "tting-task-manager-transfer",
  "walkdir",
 ]
 
 [[package]]
-name = "tting-os-voice"
+name = "tting-task-manager-voice"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -7856,14 +8000,14 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tting-os-base",
- "tting-os-platform",
- "tting-os-testkit",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
+ "tting-task-manager-testkit",
  "whisper-rs",
 ]
 
 [[package]]
-name = "tting-os-watch"
+name = "tting-task-manager-watch"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -7876,17 +8020,35 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
- "tting-os-accounts",
- "tting-os-app",
- "tting-os-base",
- "tting-os-collect",
- "tting-os-db",
- "tting-os-model",
- "tting-os-runtime",
- "tting-os-scrub",
- "tting-os-server-kit",
- "tting-os-skills",
- "tting-os-testkit",
+ "tting-task-manager-accounts",
+ "tting-task-manager-app",
+ "tting-task-manager-base",
+ "tting-task-manager-collect",
+ "tting-task-manager-db",
+ "tting-task-manager-model",
+ "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
+ "tting-task-manager-testkit",
+]
+
+[[package]]
+name = "tungstenite"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.9.5",
+ "rustls",
+ "rustls-pki-types",
+ "sha1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -8335,6 +8497,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "293198dcebfb821155b5092ab94b5a82ff180eddd7241df3bd6e66a4ffd1a585"
 dependencies = [
  "rustls-pki-types",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "0.26.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
+dependencies = [
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

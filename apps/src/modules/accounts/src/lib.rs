@@ -4,15 +4,18 @@
 pub mod client;
 pub mod clients;
 mod device;
+pub use device::install_id;
 pub mod discover;
 pub mod flow;
 pub mod gh;
+pub mod local;
 pub mod login;
 pub mod migrate;
 pub mod names;
 pub mod oauth;
 pub mod providers;
 pub mod refresher;
+pub mod slack;
 pub mod store;
 mod tools;
 
@@ -24,29 +27,30 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, EditOp};
-use tting_os_feed::{Feeds, LiveFeeds};
-use tting_os_i18n::Vars;
-use tting_os_mail::smtp::Smtp;
-use tting_os_mcp::{Http, LiveHttp};
-use tting_os_runtime::Ctx;
-use tting_os_secrets::SecretString;
-use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, EditOp};
+use tting_task_manager_feed::{Feeds, LiveFeeds};
+use tting_task_manager_i18n::Vars;
+use tting_task_manager_mail::smtp::Smtp;
+use tting_task_manager_mcp::{Http, LiveHttp};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_secrets::SecretString;
+use tting_task_manager_server_kit::{NoArgs, NoticeLevel, Rpc};
 
 pub use tools::tools;
 
 use crate::clients::{ClientCache, MemoryClientCache, SqliteClientCache};
-use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
+use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, PendingLogin, Request, Target};
 use crate::providers::{
     Auth, Blocked, CUSTOM, CUSTOM_NAME_KEY, Cap, Kind, Method, PROVIDERS, Step, Transport,
 };
 use crate::refresher::{Deps, Issued, Refresher};
 use crate::store::Owner;
 
-const KICK_TIMEOUT: Duration = Duration::from_secs(5);
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
 
 /// 단일 갱신자가 프로세스에 하나여야 해서 Ctx 마다가 아니라 프로세스에 하나 둔다.
@@ -86,7 +90,7 @@ fn env(ctx: &Ctx) -> Env {
         http: ACCOUNTS.http.clone(),
         secrets: ctx.secrets.clone(),
         clients: client_cache(ctx),
-        mailbox: Arc::new(tting_os_mail::LiveMailbox),
+        mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: feeds(),
         gh: gh::installed(),
         cimd_url: flow::CIMD_URL.into(),
@@ -102,17 +106,12 @@ fn reauth_subject(account: &str) -> String {
 fn notify_reauth(ctx: &Ctx) -> impl Fn(&str) + Send + Sync + '_ {
     move |account: &str| {
         ctx.events.changed("accounts");
-        let route = if account == providers::TTING {
-            json!({"screen": "settings", "tab": "account"})
-        } else {
-            settings_route()
-        };
         ctx.events.notice_about(
             &reauth_subject(account),
             NoticeLevel::Warn,
             "server.notice.account_needs_reauth",
             json!({"account": account}),
-            Some(route),
+            Some(settings_route(account)),
         );
     }
 }
@@ -210,6 +209,8 @@ struct ConnectArgs {
     secret: Option<String>,
     server: Option<String>,
     send_server: Option<String>,
+    /// 사용자가 등록한 앱의 Client ID. 다시 이을 때 비우면 쓰던 것
+    client_id: Option<String>,
     #[serde(flatten)]
     req: Request,
 }
@@ -224,6 +225,12 @@ struct CustomArgs {
 #[derive(Debug, Deserialize)]
 struct ConnectionArgs {
     connection: String,
+}
+
+/// 브라우저에서 기다리는 로그인 하나. `id` 는 `accounts.list` 의 `logins` · `tting.status` 의 `login` 이 준다.
+#[derive(Debug, Deserialize)]
+struct PendingArgs {
+    id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -256,8 +263,20 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(catalog())
     });
     r.handle(&ctx, "accounts.list", |c, _: NoArgs| async move {
-        Ok(json!({"items": list(&c).await?}))
+        // tting 로그인은 연결이 아니다. 그 대기는 `tting.status` 가 싣는다
+        let logins = logins()
+            .into_iter()
+            .filter(|l| l.provider != providers::TTING);
+        Ok(json!({"items": list(&c).await?, "logins": logins.collect::<Vec<_>>()}))
     });
+    r.handle(&ctx, "accounts.login_url", |_, a: PendingArgs| async move {
+        Ok(json!({"url": ACCOUNTS.flows.url(&a.id)?}))
+    });
+    r.handle(
+        &ctx,
+        "accounts.login_cancel",
+        |c, a: PendingArgs| async move { Ok(json!({"canceled": cancel_login(&c, &a.id)})) },
+    );
     r.handle(&ctx, "accounts.connect", |c, a: ConnectArgs| async move {
         connect(&c, a).await
     });
@@ -275,6 +294,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "accounts.set_write", |c, a: WriteArgs| async move {
         set_write(&c, &a.account, a.enabled).await
     });
+    local::rpc(&ctx, &mut r);
     r
 }
 
@@ -283,6 +303,17 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
     let setup = p.setup(a.setup.as_deref())?;
     if setup.oauth().is_some() {
         return begin(ctx, Target::builtin(p)?, a.req).await;
+    }
+    if setup.id == providers::OWN_APP {
+        let typed = a.client_id.as_deref().filter(|c| !c.trim().is_empty());
+        let id = match (typed, &a.req.connection) {
+            (None, Some(key)) => own_client(ctx, key).await?,
+            (typed, _) => slack::client_id(typed.unwrap_or_default())?,
+        };
+        return begin(ctx, Target::slack(id)?, a.req).await;
+    }
+    if setup.id == providers::LOCAL_APP {
+        return local::connect(ctx, p, setup, &a.req).await;
     }
     let args = login::LoginArgs {
         username: a.username,
@@ -293,20 +324,25 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
         connection: a.req.connection,
         name: a.req.name,
         note: a.req.note,
+        start: a.req.start,
     };
     let saved = login::save(&env(ctx), p, setup, args).await?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
     tracing::info!(provider = p.id, connection = %saved.connection, "login saved");
-    for src in saved.sources {
-        tokio::spawn(collect_now(ctx.clone(), src));
-    }
+    first_read(ctx, &saved.sources, &saved.accounts);
     Ok(Outcome::Saved {
         connection: saved.connection,
         accounts: saved.accounts,
         identity: saved.identity.label,
         renewed: saved.renewed,
     })
+}
+
+/// 이 연결을 처음 이을 때 쓴 Client ID.
+async fn own_client(ctx: &Ctx, key: &str) -> AppResult<String> {
+    let b = store::load_bundle(ctx.secrets.as_ref(), &Owner::connection(key)).await?;
+    slack::client_id(&b.map(|b| b.client_id).unwrap_or_default())
 }
 
 fn rename(ctx: &Arc<Ctx>, a: RenameArgs) -> AppResult<Value> {
@@ -324,7 +360,7 @@ fn rename(ctx: &Arc<Ctx>, a: RenameArgs) -> AppResult<Value> {
             None => EditOp::delete(&path),
         });
     }
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
     Ok(json!({"connection": a.connection, "name": name}))
@@ -345,7 +381,7 @@ pub async fn boot(ctx: &Arc<Ctx>) {
         if ops.is_empty() {
             return Ok(());
         }
-        tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+        tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
         ctx.reload_config()
     });
     if let Err(e) = moved {
@@ -361,7 +397,7 @@ async fn merge_duplicates(ctx: &Arc<Ctx>) -> AppResult<()> {
     if gone.is_empty() {
         return Ok(());
     }
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     for key in &gone {
         store::delete_secrets(ctx.secrets.as_ref(), &Owner::connection(key)).await?;
@@ -392,7 +428,7 @@ pub fn router(ctx: Arc<Ctx>) -> Router {
 }
 
 pub fn spawn_loops(ctx: Arc<Ctx>) {
-    tting_os_runtime::every("accounts.refresh", REFRESH_EVERY, move || {
+    tting_task_manager_runtime::every("accounts.refresh", REFRESH_EVERY, move || {
         let ctx = ctx.clone();
         async move {
             let on_reauth = notify_reauth(&ctx);
@@ -421,34 +457,59 @@ fn owners(cfg: &Config) -> Vec<Owner> {
 
 pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Outcome> {
     let e = env(ctx);
+    let provider = target.provider.clone();
     let (out, gh) = ACCOUNTS.flows.begin(&e, target, req).await?;
+    if matches!(out, Outcome::Browser { .. }) {
+        // 화면이 기다리는 로그인을 다시 읽는다
+        ctx.events.changed("accounts");
+    }
     if let Some(w) = gh {
         let ctx = ctx.clone();
         tokio::spawn(async move {
             let res = gh::finish(&e, w).await;
-            connected(&ctx, res);
+            connected(&ctx, &provider, res);
         });
     }
     Ok(out)
 }
 
+/// 브라우저에서 마치기를 기다리는 로그인. tting 로그인도 들어 있다. 15분이 지난 것은 없다.
+pub fn logins() -> Vec<PendingLogin> {
+    ACCOUNTS.flows.waiting()
+}
+
+/// 앱이 기다리던 것만 지운다. 브라우저에 열린 페이지는 그대로여서, 거기서 마쳐도 콜백은 모르는 로그인으로 끝나고 알림도 없다.
+fn cancel_login(ctx: &Ctx, id: &str) -> bool {
+    let canceled = ACCOUNTS.flows.cancel(id);
+    ctx.events.changed("accounts");
+    canceled
+}
+
 async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -> Response {
-    let res = ACCOUNTS.flows.finish(&env(&ctx), q).await;
-    let (status, ok, detail) = match &res {
-        Ok(c) => (StatusCode::OK, true, who(&ctx, c)),
+    let (login, res) = ACCOUNTS.flows.settle(&env(&ctx), q).await;
+    let (status, detail) = match &res {
+        Ok(c) => (StatusCode::OK, who(&ctx, c)),
         Err(e @ (AppError::Invalid(_) | AppError::Forbidden(_))) => {
-            (StatusCode::BAD_REQUEST, false, message(&ctx, e))
+            (StatusCode::BAD_REQUEST, message(&ctx, e))
         }
-        Err(e) => (StatusCode::BAD_GATEWAY, false, message(&ctx, e)),
+        Err(e) => (StatusCode::BAD_GATEWAY, message(&ctx, e)),
     };
-    connected(&ctx, res);
-    (status, page(&ctx, ok, &detail)).into_response()
+    let page = page(&ctx, res.is_ok(), &detail, login.as_deref());
+    // 이 주소는 어느 웹 페이지든 부를 수 있다. 진행 중인 로그인의 콜백이 아니면 브라우저에만 답한다.
+    if let Some(provider) = &login {
+        if res.is_err() {
+            // 기다리던 로그인이 실패로 끝났다. 화면이 다시 읽는다 (성공은 `connected` 가 알린다)
+            ctx.events.changed("accounts");
+        }
+        connected(&ctx, provider, res);
+    }
+    (status, page).into_response()
 }
 
 fn message(ctx: &Ctx, e: &AppError) -> String {
     match e.key() {
         Some(k) => ctx.t(k, &e.vars().clone().into_iter().collect()),
-        None => tting_os_scrub::scrubbed_line(&e.to_string(), 300),
+        None => tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300),
     }
 }
 
@@ -460,7 +521,7 @@ fn who(ctx: &Ctx, c: &Connected) -> String {
     }
 }
 
-fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
+fn connected(ctx: &Arc<Ctx>, provider: &str, res: AppResult<Connected>) {
     match res {
         Ok(c) => {
             if let Err(e) = ctx.reload_config() {
@@ -478,58 +539,128 @@ fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
                 NoticeLevel::Info,
                 key,
                 json!({"provider": ctx.t(c.name_key, &Vars::new()), "identity": who(ctx, &c)}),
-                Some(settings_route()),
+                Some(settings_route(provider)),
             );
             tracing::info!(provider = %c.provider, connection = %c.connection, "account connected");
-            for src in c.sources {
-                tokio::spawn(collect_now(ctx.clone(), src));
-            }
+            first_read(ctx, &c.sources, &c.accounts);
         }
         Err(e) => {
-            tracing::warn!(error = %tting_os_scrub::scrubbed_line(&e.to_string(), 300), "account connect failed");
-            ctx.events.notice(
-                NoticeLevel::Error,
-                "server.notice.account_connect_failed",
-                json!({"reason": message(ctx, &e)}),
-                Some(settings_route()),
-            );
+            tracing::warn!(error = %tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300), "account connect failed");
+            let (level, key, vars) = match e.key() {
+                Some(flow::CANCELED) => (
+                    NoticeLevel::Info,
+                    "server.notice.account_connect_canceled",
+                    json!({}),
+                ),
+                _ => (
+                    NoticeLevel::Error,
+                    "server.notice.account_connect_failed",
+                    json!({"reason": message(ctx, &e)}),
+                ),
+            };
+            ctx.events
+                .notice(level, key, vars, Some(settings_route(provider)));
         }
     }
 }
 
-fn settings_route() -> Value {
-    json!({"screen": "settings", "tab": "connections"})
+/// 로그인을 시작하는 설정 화면. tting 로그인은 「계정」, 그 밖의 서비스는 「연결」에 있다.
+fn settings_route(provider: &str) -> Value {
+    let tab = match provider {
+        providers::TTING => "account",
+        _ => "connections",
+    };
+    json!({"screen": "settings", "tab": tab})
 }
 
-/// 새 계정을 바로 한 번 모으게 memory 서버를 깨운다. 꺼져 있으면 다음 회차에 모은다.
+/// 새 계정을 바로 한 번 모은다. 못 하면 다음 회차에 모은다.
+/// 방금 연결한 계정을 바로 읽는다. 메일은 모은 글에서 할 일을 찾으므로 수집이 끝난 뒤에 할 일을 읽는다.
+fn first_read(ctx: &Arc<Ctx>, sources: &[&'static str], accounts: &[String]) {
+    let cfg = ctx.config();
+    for src in sources.iter().copied() {
+        let tasks: Vec<String> = accounts
+            .iter()
+            .filter(|n| {
+                let a = cfg.accounts.get(*n);
+                a.is_some_and(|a| a.source == src && store::is_task(a))
+            })
+            .cloned()
+            .collect();
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            collect_now(ctx.clone(), src).await;
+            for account in tasks {
+                let args = json!({"account": account});
+                if let Err(e) = ctx.call_rpc("task_mcp.sync", args).await {
+                    tracing::debug!(error = %e, %account, "first task read failed");
+                }
+            }
+        });
+    }
+}
+
 pub async fn collect_now(ctx: Arc<Ctx>, source: &'static str) {
-    let memory = AgentClient::new(&ctx.config().ports.memory_url(), KICK_TIMEOUT);
-    if let Err(e) = memory
-        .call(None, "memory.collect_now", json!({"source": source}))
+    if let Err(e) = ctx
+        .call_rpc("memory.collect_now", json!({"source": source}))
         .await
     {
         tracing::debug!(error = %e, source, "memory collect_now not sent");
     }
 }
 
-fn page(ctx: &Ctx, ok: bool, detail: &str) -> Html<String> {
+/// 로그인을 마친 브라우저에 보이는 페이지. 스크립트 없이 앱의 색 · 모서리 · 글꼴(`ui/src/tokens.css` · `theme.css`)로 그린다.
+/// `login` 은 이 콜백이 가리킨 로그인의 제공자. 어느 로그인인지 모르면 다시 시도할 곳을 안내하지 않는다.
+fn page(ctx: &Ctx, ok: bool, detail: &str, login: Option<&str>) -> Html<String> {
+    const ICON: &[u8] = include_bytes!("../../../apps/desktop/src-tauri/icons/128x128.png");
+    const TAB_ICON: &[u8] = include_bytes!("../../../apps/desktop/src-tauri/icons/32x32.png");
+    const LUCIDE_CHECK: &str = "M20 6 9 17l-5-5";
+    const LUCIDE_X: &str = "M18 6 6 18M6 6l12 12";
+    const CSS: &str = "\
+:root{color-scheme:light dark;--bg:#fafaf8;--panel:#fff;--ink:#2c2a28;--ink2:#625f5d;--line:#e2e0de;--ok:#00c950;--danger:#e7000b;--on:#fff;--shadow:rgb(44 42 40/.14)}\
+@media(prefers-color-scheme:dark){:root{--bg:#151110;--panel:#201e1c;--ink:#eae8e6;--ink2:#a8a5a3;--line:#33302e;--danger:#c44;--on:#151110;--shadow:rgb(0 0 0/.55)}}\
+*{box-sizing:border-box}\
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 24px 12vh;background:var(--bg);color:var(--ink);\
+font:14px/1.5 -apple-system,BlinkMacSystemFont,\"Apple SD Gothic Neo\",\"Pretendard\",sans-serif;word-break:keep-all;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}\
+main{width:100%;max-width:400px;padding:32px 28px 28px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;\
+box-shadow:0 1px 2px var(--shadow),0 8px 24px var(--shadow)}\
+.app{position:relative;width:56px;height:56px;margin:0 auto 20px}\
+.app img{display:block;width:56px;height:56px;border-radius:14px;box-shadow:0 0 0 1px var(--line)}\
+.mark{position:absolute;right:-6px;bottom:-6px;display:grid;place-items:center;width:24px;height:24px;border:2px solid var(--panel);border-radius:9999px;background:var(--ok);color:var(--on)}\
+.failed .mark{background:var(--danger)}\
+.mark svg{width:12px;height:12px}\
+h1{margin:0 0 6px;font-size:20px;line-height:1.3;font-weight:600}\
+p{margin:0}\
+.hint{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink2)}";
     let no = Vars::new();
-    let (title, hint) = if ok {
-        ("server.oauth.done_title", "server.oauth.done_hint")
-    } else {
-        ("server.oauth.failed_title", "server.oauth.failed_hint")
+    let title = match ok {
+        true => "server.oauth.done_title",
+        false => "server.oauth.failed_title",
     };
-    let (title, hint) = (ctx.t(title, &no), ctx.t(hint, &no));
+    let hint = match (ok, login) {
+        (true, _) => Some("server.oauth.done_hint"),
+        (false, Some(providers::TTING)) => Some("server.oauth.failed_hint_account"),
+        (false, Some(_)) => Some("server.oauth.failed_hint"),
+        (false, None) => None,
+    };
+    let hint = hint
+        .map(|k| format!("<p class=\"hint\">{}</p>", escape(&ctx.t(k, &no))))
+        .unwrap_or_default();
+    let (state, mark) = match ok {
+        true => ("ok", LUCIDE_CHECK),
+        false => ("failed", LUCIDE_X),
+    };
     Html(format!(
-        "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>tting-os · {}</title>\
-<style>body{{font:16px -apple-system,system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#1d1d1f;background:#fff}}\
-@media(prefers-color-scheme:dark){{body{{color:#f5f5f7;background:#1d1d1f}}}}p{{opacity:.8}}</style></head>\
-<body><h1>{}</h1><p>{}</p><p>{}</p></body></html>",
-        escape(&ctx.lang()),
-        escape(&title),
-        escape(&title),
-        escape(detail),
-        escape(&hint)
+        "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">\
+<title>tting-task-manager · {title}</title><link rel=\"icon\" href=\"data:image/png;base64,{tab_icon}\"><style>{CSS}</style></head>\
+<body><main class=\"{state}\"><div class=\"app\"><img src=\"data:image/png;base64,{icon}\" alt=\"\">\
+<span class=\"mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{mark}\"/></svg></span></div>\
+<h1>{title}</h1><p>{detail}</p>{hint}</main></body></html>",
+        lang = escape(&ctx.lang()),
+        title = escape(&ctx.t(title, &no)),
+        tab_icon = STANDARD.encode(TAB_ICON),
+        icon = STANDARD.encode(ICON),
+        detail = escape(detail),
     ))
 }
 
@@ -551,6 +682,8 @@ pub struct AccountRow {
     pub caps: Vec<Cap>,
     /// 사용자가 켠 쓰기
     pub write: bool,
+    /// 카카오톡: 방을 열어 안 읽은 글까지 읽는다
+    pub open_rooms: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -563,9 +696,11 @@ pub struct ConnectionRow {
     pub method: Option<String>,
     pub username: Option<String>,
     pub identity: Option<String>,
-    /// `connected` · `needs_reauth` · `expired` · `missing`
+    /// `connected` · `needs_reauth` · `expired` · `missing`. 이 컴퓨터 앱은 `needs_permission` · `logged_out` · `not_running` · `unsupported` 도.
     pub status: &'static str,
     pub expires_at: Option<String>,
+    /// 사용자가 등록한 앱의 Client ID (`own_app`). 비밀이 아니다
+    pub client_id: Option<String>,
     pub accounts: Vec<AccountRow>,
 }
 
@@ -574,8 +709,10 @@ struct SetupRow {
     id: &'static str,
     kind: Kind,
     name_key: &'static str,
-    /// `browser` · `gh` · `app_password` · `secret_url`
+    /// `browser` · `gh` · `app_password` · `secret_url` · `local_app` · `own_app`
     auth: &'static str,
+    /// 설정이 채워진 「앱 만들기」 화면 (`own_app`)
+    new_app_url: Option<String>,
     /// 먼저 설치해야 하는 프로그램
     missing: Option<&'static str>,
     /// 미리 채워 둘 받는 서버 · 보내는 서버
@@ -584,7 +721,10 @@ struct SetupRow {
     asks_server: bool,
     asks_send_server: bool,
     domains: &'static [&'static str],
+    /// 아이디가 이메일 주소인 서비스의 도메인
+    address_domain: Option<&'static str>,
     caps: Vec<Cap>,
+    task_source: Option<&'static str>,
     steps: &'static [Step],
     blocked: &'static [Blocked],
 }
@@ -611,18 +751,29 @@ fn catalog() -> Value {
                 Auth::Gh(_) => "gh",
                 Auth::AppPassword => "app_password",
                 Auth::SecretUrl => "secret_url",
+                Auth::LocalApp => "local_app",
+                Auth::OwnApp => "own_app",
             },
+            new_app_url: matches!(s.auth, Auth::OwnApp).then(slack::new_app_url),
             missing: (matches!(s.auth, Auth::Gh(_)) && gh.is_none()).then_some(gh::BIN),
             server,
             send_server,
             asks_server: s.asks_server(),
             asks_send_server: s.asks_send_server(),
             domains: s.domains,
+            address_domain: matches!(s.auth, Auth::AppPassword)
+                .then(|| providers::mail_domains(p.id).first().copied())
+                .flatten(),
             caps: s
                 .endpoints
                 .iter()
                 .flat_map(|e| e.caps.iter().map(|(c, _)| *c))
                 .collect(),
+            task_source: s
+                .endpoints
+                .iter()
+                .filter_map(|e| e.source)
+                .find(|s| providers::task_source(s)),
             steps: s.steps,
             blocked: s.blocked,
         }
@@ -644,6 +795,27 @@ fn catalog() -> Value {
 }
 
 /// 연결한 것. tting 로그인은 넣지 않는다.
+/// 다시 로그인해야 하는 연결: `(key, provider, 이름)`. 이 컴퓨터 앱의 상태는 묻지 않아 가볍다.
+pub async fn signed_out(ctx: &Arc<Ctx>) -> AppResult<Vec<(String, String, String)>> {
+    let cfg = ctx.config();
+    let mut out = Vec::new();
+    for (key, c) in &cfg.connections {
+        let bundle = store::load_bundle(ctx.secrets.as_ref(), &Owner::connection(key)).await?;
+        if bundle.as_ref().and_then(signed_out_state).is_some() {
+            out.push((key.clone(), c.provider.clone(), c.name.clone()));
+        }
+    }
+    Ok(out)
+}
+
+fn signed_out_state(b: &oauth::TokenBundle) -> Option<&'static str> {
+    if b.needs_reauth {
+        return Some("needs_reauth");
+    }
+    let expired = b.refresh_token.is_none() && b.expiring_within(chrono::Duration::zero());
+    expired.then_some("expired")
+}
+
 pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
     let cfg = ctx.config();
     let mut out = Vec::new();
@@ -651,13 +823,12 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
         let owner = Owner::connection(key);
         let bundle = store::load_bundle(ctx.secrets.as_ref(), &owner).await?;
         let status = match &bundle {
-            Some(b) if b.needs_reauth => "needs_reauth",
-            Some(b) if b.refresh_token.is_none() && b.expiring_within(chrono::Duration::zero()) => {
-                "expired"
-            }
-            Some(_) => "connected",
-            None if store::has_login(ctx.secrets.as_ref(), &owner).await? => "connected",
-            None => "missing",
+            Some(b) => signed_out_state(b).unwrap_or("connected"),
+            None => match local::LocalApp::of(&c.provider) {
+                Some(app) => app.status().await.state,
+                None if store::has_login(ctx.secrets.as_ref(), &owner).await? => "connected",
+                None => "missing",
+            },
         };
         let accounts = cfg.accounts_of(key).into_iter().map(|n| {
             let a = &cfg.accounts[n];
@@ -671,6 +842,7 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
                 mcp_url: store::extra(a, "mcp_url"),
                 caps: caps_of(&cfg, n),
                 write: store::writable(a),
+                open_rooms: local::opens_rooms(a),
             }
         });
         out.push(ConnectionRow {
@@ -685,6 +857,10 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
                 .1
                 .filter(|l| !l.is_empty()),
             status,
+            client_id: bundle
+                .as_ref()
+                .filter(|_| c.setup.as_deref() == Some(providers::OWN_APP))
+                .map(|b| b.client_id.clone()),
             expires_at: bundle.and_then(|b| b.expires_at),
             accounts: accounts.collect(),
         });
@@ -779,18 +955,18 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
         && bundle.is_some_and(|b| !flow::granted(&b.scope, &need))
         && let Some((key, c)) = cfg.connection_of(account)
     {
-        let target = login_target(c, a)?;
+        let target = login_target(ctx, key, c, a).await?;
         let req = Request {
             vault: a.vault.clone(),
             connection: Some(key.clone()),
-            write: Some(account.to_string()),
+            consent: Some(account.to_string()),
             ..Default::default()
         };
         return Ok(serde_json::to_value(begin(ctx, target, req).await?)?);
     }
     let path = ["accounts", account, "write"];
     ops.push(EditOp::set(&path, enabled));
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
     Ok(json!({"account": account, "write": enabled}))
@@ -800,7 +976,7 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
 pub async fn smtp_login(
     ctx: &Ctx,
     account: &str,
-) -> AppResult<(tting_os_mail::Server, String, SecretString)> {
+) -> AppResult<(tting_task_manager_mail::Server, String, SecretString)> {
     let cfg = ctx.config();
     let a = store::require_account(&cfg, account)?;
     let (Some(server), Some(user)) = (store::extra(a, "server"), store::extra(a, "username"))
@@ -808,7 +984,7 @@ pub async fn smtp_login(
         return Err(client::not_connected(account));
     };
     Ok((
-        tting_os_mail::smtp::server(&server)?,
+        tting_task_manager_mail::smtp::server(&server)?,
         user,
         secret(ctx, account).await?,
     ))
@@ -820,7 +996,7 @@ async fn check_smtp(ctx: &Ctx, cfg: &Config, account: &str) -> AppResult<String>
     let provider = cfg.connection_of(account).map(|(_, c)| c.provider.as_str());
     let mut refused: Option<AppError> = None;
     for id in providers::login_ids(provider.unwrap_or_default(), &user) {
-        let tried = tting_os_mail::smtp::LiveSmtp
+        let tried = tting_task_manager_mail::smtp::LiveSmtp
             .check(&server, &id, password.expose())
             .await;
         match tried {
@@ -846,7 +1022,7 @@ pub async fn reconnect(ctx: &Arc<Ctx>, account: &str) -> AppResult<Outcome> {
     };
     if !matches!(
         c.setup.as_deref(),
-        Some(providers::OAUTH | providers::API_KEY)
+        Some(providers::OAUTH | providers::API_KEY | providers::OWN_APP)
     ) {
         return Err(client::needs_reauth(&c.name));
     }
@@ -854,14 +1030,19 @@ pub async fn reconnect(ctx: &Arc<Ctx>, account: &str) -> AppResult<Outcome> {
         connection: Some(key.clone()),
         ..Default::default()
     };
-    begin(ctx, login_target(c, a)?, req).await
+    begin(ctx, login_target(ctx, key, c, a).await?, req).await
 }
 
 /// 이미 붙은 연결의 브라우저 로그인 대상.
-fn login_target(
-    c: &tting_os_config::ConnectionConfig,
-    a: &tting_os_config::AccountConfig,
+async fn login_target(
+    ctx: &Ctx,
+    key: &str,
+    c: &tting_task_manager_config::ConnectionConfig,
+    a: &tting_task_manager_config::AccountConfig,
 ) -> AppResult<Target> {
+    if c.setup.as_deref() == Some(providers::OWN_APP) {
+        return Target::slack(own_client(ctx, key).await?);
+    }
     match store::extra(a, "mcp_url") {
         Some(url) if c.provider == CUSTOM => Target::custom(&url),
         _ => Target::builtin(providers::provider(&c.provider)?),

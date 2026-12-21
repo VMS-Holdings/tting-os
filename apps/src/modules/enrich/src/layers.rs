@@ -7,14 +7,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Utc;
 use serde_json::{Value, json};
-use tting_os_base::hash::urn_id;
-use tting_os_base::text::clip_line;
-use tting_os_base::{AppError, AppResult};
-use tting_os_store::items::Item;
-use tting_os_store::query;
-use tting_os_vault::kst_iso;
-use tting_os_vault::okf::CLOSED_STATES;
-use tting_os_vault::write::{slugify, upsert_json};
+use tting_task_manager_base::hash::urn_id;
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_store::items::Item;
+use tting_task_manager_store::query;
+use tting_task_manager_vault::kst_iso;
+use tting_task_manager_vault::okf::CLOSED_STATES;
+use tting_task_manager_vault::write::{slugify, upsert_json};
 
 use crate::env::EnrichEnv;
 use crate::stages::StageReport;
@@ -105,7 +105,7 @@ pub async fn task_docs(
             "qualifiers": {"repo": it.meta_str("repo")},
             "time": {"phenomenon_at": it.created_at.map(kst_iso), "result_at": it.updated_at.or(it.created_at).map(kst_iso)},
             "sources": it.url.as_ref().map(|u| vec![json!({"resource": u, "title": key})]),
-            "generated": {"by": tting_os_vault::generated_by(), "at": it.updated_at.or(it.created_at).or(Some(Utc::now())).map(kst_iso)},
+            "generated": {"by": tting_task_manager_vault::generated_by(), "at": it.updated_at.or(it.created_at).or(Some(Utc::now())).map(kst_iso)},
         });
         let mut body = format!("# {}\n\n", clip_line(&title, 160));
         if let Some(s) = &summary {
@@ -136,14 +136,14 @@ pub fn person_docs(
         let name = p.name.clone().unwrap_or_else(|| p.handle.clone());
         let profile = format!("user/{handle}/profile.md");
         if !root.join(&vault).join(&profile).exists() {
-            let now = tting_os_vault::now_kst();
+            let now = tting_task_manager_vault::now_kst();
             let front = json!({
                 "type": "person",
                 "id": format!("person-{handle}"),
                 "urn_id": urn_id("person", &p.handle),
                 "title": name,
                 "status": "stable",
-                "generated": {"by": tting_os_vault::generated_by(), "at": now},
+                "generated": {"by": tting_task_manager_vault::generated_by(), "at": now},
             });
             // 다른 소스 계정은 적지 않는다
             let body = format!(
@@ -156,7 +156,7 @@ pub fn person_docs(
                 }
             );
             put(env, rep, &vault, &profile, &front, &body, "person_files")?;
-            tting_os_vault::okf::append_log(
+            tting_task_manager_vault::okf::append_log(
                 &root.join(&vault).join("user/log.md"),
                 &now[..10],
                 &format!(
@@ -201,7 +201,7 @@ pub fn person_docs(
             "status": "stable",
             "relations": [{"rel": "about", "to": "./profile.md"}],
             "time": {"result_at": last.map(kst_iso)},
-            "generated": {"by": tting_os_vault::generated_by(), "at": last.or(Some(Utc::now())).map(kst_iso)},
+            "generated": {"by": tting_task_manager_vault::generated_by(), "at": last.or(Some(Utc::now())).map(kst_iso)},
         });
         let body = format!("# {name} 맡은 일\n\n{}\n", lines.join("\n"));
         if put(
@@ -228,8 +228,8 @@ pub async fn meeting_docs(env: &EnrichEnv, rep: &mut StageReport) -> AppResult<(
         };
         let at = d.created_at.or(d.updated_at);
         let date = at
-            .map(|t| tting_os_vault::kst_iso(t)[..10].to_string())
-            .unwrap_or_else(|| tting_os_base::time::today_kst().to_string());
+            .map(|t| tting_task_manager_vault::kst_iso(t)[..10].to_string())
+            .unwrap_or_else(|| tting_task_manager_base::time::today_kst().to_string());
         let title = d.title.clone().unwrap_or_else(|| "회의".into());
         let mut slug = slugify(&title);
         if slug.is_empty() {
@@ -269,7 +269,7 @@ pub async fn meeting_docs(env: &EnrichEnv, rep: &mut StageReport) -> AppResult<(
             "status": "stable",
             "time": {"phenomenon_at": at.map(kst_iso), "result_at": dg.get("digest_at").and_then(Value::as_str).map(str::to_string).or_else(|| d.meta.get("digest_at").and_then(Value::as_str).map(str::to_string)).or(d.updated_at.or(at).map(kst_iso))},
             "sources": d.url.as_ref().map(|u| vec![json!({"resource": u})]),
-            "generated": {"by": tting_os_vault::generated_by(), "at": d.updated_at.or(at).or(Some(Utc::now())).map(kst_iso)},
+            "generated": {"by": tting_task_manager_vault::generated_by(), "at": d.updated_at.or(at).or(Some(Utc::now())).map(kst_iso)},
         });
         let mut body = format!("# {}\n\n", clip_line(&title, 160));
         if let Some(s) = &summary {
@@ -355,7 +355,7 @@ pub async fn topic_docs(
             "qualifiers": {"scope": slug},
             "time": {"result_at": &at},
             "sources": urls.iter().map(|u| json!({"resource": u})).collect::<Vec<_>>(),
-            "generated": {"by": tting_os_vault::generated_by(), "at": at.or_else(|| t.updated_at.map(kst_iso)).unwrap_or_else(tting_os_vault::now_kst)},
+            "generated": {"by": tting_task_manager_vault::generated_by(), "at": at.or_else(|| t.updated_at.map(kst_iso)).unwrap_or_else(tting_task_manager_vault::now_kst)},
         });
         let mut body = format!("# {title} 요약\n\n{summary}\n");
         if !claims.is_empty() {
@@ -394,7 +394,7 @@ pub async fn topic_docs(
 fn reindex(env: &EnrichEnv, vault: &str, topics: &[(String, String)]) -> AppResult<()> {
     let root = env.paths.vault_root();
     let title = env.config.vaults.get(vault).and_then(|v| v.title.clone());
-    tting_os_vault::reindex(&root, vault, title.as_deref())?;
+    tting_task_manager_vault::reindex(&root, vault, title.as_deref())?;
     if topics.is_empty() {
         return Ok(());
     }
@@ -416,7 +416,7 @@ fn reindex(env: &EnrichEnv, vault: &str, topics: &[(String, String)]) -> AppResu
         }
     }
     if changed {
-        tting_os_vault::index_json::write_json(&p, &v).map_err(AppError::internal)?;
+        tting_task_manager_vault::index_json::write_json(&p, &v).map_err(AppError::internal)?;
     }
     Ok(())
 }

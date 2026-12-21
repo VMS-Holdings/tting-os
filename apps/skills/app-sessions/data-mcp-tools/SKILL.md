@@ -1,10 +1,10 @@
 ---
 name: data-mcp-tools
-description: Tool descriptions for moving data in and out of tting-os - tasks · chats · Runs · memory · knowledge · graph · vault · Note. Shared by `/mcp` and `/mcp/connect`.
+description: Tool descriptions for moving data in and out of tting-task-manager - tasks · chats · Runs · memory · knowledge · graph · vault · Note. Shared by `/mcp` and `/mcp/connect`.
 ---
 # Data tools
 
-tting-os data moves as records: one JSON object each, whose `record` field names its kind. Records refer to each other by `id`. The same records can be imported again without making copies.
+tting-task-manager data moves as records: one JSON object each, whose `record` field names its kind. Records refer to each other by `id`. The same records can be imported again without making copies.
 
 ## get_data_schema
 Read this before `import_data` or `prepare_data_folder`. Without arguments: the guide to the data folder (layout, which day each record goes in, how to convert data from another system), every kind of record with its required fields and an example. With `record`: the full JSON Schema of that kind.
@@ -13,10 +13,10 @@ Read this before `import_data` or `prepare_data_folder`. Without arguments: the 
 One kind of record (optional).
 
 ## export_data
-Exports tting-os data. By default it makes a new folder `tting-os-<YYYYMMDD-HHMMSS>` on this computer and returns its path: `README.md` (the guide), `schema.json`, `manifest.json` (with `exported_at`), `records/<YYYY-MM-DD>/<record>.jsonl` split by the day each record was made, `records/undated/` and `files/`. The same folder can be imported into another tting-os. With `to: inline` it returns the records themselves, one page at a time. Secrets in texts are masked, and account sign-ins, settings and plugins are never included.
+Exports tting-task-manager data. By default it makes a new folder `tting-task-manager-<YYYYMMDD-HHMMSS>` on this computer and returns its path: `README.md` (the guide), `schema.json`, `manifest.json` (with `exported_at`), `records/<YYYY-MM-DD>/<record>.jsonl` split by the day each record was made, `records/undated/` and `files/`. The same folder can be imported into another tting-task-manager. With `to: inline` it returns the records themselves, one page at a time. Secrets in texts are masked, and account sign-ins, settings and plugins are never included.
 
 ## export_data.args.sections
-Only these sections (empty means all): tasks, chats, runs, files (attachments), memory (collected messages, documents and people), knowledge (facts and their review), graph, vault, notes.
+Only these sections (empty means all): tasks (with their folders and the comments on their outputs), chats, runs, files (attachments), memory (collected messages, documents and people), knowledge (facts and their review), graph, vault, notes.
 
 ## export_data.args.from
 First day to export, `YYYY-MM-DD`, included. Records are picked by the day they were made. With `from` or `until`, undated records are left out.
@@ -25,7 +25,7 @@ First day to export, `YYYY-MM-DD`, included. Records are picked by the day they 
 Last day to export, `YYYY-MM-DD`, included.
 
 ## export_data.args.dir
-Absolute path of the folder to make the export in. Default: tting-os's own `data/exports`.
+Absolute path of the folder to make the export in. Default: tting-task-manager's own `data/exports`.
 
 ## export_data.args.to
 `folder` (default) or `inline`.
@@ -40,7 +40,7 @@ Makes a folder ready for data converted from another system: writes the guide `R
 Absolute path of the folder. It is made if it is missing.
 
 ## import_data
-Imports records into tting-os: a data folder (from `export_data` or `prepare_data_folder`), a `.tar.gz` of one, a `.jsonl` file, or records given here. To bring data from another system, read the guide in `get_data_schema`, turn the data into records and give every record a stable `id` that starts with the name of that system (`jira:OPS-12`). Run it with `dry_run: true` first, fix every problem and warning, and show the user the counts. Nothing is deleted, no Run is started and importing calls no model. New records show up in search a few seconds later. Returns the counts per kind of record and the first 50 problems and warnings (a record in the wrong day folder is imported with a warning).
+Imports records into tting-task-manager: a data folder (from `export_data` or `prepare_data_folder`), a `.tar.gz` of one, a `.jsonl` file, or records given here. To bring data from another system, read the guide in `get_data_schema`, turn the data into records and give every record a stable `id` that starts with the name of that system (`jira:OPS-12`). Run it with `dry_run: true` first, fix every problem and warning, and show the user the counts. Nothing is deleted, no Run is started and importing calls no model. New records show up in search a few seconds later. Returns the counts per kind of record and the first 50 problems and warnings (a record in the wrong day folder is imported with a warning).
 
 ## import_data.args.path
 Absolute path of a data folder, a `.tar.gz` of one, or a `.jsonl` file (one record per line, any order) on this computer.

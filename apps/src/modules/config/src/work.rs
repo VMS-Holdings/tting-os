@@ -3,11 +3,10 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+pub use tting_task_manager_base::chat_models::EFFORTS;
 
 use crate::Config;
 
-/// claude `--effort` 값. 빈 값은 엔진 기본.
-pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// 번들 지침(`skills/roles/role-<이름>`)이 있는 Run 역할.
 pub const BUILTIN_ROLES: [&str; 3] = ["developer", "design", "pm"];
 /// 역할 지침(`roles/role-<이름>` `## rules`)이 쓸 수 있는 슬롯 — Run 이 채운다.
@@ -108,7 +107,6 @@ pub struct LoopSetting {
 #[derive(Debug, Clone, Copy)]
 pub struct LoopSpec {
     pub name: &'static str,
-    pub server: &'static str,
     pub default_minutes: u32,
     pub min_minutes: u32,
     pub max_minutes: u32,
@@ -123,7 +121,6 @@ const DAY: u32 = 24 * 60;
 pub const LOOPS: [LoopSpec; 5] = [
     LoopSpec {
         name: "collect",
-        server: "memory",
         default_minutes: 10,
         min_minutes: 5,
         max_minutes: DAY,
@@ -132,7 +129,6 @@ pub const LOOPS: [LoopSpec; 5] = [
     },
     LoopSpec {
         name: "enrich",
-        server: "memory",
         default_minutes: 60,
         min_minutes: 30,
         max_minutes: DAY,
@@ -141,7 +137,6 @@ pub const LOOPS: [LoopSpec; 5] = [
     },
     LoopSpec {
         name: "knowledge",
-        server: "app",
         default_minutes: 1,
         min_minutes: 1,
         max_minutes: 60,
@@ -150,7 +145,6 @@ pub const LOOPS: [LoopSpec; 5] = [
     },
     LoopSpec {
         name: "knowledge_layers",
-        server: "app",
         default_minutes: 30,
         min_minutes: 5,
         max_minutes: DAY,
@@ -159,7 +153,6 @@ pub const LOOPS: [LoopSpec; 5] = [
     },
     LoopSpec {
         name: "watch",
-        server: "app",
         default_minutes: 1,
         min_minutes: 1,
         max_minutes: 60,

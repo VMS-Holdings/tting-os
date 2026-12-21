@@ -4,10 +4,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use ring::hmac;
-use tting_os_base::text::clip_line;
-use tting_os_platform::{Machine, device_id, machine};
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_platform::{Machine, device_id, machine};
 
-const LABEL: &str = "ai.tting.os/device/v1\0";
+const LABEL: &str = "ai.tting.task-manager/device/v1\0";
 const ID_FILE: &str = "device-id";
 const MAX_CHARS: usize = 199;
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -23,6 +23,13 @@ pub(crate) async fn fields(home: &Path) -> Vec<(String, String)> {
             Vec::new()
         }
     }
+}
+
+/// tting 로그인에 싣는 것과 같은 이 컴퓨터의 식별값.
+pub async fn install_id(home: &Path) -> Option<String> {
+    let home = home.to_path_buf();
+    let read = tokio::task::spawn_blocking(move || id(device_id(), &home));
+    tokio::time::timeout(READ_TIMEOUT, read).await.ok()?.ok()?
 }
 
 fn id(unique: Option<String>, home: &Path) -> Option<String> {
@@ -41,7 +48,7 @@ fn saved_id(home: &Path) -> Option<String> {
     {
         return Some(saved.trim().to_string());
     }
-    let id = tting_os_base::ids::new_uuid();
+    let id = tting_task_manager_base::ids::new_uuid();
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, &id).ok()?;
     Some(id)
@@ -53,7 +60,10 @@ fn form(id: String, m: Machine) -> Vec<(String, String)> {
         ("device_model", m.model),
         ("device_os_version", m.os_version),
         ("device_arch", Some(m.arch.to_string())),
-        ("app_version", Some(tting_os_base::VERSION.to_string())),
+        (
+            "app_version",
+            Some(tting_task_manager_base::VERSION.to_string()),
+        ),
     ];
     let mut f = vec![
         ("device_id".to_string(), id),
@@ -79,7 +89,7 @@ mod tests {
         let a = of(UNIQUE, "/Users/ada/.tting");
         assert_eq!(
             a,
-            "a4cf359c8f9cdfb669d6eaf2cc76f34c12a84fc1924714cc6173dcb8b8c57a59"
+            "20fccf0a31fa92639a3d6fcab99b71c06cfcc89ff02956ce583fc5482e8f3d06"
         );
         assert_eq!(a, of(UNIQUE, "/Users/ada/.tting"));
         assert_ne!(a, of(UNIQUE, "/Users/ada/.tting-dev"));

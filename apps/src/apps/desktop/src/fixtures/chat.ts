@@ -1,10 +1,13 @@
 // chat.* · agents.* 고정 자료
 import { emitLocal } from '../api'
-import type { AgentsOverview, RoomKind, Session } from '../api-types'
-import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
-import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
+import type { AgentsOverview, Effort, RoomKind, Session, WorkArea } from '../api-types'
+import { joinModel } from '../parts/models'
+import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN } from './chat-data'
+import { cliOf, CLIS, signIn } from './clis'
+import { day, EMPTY, iso, newId, NO_CLI, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 const session = (id: string): Session => {
   const s = SESSIONS.find((x) => x.id === id)
@@ -15,12 +18,12 @@ const session = (id: string): Session => {
 const inKind = (s: Session, kind: RoomKind = 'app'): boolean => {
   if (kind === 'all') return true
   if (kind === 'task') return s.kind === 'app' && !!s.task_id
-  if (kind === 'free') return s.kind === 'terminal' || (s.kind === 'app' && !s.task_id)
+  if (kind === 'free') return s.kind === 'terminal' || (s.kind === 'app' && (!s.task_id || !!s.from_free))
   return s.kind === kind
 }
 
 const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5']
-const AGY_MODELS = ['agy:gemini-4-neon-high', 'agy:gemini-4-neon-low', 'agy:gemini-4-flash', 'agy:claude-opus-5-5-high']
+const AGY_MODELS = ['agy:gemini-4-neon-high', 'agy:gemini-4-neon-medium', 'agy:gemini-4-neon-low', 'agy:gemini-4-flash', 'agy:claude-opus-5-5-high']
 
 export const AGENTS: AgentsOverview = {
   providers: [
@@ -70,6 +73,33 @@ export const AGENTS: AgentsOverview = {
   ],
   system_models: { conversation: 'claude-opus-5-5', run: 'claude-opus-5-5', judge: 'claude-sonnet-5-5', batch: 'agy:gemini-4-flash' },
   chat_models: [...CLAUDE_MODELS, ...AGY_MODELS],
+  model_efforts: {
+    'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'claude-haiku-5-5': ['low', 'medium', 'high'],
+    'claude-opus-5': [],
+  },
+  areas: {
+    chat: { model: 'claude-opus-5-5', effort: '' },
+    task_chat: { model: 'claude-opus-5-5', effort: 'medium' },
+    run: { model: 'claude-opus-5-5', effort: 'high' },
+  },
+}
+/** 할 일 대화방 모델 ('' = 일반 대화를 따름) */
+let taskModel = ''
+export const followsChat = (): boolean => !taskModel
+
+export function setArea(area: WorkArea, { model, effort }: { model?: string; effort?: Effort }): void {
+  const { areas, system_models: m } = AGENTS
+  if (model !== undefined) {
+    if (area === 'chat') m.conversation = model
+    else if (area === 'run') m.run = model
+    else taskModel = model
+  }
+  if (effort !== undefined) areas[area].effort = effort
+  areas.chat.model = m.conversation
+  areas.run.model = m.run || m.conversation
+  areas.task_chat.model = taskModel || m.conversation
 }
 
 const REPLIES = [
@@ -87,7 +117,7 @@ export default {
     return { items: items.map((s) => ({ ...s, ...taskOf(s.task_id) })).sort((a, b) => b.last_at.localeCompare(a.last_at)) }
   },
   'chat.room': ({ session: id }) => ({ ...session(id), ...taskOf(session(id).task_id), approvals: APPROVALS.get(id) ?? [] }),
-  'chat.create': ({ task, model, title }) => {
+  'chat.create': ({ task, model, title, topic }) => {
     const id = newId('S')
     const tid = task ? task.replace(/^#/, '') : null
     const s: Session = {
@@ -105,6 +135,7 @@ export default {
       turns: 0,
       cost_usd: 0,
       done_at: null,
+      topic_id: topic ?? null,
     }
     SESSIONS.unshift(s)
     MESSAGES[id] = []
@@ -141,6 +172,11 @@ export default {
   },
   'chat.set_done': ({ session: id, done }) => {
     session(id).done_at = done ? new Date().toISOString() : null
+    return { ok: true }
+  },
+  'chat.seen': ({ session: id }) => {
+    session(id)
+    if (UNSEEN.delete(id)) changed('chat')
     return { ok: true }
   },
   'chat.delete': ({ session: id }) => {
@@ -181,15 +217,24 @@ export default {
         description: null,
         output: ['running 12 tests', '............', 'test result: ok. 12 passed; 0 failed; 0 ignored'],
       }
-    return { kind: 'mcp', ...rest, server: 'tting-os', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
+    return { kind: 'mcp', ...rest, server: 'tting-task-manager', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
   },
   'agents.overview': () => {
-    if (NO_MODEL) return { ...AGENTS, providers: AGENTS.providers.map((p) => ({ ...p, primary: null, accounts: [], usage: null })) }
+    if (NO_MODEL || NO_CLI)
+      return {
+        ...AGENTS,
+        providers: AGENTS.providers.map((p) => {
+          const c = cliOf(p.id)
+          const known = c?.signed_in ? { primary: p.primary, accounts: p.accounts } : { primary: null, accounts: [] }
+          return { ...p, ...known, installed: c?.installed ?? p.installed, usage: null }
+        }),
+      }
     return EMPTY ? { ...AGENTS, providers: AGENTS.providers.map((p) => ({ ...p, usage: null })) } : AGENTS
   },
   'agents.today': () => ({ date: day(0), providers: { claude: { cost_usd: 3.1, chats: 7, runs: 4 }, agy: { cost_usd: 1.1, chats: 2, runs: 1 } } }),
-  'agents.set_system_model': ({ role, model }) => {
-    AGENTS.system_models[role] = model
+  'agents.set_system_model': ({ role, model, effort }) => {
+    if (role === 'conversation' || role === 'run') setArea(role === 'run' ? 'run' : 'chat', { model, effort })
+    else AGENTS.system_models[role] = joinModel({ model, effort: effort ?? '' })
     return { ok: true }
   },
   'agents.switch': ({ provider, account }) => {
@@ -200,12 +245,16 @@ export default {
     p.primary = to.name
     return { ok: true }
   },
+  'agents.clis': () => ({ items: CLIS }),
   'agents.login': ({ provider }) => {
+    if (signIn(provider)) return { ok: true }
     const p = AGENTS.providers.find((x) => x.id === provider)
     if (p) p.login_since = new Date().toISOString()
     return { ok: true }
   },
   'agents.cancel_login': ({ provider }) => {
+    const c = cliOf(provider)
+    if (c) c.waiting = false
     const p = AGENTS.providers.find((x) => x.id === provider)
     if (p) p.login_since = null
     return { ok: true }

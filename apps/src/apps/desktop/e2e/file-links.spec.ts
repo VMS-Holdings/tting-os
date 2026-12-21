@@ -41,3 +41,15 @@ test('paths that are not files (routes, globs, relative names) stay text', async
   const other = page.locator('[data-screen="chats"]').getByText('Apply').locator('xpath=ancestor::div[contains(@class,"min-w-0")][1]')
   await expect(other.locator('[data-file-link]')).toHaveCount(0)
 })
+
+test('a file this chat made opens in the file pane beside it, not in another app', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 960 })
+  await page.goto(`${APP}/?seed=topics#/chats?session=S3003`)
+  const link = page.locator('[data-file-link$="/acme/report.pdf"]')
+  await expect(link).toHaveText('/Users/alex/.tting/workspace/acme/report.pdf')
+  await link.click()
+  const files = page.getByTestId('files-pane')
+  await expect(files.getByTestId('file-pdf')).toBeVisible()
+  await expect(files.getByRole('tab', { name: /report\.pdf/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('Files open in the desktop app.')).toHaveCount(0)
+})

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use super::{Comment, Reader, Work, gone, is_open, priority_by_name};
 use crate::jira::{
@@ -12,11 +12,12 @@ use crate::jira::{
     tool_args,
 };
 
-const FIELDS: [&str; 7] = [
+const FIELDS: [&str; 8] = [
     "summary",
     "description",
     "status",
     "assignee",
+    "created",
     "updated",
     "duedate",
     "priority",
@@ -35,6 +36,7 @@ fn work(site: &Site, i: &Value) -> Option<Work> {
         source_status: text(f, "/status/name").unwrap_or_default(),
         due: text(f, "/duedate").and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()),
         priority: text(f, "/priority/name").and_then(|p| priority_by_name(&p)),
+        created_at: time(text(f, "/created")),
         updated_at: time(text(f, "/updated")),
         ..Default::default()
     })

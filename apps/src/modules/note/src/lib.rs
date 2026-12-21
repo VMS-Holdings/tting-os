@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use pages::{NoteDoc, Page, PageNode, TrashItem, note_doc, note_stamps};
 
@@ -22,7 +22,7 @@ pub fn root(ctx: &Ctx) -> PathBuf {
 }
 
 /// 페이지 제목. 없는 페이지면 오류.
-pub fn page_title(ctx: &Ctx, path: &str) -> tting_os_base::AppResult<String> {
+pub fn page_title(ctx: &Ctx, path: &str) -> tting_task_manager_base::AppResult<String> {
     let a = pages::PathArgs {
         path: path.to_string(),
         via: Default::default(),
@@ -33,7 +33,7 @@ pub fn page_title(ctx: &Ctx, path: &str) -> tting_os_base::AppResult<String> {
 /// 이 페이지에서 만든 할 일 `(ref, 제목)` 을 페이지 활동 기록에 남긴다.
 pub async fn made_tasks(
     ctx: &Ctx,
-    who: &tting_os_base::via::Who,
+    who: &tting_task_manager_base::via::Who,
     path: &str,
     tasks: &[(String, String)],
 ) {
@@ -45,7 +45,7 @@ pub async fn made_tasks(
 }
 
 /// 이 페이지에서 만든 할 일의 ref (새것부터).
-pub async fn task_refs(ctx: &Ctx, path: &str) -> tting_os_base::AppResult<Vec<String>> {
+pub async fn task_refs(ctx: &Ctx, path: &str) -> tting_task_manager_base::AppResult<Vec<String>> {
     let path = path.to_string();
     ctx.app_sqlite()?
         .read(move |c| activity::task_refs_in(c, &path))
@@ -53,7 +53,10 @@ pub async fn task_refs(ctx: &Ctx, path: &str) -> tting_os_base::AppResult<Vec<St
 }
 
 /// 그 할 일을 만든 페이지의 지금 경로. 휴지통에 있거나 지워졌으면 `None`.
-pub async fn page_of_task(ctx: &Ctx, task_ref: &str) -> tting_os_base::AppResult<Option<String>> {
+pub async fn page_of_task(
+    ctx: &Ctx,
+    task_ref: &str,
+) -> tting_task_manager_base::AppResult<Option<String>> {
     let r = task_ref.to_string();
     let path = ctx
         .app_sqlite()?

@@ -10,13 +10,13 @@ use std::path::Path;
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::hash::urn_id;
-use tting_os_base::text::clip_line;
-use tting_os_base::time::kst_date;
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Ms, Store, db_err};
-use tting_os_vault::kst_iso;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::hash::urn_id;
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_base::time::kst_date;
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Ms, Store, db_err};
+use tting_task_manager_vault::kst_iso;
 
 use crate::memory::Candidate;
 
@@ -62,7 +62,7 @@ struct W<'a> {
 
 impl W<'_> {
     fn put(&mut self, vault: &str, rel: &str, front: Value, body: &str) -> AppResult<()> {
-        if tting_os_vault::write::upsert_json(self.root, vault, rel, &front, body)? {
+        if tting_task_manager_vault::write::upsert_json(self.root, vault, rel, &front, body)? {
             self.rep.written += 1;
         }
         Ok(())
@@ -82,7 +82,7 @@ pub async fn run(
         root: vault_root,
         rep: MirrorReport::default(),
     };
-    let by = tting_os_vault::generated_by();
+    let by = tting_task_manager_vault::generated_by();
     let today = kst_date(now);
 
     // 후보 (열린 것 + 최근 30일 처리분)
@@ -186,15 +186,17 @@ pub async fn run(
     }
 
     // Scrum (오늘 아침 · 저녁)
+    let heads = tting_task_manager_app::ScrumHeads::english();
     for kind in ["morning", "evening"] {
-        let text = match tting_os_app::notes::scrum(app, kind, me, today, None).await {
-            Ok(t) if !t.trim().is_empty() => t,
-            Ok(_) => continue,
-            Err(e) => {
-                tracing::debug!(error = %e, "scrum mirror skipped");
-                continue;
-            }
-        };
+        let text =
+            match tting_task_manager_app::notes::scrum(app, kind, me, today, None, &heads).await {
+                Ok(t) if !t.trim().is_empty() => t,
+                Ok(_) => continue,
+                Err(e) => {
+                    tracing::debug!(error = %e, "scrum mirror skipped");
+                    continue;
+                }
+            };
         let front = json!({
             "type": "episode", "id": format!("scrum-{today}-{kind}"), "title": format!("{today} Scrum ({kind})"),
             "status": "stable", "kg": false,
@@ -205,16 +207,17 @@ pub async fn run(
             default_vault,
             &format!("episodic/scrum/{today}-{kind}.md"),
             front,
-            &format!("{}\n", tting_os_scrub::scrub(text.trim())),
+            &format!("{}\n", tting_task_manager_scrub::scrub(text.trim())),
         )?;
         w.rep.scrum += 1;
     }
 
     // 주 · 월 · 분기 노트 (이번 기간 + 지난 기간)
-    for period in tting_os_app::notes::PERIODS {
-        let (from, _) = tting_os_app::notes::range(period, today)?;
+    for period in tting_task_manager_app::notes::PERIODS {
+        let (from, _) = tting_task_manager_app::notes::range(period, today)?;
         for date in [today, from - Duration::days(1)] {
-            let n = match tting_os_app::notes::notes(app, period, date, today).await {
+            let n = match tting_task_manager_app::notes::notes(app, period, date, today, None).await
+            {
                 Ok(n) => n,
                 Err(e) => {
                     tracing::debug!(error = %e, "notes mirror skipped");
@@ -229,7 +232,7 @@ pub async fn run(
             for s in &n.sections {
                 body.push_str(&format!("\n## {}\n\n", s.heading));
                 for l in &s.lines {
-                    body.push_str(&format!("- {}\n", tting_os_scrub::scrub(l)));
+                    body.push_str(&format!("- {}\n", tting_task_manager_scrub::scrub(l)));
                 }
             }
             let front = json!({
@@ -288,7 +291,7 @@ pub async fn run(
         });
         let body = format!(
             "# {title}\n\n{}\n",
-            tting_os_scrub::scrub(summary.as_deref().unwrap_or("").trim())
+            tting_task_manager_scrub::scrub(summary.as_deref().unwrap_or("").trim())
         );
         w.put(
             default_vault,

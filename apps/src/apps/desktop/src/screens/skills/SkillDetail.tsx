@@ -1,5 +1,5 @@
 // 스킬 상세: 머리 · 숫자 칸 · 에이전트별 사용 · 30일 막대 · 시간별 표 · 토큰 내역 · 만듦새 · 모델 평가 · 구성 파일 · SKILL.md. 보관함 · 내 디렉토리의 스킬은 사용 기록 대신 에이전트별 스위치를 보인다.
-import { Badge, Button, ErrorLine, IconButton, KeyValue, Section, SkeletonList } from '@tting-os/ui'
+import { Badge, Button, ErrorLine, IconButton, KeyValue, Section, SkeletonList } from '@tting-task-manager/ui'
 import { Bookmark, ChevronDown, ChevronRight, Copy, FolderOpen } from 'lucide-react'
 import * as React from 'react'
 import type { HubLibrarySkill, HubSkill, HubSkillDetail } from '../../api-types'

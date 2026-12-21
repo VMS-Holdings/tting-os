@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, list_limit, req, require_str,
     str_arg, string,
 };
-use tting_os_runtime::Ctx;
+use tting_task_manager_runtime::Ctx;
 
 use crate::items::{self, Item};
 use crate::rel::ITEM_KINDS;
@@ -38,7 +38,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         |c, a, _| async move {
             let store = c.memory_sqlite()?;
             let q = require_str(&a, "q")?;
-            let text = tting_os_index::read_text(&c.paths.index_dir());
+            let text = tting_task_manager_index::read_text(&c.paths.index_dir());
             let rows = query::search_items(
                 store,
                 text.as_deref(),
@@ -144,7 +144,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 None => None,
             };
             let day = str_arg(&a, "day")
-                .map(tting_os_base::time::parse_day)
+                .map(tting_task_manager_base::time::parse_day)
                 .transpose()?;
             let rows = query::activities(
                 store,
@@ -220,10 +220,16 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         |c, a, _| async move {
             let store = c.memory_sqlite()?;
             let rows = query::list_kind(store, "person", str_arg(&a, "q"), list_limit(&a)).await?;
+            let roster = c.config().people;
             let mut out = Vec::new();
             for p in &rows {
                 let ids = items::identities_of(store, &p.id).await?;
-                out.push(json!({"id": p.id, "name": p.title, "handle": p.meta.get("handle"), "me": p.meta.get("me"), "identities": ids}));
+                let handle = p.meta.get("handle").and_then(Value::as_str);
+                let group = roster
+                    .iter()
+                    .find(|x| Some(x.handle.as_str()) == handle)
+                    .and_then(|x| x.group.as_deref());
+                out.push(json!({"id": p.id, "name": p.title, "handle": handle, "group": group, "me": p.meta.get("me"), "identities": ids}));
             }
             Ok(ToolOutput::new(
                 format!("{} people", out.len()),
@@ -324,7 +330,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         vec![req("channel", string()), arg("q", string()), limit_arg()],
         |c, a, _| async move {
             let ch = require_str(&a, "channel")?;
-            let text = tting_os_index::read_text(&c.paths.index_dir());
+            let text = tting_task_manager_index::read_text(&c.paths.index_dir());
             let rows = query::channel_messages(
                 c.memory_sqlite()?,
                 text.as_deref(),
@@ -345,7 +351,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         s,
         "list_recent_changes",
         vec![
-            arg("hours", tting_os_mcp::integer()),
+            arg("hours", tting_task_manager_mcp::integer()),
             arg("kind", kinds),
             limit_arg(),
         ],
@@ -378,8 +384,8 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         |c, a, _| async move {
             let store = c.memory_sqlite()?;
             let day = match str_arg(&a, "day") {
-                Some(d) => tting_os_base::time::parse_day(d)?,
-                None => tting_os_base::time::today_kst(),
+                Some(d) => tting_task_manager_base::time::parse_day(d)?,
+                None => tting_task_manager_base::time::today_kst(),
             };
             let rows = query::items_on_day(store, day, 500).await?;
             let mut counts = serde_json::Map::new();

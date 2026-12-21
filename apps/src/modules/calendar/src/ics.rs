@@ -2,10 +2,10 @@
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 const LINE_MAX: usize = 75;
-const PRODID: &str = "-//tting//tting-os//EN";
+const PRODID: &str = "-//tting//tting-task-manager//EN";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Event {
@@ -139,14 +139,14 @@ pub(crate) fn parse_time(
     let v = value.trim();
     if param(params, "VALUE") == Some("DATE") || v.len() == 8 {
         let d = NaiveDate::parse_from_str(v, "%Y%m%d").ok()?;
-        return Some((tting_os_base::time::day_range(d).0, true));
+        return Some((tting_task_manager_base::time::day_range(d).0, true));
     }
     if let Some(z) = v.strip_suffix('Z') {
         let t = NaiveDateTime::parse_from_str(z, "%Y%m%dT%H%M%S").ok()?;
         return Some((Utc.from_utc_datetime(&t), false));
     }
     let t = NaiveDateTime::parse_from_str(v, "%Y%m%dT%H%M%S").ok()?;
-    tting_os_base::time::zoned_to_utc(t, param(params, "TZID")).map(|t| (t, false))
+    tting_task_manager_base::time::zoned_to_utc(t, param(params, "TZID")).map(|t| (t, false))
 }
 
 fn mail(v: &str) -> Option<String> {

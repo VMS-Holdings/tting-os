@@ -1,5 +1,5 @@
 // 휴지통: 지운 페이지(하위 페이지 포함)를 되살리거나 영구 삭제한다
-import { AlertDialog, Button, Card, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, SkeletonList, toast } from '@tting-os/ui'
+import { AlertDialog, Button, Card, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, SkeletonList, toast } from '@tting-task-manager/ui'
 import { FileText, RotateCcw, Trash2, X } from 'lucide-react'
 import * as React from 'react'
 import type { NoteTrashItem } from '../../api-types'

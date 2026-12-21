@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::text::clip;
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Json, Ms, Store, db_err};
-use tting_os_index::{Filters, Hit, Indexes};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Json, Ms, Store, db_err};
+use tting_task_manager_index::{Filters, Hit, Indexes};
 
 use crate::{Bucket, Candidate, Ranks, Truth, rank_by};
 

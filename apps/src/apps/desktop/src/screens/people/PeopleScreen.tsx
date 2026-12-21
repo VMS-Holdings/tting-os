@@ -14,7 +14,7 @@ import {
   Select,
   SkeletonList,
   Stat,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { Pencil, Users } from 'lucide-react'
 import * as React from 'react'
 import { Screen } from '../../parts/screen'

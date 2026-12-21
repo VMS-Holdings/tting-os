@@ -44,7 +44,7 @@ impl Keychain<'_> {
         if !o.ok && !o.stderr.is_empty() && !o.stderr.contains("could not be found") {
             return Err(AppError::unavailable(format!(
                 "keychain read failed ({service}): {}",
-                tting_os_scrub::scrubbed_line(&o.stderr, 200)
+                tting_task_manager_scrub::scrubbed_line(&o.stderr, 200)
             )));
         }
         Ok(o.ok.then_some(o))
@@ -71,7 +71,7 @@ impl Keychain<'_> {
             .await?
             .or_else(|| acct.map(String::from))
             .or_else(|| std::env::var("USER").ok())
-            .unwrap_or_else(|| "tting-os".into());
+            .unwrap_or_else(|| "tting-task-manager".into());
         let hex: String = secret.bytes().map(|b| format!("{b:02x}")).collect();
         let line = format!("add-generic-password -U -a \"{acct}\" -s \"{service}\" -X \"{hex}\"\n");
         let o = if line.len() <= SEC_LINE {
@@ -98,7 +98,7 @@ impl Keychain<'_> {
         if !o.ok || !same {
             return Err(AppError::unavailable(format!(
                 "keychain write failed ({service}): {}",
-                tting_os_scrub::scrubbed_line(&o.stderr, 200)
+                tting_task_manager_scrub::scrubbed_line(&o.stderr, 200)
             )));
         }
         Ok(())
@@ -246,13 +246,23 @@ impl Accounts {
         }
     }
 
-    pub async fn refresh_who(&self, provider: &str) {
-        if provider == "antigravity"
-            && self.installed(provider)
-            && let Ok(who) = self.agy_who().await
-        {
+    /// 로그인했는가. 읽지 못하면 앞서 읽은 것을 그대로 둔다.
+    pub async fn refresh_who(&self, provider: &str) -> AppResult<bool> {
+        if provider == "antigravity" && self.installed(provider) {
+            let who = self.agy_who().await?;
             self.state().agy = who;
         }
+        Ok(self.current(provider).is_some())
+    }
+
+    /// 구독 계정이 아닌 로그인(API 키 · Bedrock · Vertex)까지 센다.
+    pub(super) async fn claude_auth(&self) -> AppResult<bool> {
+        let args = argv(&["auth", "status", "--json"]);
+        let o = self
+            .runner
+            .run("claude", &args, None, Duration::from_secs(15))
+            .await?;
+        Ok(object(&o.stdout).map_or(o.ok, |v| v.get("loggedIn") == Some(&json!(true))))
     }
 
     pub(super) async fn agy_who(&self) -> AppResult<Option<Who>> {
@@ -270,6 +280,8 @@ impl Accounts {
         &self,
         dir: Option<&Path>,
     ) -> AppResult<(Place, Option<String>)> {
+        let home = &self.home.claude;
+        let dir = dir.or(home.custom.then_some(home.dir.as_path()));
         let service = match dir {
             Some(d) => format!(
                 "{CLAUDE_SERVICE}-{}",
@@ -282,7 +294,7 @@ impl Accounts {
             return Ok((Place::Keychain(service), Some(v)));
         }
         let file = dir
-            .map_or_else(|| self.home.root.join(".claude"), Path::to_path_buf)
+            .map_or_else(|| home.dir.clone(), Path::to_path_buf)
             .join(".credentials.json");
         match std::fs::read_to_string(&file) {
             Ok(t) => Ok((Place::File(file), Some(t))),

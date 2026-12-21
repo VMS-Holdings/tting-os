@@ -29,7 +29,7 @@ export interface SessionView {
 
 export function useSession(session: string | null | undefined, active: boolean): SessionView {
   const q = useLatest('chat.messages', { session: session ?? '' }, { active, skip: !session })
-  const room = useLatest('chat.room', { session: session ?? '' }, { active, skip: !session })
+  const room = useLatest('chat.room', { session: session ?? '' }, { active, skip: !session, scopes: ['chat'] })
   const [live, setLive] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [failure, setFailure] = React.useState<string | null>(null)

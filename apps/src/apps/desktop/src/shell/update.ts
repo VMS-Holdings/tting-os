@@ -3,7 +3,7 @@ import * as React from 'react'
 import { onUpdate, updateStatus } from '../api'
 import type { UpdateStatus } from '../api-types'
 
-const REPO = 'https://github.com/VMS-Holdings/tting-os'
+const REPO = 'https://github.com/VMS-Holdings/tting-task-manager'
 
 /** 받고 있거나 받아 둔 새 버전 */
 export type Update = UpdateStatus & { phase: Exclude<UpdateStatus['phase'], 'idle'>; version: string }

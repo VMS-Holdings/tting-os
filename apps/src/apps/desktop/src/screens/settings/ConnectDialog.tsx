@@ -1,11 +1,14 @@
 // 연결 창: 준비 단계 → 값 → 이름 · 메모. 메일은 주소로 서비스를 알아보고 서버를 채운다. 비밀은 넣기만 하고 다시 보여 주지 않는다.
 import * as React from 'react'
-import { Button, Dialog, DialogContent, Field, Input, Select, toast } from '@tting-os/ui'
+import { Button, Checkbox, cn, Dialog, DialogContent, Field, Input, Select, toast } from '@tting-task-manager/ui'
 import { ExternalLink } from 'lucide-react'
 import { openUrl } from '../../api'
-import type { AccountConnection, ConnectArgs, ConnectionProvider, ConnectionSetup, ConnectOutcome, SetupStep } from '../../api-types'
-import { tKey, useT } from '../../i18n'
+import type { AccountConnection, Cap, ConnectArgs, ConnectionProvider, ConnectionSetup, ConnectOutcome, SetupStep } from '../../api-types'
+import { getLang, tKey, useT } from '../../i18n'
+import { LoginStarting } from '../../parts/login-wait'
 import { act } from '../../shell/data'
+import { isClientId, SlackApp } from './SlackApp'
+import { TASK_RULES } from './TaskMcp'
 
 const SERVER_EXAMPLE = 'https://caldav.example.com'
 const IMAP_EXAMPLE = 'imap.example.com:993'
@@ -13,7 +16,15 @@ const SEND_EXAMPLE = 'smtp.example.com:465'
 const OTHER_MAIL = 'imap'
 const GH_INSTALL: SetupStep = { text_key: 'settings.connections.step.gh_install', url: 'https://cli.github.com' }
 const NAME_MAX = 20
+// 단계 문구가 말하는 서비스 화면. 파일 이름은 `<단계>.<언어>.png` 이고 2배로 찍었다
+const SHOTS = import.meta.glob('./shots/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>
+const SHOT_WIDTH = 410
 const NOTE_MAX = 200
+export const WRITE_CAPS: readonly Cap[] = ['write', 'mail_send', 'cal_write']
+/** 쓰기 스위치의 이름. 메신저의 쓰기는 메시지 보내기뿐이다 */
+export const writeLabel = (cap: Cap, messenger: boolean) => tKey(`settings.connections.cap.${messenger ? 'message_send' : cap}`)
+/** 비밀을 여기 넣지 않고 브라우저에서 로그인하는 길 */
+export const inBrowser = (setup: ConnectionSetup) => setup.auth === 'browser' || setup.auth === 'gh' || setup.auth === 'own_app'
 
 export interface Way {
   provider: string
@@ -46,17 +57,24 @@ export function ConnectDialog({
   const service = tKey(setup.name_key)
   const many = ways.length > 1
   const mail = setup.kind === 'mail'
-  const browser = setup.auth === 'browser' || setup.auth === 'gh'
+  const address = mail || !!setup.address_domain
+  const browser = inBrowser(setup)
+  const own = setup.auth === 'own_app'
   const serverOf = (kind: string) => connection?.accounts.find((a) => a.transport?.kind === kind)?.server
   const [username, setUsername] = React.useState(connection?.username ?? '')
   const [secret, setSecret] = React.useState('')
+  const [clientId, setClientId] = React.useState(connection?.client_id ?? '')
   const [server, setServer] = React.useState(serverOf(mail ? 'imap' : 'cal_dav') ?? setup.server ?? '')
   const [sendServer, setSendServer] = React.useState(serverOf('smtp') ?? setup.send_server ?? '')
   const [name, setName] = React.useState(connection?.name ?? '')
   const [note, setNote] = React.useState(connection?.note ?? '')
+  const [task, setTask] = React.useState(true)
+  const [write, setWrite] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const rule = setup.task_source ? TASK_RULES[setup.task_source] : undefined
+  const writes = setup.caps.find((c) => WRITE_CAPS.includes(c))
   const asksServer = mail || setup.asks_server
-  const ready = !setup.missing && (browser || !!secret.trim()) && (setup.auth !== 'app_password' || !!username.trim()) && (!asksServer || !!server.trim())
+  const ready = !setup.missing && (!own || isClientId(clientId)) && (browser || !!secret.trim()) && (setup.auth !== 'app_password' || !!username.trim()) && (!asksServer || !!server.trim())
 
   const pick = (id: string) => {
     const next = ways.find((w) => w.provider === id)
@@ -78,10 +96,12 @@ export function ConnectDialog({
     setBusy(true)
     const args: ConnectArgs = { provider, setup: setup.id }
     if (!browser) args.secret = secret
+    if (own) args.client_id = clientId.trim()
     if (setup.auth === 'app_password') args.username = username.trim()
     if (asksServer) args.server = server.trim()
     if (mail && sendServer.trim()) args.send_server = sendServer.trim()
     if (connection) args.connection = connection.key
+    else Object.assign(args, { task, write })
     if (name.trim()) args.name = name.trim()
     if (note.trim()) args.note = note.trim()
     const o = await act('accounts.connect', args)
@@ -98,7 +118,7 @@ export function ConnectDialog({
     </Button>
   ) : (
     <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()}>
-      {browser ? t('settings.connections.sign_in_browser') : t('settings.connections.login_save')}
+      {browser ? busy ? <LoginStarting /> : t('settings.connections.sign_in_browser') : t('settings.connections.login_save')}
     </Button>
   )
 
@@ -122,14 +142,14 @@ export function ConnectDialog({
           ))}
           {setup.missing ? <Steps steps={[GH_INSTALL]} service={service} /> : null}
           {setup.auth === 'app_password' ? (
-            <Field label={t(mail ? 'settings.connections.address' : 'settings.connections.username')} htmlFor="connect-username">
+            <Field label={t(address ? 'settings.connections.address' : 'settings.connections.username')} htmlFor="connect-username">
               <Input
                 id="connect-username"
                 autoComplete="off"
                 value={username}
                 onChange={(e) => typeAddress(e.target.value)}
                 onBlur={leaveAddress}
-                placeholder={mail ? t('settings.connections.address_example') : undefined}
+                placeholder={setup.address_domain ? `name@${setup.address_domain}` : address ? t('settings.connections.address_example') : undefined}
               />
             </Field>
           ) : null}
@@ -139,6 +159,7 @@ export function ConnectDialog({
             </Field>
           ) : null}
           <Steps steps={setup.steps} service={service} />
+          {own ? <SlackApp url={setup.new_app_url} value={clientId} onChange={setClientId} /> : null}
           {browser ? null : (
             <Field label={t(SECRET_LABEL[setup.auth === 'secret_url' ? 'secret_url' : 'app_password'])} hint={connection ? t('settings.connections.secret_set') : t(setup.auth === 'secret_url' ? 'settings.connections.url_hint' : 'settings.connections.login_hint')} htmlFor="connect-secret">
               <Input id="connect-secret" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
@@ -154,7 +175,17 @@ export function ConnectDialog({
               <Input id="connect-send-server" autoComplete="off" value={sendServer} onChange={(e) => setSendServer(e.target.value)} placeholder={SEND_EXAMPLE} />
             </Field>
           ) : null}
-          {connection ? null : <NameFields name={name} note={note} onName={setName} onNote={setNote} />}
+          {connection ? null : (
+            <>
+              <NameFields name={name} note={note} onName={setName} onNote={setNote} />
+              {setup.task_source || writes ? (
+                <div className="flex flex-col gap-2">
+                  {setup.task_source ? <StartCheck id="connect-task" label={t('settings.connections.start_task')} hint={rule && t(rule)} checked={task} onChange={setTask} /> : null}
+                  {writes ? <StartCheck id="connect-write" label={writeLabel(writes, setup.kind === 'messenger')} checked={write} onChange={setWrite} /> : null}
+                </div>
+              ) : null}
+            </>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -166,6 +197,8 @@ const SECRET_LABEL = {
   secret_url: 'settings.connections.setup_url',
 } as const
 
+const shotOf = (s: SetupStep): string | undefined => SHOTS[`./shots/${s.text_key.split('.').at(-1)}.${getLang()}.png`]
+
 function Steps({ steps, service }: { steps: SetupStep[]; service: string }) {
   const t = useT()
   if (steps.length === 0) return null
@@ -174,7 +207,10 @@ function Steps({ steps, service }: { steps: SetupStep[]; service: string }) {
       {steps.map((s, i) => (
         <li key={s.text_key} className="flex items-start gap-2.5">
           <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-selected text-meta font-medium text-ink">{i + 1}</span>
-          <p className="min-w-0 flex-1 text-sub text-ink">{tKey(s.text_key, { service })}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-sub text-ink">{tKey(s.text_key, { service })}</p>
+            {shotOf(s) ? <img src={shotOf(s)} width={SHOT_WIDTH} alt={tKey(s.text_key, { service })} className="mt-2 h-auto max-w-full rounded-md border border-line" /> : null}
+          </div>
           {s.url ? (
             <Button size="sm" onClick={() => void openUrl(s.url!)}>
               <ExternalLink />
@@ -184,6 +220,24 @@ function Steps({ steps, service }: { steps: SetupStep[]; service: string }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+export function StartCheck({ id, label, hint, checked, disabled, onChange }: { id: string; label: string; hint?: string; checked: boolean; disabled?: boolean; onChange?: (on: boolean) => void }) {
+  return (
+    <div className="flex items-start gap-2">
+      <Checkbox id={id} className="mt-0.5" checked={checked} disabled={disabled} aria-describedby={hint ? `${id}-hint` : undefined} onCheckedChange={(on) => onChange?.(on === true)} />
+      <div className="min-w-0">
+        <label htmlFor={id} className={cn('block text-sub', disabled ? 'text-ink2' : 'text-ink')}>
+          {label}
+        </label>
+        {hint ? (
+          <p id={`${id}-hint`} className="text-meta text-ink2">
+            {hint}
+          </p>
+        ) : null}
+      </div>
+    </div>
   )
 }
 

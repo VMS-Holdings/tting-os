@@ -7,15 +7,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_secrets::SecretStore;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_secrets::SecretStore;
 
 use crate::client::{REFRESH_FAILED, needs_reauth, not_connected};
 use crate::device;
+use crate::flow::CIMD_URL;
 use crate::oauth::{Grant, TokenBundle, check_resource};
 use crate::providers::{Method, TTING, dcr_allowed};
 use crate::store::{self, Owner};
-use tting_os_mcp::{Body, Http};
+use tting_task_manager_mcp::{Body, Http};
 
 /// 만료 이만큼 전에 갱신한다.
 const MARGIN: chrono::Duration = chrono::Duration::minutes(5);
@@ -228,6 +229,7 @@ async fn refresh(d: &Deps<'_>, b: &TokenBundle) -> AppResult<Outcome> {
         form.push(("resource".into(), b.resource.clone()));
     }
     if b.method == Method::MyApp.as_str()
+        && b.provider != crate::slack::PROVIDER
         && let Some(s) = d
             .secrets
             .get(&store::client_secret_key(&b.provider)?)
@@ -259,12 +261,22 @@ async fn refresh(d: &Deps<'_>, b: &TokenBundle) -> AppResult<Outcome> {
         next.apply(g);
         return Ok(Outcome::Renewed(Box::new(next)));
     }
-    if v.get("error").and_then(Value::as_str) == Some("invalid_grant") {
+    // Slack 은 RFC 6749 와 다른 이름으로 답한다: https://docs.slack.dev/reference/methods/oauth.v2.access
+    let refused = [
+        "invalid_grant",
+        "invalid_refresh_token",
+        "token_revoked",
+        "invalid_client_id",
+    ];
+    let error = v.get("error").and_then(Value::as_str).unwrap_or("?");
+    // 지금 쓰는 앱 등록 문서면 인가 서버가 문서를 잠깐 못 읽은 것일 수 있어 다시 시도한다
+    let app_gone = error == "invalid_client" && b.client_id != CIMD_URL;
+    if app_gone || refused.contains(&error) {
         return Ok(Outcome::Rejected);
     }
     Ok(Outcome::Failed(format!(
         "{}: {}",
         r.status,
-        tting_os_scrub::scrubbed_line(v.get("error").and_then(Value::as_str).unwrap_or("?"), 80)
+        tting_task_manager_scrub::scrubbed_line(error, 80)
     )))
 }

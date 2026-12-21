@@ -2,9 +2,9 @@
 
 use async_trait::async_trait;
 use rusqlite::{Connection, OptionalExtension};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::{DbFile, Store, db_err};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::{DbFile, Store, db_err};
 
 use crate::graph::{Edge, Node};
 use crate::indexer::{Item, OutboxRow, OutboxSource};
@@ -261,7 +261,7 @@ impl OutboxSource for SqliteSource {
     }
 }
 
-/// memory-server 가 부른다: 색인기가 manifest 에 남긴 번호까지 `memory.sqlite` outbox 를 지운다.
+/// memory 쪽 정리 작업이 부른다: 색인기가 manifest 에 남긴 번호까지 `memory.sqlite` outbox 를 지운다.
 pub async fn trim_acked(store: &Store, index_dir: &std::path::Path) -> AppResult<usize> {
     let Some(m) = crate::manifest::Manifest::read(&index_dir.join("manifest.json"))? else {
         return Ok(0);

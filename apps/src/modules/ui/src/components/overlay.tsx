@@ -22,14 +22,17 @@ export function TooltipProvider({ children }: { children: React.ReactNode }) {
 export function Tooltip({
   content,
   side = 'bottom',
+  disableHoverableContent,
   children,
 }: {
   content: React.ReactNode
   side?: 'top' | 'bottom' | 'left' | 'right'
+  /** 커서가 대상을 벗어나면 바로 닫는다. 이름표가 옆 단추 위에 뜰 때 그 단추를 가리지 않게 한다 */
+  disableHoverableContent?: boolean
   children: React.ReactElement
 }) {
   return (
-    <TooltipPrimitive.Root>
+    <TooltipPrimitive.Root disableHoverableContent={disableHoverableContent}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
@@ -112,7 +115,9 @@ export function AlertDialog({
   cancelLabel,
   danger,
   onConfirm,
+  onCancel,
   trigger,
+  children,
 }: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -122,7 +127,11 @@ export function AlertDialog({
   cancelLabel: string
   danger?: boolean
   onConfirm: () => void
+  /** 왼쪽 단추도 하나의 답일 때. Esc 로 닫을 때는 부르지 않는다 */
+  onCancel?: () => void
   trigger?: React.ReactElement
+  /** 설명 아래 더 적을 것 */
+  children?: React.ReactNode
 }) {
   return (
     <AlertPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -139,8 +148,9 @@ export function AlertDialog({
           <AlertPrimitive.Description className={cn('mt-1 text-sub text-ink2', !description && 'sr-only')}>
             {description ?? title}
           </AlertPrimitive.Description>
+          {children}
           <div className="mt-4 flex justify-end gap-2">
-            <AlertPrimitive.Cancel className="inline-flex h-8 items-center rounded-md border border-input bg-panel px-3 text-sub font-medium text-ink hover:bg-muted">
+            <AlertPrimitive.Cancel onClick={onCancel} className="inline-flex h-8 items-center rounded-md border border-input bg-panel px-3 text-sub font-medium text-ink hover:bg-muted">
               {cancelLabel}
             </AlertPrimitive.Cancel>
             <AlertPrimitive.Action

@@ -1,6 +1,6 @@
 //! `locales/_fixtures.json` — 화면(intl-messageformat)과 같은 결과를 내는지 두 쪽이 같이 본다.
 use serde::Deserialize;
-use tting_os_i18n::{Message, Vars};
+use tting_task_manager_i18n::{Message, Vars};
 
 #[derive(Deserialize)]
 struct Case {

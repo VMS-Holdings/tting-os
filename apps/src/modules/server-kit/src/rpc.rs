@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// 인자 없는 RPC 의 인자 (`{}` 또는 `null`).
 #[derive(Debug, Default, serde::Deserialize)]
@@ -23,12 +23,16 @@ type Handler = Arc<dyn Fn(Value) -> RpcFuture + Send + Sync>;
 pub type Translator =
     Arc<dyn Fn(&str, &str, &serde_json::Map<String, Value>) -> String + Send + Sync>;
 
-pub const LANG_HEADER: &str = "x-tting-os-lang";
+/// 화면에서 온 RPC 를 부르기 전에 받는다. 돌려준 일은 그 RPC 가 되었을 때만 한다. 인자에는 큰 첨부도 있어 복사하지 않는다.
+pub type Observer = Arc<dyn Fn(&str, &Value) -> Option<Box<dyn FnOnce() + Send>> + Send + Sync>;
+
+pub const LANG_HEADER: &str = "x-tting-task-manager-lang";
 
 #[derive(Clone, Default)]
 pub struct Rpc {
     methods: BTreeMap<String, Handler>,
     translator: Option<Translator>,
+    observer: Option<Observer>,
 }
 
 impl Rpc {
@@ -85,6 +89,11 @@ impl Rpc {
         self
     }
 
+    pub fn set_observer(&mut self, o: Observer) -> &mut Self {
+        self.observer = Some(o);
+        self
+    }
+
     pub fn merge(&mut self, other: Rpc) -> &mut Self {
         for (k, v) in other.methods {
             assert!(!self.methods.contains_key(&k), "duplicate RPC: {k}");
@@ -127,9 +136,23 @@ impl Rpc {
             }
         }
     }
+
+    /// 화면이 부른 것이면 [`Observer`] 에게도 알린다.
+    pub async fn call_observed(&self, method: &str, args: Value, lang: Option<&str>) -> Value {
+        let watch = self
+            .observer
+            .as_ref()
+            .filter(|_| crate::screen::require_screen().is_ok())
+            .and_then(|o| o(method, &args));
+        let v = self.call_envelope_lang(method, args, lang).await;
+        if let Some(done) = watch.filter(|_| v["ok"] == true) {
+            done();
+        }
+        v
+    }
 }
 
-/// 다른 프로세스(memory-server · CLI)용 내부 RPC. 토큰 · 비밀을 내주므로 `/agent/call` 에 두지 않는다.
+/// 다른 프로세스(CLI · 플러그인 심)용 내부 RPC. 토큰 · 비밀을 내주므로 `/agent/call` 에 두지 않는다.
 pub const INTERNAL_PATH: &str = "/internal/call";
 
 /// 첨부 파일 하나(20MB)를 base64 로 싣는 크기.
@@ -186,7 +209,7 @@ async fn dispatch(rpc: Arc<Rpc>, headers: http::HeaderMap, body: Value) -> Json<
             let a = c.get("args").cloned().unwrap_or(Value::Null);
             let rpc = rpc.clone();
             let lang = lang.clone();
-            async move { rpc.call_envelope_lang(&m, a, lang.as_deref()).await }
+            async move { rpc.call_observed(&m, a, lang.as_deref()).await }
         });
         let results = futures::future::join_all(futs).await;
         return Json(json!({"results": results}));
@@ -196,7 +219,7 @@ async fn dispatch(rpc: Arc<Rpc>, headers: http::HeaderMap, body: Value) -> Json<
         .and_then(Value::as_str)
         .unwrap_or_default();
     let a = body.get("args").cloned().unwrap_or(Value::Null);
-    Json(rpc.call_envelope_lang(m, a, lang.as_deref()).await)
+    Json(rpc.call_observed(m, a, lang.as_deref()).await)
 }
 
 #[cfg(test)]

@@ -16,7 +16,7 @@ fn file(home: &Path) -> PathBuf {
 }
 
 /// 처음 설치(설정 파일도 앱 DB 도 없음)면 `pending` 을 쓴다. 서버가 홈을 채우기 전에 불러야 한다.
-pub fn mark_first_run(paths: &tting_os_config::Paths) {
+pub fn mark_first_run(paths: &tting_task_manager_config::Paths) {
     let fresh = !paths.config_file().exists() && !paths.app_db_file().exists();
     if fresh && !file(&paths.home).exists() {
         let t = Tutorial {
@@ -54,8 +54,8 @@ pub fn write(home: &Path, t: &Tutorial) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    fn paths(dir: &Path) -> tting_os_config::Paths {
-        tting_os_config::Paths::at(dir.join("home"), dir.join("apps"))
+    fn paths(dir: &Path) -> tting_task_manager_config::Paths {
+        tting_task_manager_config::Paths::at(dir.join("home"), dir.join("apps"))
     }
 
     #[test]

@@ -3,10 +3,10 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Json, Ms, Store, exec, first};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Json, Ms, Store, exec, first};
 
 use crate::folder::{Info, SKILL_FILE};
 use crate::schema::{POINTS_MAX, SCORE_MAX};
@@ -39,7 +39,7 @@ pub struct Review {
 pub(crate) fn fingerprint(info: &Info, text: &str) -> String {
     match info.hash() {
         Some(h) => h.to_string(),
-        None => format!("md:{}", tting_os_base::hash::sha256_hex(text)),
+        None => format!("md:{}", tting_task_manager_base::hash::sha256_hex(text)),
     }
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn input(folder: &str, info: &Info, text: &str) -> String {
         .collect();
     format!(
         "Folder name: {folder}\n\n<skill_md>\n{}\n</skill_md>\n\n<files>\n{}\n</files>",
-        clip(&tting_os_scrub::scrub(text), TEXT_CHARS),
+        clip(&tting_task_manager_scrub::scrub(text), TEXT_CHARS),
         files.join("\n")
     )
 }
@@ -98,7 +98,7 @@ pub(crate) async fn put(
 ) -> AppResult<Review> {
     // 저장하는 정밀도(밀리초)로 맞춰, 다시 읽은 값과 같게 한다.
     let now = Utc::now();
-    let at = tting_os_db::from_ms(tting_os_db::to_ms(now)).unwrap_or(now);
+    let at = tting_task_manager_db::from_ms(tting_task_manager_db::to_ms(now)).unwrap_or(now);
     let (k, h, m, v) = (
         key.to_owned(),
         hash.to_owned(),

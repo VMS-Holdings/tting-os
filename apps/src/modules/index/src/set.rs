@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use serde::Serialize;
-use tting_os_base::hash::embed_text_hash;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::hash::embed_text_hash;
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::embed_cache::EmbeddingCache;
 use crate::graph::GraphStore;

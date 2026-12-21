@@ -3,17 +3,17 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::refs::parse_ref;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, enumeration, limit_arg, list_limit, req, require_str,
     str_arg, string,
 };
-use tting_os_runtime::Ctx;
+use tting_task_manager_runtime::Ctx;
 
 use crate::actions::{
-    CaptureArgs, DecideArgs, ReportArgs, capture, decide_ref, report_ref, today,
-    workspace_or_default,
+    CaptureArgs, DecideArgs, ReportArgs, assignee_handle, capture, decide_ref, project_ref,
+    report_ref, today, workspace_or_default,
 };
 use crate::activity::{self, Who};
 use crate::tasks::{self, ListFilter, Patch};
@@ -68,6 +68,8 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "list_tasks",
         vec![
             arg("workspace", string()),
+            arg("project", string()),
+            arg("kind", enumeration(&["task", "note"])),
             arg("status", string()),
             arg("topic", string()),
             arg("q", string()),
@@ -76,9 +78,9 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         |c, a, _| async move {
             let ws = workspace_or_default(&c, str_arg(&a, "workspace").map(Into::into));
             let f = ListFilter {
-                kind: None,
+                kind: str_arg(&a, "kind").map(Into::into),
+                project: str_arg(&a, "project").map(|p| project_ref(&c, &ws, p.into())),
                 workspace: Some(ws),
-                project: None,
                 status: str_arg(&a, "status").map(Into::into),
                 topic: str_arg(&a, "topic").map(Into::into),
                 q: str_arg(&a, "q").map(Into::into),
@@ -130,9 +132,11 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("kind", enumeration(&["task", "note"])),
             arg("priority", enumeration(&["P0", "P1", "P2", "P3"])),
             arg("due", string()),
+            arg("tags", array_of(string())),
             arg("context_ref", string()),
             arg("workspace", string()),
             arg("project", string()),
+            arg("assignee", string()),
         ],
         |c, a, _| async move {
             let args = CaptureArgs {
@@ -143,7 +147,9 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 body: str_arg(&a, "body").map(Into::into),
                 priority: str_arg(&a, "priority").map(Into::into),
                 due: str_arg(&a, "due").map(Into::into),
+                tags: str_list(&a, "tags"),
                 context_ref: str_arg(&a, "context_ref").map(Into::into),
+                assignee: str_arg(&a, "assignee").map(Into::into),
                 ..Default::default()
             };
             let it = capture(&c, args, "agent").await?;
@@ -169,12 +175,14 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("priority", string()),
             arg("due", string()),
             arg("tags", array_of(string())),
+            arg("project", string()),
+            arg("assignee", string()),
             arg("status", enumeration(&tasks::STATUSES)),
         ],
         |c, a, _| async move {
             let pool = c.app_sqlite()?;
             let id = parse_ref(require_str(&a, "ref")?)?;
-            // 빈 문자열은 priority·due 를 지운다 (str_arg 는 빈 문자열을 버리므로 따로 읽는다).
+            // 빈 문자열은 priority·due·project·assignee 를 지운다 (str_arg 는 빈 문자열을 버리므로 따로 읽는다).
             let raw = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
             let p = Patch {
                 title: str_arg(&a, "title").map(Into::into),
@@ -182,6 +190,16 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 priority: raw("priority"),
                 due: raw("due"),
                 tags: str_list(&a, "tags"),
+                project: match raw("project") {
+                    Some(p) => {
+                        let ws = tasks::get(pool, &id).await?.workspace;
+                        Some(project_ref(&c, &ws, p))
+                    }
+                    None => None,
+                },
+                assignee: raw("assignee")
+                    .map(|h| assignee_handle(&c, &h))
+                    .transpose()?,
                 ..Default::default()
             };
             let mut it = tasks::update(pool, &id, &p).await?;

@@ -35,7 +35,7 @@
   "connections": "Línea de tiempo",
   "connections_desc": "2 semanas atrás · 2 semanas adelante",
   "connections_empty": "No hay nada en la línea de tiempo en estas cuatro semanas",
-  "connections_memory_off": "El servidor de memoria está apagado: la línea de tiempo solo muestra tareas",
+  "connections_memory_off": "No se pudo leer la memoria: la línea de tiempo solo muestra tareas",
   "day_today": "Hoy",
   "day_tomorrow": "Mañana",
   "day_after": "Pasado mañana",

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, BufReader, Lines};
 use tokio::process::{Child, ChildStderr, Command};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::flow::{Connected, Env, Grantee, Outcome, complete};
 use crate::oauth::Grant;
@@ -28,7 +28,7 @@ const TOKEN_ENVS: [&str; 5] = [
 ];
 
 pub fn installed() -> Option<PathBuf> {
-    Some(tting_os_platform::resolve_bin(BIN)).filter(|p| p.is_absolute())
+    Some(tting_task_manager_platform::resolve_bin(BIN)).filter(|p| p.is_absolute())
 }
 
 /// 브라우저에서 로그인을 마치기를 기다리는 일. [`finish`] 로 넘긴다.
@@ -42,7 +42,7 @@ pub struct GhWait {
 
 fn command(bin: &Path, home: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new(bin);
-    tting_os_platform::prepare_tokio_command(&mut cmd);
+    tting_task_manager_platform::prepare_tokio_command(&mut cmd);
     for k in TOKEN_ENVS {
         cmd.env_remove(k);
     }
@@ -58,7 +58,7 @@ fn command(bin: &Path, home: &Path, args: &[&str]) -> Command {
 }
 
 fn failed(why: &str) -> AppError {
-    let why = tting_os_scrub::scrubbed_line(why, 200);
+    let why = tting_task_manager_scrub::scrubbed_line(why, 200);
     AppError::unavailable(format!("gh sign-in failed: {why}")).keyed(
         "server.error.gh_login_failed",
         "reason",
@@ -66,7 +66,7 @@ fn failed(why: &str) -> AppError {
     )
 }
 
-/// `! First copy your one-time code: ABCD-1234` 의 코드.
+/// `! First copy your one-time code: ABCD-1234` 나 새 판의 `! One-time code (ABCD-1234) copied to clipboard` 의 코드.
 fn code_in(line: &str) -> Option<&str> {
     let upper = |s: &str| {
         s.len() == 4
@@ -74,6 +74,7 @@ fn code_in(line: &str) -> Option<&str> {
                 .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
     };
     line.split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_ascii_alphanumeric()))
         .find(|w| w.split_once('-').is_some_and(|(a, b)| upper(a) && upper(b)))
 }
 
@@ -187,6 +188,10 @@ mod tests {
     fn reads_code_and_address() {
         assert_eq!(
             code_in("! First copy your one-time code: WDJB-MJH7"),
+            Some("WDJB-MJH7")
+        );
+        assert_eq!(
+            code_in("! One-time code (WDJB-MJH7) copied to clipboard"),
             Some("WDJB-MJH7")
         );
         assert_eq!(code_in("! First copy your one-time code:"), None);

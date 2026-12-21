@@ -64,8 +64,6 @@
   "every_minutes": "Cada (min)",
   "minutes_range": "{min}–{max} min · predeterminado {def}",
   "weekdays_only": "Solo días laborables",
-  "server_app": "Servidor de la app",
-  "server_memory": "Servidor de memoria",
   "model_role_judge": "Modelo juez",
   "model_role_batch": "Modelo de lotes",
   "change_model": "Cambiar modelo",

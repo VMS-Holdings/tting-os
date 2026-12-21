@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Button, ErrorLine, IconButton, Input, Kbd, Switch } from '@tting-os/ui'
+import { Button, ErrorLine, IconButton, Input, Kbd, Switch } from '@tting-task-manager/ui'
 import { X } from 'lucide-react'
 import { quickShortcut, quickShortcutPause, shell } from '../../api'
 import type { SettingsView } from '../../api-types'
@@ -31,6 +31,9 @@ export function GeneralPage() {
           <Button size="sm" variant="secondary" onClick={() => void act(shell('reveal_path', { path: data.paths.home }))}>
             {t('settings.general.reveal')}
           </Button>
+        </SettingsRow>
+        <SettingsRow htmlFor="usage-share" label={t('settings.general.usage')} hint={t('settings.general.usage_hint')}>
+          <Switch id="usage-share" checked={data.telemetry.usage === true} disabled={busy} onCheckedChange={(v) => void set('telemetry.usage', v)} />
         </SettingsRow>
         <SettingsRow label={t('settings.general.tour')} hint={t('settings.general.tour_hint')}>
           <Button size="sm" variant="secondary" onClick={startTutorial}>

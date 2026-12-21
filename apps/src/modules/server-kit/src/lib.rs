@@ -19,7 +19,9 @@ pub use events::{EventBus, NoticeLevel, NoticeSink, ReceivedNotice, ServerEvent,
 pub use guard::local_only;
 pub use http::{http_client, loopback_client};
 pub use log::init_tracing;
-pub use rpc::{INTERNAL_PATH, LANG_HEADER, NoArgs, Rpc, Translator, internal_route, rpc_route};
+pub use rpc::{
+    INTERNAL_PATH, LANG_HEADER, NoArgs, Observer, Rpc, Translator, internal_route, rpc_route,
+};
 pub use screen::{
     SCREEN_ENV, SCREEN_HEADER, SCREEN_STDIN, as_screen, read_screen_token, require_screen,
 };
@@ -29,14 +31,14 @@ pub fn health_route(service: &'static str, db: bool) -> Router {
     Router::new().route(
         "/api/v1/health",
         get(move || async move {
-            axum::Json(json!({"ok": true, "service": service, "version": tting_os_base::VERSION, "db": db, "pid": std::process::id()}))
+            axum::Json(json!({"ok": true, "service": service, "version": tting_task_manager_base::VERSION, "db": db, "pid": std::process::id()}))
         }),
     )
 }
 
 /// 127.0.0.1 에만 묶어 띄운다. Ctrl-C · SIGTERM 에 정상 종료.
 pub async fn serve(router: Router, port: u16) -> std::io::Result<()> {
-    let addr: SocketAddr = format!("{}:{port}", tting_os_base::ports::HOST)
+    let addr: SocketAddr = format!("{}:{port}", tting_task_manager_base::ports::HOST)
         .parse()
         .expect("addr");
     let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -47,6 +49,6 @@ pub async fn serve(router: Router, port: u16) -> std::io::Result<()> {
 }
 
 async fn shutdown_signal() {
-    tting_os_platform::shutdown_signal().await;
+    tting_task_manager_platform::shutdown_signal().await;
     tracing::info!("shutting down");
 }

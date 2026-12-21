@@ -1,5 +1,5 @@
-//! 지금 도는 Run 과 내 답을 기다리는 것(도구 승인 · 질문 · 결과 확인).
-//! `runs.live` 는 할 일마다 한 줄(할 일 카드의 표시), `entries` 는 Run · 승인마다 한 줄(heading 「진행 중인 작업」).
+//! 지금 도는 Run 과 내 답을 기다리는 것(도구 승인 · 질문 · 결과 확인), 대화에 와 있는 안 읽은 답과 끊긴 답, 끝난 일.
+//! `runs.live` 는 할 일(없으면 대화)마다 한 줄, `entries` · `interrupted` · `ended` 는 Run · 승인 · 대화마다 한 줄(진행 중인 작업 · 작업 현황).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -7,12 +7,12 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::refs::to_ref;
-use tting_os_db::rusqlite::types::Value as SqlValue;
-use tting_os_db::rusqlite::{Connection, params_from_iter};
-use tting_os_db::{RowExt, all};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::refs::to_ref;
+use tting_task_manager_db::rusqlite::types::Value as SqlValue;
+use tting_task_manager_db::rusqlite::{Connection, params_from_iter};
+use tting_task_manager_db::{Json, Ms, RowExt, all};
+use tting_task_manager_runtime::Ctx;
 
 #[derive(Deserialize, Default)]
 pub(crate) struct LiveArgs {
@@ -24,6 +24,10 @@ pub(crate) struct LiveArgs {
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Working,
+    /// 대화에 안 읽은 답이 있다. 방을 열면(`chat.seen`) 사라진다. `runs.live` 에만 나온다
+    Answered,
+    /// 앱이 꺼져 답이 끊긴 채로 있다. 다시 답하게 하거나 그대로 두면 사라진다
+    Interrupted,
     Result,
     Question,
     Approval,
@@ -160,7 +164,7 @@ fn session_rows(c: &Connection, ids: &[String]) -> AppResult<HashMap<String, Ses
 }
 
 pub(crate) fn asking(ctx: &Arc<Ctx>) -> HashSet<String> {
-    let all = tting_os_chat::engine(ctx).processes();
+    let all = tting_task_manager_chat::engine(ctx).processes();
     all.into_iter()
         .filter(|p| !p.approvals.is_empty())
         .map(|p| p.session)
@@ -173,7 +177,7 @@ async fn rows(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>>
     let ws = workspace
         .filter(|w| !w.trim().is_empty())
         .unwrap_or_else(|| default.clone());
-    let asks: Vec<(String, _)> = tting_os_chat::engine(ctx)
+    let asks: Vec<(String, _)> = tting_task_manager_chat::engine(ctx)
         .processes()
         .into_iter()
         .flat_map(|p| p.approvals.into_iter().map(move |a| (p.session.clone(), a)))
@@ -214,10 +218,12 @@ async fn rows(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>>
     Ok(rows)
 }
 
-/// `runs.live`: 답하고 있는 대화도 그 할 일이 도는 중인 것으로 친다.
+/// `runs.live`: 답하고 있는 대화도 그 할 일이 도는 중인 것으로 치고, 안 읽은 답과 끊긴 답도 한 줄이다.
 pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
     let mut all = rows(ctx, workspace.clone()).await?;
-    all.extend(chatting(ctx, workspace).await?);
+    all.extend(chatting(ctx, workspace.clone()).await?);
+    all.extend(answered(ctx, workspace.clone()).await?);
+    all.extend(interrupted(ctx, workspace).await?);
     Ok(json!({ "items": arrange(all) }))
 }
 
@@ -234,7 +240,7 @@ pub async fn chatting(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Ve
     let ws = workspace
         .filter(|w| !w.trim().is_empty())
         .unwrap_or_else(|| default.clone());
-    let ids: Vec<String> = tting_os_chat::engine(ctx)
+    let ids: Vec<String> = tting_task_manager_chat::engine(ctx)
         .processes()
         .into_iter()
         .filter(|p| p.kind == "app" && p.busy && p.approvals.is_empty())
@@ -264,6 +270,286 @@ pub async fn chatting(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Ve
             })
         })
         .collect())
+}
+
+/// 안 읽은 답이 있는 대화 (`tting_task_manager_chat::store::unseen_answers`). 지금 답하고 있는 방은 「작업 중」이나 승인 줄이 말한다.
+async fn answered(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
+    let default = ctx.config().default_workspace().to_string();
+    let ws = workspace
+        .filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| default.clone());
+    let busy: HashSet<String> = tting_task_manager_chat::engine(ctx)
+        .processes()
+        .into_iter()
+        .filter(|p| p.busy)
+        .map(|p| p.session)
+        .collect();
+    let (unseen, sessions) = ctx
+        .app_sqlite()?
+        .read(|c| {
+            let unseen = tting_task_manager_chat::store::unseen_answers(c)?;
+            let ids: Vec<String> = unseen.iter().map(|(id, _)| id.clone()).collect();
+            Ok((unseen, session_rows(c, &ids)?))
+        })
+        .await?;
+    let mut rows = answered_rows(unseen, &sessions, &busy);
+    rows.retain(|l| in_workspace(l, &sessions, &ws, &default));
+    Ok(rows)
+}
+
+fn in_workspace(
+    l: &Live,
+    sessions: &HashMap<String, SessionInfo>,
+    ws: &str,
+    default: &str,
+) -> bool {
+    l.session
+        .as_ref()
+        .and_then(|id| sessions.get(id))
+        .is_some_and(|s| s.workspace.as_deref().unwrap_or(default) == ws)
+}
+
+pub async fn interrupted(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
+    let default = ctx.config().default_workspace().to_string();
+    let ws = workspace
+        .filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| default.clone());
+    let (cut, sessions) = ctx
+        .app_sqlite()?
+        .read(|c| {
+            let cut = tting_task_manager_chat::store::interrupted_rooms(c)?;
+            let ids: Vec<String> = cut.iter().map(|(id, _)| id.clone()).collect();
+            Ok((cut, session_rows(c, &ids)?))
+        })
+        .await?;
+    let mut rows = answered_rows(cut, &sessions, &HashSet::new());
+    for l in &mut rows {
+        l.kind = Kind::Interrupted;
+    }
+    rows.retain(|l| in_workspace(l, &sessions, &ws, &default));
+    Ok(rows)
+}
+
+/// 끝난 일 한 줄 (작업 현황). `failed` 는 오류로 끝난 것이다.
+#[derive(Debug)]
+pub struct Ended {
+    pub live: Live,
+    pub job: Option<String>,
+    pub failed: bool,
+    pub seen: bool,
+    pub error: Option<String>,
+}
+
+/// `since` 뒤에 끝난 Run · 대화의 답 · 예약 프롬프트 작업. 읽지 않은 답은 그 전에 끝났어도 넣는다.
+/// 결과를 확인해야 하는 Run 은 살아 있는 줄(`entries`)이 말한다.
+pub async fn ended(
+    ctx: &Arc<Ctx>,
+    workspace: Option<String>,
+    since: DateTime<Utc>,
+) -> AppResult<Vec<Ended>> {
+    let default = ctx.config().default_workspace().to_string();
+    let ws = workspace
+        .filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| default.clone());
+    let busy: HashSet<String> = tting_task_manager_chat::engine(ctx)
+        .processes()
+        .into_iter()
+        .filter(|p| p.busy)
+        .map(|p| p.session)
+        .collect();
+    let w = ws.clone();
+    let (mut out, answers, sessions, jobs) = ctx
+        .app_sqlite()?
+        .read(move |c| {
+            let answers = tting_task_manager_chat::store::answers_since(c, since)?;
+            let ids: Vec<String> = answers.iter().map(|a| a.session.clone()).collect();
+            Ok((
+                ended_runs(c, &w, since)?,
+                answers,
+                session_rows(c, &ids)?,
+                ended_jobs(c, since)?,
+            ))
+        })
+        .await?;
+    for a in answers {
+        let row = answered_rows(vec![(a.session, a.at)], &sessions, &busy);
+        out.extend(
+            row.into_iter()
+                .filter(|l| in_workspace(l, &sessions, &ws, &default))
+                .map(|live| Ended {
+                    live,
+                    job: None,
+                    failed: a.failed,
+                    seen: a.seen,
+                    error: a.error.clone(),
+                }),
+        );
+    }
+    out.extend(jobs);
+    Ok(out)
+}
+
+fn ended_runs(c: &Connection, ws: &str, since: DateTime<Utc>) -> AppResult<Vec<Ended>> {
+    all(
+        c,
+        "SELECT r.id, r.task_id, r.session_id, r.state, r.last_error, r.finished_at, r.model, i.title, i.project,
+                r.seen_at IS NOT NULL AND r.seen_at >= r.finished_at AS seen
+         FROM runs r JOIN items i ON i.id = r.task_id
+         WHERE r.state IN ('done','failed','stopped') AND r.pending_result = 0 AND r.finished_at >= ?2
+           AND i.invalid_at IS NULL AND i.workspace = ?1",
+        tting_task_manager_db::rusqlite::params![ws, Ms(since)],
+        |r| {
+            let state: String = r.get("state")?;
+            let error: Option<String> = r.get("last_error")?;
+            Ok(Ended {
+                live: Live {
+                    task_ref: Some(to_ref(&r.get::<_, String>("task_id")?)),
+                    title: r.get("title")?,
+                    project: r.get("project")?,
+                    kind: Kind::Answered,
+                    at: r.time("finished_at")?,
+                    since: None,
+                    model: r.get("model")?,
+                    run: Some(r.get("id")?),
+                    session: r.get("session_id")?,
+                    approval: None,
+                    waiting: false,
+                },
+                job: None,
+                failed: state == "failed" || (state == "stopped" && error.is_some()),
+                // 내가 멈춘 Run 은 이미 아는 것이다
+                seen: r.get::<_, bool>("seen")? || (state == "stopped" && error.is_none()),
+                error,
+            })
+        },
+    )
+}
+
+fn ended_jobs(c: &Connection, since: DateTime<Utc>) -> AppResult<Vec<Ended>> {
+    all(
+        c,
+        "SELECT r.id, r.state, r.error, r.finished_at, r.seen_at IS NOT NULL AS seen, j.title, j.model
+         FROM batch_job_runs r JOIN batch_jobs j ON j.id = r.job_id
+         WHERE r.state IN ('done','failed') AND r.finished_at >= ?1",
+        [Ms(since)],
+        |r| {
+            Ok(Ended {
+                live: Live {
+                    task_ref: None,
+                    title: r.get("title")?,
+                    project: None,
+                    kind: Kind::Answered,
+                    at: r.time("finished_at")?,
+                    since: None,
+                    model: r.get("model")?,
+                    run: None,
+                    session: None,
+                    approval: None,
+                    waiting: false,
+                },
+                job: Some(r.get("id")?),
+                failed: r.get::<_, String>("state")? == "failed",
+                seen: r.get("seen")?,
+                error: r.get("error")?,
+            })
+        },
+    )
+}
+
+/// 작업 현황의 줄에 붙는 것.
+#[derive(Debug, Clone, Default)]
+pub struct Detail {
+    /// 지금 하는 일이나 기다리는 까닭 한 줄
+    pub now: Option<String>,
+    pub output: Option<String>,
+    pub parent: Option<String>,
+}
+
+const NOW_CHARS: usize = 160;
+
+/// 줄마다의 `Detail` (같은 순서).
+pub async fn details(ctx: &Arc<Ctx>, rows: &[&Live]) -> AppResult<Vec<Detail>> {
+    let sessions: Vec<String> = rows.iter().filter_map(|l| l.session.clone()).collect();
+    let runs: Vec<String> = rows.iter().filter_map(|l| l.run.clone()).collect();
+    let working: Vec<String> = rows
+        .iter()
+        .filter(|l| l.kind == Kind::Working)
+        .filter_map(|l| l.session.clone())
+        .collect();
+    type Asked = (Option<String>, Option<String>);
+    let (steps, files, parents, asked) = ctx
+        .app_sqlite()?
+        .read(move |c| {
+            let parents: Vec<(String, String)> = all(
+                c,
+                "SELECT id, parent_session_id FROM chat_sessions
+                 WHERE parent_session_id IS NOT NULL AND id IN (SELECT value FROM json_each(?1))",
+                [Json(&sessions)],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            let asked: Vec<(String, Asked)> = all(
+                c,
+                "SELECT id, questions ->> '$[0].question', summary FROM runs WHERE id IN (SELECT value FROM json_each(?1))",
+                [Json(&runs)],
+                |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))),
+            )?;
+            Ok((
+                tting_task_manager_chat::store::last_steps(c, &working)?,
+                tting_task_manager_chat::made_files::latest_names(c, &sessions)?,
+                parents.into_iter().collect::<HashMap<_, _>>(),
+                asked.into_iter().collect::<HashMap<_, _>>(),
+            ))
+        })
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|l| {
+            let session = l.session.as_ref();
+            let of_run = l.run.as_ref().and_then(|r| asked.get(r));
+            let now = match l.kind {
+                Kind::Working => session.and_then(|s| steps.get(s)).cloned(),
+                Kind::Approval => l.approval.as_ref().and_then(|a| {
+                    let text = a["description"].as_str().filter(|d| !d.trim().is_empty());
+                    text.or(a["tool"].as_str()).map(str::to_owned)
+                }),
+                Kind::Question => of_run.and_then(|(q, _)| q.clone()),
+                Kind::Result => of_run.and_then(|(_, s)| s.clone()),
+                Kind::Answered | Kind::Interrupted => None,
+            };
+            Detail {
+                now: now.map(|n| tting_task_manager_base::text::clip(&n, NOW_CHARS)),
+                output: session.and_then(|s| files.get(s)).cloned(),
+                parent: session.and_then(|s| parents.get(s)).cloned(),
+            }
+        })
+        .collect())
+}
+
+fn answered_rows(
+    unseen: Vec<(String, DateTime<Utc>)>,
+    sessions: &HashMap<String, SessionInfo>,
+    busy: &HashSet<String>,
+) -> Vec<Live> {
+    unseen
+        .into_iter()
+        .filter(|(id, _)| !busy.contains(id))
+        .filter_map(|(id, at)| {
+            let s = sessions.get(&id)?;
+            Some(Live {
+                task_ref: s.task.as_deref().map(to_ref),
+                title: s.title.clone(),
+                project: s.project.clone(),
+                kind: Kind::Answered,
+                at,
+                since: None,
+                model: s.model.clone(),
+                run: None,
+                session: Some(id),
+                approval: None,
+                waiting: false,
+            })
+        })
+        .collect()
 }
 
 /// 지금 도는 예약 프롬프트 작업 (마지막 회차가 `running`): `{ id, title, model, at }`.
@@ -344,6 +630,52 @@ mod tests {
         assert_eq!(out[0].run.as_deref(), Some("R2"));
         assert_eq!(out[0].at, l("", Kind::Working, 10, "").at);
         assert_eq!(out[1].kind, Kind::Result);
+    }
+
+    /// 안 읽은 답은 도는 Run 보다 급하고, 내 답을 기다리는 Run(결과 확인 · 질문 · 승인)보다는 덜 급하다.
+    #[test]
+    fn an_unseen_answer_outranks_working_and_yields_to_what_waits_for_me() {
+        assert!(Kind::Working < Kind::Answered && Kind::Answered < Kind::Interrupted);
+        assert!(Kind::Interrupted < Kind::Result);
+        let mut chat = l("#A", Kind::Answered, 3, "");
+        (chat.run, chat.session) = (None, Some("S1".into()));
+        let out = arrange(vec![l("#A", Kind::Working, 10, "R1"), chat.clone()]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].kind, Kind::Answered);
+        assert_eq!(out[0].session.as_deref(), Some("S1"));
+        let out = arrange(vec![chat, l("#A", Kind::Result, 1, "R2")]);
+        assert_eq!(out[0].kind, Kind::Result);
+        assert_eq!(out[0].run.as_deref(), Some("R2"));
+    }
+
+    /// 지금 답하고 있는 방은 「작업 중」이 말하므로 뺀다.
+    #[test]
+    fn a_room_that_is_answering_has_no_unseen_answer_row() {
+        let at = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let info = |task: &str| SessionInfo {
+            task: Some(task.into()),
+            title: Some("정산 보고서".into()),
+            project: None,
+            workspace: None,
+            run: None,
+            model: Some("claude-opus-5-5".into()),
+            last_at: at,
+        };
+        let sessions: HashMap<String, SessionInfo> = [
+            ("S1".to_string(), info("T1")),
+            ("S2".to_string(), info("T2")),
+        ]
+        .into();
+        let unseen: Vec<(String, DateTime<Utc>)> =
+            ["S1", "S2"].map(|id| (id.to_string(), at)).to_vec();
+        let busy: HashSet<String> = ["S2".to_string()].into();
+        let out = answered_rows(unseen, &sessions, &busy);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].kind, Kind::Answered);
+        assert_eq!(out[0].task_ref.as_deref(), Some("#T1"));
+        assert_eq!(out[0].session.as_deref(), Some("S1"));
+        assert_eq!(out[0].at, at);
+        assert!(out[0].run.is_none() && out[0].since.is_none());
     }
 
     #[test]

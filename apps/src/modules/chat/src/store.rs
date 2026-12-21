@@ -1,13 +1,15 @@
 //! `chat_sessions` · `chat_messages` (chat 크레이트만 쓴다).
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::chat_models::{Engine, engine_of_model};
-use tting_os_base::{AppError, AppResult, ids::new_id, refs::to_ref};
-use tting_os_db::rusqlite::types::Value as SqlValue;
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
-use tting_os_db::{Json, Ms, Op, RowExt, Store, all, exec, first, outbox, scalar};
+use tting_task_manager_base::chat_models::{Engine, engine_of_model};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id, refs::to_ref};
+use tting_task_manager_db::rusqlite::types::Value as SqlValue;
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
+use tting_task_manager_db::{Json, Ms, Op, RowExt, Store, all, exec, first, outbox, scalar};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
@@ -35,14 +37,24 @@ pub struct Session {
     pub engine_started: bool,
     pub carry_over: bool,
     pub merged_sent: Vec<String>,
+    /// 일반 대화로 시작했다가 할 일에 붙은 대화. 할 일 방이면서 일반 대화 목록에도 남는다.
+    pub from_free: bool,
+    /// AI 비서가 연 대화. 답한 쪽의 이름을 비서 이름으로 보인다.
+    pub assistant: bool,
+    pub topic_id: Option<String>,
+    pub parent_session_id: Option<String>,
+    pub role: Option<String>,
+    /// 앱이 꺼져 답이 끊긴 때. 다시 답하거나 그대로 두면 빈다
+    pub interrupted_at: Option<DateTime<Utc>>,
 }
 
-const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent,
+const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent, from_free, topic_id, parent_session_id, role, interrupted_at,
+ EXISTS (SELECT 1 FROM assistant_sessions a WHERE a.session_id = chat_sessions.id) AS assistant,
  (SELECT i.title FROM items i WHERE i.id = chat_sessions.task_id) AS task_title,
  (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status";
 
 impl Session {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             kind: r.get("kind")?,
@@ -66,6 +78,12 @@ impl Session {
             engine_started: r.get("engine_started")?,
             carry_over: r.get("carry_over")?,
             merged_sent: r.json("merged_sent")?,
+            from_free: r.get("from_free")?,
+            assistant: r.get("assistant")?,
+            topic_id: r.get("topic_id")?,
+            parent_session_id: r.get("parent_session_id")?,
+            role: r.get("role")?,
+            interrupted_at: r.time_opt("interrupted_at")?,
         })
     }
 
@@ -98,7 +116,7 @@ pub struct Message {
 }
 
 impl Message {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             session_id: r.get("session_id")?,
             seq: r.get("seq")?,
@@ -119,6 +137,9 @@ pub struct NewSession {
     pub project: Option<String>,
     pub workspace: Option<String>,
     pub model: Option<String>,
+    pub topic_id: Option<String>,
+    pub parent_session_id: Option<String>,
+    pub role: Option<String>,
 }
 
 /// UUID v4 (claude `--session-id`). ULID 난수 128비트에 버전·변형 비트만 세운다.
@@ -153,11 +174,12 @@ fn not_found(id: &str) -> AppError {
 /// 세션 한 행을 바꾸는 UPDATE 한 번.
 async fn update<P>(db: &Store, sql: &'static str, args: P) -> AppResult<usize>
 where
-    P: tting_os_db::rusqlite::Params + Send + 'static,
+    P: tting_task_manager_db::rusqlite::Params + Send + 'static,
 {
     db.write(move |tx| exec(tx, sql, args)).await
 }
 
+/// 맡긴 일은 만들 때부터 일하는 중이다: 첫 말이 닿기 전에 끝난 형제가 이 일까지 끝난 것으로 보지 않는다.
 pub fn insert(tx: &Transaction<'_>, s: &NewSession) -> AppResult<Session> {
     if !matches!(s.kind.as_str(), "app" | "run" | "terminal") {
         return Err(AppError::invalid(format!(
@@ -168,21 +190,24 @@ pub fn insert(tx: &Transaction<'_>, s: &NewSession) -> AppResult<Session> {
     first(
         tx,
         &format!(
-            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, cwd, project, model, started_at, last_at, workspace)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10,?11) RETURNING {SESSION_COLS}"
+            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, cwd, project, model, started_at, last_at, workspace, topic_id, parent_session_id, role, turn_started_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10,?11,?12,?13,?14, CASE WHEN ?13 IS NOT NULL THEN ?10 END) RETURNING {SESSION_COLS}"
         ),
         params![
             new_id(),
             s.kind,
             new_uuid(),
             s.task_id,
-            tting_os_base::time::today_kst(),
+            tting_task_manager_base::time::today_kst(),
             s.title,
             s.cwd,
             s.project,
             s.model,
             Ms::now(),
-            s.workspace
+            s.workspace,
+            s.topic_id,
+            s.parent_session_id,
+            s.role,
         ],
         Session::from_row,
     )?
@@ -228,7 +253,7 @@ pub async fn task_chat(db: &Store, task_id: &str) -> AppResult<Option<Session>> 
 pub struct RoomFilter {
     pub date: Option<NaiveDate>,
     pub task: Option<String>,
-    /// 기본 `app`. `all` 이면 종류 무관, `task` 는 할 일 방만, `free` 는 할 일 없는 대화와 터미널 세션.
+    /// 기본 `app`. `all` 이면 종류 무관, `task` 는 할 일 방만, `free` 는 할 일 없는 대화 · 할 일에 붙은 일반 대화 · 터미널 세션.
     pub kind: Option<String>,
     pub limit: Option<i64>,
     /// `(workspace, 기본 workspace)`: 할 일 방은 할 일의 workspace, 자유 대화는 자기 workspace(없으면 기본)로 거른다.
@@ -236,15 +261,17 @@ pub struct RoomFilter {
     pub workspace: Option<(String, String)>,
 }
 
+const TOPIC_ROOMS_MAX: i64 = 2_000;
+
 pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     let mut sql = format!("SELECT {SESSION_COLS} FROM chat_sessions WHERE deleted_at IS NULL");
     let mut args: Vec<SqlValue> = Vec::new();
     match f.kind.as_deref() {
         Some("all") => {}
         Some("task") => sql.push_str(" AND kind = 'app' AND task_id IS NOT NULL"),
-        Some("free") => {
-            sql.push_str(" AND (kind = 'terminal' OR (kind = 'app' AND task_id IS NULL))")
-        }
+        Some("free") => sql.push_str(
+            " AND (kind = 'terminal' OR (kind = 'app' AND (task_id IS NULL OR from_free = 1)))",
+        ),
         Some(k) => {
             sql.push_str(" AND kind = ?");
             args.push(k.to_string().into());
@@ -257,7 +284,7 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     }
     if let Some(t) = &f.task {
         sql.push_str(" AND task_id = ?");
-        args.push(tting_os_base::refs::parse_ref(t)?.into());
+        args.push(tting_task_manager_base::refs::parse_ref(t)?.into());
     }
     if let Some((ws, default)) = &f.workspace {
         sql.push_str(
@@ -266,8 +293,17 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
         args.push(default.clone().into());
         args.push(ws.clone().into());
     }
-    sql.push_str(" ORDER BY last_at DESC LIMIT ?");
-    args.push(f.limit.unwrap_or(100).clamp(1, 500).into());
+    let limit = f.limit.unwrap_or(100).clamp(1, 500);
+    if f.kind.as_deref() == Some("free") {
+        // 주제에 든 대화는 오래돼도 빠지지 않는다: 저장한 패인 배치가 가리킨다
+        sql = format!(
+            "SELECT * FROM (SELECT *, row_number() OVER (ORDER BY last_at DESC) AS nth FROM ({sql}))
+             WHERE topic_id IS NOT NULL OR nth <= ? ORDER BY last_at DESC LIMIT {TOPIC_ROOMS_MAX}"
+        );
+    } else {
+        sql.push_str(" ORDER BY last_at DESC LIMIT ?");
+    }
+    args.push(limit.into());
     all(c, &sql, params_from_iter(args), Session::from_row)
 }
 
@@ -300,7 +336,7 @@ pub async fn add_message(
     let (session_id, role, text) = (
         session_id.to_owned(),
         role.to_owned(),
-        text.map(tting_os_scrub::scrub),
+        text.map(tting_task_manager_scrub::scrub),
     );
     db.write(move |tx| {
         let seq: i64 = scalar(
@@ -330,15 +366,19 @@ pub fn message_key(session_id: &str, seq: i64) -> String {
     format!("{session_id}/{seq}")
 }
 
-/// 도구 단계의 결과 표시 (`meta.tool.isError` · `background`).
+/// 도구 단계의 결과 표시 (`meta.tool.isError` · `background` · 새 파일을 만들었으면 `created`).
 pub async fn mark_tool_result(
     db: &Store,
     session_id: &str,
     tool_id: &str,
     is_error: bool,
     background: Option<bool>,
+    created: bool,
 ) -> AppResult<()> {
     let mut patch = json!({"done": true, "isError": is_error});
+    if created {
+        patch["created"] = json!(true);
+    }
     if let Some(b) = background {
         patch["background"] = json!(b);
     }
@@ -398,15 +438,350 @@ pub(crate) fn message(c: &Connection, session_id: &str, seq: i64) -> AppResult<O
     )
 }
 
-/// 턴 하나가 끝났다 (`turns + 1`, 비용 누적).
-pub async fn finish_turn(db: &Store, id: &str, cost_delta: f64) -> AppResult<()> {
+/// 턴 하나가 끝났다 (`turns + 1`, 비용 누적). `open` 이면 배경 작업이나 기다리는 말이 남아 답이 이어진다.
+pub async fn finish_turn(db: &Store, id: &str, cost_delta: f64, open: bool) -> AppResult<()> {
     update(
         db,
-        "UPDATE chat_sessions SET turns = turns + 1, cost_usd = cost_usd + ?2, last_at = ?3, engine_started = 1 WHERE id = ?1",
-        (id.to_owned(), cost_delta.max(0.0), Ms::now()),
+        "UPDATE chat_sessions SET turns = turns + 1, cost_usd = cost_usd + ?2, last_at = ?3, engine_started = 1,
+           turn_started_at = CASE WHEN ?4 THEN turn_started_at END, turn_seq = NULL, draft = NULL, resumes = 0 WHERE id = ?1",
+        (id.to_owned(), cost_delta.max(0.0), Ms::now(), open),
     )
     .await?;
     Ok(())
+}
+
+/// `seq` 의 말에 답하기 시작했다. 켤 때 `turn_started_at` 이 남아 있으면 앱이 꺼져 끊긴 답이다.
+/// 답하는 중이면 그 턴의 순번을 지킨다: `seq` 는 차례를 기다린다.
+pub(crate) async fn begin_turn(db: &Store, id: &str, seq: i64) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET turn_started_at = ?2, interrupted_at = NULL,
+           turn_seq = CASE WHEN turn_started_at IS NULL THEN ?3 ELSE COALESCE(turn_seq, ?3) END WHERE id = ?1",
+        (id.to_owned(), Ms::now(), seq),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 답을 다 쓰지 않고 턴이 끝났다 (멈춤 · 엔진 오류).
+pub(crate) async fn end_turn(db: &Store, id: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET turn_started_at = NULL, draft = NULL WHERE id = ?1",
+        (id.to_owned(),),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 아직 메시지로 남지 않은, 쓰고 있는 문단.
+pub(crate) async fn save_draft(db: &Store, id: &str, text: Option<&str>) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET draft = ?2 WHERE id = ?1 AND turn_started_at IS NOT NULL",
+        (id.to_owned(), text.map(tting_task_manager_scrub::scrub)),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 답을 쓰다 앱이 꺼진 대화와 지금까지 이어 간 횟수 (Run 의 대화는 Run 이 이어 간다).
+pub(crate) async fn cut_off(db: &Store) -> AppResult<Vec<(String, i64)>> {
+    db.read(|c| {
+        all(
+            c,
+            "SELECT id, resumes FROM chat_sessions
+             WHERE kind = 'app' AND turn_started_at IS NOT NULL AND deleted_at IS NULL ORDER BY turn_started_at",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    })
+    .await
+}
+
+/// 끊긴 답을 기록으로 남긴다: 쓰던 문단은 끊긴 표시가 붙은 메시지가 되고, 대화는 끊긴 상태가 된다 (답하던 말의 순번은 남는다).
+pub(crate) async fn settle_cut_off(db: &Store, id: &str) -> AppResult<()> {
+    let key = id.to_owned();
+    let draft: Option<String> = db
+        .read(move |c| {
+            Ok(first(
+                c,
+                "SELECT draft FROM chat_sessions WHERE id = ?1",
+                [&key],
+                |r| r.get::<_, Option<String>>(0),
+            )?
+            .flatten())
+        })
+        .await?;
+    if let Some(d) = draft.filter(|d| !d.trim().is_empty()) {
+        add_message(db, id, "assistant", Some(&d), json!({"interrupted": true})).await?;
+    }
+    update(
+        db,
+        "UPDATE chat_sessions SET interrupted_at = COALESCE(turn_started_at, ?2), turn_started_at = NULL, draft = NULL WHERE id = ?1",
+        (id.to_owned(), Ms::now()),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 끊긴 답을 이어 가겠다고 잡는다. 그새 다른 곳에서 이어 갔거나 새 말을 했으면 `false`.
+pub(crate) async fn claim_resume(db: &Store, id: &str) -> AppResult<bool> {
+    let n = update(
+        db,
+        "UPDATE chat_sessions SET resumes = resumes + 1, interrupted_at = NULL, turn_started_at = ?2
+         WHERE id = ?1 AND interrupted_at IS NOT NULL AND deleted_at IS NULL",
+        (id.to_owned(), Ms::now()),
+    )
+    .await?;
+    Ok(n > 0)
+}
+
+/// 끊긴 답을 그대로 둔다: 표시만 지운다.
+pub(crate) async fn leave_cut_off(db: &Store, id: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET interrupted_at = NULL, resumes = 0 WHERE id = ?1",
+        (id.to_owned(),),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 아직 답을 다 받지 못한 말과 그 `meta`: 끊긴 턴의 물음과, 뒤에서 차례를 기다리던 말 · 맡긴 일의 답.
+pub(crate) async fn unanswered(db: &Store, id: &str) -> AppResult<Vec<(String, Value)>> {
+    let id = id.to_owned();
+    db.read(move |c| {
+        all(
+            c,
+            "SELECT text, meta FROM chat_messages
+             WHERE session_id = ?1 AND role = 'user' AND text IS NOT NULL
+               AND COALESCE(meta ->> '$.auto', '') NOT IN ('resume', 'authorize', 'account_switch')
+               AND seq >= (SELECT turn_seq FROM chat_sessions WHERE id = ?1)
+             ORDER BY seq",
+            [&id],
+            |r| Ok((r.get(0)?, r.json("meta")?)),
+        )
+    })
+    .await
+}
+
+/// 그 턴에서 쓰다 끊긴 글. 엔진의 기록에는 없어 이어 갈 때 앱이 건넨다.
+pub(crate) async fn cut_text(db: &Store, id: &str) -> AppResult<String> {
+    let id = id.to_owned();
+    let parts: Vec<String> = db
+        .read(move |c| {
+            all(
+                c,
+                "SELECT text FROM chat_messages
+                 WHERE session_id = ?1 AND role = 'assistant' AND text IS NOT NULL AND meta ->> '$.interrupted' = 1
+                   AND seq > (SELECT turn_seq FROM chat_sessions WHERE id = ?1)
+                 ORDER BY seq",
+                [&id],
+                |r| r.get(0),
+            )
+        })
+        .await?;
+    Ok(parts.join("\n"))
+}
+
+/// 답을 아직 부모에게 전하지 않은 맡긴 일.
+pub(crate) struct Child {
+    pub id: String,
+    pub title: Option<String>,
+    pub role: Option<String>,
+    /// 답을 쓰고 있거나, 다시 맡긴 일의 답을 기다린다
+    pub working: bool,
+    pub interrupted: bool,
+}
+
+pub(crate) async fn open_children(db: &Store, parent: &str) -> AppResult<Vec<Child>> {
+    let parent = parent.to_owned();
+    db.read(move |c| {
+        all(
+            c,
+            "SELECT id, title, role, interrupted_at IS NOT NULL AS interrupted,
+               turn_started_at IS NOT NULL OR EXISTS (
+                 SELECT 1 FROM chat_sessions g WHERE g.parent_session_id = s.id
+                   AND g.reported_at IS NULL AND g.interrupted_at IS NULL AND g.deleted_at IS NULL) AS working
+             FROM chat_sessions s
+             WHERE parent_session_id = ?1 AND reported_at IS NULL AND deleted_at IS NULL ORDER BY started_at, id",
+            [&parent],
+            |r| {
+                Ok(Child {
+                    id: r.get("id")?,
+                    title: r.get("title")?,
+                    role: r.get("role")?,
+                    working: r.get("working")?,
+                    interrupted: r.get("interrupted")?,
+                })
+            },
+        )
+    })
+    .await
+}
+
+/// 답을 못 전한 채 남은 맡긴 일이 있고 모두 멈춰 있는 대화마다, 그 맡긴 일 하나 (켤 때 다시 전한다).
+pub(crate) async fn unreported(db: &Store) -> AppResult<Vec<String>> {
+    db.read(|c| {
+        all(
+            c,
+            "SELECT min(id) FROM chat_sessions
+             WHERE parent_session_id IS NOT NULL AND reported_at IS NULL AND interrupted_at IS NULL AND deleted_at IS NULL
+             GROUP BY parent_session_id",
+            [],
+            |r| r.get(0),
+        )
+    })
+    .await
+}
+
+/// 맡긴 일의 답을 `parent` 에 전했다. `parent` 도 맡은 일이면 이 답으로 다시 쓸 자기 답을 위로 새로 전해야 한다.
+pub(crate) async fn mark_reported(db: &Store, parent: &str, ids: &[String]) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET reported_at = CASE WHEN id <> ?3 THEN ?2 END
+         WHERE id = ?3 OR id IN (SELECT value FROM json_each(?1))",
+        (Json(ids.to_vec()), Ms::now(), parent.to_owned()),
+    )
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn last_answer(db: &Store, id: &str) -> AppResult<Option<String>> {
+    let id = id.to_owned();
+    db.read(move |c| {
+        first(
+            c,
+            "SELECT text FROM chat_messages WHERE session_id = ?1 AND role = 'assistant' AND text IS NOT NULL ORDER BY seq DESC LIMIT 1",
+            [&id],
+            |r| r.get(0),
+        )
+    })
+    .await
+}
+
+/// 앱이 꺼져 끊긴 채로 있는 대화와 그때 (`runs.live` 의 「끊김」).
+pub fn interrupted_rooms(c: &Connection) -> AppResult<Vec<(String, DateTime<Utc>)>> {
+    all(
+        c,
+        "SELECT id, interrupted_at FROM chat_sessions
+         WHERE kind = 'app' AND interrupted_at IS NOT NULL AND deleted_at IS NULL
+           AND (task_id IS NULL OR EXISTS (SELECT 1 FROM items i WHERE i.id = chat_sessions.task_id AND i.invalid_at IS NULL))",
+        [],
+        |r| Ok((r.get(0)?, r.time("interrupted_at")?)),
+    )
+}
+
+/// 엔진이 이 세션을 만들었다. 첫 턴이 끝나기 전에 끊겨도 다음 실행은 `--resume` 으로 잇는다.
+pub async fn mark_engine_started(db: &Store, id: &str, engine_session_id: &str) -> AppResult<bool> {
+    let n = update(
+        db,
+        "UPDATE chat_sessions SET engine_started = 1 WHERE id = ?1 AND claude_session_id = ?2 AND engine_started = 0",
+        (id.to_owned(), engine_session_id.to_owned()),
+    )
+    .await?;
+    Ok(n > 0)
+}
+
+/// 안 읽은 답: AI 의 마지막 답이 끝난 때(`answered_at`)가 내가 그 방을 마지막으로 연 때(`seen_at`)보다 뒤다.
+/// 이 열이 생기기 전에 끝난 답은 `answered_at` 이 비어 있어 읽은 것이다.
+const UNSEEN: &str = "answered_at IS NOT NULL AND (seen_at IS NULL OR seen_at < answered_at)";
+
+/// 답이 스스로 끝났다 (멈춘 턴은 아니다). 그 뒤로 방을 열지 않았으면 안 읽은 답이다.
+pub async fn mark_answered(db: &Store, id: &str, failed: bool) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET answered_at = ?2, answer_failed = ?3 WHERE id = ?1",
+        (id.to_owned(), Ms::now(), failed),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 방을 열었다 (`chat.seen`): 지금까지 온 답은 읽은 것이 된다. 안 읽은 답이 있었으면 `true`.
+pub async fn mark_seen(db: &Store, id: &str) -> AppResult<bool> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        let unseen: bool = first(
+            tx,
+            &format!("SELECT {UNSEEN} FROM chat_sessions WHERE id = ?1"),
+            [&id],
+            |r| r.get(0),
+        )?
+        .ok_or_else(|| not_found(&id))?;
+        exec(
+            tx,
+            "UPDATE chat_sessions SET seen_at = ?2 WHERE id = ?1",
+            params![id, Ms::now()],
+        )?;
+        Ok(unseen)
+    })
+    .await
+}
+
+/// 안 읽은 답이 있는 대화와 그 답이 끝난 때 (`runs.live` 의 「답 옴」). 지운 대화 · 지운 할 일은 뺀다.
+pub fn unseen_answers(c: &Connection) -> AppResult<Vec<(String, DateTime<Utc>)>> {
+    all(
+        c,
+        &format!(
+            "SELECT id, answered_at FROM chat_sessions
+             WHERE kind = 'app' AND deleted_at IS NULL AND {UNSEEN}
+               AND (task_id IS NULL OR EXISTS (SELECT 1 FROM items i WHERE i.id = chat_sessions.task_id AND i.invalid_at IS NULL))"
+        ),
+        [],
+        |r| Ok((r.get(0)?, r.time("answered_at")?)),
+    )
+}
+
+/// 끝난 답 하나. 오류로 끝났으면 `error` 에 마지막 글이 있다.
+pub struct EndedAnswer {
+    pub session: String,
+    pub at: DateTime<Utc>,
+    pub seen: bool,
+    pub failed: bool,
+    pub error: Option<String>,
+}
+
+/// `since` 뒤에 끝난 답과, 그 전에 끝났어도 아직 읽지 않은 답.
+pub fn answers_since(c: &Connection, since: DateTime<Utc>) -> AppResult<Vec<EndedAnswer>> {
+    all(
+        c,
+        &format!(
+            "SELECT id, answered_at, NOT ({UNSEEN}) AS seen, answer_failed,
+                    CASE WHEN answer_failed THEN (
+                      SELECT m.text FROM chat_messages m WHERE m.session_id = chat_sessions.id AND m.role <> 'user' AND m.text IS NOT NULL
+                      ORDER BY m.seq DESC LIMIT 1) END AS error
+             FROM chat_sessions
+             WHERE kind = 'app' AND deleted_at IS NULL AND (({UNSEEN}) OR answered_at >= ?1)
+               AND (task_id IS NULL OR EXISTS (SELECT 1 FROM items i WHERE i.id = chat_sessions.task_id AND i.invalid_at IS NULL))"
+        ),
+        [Ms(since)],
+        |r| {
+            Ok(EndedAnswer {
+                session: r.get("id")?,
+                at: r.time("answered_at")?,
+                seen: r.get("seen")?,
+                failed: r.get("answer_failed")?,
+                error: r.get("error")?,
+            })
+        },
+    )
+}
+
+/// 대화마다 마지막 도구 줄 (작업 현황의 「지금」).
+pub fn last_steps(c: &Connection, ids: &[String]) -> AppResult<HashMap<String, String>> {
+    let rows: Vec<(String, String)> = all(
+        c,
+        "SELECT m.session_id, m.text FROM chat_messages m
+         JOIN (SELECT session_id, max(seq) AS seq FROM chat_messages
+               WHERE role = 'tool' AND session_id IN (SELECT value FROM json_each(?1)) GROUP BY session_id) l
+           ON l.session_id = m.session_id AND l.seq = m.seq
+         WHERE m.text IS NOT NULL",
+        [Json(ids)],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(rows.into_iter().collect())
 }
 
 pub async fn set_engine_session(db: &Store, id: &str, engine_session_id: &str) -> AppResult<()> {
@@ -460,21 +835,43 @@ pub async fn set_done(db: &Store, id: &str, done: bool) -> AppResult<()> {
     Ok(())
 }
 
-pub async fn soft_delete(db: &Store, id: &str) -> AppResult<()> {
-    update(
-        db,
-        "UPDATE chat_sessions SET deleted_at = ?2 WHERE id = ?1",
-        (id.to_owned(), Ms::now()),
-    )
-    .await?;
-    Ok(())
+/// `?1` 과 그 아래 맡긴 일 모두 (여러 단계). 맡긴 일이 할 일이 됐으면 그 할 일의 것이라 뺀다.
+pub(crate) const TREE: &str = "WITH RECURSIVE tree (id) AS (SELECT ?1 UNION SELECT s.id FROM chat_sessions s JOIN tree t ON s.parent_session_id = t.id WHERE s.task_id IS NULL)";
+
+pub(crate) async fn with_children(db: &Store, id: &str) -> AppResult<Vec<String>> {
+    let id = id.to_owned();
+    db.read(move |c| {
+        all(
+            c,
+            &format!("{TREE} SELECT id FROM chat_sessions WHERE id IN (SELECT id FROM tree) AND deleted_at IS NULL"),
+            [&id],
+            |r| r.get(0),
+        )
+    })
+    .await
 }
 
-/// 자유 대화에서 할 일이 생기면 그 할 일에 귀속시킨다.
+/// 맡긴 일도 함께 지운다 (`with_children` 과 같은 범위).
+pub async fn soft_delete(db: &Store, id: &str) -> AppResult<()> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        exec(
+            tx,
+            &format!(
+                "{TREE} UPDATE chat_sessions SET deleted_at = ?2 WHERE id IN (SELECT id FROM tree)"
+            ),
+            (id, Ms::now()),
+        )?;
+        Ok(())
+    })
+    .await
+}
+
+/// 자유 대화에서 할 일이 생기면 그 할 일에 귀속시킨다. `from_free` 를 세워 일반 대화 목록에도 남긴다.
 pub async fn link_task(db: &Store, id: &str, task_id: &str) -> AppResult<bool> {
     let n = update(
         db,
-        "UPDATE chat_sessions SET task_id = ?2 WHERE id = ?1 AND task_id IS NULL AND kind = 'app'",
+        "UPDATE chat_sessions SET task_id = ?2, from_free = 1 WHERE id = ?1 AND task_id IS NULL AND kind = 'app'",
         (id.to_owned(), task_id.to_owned()),
     )
     .await?;

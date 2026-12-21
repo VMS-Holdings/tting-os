@@ -1,5 +1,5 @@
 // 에이전트 표식: 앱이 쓰는 제공자 표식(사용량 고리와 같은 것) + 짧은 이름. 화면이 에이전트를 가리키는 곳은 모두 이것을 쓴다.
-import { ProviderMark, Tooltip, cn } from '@tting-os/ui'
+import { ProviderMark, Tooltip, cn } from '@tting-task-manager/ui'
 import type { AgentProvider } from '../api-types'
 import { AGENT_NAMES, inAgentOrder, isAgent } from './agents'
 

@@ -7,7 +7,7 @@ hits="$(grep -rnE 'cfg!?\((not\()?(any\()?(target_os|unix|windows)' "$root/src" 
   | grep -v "^$root/src/modules/platform/" \
   | grep -v 'cfg-allow:' || true)"
 if [ -n "$hits" ]; then
-  echo "OS cfg is only allowed in tting-os-platform:" >&2
+  echo "OS cfg is only allowed in tting-task-manager-platform:" >&2
   echo "$hits" | sed "s|$root/||" >&2
   exit 1
 fi

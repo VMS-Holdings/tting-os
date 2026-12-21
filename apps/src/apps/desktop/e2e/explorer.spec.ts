@@ -127,20 +127,12 @@ test('Explorer and folders are basic features: the Plugins screen does not list 
   await expect(page.locator('[data-screen="plugins"] [data-plugin]')).toHaveCount(2)
 })
 
-test('the tutorial shows the folder screen and then the side navigation, and Help has the folder keys and pictures', async ({ page }) => {
-  await page.goto(`${APP}/?tour=7#/today`)
-  await expect(page.getByRole('dialog').getByText('Projects, folders and tasks as folders and files.', { exact: false })).toBeVisible()
-  await expect(page).toHaveURL(/#\/explorer$/)
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('dialog').getByText('While Settings is open, its menu takes this place.', { exact: false })).toBeVisible()
-  await page.keyboard.press('Escape')
-
+test('Help has the folder keys and the pictures of the folder screen', async ({ page }) => {
   await open(page, 'help')
   const help = page.locator('[data-screen="help"]')
   await expect(help.getByText('Explorer folders')).toBeVisible()
   await expect(help.getByText('Go up one folder')).toBeVisible()
-  await open(page, 'help?tab=docs&doc=getting-started')
+  await open(page, 'help?tab=docs&doc=explorer')
   await expect(help.getByRole('img', { name: /^Explorer: path/ })).toBeVisible()
   await expect(help.getByRole('img', { name: /^Works in/ })).toBeVisible()
 })

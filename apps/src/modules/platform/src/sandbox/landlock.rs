@@ -84,11 +84,11 @@ pub(super) fn abi() -> u32 {
 pub(super) fn apply_on_exec(
     cmd: &mut std::process::Command,
     sb: &Sandbox,
-) -> tting_os_base::AppResult<()> {
+) -> tting_task_manager_base::AppResult<()> {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::process::CommandExt;
-    use tting_os_base::AppError;
+    use tting_task_manager_base::AppError;
 
     #[repr(C)]
     struct RulesetAttr {

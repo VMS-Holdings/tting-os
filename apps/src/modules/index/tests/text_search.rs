@@ -1,4 +1,4 @@
-use tting_os_index::{Bucket, Doc, Filters, TextIndex};
+use tting_task_manager_index::{Bucket, Doc, Filters, TextIndex};
 
 fn doc(id: &str, bucket: Bucket, title: &str, body: &str, at: i64) -> Doc {
     Doc {

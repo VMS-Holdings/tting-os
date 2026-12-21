@@ -1,12 +1,13 @@
 // 플러그인 iframe 과 셸 사이의 postMessage 다리. 플러그인은 칸 안만 그리고, 메뉴 · 확인 창 · 끌기 미리보기는 셸이 그린다.
-import { AlertDialog, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-os/ui'
+import { AlertDialog, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-task-manager/ui'
 import { FileUp } from 'lucide-react'
 import * as React from 'react'
-import { call, CallError, dropFile, errorText, liveBrowser, openUrl } from '../api'
+import { call, CallError, dropFile, errorText, liveBrowser, openUrl, pluginErrorText } from '../api'
 import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
 import { holdFromFrame } from '../shell/hold'
+import { closeTurn } from './closed-turns'
 import { setPluginDrag, useFileDrag } from './plugin-drag'
 import type { SlotViewsApi } from './slot-views'
 import { FrameLink } from './post-message'
@@ -37,6 +38,8 @@ const at = (x: number, y: number) => (el: HTMLElement | null) => {
 const clip = (v: unknown, n = LABEL_MAX) => String(v ?? '').slice(0, n)
 
 const MAX_DROP_FILES = 20
+/** 칸이 `ready` 를 알린 뒤 `init` 을 받아 첫 화면을 그릴 틈. 그동안은 덮개를 그대로 둔다 */
+const COVER_LINGER_MS = 200
 
 /** 명령을 받는 내장 window 보기 */
 const COMMAND_VIEWS: Record<ScreenCommand, readonly string[]> = { merge: ['list', 'board'] }
@@ -63,6 +66,7 @@ export function PluginFrame({
   label,
   ownDrops = false,
   slotViews,
+  cover,
 }: {
   info: PluginFrameInfo
   active: boolean
@@ -75,6 +79,8 @@ export function PluginFrame({
   ownDrops?: boolean
   /** 내장 화면의 제목 줄에 있는 보기 전환이 고른 것 (`context.views`) */
   slotViews?: SlotViewsApi | null
+  /** 칸 문서가 떠서 첫 화면을 그리기 전까지 칸 자리에 보일 것 (불러오는 중 표시). 없으면 빈 칸이 그대로 보인다 */
+  cover?: React.ReactNode
 }) {
   const ref = React.useRef<HTMLIFrameElement>(null)
   const { theme } = useTheme()
@@ -91,6 +97,9 @@ export function PluginFrame({
   const slotRef = React.useRef(slotViews)
   slotRef.current = slotViews
   const ready = React.useRef(false)
+  const [covered, setCovered] = React.useState(true)
+  const lifting = React.useRef<ReturnType<typeof setTimeout>>(undefined)
+  React.useEffect(() => () => clearTimeout(lifting.current), [])
   const fileDrag = useFileDrag()
   const [fileOver, setFileOver] = React.useState(false)
 
@@ -166,6 +175,8 @@ export function PluginFrame({
         case 'ready':
           ready.current = true
           init()
+          clearTimeout(lifting.current)
+          lifting.current = setTimeout(() => setCovered(false), COVER_LINGER_MS)
           if (targetRef.current) post({ kind: 'tour', target: targetRef.current })
           retryCommand()
           break
@@ -182,7 +193,7 @@ export function PluginFrame({
           // 플러그인이 다른 id 를 넣어도 자기 id 로만 보낸다.
           call('plugins.call', { id: info.id, method: String(m.method ?? ''), args: m.args ?? {} }).then(
             (value) => post({ kind: 'result', seq: m.seq, ok: true, value }),
-            (e: unknown) => post({ kind: 'result', seq: m.seq, ok: false, error: { code: 'error', message: errorText(e) } }),
+            (e: unknown) => post({ kind: 'result', seq: m.seq, ok: false, error: { code: 'error', message: pluginErrorText(e) } }),
           )
           break
         case 'host': {
@@ -226,6 +237,9 @@ export function PluginFrame({
             const target = m.ref
             pushUndo(clip(m.label), () => hostCallOnce('app.undo', { ref: target }))
           }
+          break
+        case 'turn_closed':
+          if (info.builtin && typeof m.key === 'string') closeTurn(m.key)
           break
         case 'key':
           if (isShellKey(m))
@@ -370,6 +384,11 @@ export function PluginFrame({
         className={cn('h-full w-full flex-1 border-0 bg-bg', fileDrag && !ownDrops && 'pointer-events-none')}
         aria-label={label ?? t('plugins.frame_label', { name: info.name })}
       />
+      {cover && covered ? (
+        <div data-frame-cover className="pointer-events-none absolute inset-0 flex flex-col bg-bg">
+          {cover}
+        </div>
+      ) : null}
       {fileDrag && !ownDrops ? (
         <div
           data-plugin-drop={info.id}

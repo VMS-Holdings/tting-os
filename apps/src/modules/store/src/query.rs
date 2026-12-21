@@ -1,15 +1,18 @@
 //! 읽기 전용 조회 (memory MCP 도구 · RPC · 보강이 쓴다).
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::params;
 use serde::Serialize;
 use serde_json::Value;
-use tting_os_base::AppResult;
-use tting_os_base::time::day_range;
-use tting_os_db::{Json, Ms, Store, all, like_pattern};
-use tting_os_index::{Filters, TextIndex};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::time::day_range;
+use tting_task_manager_db::{Json, Ms, Store, all, like_pattern};
+use tting_task_manager_index::{Filters, TextIndex};
 
 use crate::items::{Activity, ITEM_COLS, Item, at, cols, item_at, items, json_path, one_item};
+use crate::notices::FROM_PEOPLE;
 
 /// memory 원본의 색인 키 접두사 (`memory:<표>:<행 키>`).
 const MEMORY_ITEM_KEY: &str = "memory:items:";
@@ -40,8 +43,7 @@ fn ranked_ids(
 
 /// SQL 이 거른 행을 색인 순위대로 세운다.
 fn rank_order(ids: &[String], rows: Vec<Item>, limit: i64) -> Vec<Item> {
-    let mut by: std::collections::HashMap<String, Item> =
-        rows.into_iter().map(|i| (i.id.clone(), i)).collect();
+    let mut by: HashMap<String, Item> = rows.into_iter().map(|i| (i.id.clone(), i)).collect();
     ids.iter()
         .filter_map(|id| by.remove(id))
         .take(limit.max(0) as usize)
@@ -245,7 +247,7 @@ pub async fn items_on_day(store: &Store, day: NaiveDate, limit: i64) -> AppResul
         .await
 }
 
-/// 사람이 보낸 받은 메일, 새것부터. 내가 보낸 것 · 자동 메일은 뺀다. `heads` 면 본문은 보지 않는다.
+/// 사람이 보낸 받은 메일과 Notion 알림 메일, 새것부터. 내가 보낸 것 · 자동 메일은 뺀다. `heads` 면 본문은 보지 않는다.
 pub async fn received_mails(
     store: &Store,
     q: Option<&str>,
@@ -260,7 +262,7 @@ pub async fn received_mails(
                 &format!(
                     "SELECT {ITEM_COLS} FROM items WHERE kind = 'mail' AND invalid_at IS NULL
                        AND json_extract(meta, '$.sent') IS NULL
-                       AND COALESCE(json_extract(meta, '$.automated'), 0) = 0
+                       AND {FROM_PEOPLE}
                        AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR (NOT ?3 AND body LIKE ?1 ESCAPE '\\')
                             OR json_extract(meta, '$.from') LIKE ?1 ESCAPE '\\')
                      ORDER BY COALESCE(created_at, inserted_at) DESC LIMIT ?2"
@@ -332,6 +334,56 @@ pub async fn list_with_children(store: &Store, kind: &str, limit: i64) -> AppRes
             )
         })
         .await
+}
+
+/// [`said`] 의 거르개.
+#[derive(Debug, Clone, Default)]
+pub struct Said<'a> {
+    pub q: Option<&'a str>,
+    /// 방 이름이나 방 id
+    pub room: Option<&'a str>,
+    /// 보낸 사람 이름의 일부
+    pub from: Option<&'a str>,
+    pub since: Option<DateTime<Utc>>,
+    pub limit: i64,
+}
+
+/// 메신저 한 곳의 글. 최근 것부터.
+pub async fn said(store: &Store, source: &'static str, s: &Said<'_>) -> AppResult<Vec<Item>> {
+    let (q, from) = (s.q.map(like_pattern), s.from.map(like_pattern));
+    let (room, since, limit) = (s.room.map(str::to_string), s.since.map(Ms), s.limit);
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items
+                     WHERE kind = 'message' AND source = ?1 AND invalid_at IS NULL
+                       AND (?2 IS NULL OR body LIKE ?2 ESCAPE '\\')
+                       AND (?3 IS NULL OR json_extract(meta, '$.channel_name') = ?3 OR channel_id = ?3)
+                       AND (?4 IS NULL OR json_extract(meta, '$.from.name') LIKE ?4 ESCAPE '\\')
+                       AND (?5 IS NULL OR created_at >= ?5)
+                     ORDER BY created_at DESC, seq DESC LIMIT ?6"
+                ),
+                params![source, q, room, from, since, limit],
+            )
+        })
+        .await
+}
+
+/// 메신저 글마다 저장한 판 번호(`meta.version`). 새 글과 고친 글만 다시 저장하려고 본다.
+pub async fn versions(store: &Store, source: &'static str) -> AppResult<HashMap<String, i64>> {
+    let rows = store
+        .read(move |c| {
+            all(
+                c,
+                "SELECT source_id, COALESCE(json_extract(meta, '$.version'), 0) FROM items WHERE kind = 'message' AND source = ?1",
+                [source],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .await?;
+    Ok(rows.into_iter().collect())
 }
 
 pub async fn channel_messages(
@@ -475,7 +527,7 @@ pub async fn connections(
     limit: i64,
 ) -> AppResult<Vec<Connection>> {
     if to < from || (to - from).num_days() > CONNECTIONS_MAX_DAYS {
-        return Err(tting_os_base::AppError::invalid(format!(
+        return Err(tting_task_manager_base::AppError::invalid(format!(
             "from..to must be 0..={CONNECTIONS_MAX_DAYS} days"
         )));
     }
@@ -542,7 +594,7 @@ fn place_connections(rows: Vec<(Item, String)>, from: NaiveDate, to: NaiveDate) 
         }
         if let Some(d) = it
             .created_at
-            .map(tting_os_base::time::kst_date)
+            .map(tting_task_manager_base::time::kst_date)
             .filter(|d| inside(*d))
         {
             put(d, "contact");
@@ -555,7 +607,7 @@ fn place_connections(rows: Vec<(Item, String)>, from: NaiveDate, to: NaiveDate) 
 /// 일정 시작 (`YYYY-MM-DD` 또는 RFC3339) → 날짜.
 fn start_day(s: &str) -> Option<NaiveDate> {
     DateTime::parse_from_rfc3339(s)
-        .map(|t| tting_os_base::time::kst_date(t.with_timezone(&Utc)))
+        .map(|t| tting_task_manager_base::time::kst_date(t.with_timezone(&Utc)))
         .ok()
         .or_else(|| NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok())
 }

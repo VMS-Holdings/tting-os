@@ -1,9 +1,11 @@
-// @tting-os/ui — 토큰 + shadcn/Radix 부품. 화면은 이것만 쓴다.
+// @tting-task-manager/ui — 토큰 + shadcn/Radix 부품. 화면은 이것만 쓴다.
 export { cn } from './lib/cn'
 export * from './lib/tokens'
 export * from './lib/contrast'
 export * from './lib/highlight'
 export * from './lib/file-links'
+export * from './lib/pane-tree'
+export { endPaneDrag, paneDragProps, usePaneDragging } from './lib/pane-drag'
 export * from './plugin-css'
 
 export * from './components/button'
@@ -13,6 +15,8 @@ export * from './components/form'
 export * from './components/tabs'
 export * from './components/command'
 export * from './components/layout'
+export * from './components/panes'
+export * from './components/code-view'
 export * from './components/toast'
 export * from './components/markdown'
 export * from './components/model-picker'

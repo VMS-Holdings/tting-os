@@ -1,5 +1,5 @@
 // 설정 → 알림: 종류마다 앱 알림(종 목록 · 토스트) · OS 알림 · tting 알림을 켜고 끈다. 방해 금지 시간에는 OS 알림만 막는다.
-import { cn, Input, Switch } from '@tting-os/ui'
+import { cn, Input, Switch } from '@tting-task-manager/ui'
 import type { NoticeKind } from '../../api-types'
 import { type MsgKey, useT } from '../../i18n'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'

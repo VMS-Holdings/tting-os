@@ -1,11 +1,11 @@
 [package]
-name = "tting-os-mail"
+name = "tting-task-manager-mail"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
+tting-task-manager-base.workspace = true
 async-trait.workspace = true
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
 futures.workspace = true

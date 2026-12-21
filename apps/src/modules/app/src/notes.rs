@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::time::{day_range, kst_date};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Person;
-use tting_os_db::rusqlite::{Connection, Row, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all};
+use tting_task_manager_base::time::{day_range, kst_date};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Person;
+use tting_task_manager_db::rusqlite::{Connection, Row, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all};
 
 use crate::board::{self, belongs};
 use crate::tasks::{ITEM_COLUMNS, Item, status_of};
@@ -188,7 +188,7 @@ fn slack(title: &str, sections: &[Section]) -> String {
 }
 
 impl RunDone {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             task_id: r.get("task_id")?,
             title: r.get("title")?,
@@ -205,7 +205,12 @@ fn span(from: NaiveDate, to: NaiveDate) -> (Ms, Ms) {
 }
 
 /// 기간에 걸친 할 일 (만든 날·끝낸 날 또는 지금 열린 것).
-fn period_items(c: &Connection, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<Item>> {
+fn period_items(
+    c: &Connection,
+    from: NaiveDate,
+    to: NaiveDate,
+    workspace: Option<&str>,
+) -> AppResult<Vec<Item>> {
     let (start, end) = span(from, to);
     all(
         c,
@@ -215,22 +220,29 @@ fn period_items(c: &Connection, from: NaiveDate, to: NaiveDate) -> AppResult<Vec
                (created_at >= ?1 AND created_at < ?2)
                OR (done_at >= ?1 AND done_at < ?2)
                OR status IN ('in_progress','in_review'))
+               AND (?3 IS NULL OR workspace = ?3)
              ORDER BY seq LIMIT 5000"
         ),
-        params![start, end],
+        params![start, end, workspace],
         Item::from_row,
     )
 }
 
-fn period_runs(c: &Connection, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<RunDone>> {
+fn period_runs(
+    c: &Connection,
+    from: NaiveDate,
+    to: NaiveDate,
+    workspace: Option<&str>,
+) -> AppResult<Vec<RunDone>> {
     let (start, end) = span(from, to);
     all(
         c,
         "SELECT r.task_id, COALESCE(r.draft_title, i.title, substr(r.note, 1, 80)) AS title, r.summary, r.pr_url, r.finished_at
          FROM runs r LEFT JOIN items i ON i.id = r.task_id
          WHERE r.state = 'done' AND r.finished_at >= ?1 AND r.finished_at < ?2
+           AND (?3 IS NULL OR i.workspace = ?3)
          ORDER BY r.finished_at LIMIT 2000",
-        params![start, end],
+        params![start, end, workspace],
         RunDone::from_row,
     )
 }
@@ -240,12 +252,13 @@ pub async fn notes(
     period: &str,
     date: NaiveDate,
     today: NaiveDate,
+    workspace: Option<String>,
 ) -> AppResult<Notes> {
     let (from, to) = range(period, date)?;
     let period = period.to_owned();
     db.read(move |c| {
-        let items = period_items(c, from, to)?;
-        let runs = period_runs(c, from, to)?;
+        let items = period_items(c, from, to, workspace.as_deref())?;
+        let runs = period_runs(c, from, to, workspace.as_deref())?;
         Ok(compose(&period, from, to, &items, &runs, today))
     })
     .await
@@ -304,7 +317,7 @@ fn group_days(items: &[Item], runs: &[RunDone], from: NaiveDate, to: NaiveDate) 
         }
     }
     for r in runs {
-        let tr = tting_os_base::refs::to_ref(&r.task_id);
+        let tr = tting_task_manager_base::refs::to_ref(&r.task_id);
         push(
             r.finished_at,
             "run",
@@ -327,6 +340,7 @@ pub async fn timeline(
     from: NaiveDate,
     to: NaiveDate,
     person: Option<&Person>,
+    workspace: Option<String>,
 ) -> AppResult<Value> {
     if to < from {
         return Err(AppError::invalid("to is before from"));
@@ -337,7 +351,7 @@ pub async fn timeline(
         )));
     }
     let person = person.cloned();
-    db.read(move |c| timeline_in(c, from, to, person.as_ref()))
+    db.read(move |c| timeline_in(c, from, to, person.as_ref(), workspace.as_deref()))
         .await
 }
 
@@ -346,6 +360,7 @@ fn timeline_in(
     from: NaiveDate,
     to: NaiveDate,
     person: Option<&Person>,
+    workspace: Option<&str>,
 ) -> AppResult<Value> {
     let (start, end) = span(from, to);
     let mut items = all(
@@ -355,12 +370,13 @@ fn timeline_in(
              WHERE kind IN ('task','note') AND invalid_at IS NULL AND (
                (created_at >= ?1 AND created_at < ?2)
                OR (done_at >= ?1 AND done_at < ?2))
+               AND (?3 IS NULL OR workspace = ?3)
              ORDER BY seq LIMIT 5000"
         ),
-        params![start, end],
+        params![start, end, workspace],
         Item::from_row,
     )?;
-    let mut runs = period_runs(c, from, to)?;
+    let mut runs = period_runs(c, from, to, workspace)?;
     if let Some(p) = person {
         let owners: HashMap<String, bool> = {
             let ids: Vec<String> = runs.iter().map(|r| r.task_id.clone()).collect();
@@ -388,6 +404,7 @@ pub async fn scrum(
     me: Option<&str>,
     today: NaiveDate,
     workspace: Option<String>,
+    heads: &board::ScrumHeads,
 ) -> AppResult<String> {
     crate::scrum::check_kind(kind)?;
     let items = db
@@ -397,7 +414,7 @@ pub async fn scrum(
         Some(h) => items.into_iter().filter(|i| belongs(i, h, true)).collect(),
         None => items,
     };
-    Ok(board::scrum_text(kind, &mine, today))
+    Ok(board::scrum_text(kind, &mine, today, heads))
 }
 
 #[cfg(test)]

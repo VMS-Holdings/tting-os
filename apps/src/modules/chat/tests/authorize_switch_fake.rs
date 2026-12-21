@@ -10,14 +10,14 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
-use tting_os_base::AppResult;
-use tting_os_chat::{Accounts, Home, Out, Runner};
-use tting_os_chat::{AuthOutcome, Authorizer, engine_with, store};
-use tting_os_config::Config;
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
-use tting_os_server_kit::ServerEvent;
-use tting_os_testkit::{TestCtx, repo_root};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_chat::{Accounts, Home, Out, Runner};
+use tting_task_manager_chat::{AuthOutcome, Authorizer, engine_with, store};
+use tting_task_manager_config::Config;
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
+use tting_task_manager_server_kit::ServerEvent;
+use tting_task_manager_testkit::{TestCtx, repo_root};
 
 fn set_env(k: &str, v: &str) {
     // SAFETY: 이 파일의 시험은 하나라 다른 스레드가 같이 읽지 않는다
@@ -126,7 +126,7 @@ fn fake_auth() -> Arc<FakeAuth> {
 // 가짜 claude 가 읽는 환경 변수를 바꾸므로 순서대로 돈다.
 #[tokio::test(flavor = "multi_thread")]
 async fn authorize_reconnect_and_account_switch() {
-    if !tting_os_platform::runs_shebang_scripts() {
+    if !tting_task_manager_platform::runs_shebang_scripts() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -146,7 +146,7 @@ async fn authorize_reconnects(tmp: &Path) {
         auth.clone(),
     );
     set_env(
-        "TTING_OS_CLAUDE_BIN",
+        "TTING_TASK_MANAGER_CLAUDE_BIN",
         repo_root()
             .join("src/modules/chat/tests/fixtures/fake_claude.py")
             .to_str()
@@ -174,12 +174,12 @@ async fn authorize_reconnects(tmp: &Path) {
     let go = tmp.join("go");
     set_env("FAKE_WAIT_FILE", go.to_str().unwrap());
 
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-chat"]);
-    tting_os_chat::tools(ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-chat"]);
+    tting_task_manager_chat::tools(ctx.clone(), &mut reg).unwrap();
     assert!(reg.find("authorize").is_some());
 
     // 실행 중이 아닌 세션: 인가만, 재기동 없음 · 모르는 원본은 거절
-    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+    let s = tting_task_manager_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let tc = ToolCtx {
@@ -280,19 +280,19 @@ async fn account_switch_resumes(tmp: &Path) {
         fake_auth(),
     );
     let _ = std::fs::remove_file(&go); // 첫 프로세스는 result 앞에서 멈춘다
-    let s2 = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+    let s2 = tting_task_manager_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();
     eng.send(&s2.id, "길게 일해", json!({})).await.unwrap();
     next_chat(&mut rx, &s2.id, "text", 15).await.expect("text");
     // 첫 턴은 끝나지 않았지만 엔진에는 세션이 열린 상태 → 다음 프로세스는 --resume 이 되도록
-    store::finish_turn(pool, &s2.id, 0.0).await.unwrap();
+    store::finish_turn(pool, &s2.id, 0.0, false).await.unwrap();
     // 재기동한 프로세스는 바로 끝내게 (첫 프로세스는 여전히 go 를 기다린다)
     let go2 = tmp.join("go2");
     std::fs::write(&go2, "").unwrap();
     set_env("FAKE_WAIT_FILE", go2.to_str().unwrap());
-    let out = tting_os_chat::rpc(ctx.clone())
+    let out = tting_task_manager_chat::rpc(ctx.clone())
         .call(
             "agents.switch",
             json!({"provider": "claude", "account": "b"}),

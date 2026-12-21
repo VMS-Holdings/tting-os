@@ -3,11 +3,14 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tting_os_base::AppResult;
-use tting_os_db::rusqlite::{Connection, Transaction, params};
-use tting_os_db::{Json, Ms, RowExt, all, exec, first};
-use tting_os_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer, resolve, set_alias};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::rusqlite::{Connection, Transaction, params};
+use tting_task_manager_db::{Json, Ms, RowExt, all, exec, first};
+use tting_task_manager_transfer::{
+    Kind, Mode, Outcome, Page, PageBuilder, newer, resolve, set_alias,
+};
 
+use crate::layouts;
 use crate::tasks::{self, ITEM_COLUMNS, Item};
 
 const ROWS: i64 = 200;
@@ -88,6 +91,9 @@ fn record(c: &Connection, t: Item) -> AppResult<Value> {
             ("decision".to_string(), json!(decision)),
             ("activity".to_string(), json!(activity)),
         ]));
+        if let Some(layout) = layouts::read(c, &t.id)? {
+            m.insert("layout".into(), layout);
+        }
     }
     Ok(v)
 }
@@ -118,6 +124,7 @@ struct In {
     decision: Option<Decision>,
     #[serde(default)]
     activity: Vec<Activity>,
+    layout: Option<Value>,
     created_at: Option<DateTime<Utc>>,
     updated_at: Option<DateTime<Utc>>,
     done_at: Option<DateTime<Utc>>,
@@ -201,8 +208,8 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode, workspace: &str) -> A
     let item = Item {
         id: id.clone(),
         kind: kind.into(),
-        title: Some(tting_os_scrub::scrub(t.title.trim())),
-        body: t.body.as_deref().map(tting_os_scrub::scrub),
+        title: Some(tting_task_manager_scrub::scrub(t.title.trim())),
+        body: t.body.as_deref().map(tting_task_manager_scrub::scrub),
         source: source.into(),
         source_id: source_id.into(),
         url: t.url,
@@ -218,7 +225,7 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode, workspace: &str) -> A
         due: t.due,
         tier: ours.as_ref().and_then(|o| o.tier.clone()),
         tags: t.tags,
-        meta: tting_os_scrub::scrub_value(&Value::Object(meta)),
+        meta: tting_task_manager_scrub::scrub_value(&Value::Object(meta)),
         created_at: t.created_at.or(t.updated_at).or(Some(now)),
         updated_at: t.updated_at.or(t.created_at).or(Some(now)),
     };
@@ -277,6 +284,9 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode, workspace: &str) -> A
         )?;
         added += if write { 0 } else { n };
     }
+    if let Some(l) = &t.layout {
+        layouts::put(tx, &id, l, write)?;
+    }
     Ok(match outcome {
         Outcome::Unchanged if added > 0 && mode != Mode::AddOnly => Outcome::Updated,
         o => o,
@@ -286,7 +296,8 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode, workspace: &str) -> A
 /// 시각을 뺀 내용이 같은가. 내보낼 때 비밀값이 가려졌을 수 있어 이쪽도 가린 글로 견준다.
 fn same(ours: &Item, theirs: &Item) -> bool {
     let key = |i: &Item| {
-        let mut v = tting_os_scrub::scrub_value(&serde_json::to_value(i).unwrap_or_default());
+        let mut v =
+            tting_task_manager_scrub::scrub_value(&serde_json::to_value(i).unwrap_or_default());
         if let Value::Object(m) = &mut v {
             for k in ["tier", "created_at", "updated_at", "done_at"] {
                 m.shift_remove(k);

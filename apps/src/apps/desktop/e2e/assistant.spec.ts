@@ -1,16 +1,16 @@
-// AI 비서: ⌘ 를 누르고 있으면 1초에 side navigation 의 아이콘이 떨리며 고리가 차고, 3초에 비서가 content 왼쪽 아래에 나온다.
-// 손을 떼면 글로 시키고, 3초 더 누르고 있으면 보이스 모드다. 나눈 말은 일반 대화에 남는다.
+// AI 비서: Ctrl 만 빠르게 두 번 누르면 content 왼쪽 아래에 나와 글로 받는다. 마이크 단추는 보이스 모드다. 나눈 말은 일반 대화에 남는다.
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const open = (page: Page, hash: string) => page.goto(`${APP}/#/${hash}`)
+const twice = async (page: Page) => (await page.keyboard.press('Control'), await page.keyboard.press('Control'))
 const row = (page: Page) => page.getByTestId('nav-assistant')
 const assistant = (page: Page) => page.getByTestId('assistant')
 const float = (page: Page) => page.locator('[data-float] [data-float-composer]')
 const today = (page: Page) => page.frameLocator('[data-screen="today"] iframe')
 const voice = (page: Page) => page.getByTestId('assistant-voice')
 /** 브라우저에는 마이크가 없어 들은 것을 넣어 준다 */
-const hear = (page: Page, detail: Record<string, unknown>) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('tting-os-voice', { detail: d })), detail)
+const hear = (page: Page, detail: Record<string, unknown>) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('tting-task-manager-voice', { detail: d })), detail)
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 840 })
@@ -26,24 +26,14 @@ test('the assistant and my profile are the last two rows of the side navigation'
   await expect(page.locator('[data-screen="settings"]').getByRole('heading', { name: 'AI assistant' })).toBeVisible()
 })
 
-test('holding ⌘ shakes the icon from one second and brings the assistant out at three', async ({ page }) => {
+test('pressing Ctrl twice brings the assistant out ready for writing, and holding it or a shortcut does nothing', async ({ page }) => {
   await open(page, 'today')
   await expect(float(page)).toBeVisible()
-  await page.keyboard.down('Meta')
-  await page.waitForTimeout(600)
-  await expect(row(page)).not.toHaveAttribute('data-warm', 'true')
-  await expect(row(page)).toHaveAttribute('data-warm', 'true', { timeout: 1500 })
-  await expect(page.getByTestId('nav-assistant-ring')).toBeVisible()
-  await expect(assistant(page)).toHaveCount(0)
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 3000 })
-  await expect(assistant(page).getByText('Did you call me?')).toBeVisible()
-  await expect(row(page)).not.toHaveAttribute('data-warm', 'true')
-  await expect(float(page)).toBeHidden()
-
-  await page.keyboard.up('Meta')
+  await twice(page)
   await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
   await expect(assistant(page).getByRole('heading', { name: 'How can I help?' })).toBeVisible()
   await expect(assistant(page).locator('[data-rich-input]')).toBeFocused()
+  await expect(float(page)).toBeHidden()
 
   const face = (await assistant(page).locator('svg[data-mood]').boundingBox())!
   const main = (await page.locator('main').boundingBox())!
@@ -53,42 +43,33 @@ test('holding ⌘ shakes the icon from one second and brings the assistant out a
   await page.keyboard.press('Escape')
   await expect(assistant(page)).toHaveCount(0)
   await expect(float(page)).toBeVisible()
-})
 
-test('letting go early, or pressing another key, brings nothing out', async ({ page }) => {
-  await open(page, 'today')
-  await expect(float(page)).toBeVisible()
-  await page.keyboard.down('Meta')
-  await expect(row(page)).toHaveAttribute('data-warm', 'true', { timeout: 2000 })
-  await page.keyboard.up('Meta')
-  await expect(row(page)).not.toHaveAttribute('data-warm', 'true')
-  await page.waitForTimeout(2500)
+  await page.keyboard.down('Control')
+  await page.waitForTimeout(3300)
+  await page.keyboard.up('Control')
   await expect(assistant(page)).toHaveCount(0)
-
-  await page.keyboard.down('Meta')
-  await expect(row(page)).toHaveAttribute('data-warm', 'true', { timeout: 2000 })
-  await page.keyboard.press('k')
-  await page.keyboard.up('Meta')
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await page.waitForTimeout(2500)
+  // Ctrl 사이에 다른 키가 끼면 세지 않는다
+  await page.keyboard.press('Control')
+  await page.keyboard.press('Shift')
+  await page.keyboard.press('Control')
+  // ⌘ 두 번은 Siri 의 것이다
+  await page.keyboard.press('Meta')
+  await page.keyboard.press('Meta')
+  await page.waitForTimeout(300)
   await expect(assistant(page)).toHaveCount(0)
 })
 
-test('holding works while the focus is inside a view', async ({ page }) => {
+test('pressing twice works while the focus is inside a view', async ({ page }) => {
   await open(page, 'today')
   await today(page).getByRole('heading', { name: 'My turn' }).click()
-  await page.keyboard.down('Meta')
-  await expect(row(page)).toHaveAttribute('data-warm', 'true', { timeout: 2000 })
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 3000 })
-  await page.keyboard.up('Meta')
+  await twice(page)
   await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
 })
 
 test('what I tell the assistant is a general chat', async ({ page }) => {
   await open(page, 'settings?tab=assistant')
   await page.getByTestId('assistant-try').click()
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'called')
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'form', { timeout: 3000 })
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
   const input = assistant(page).locator('[data-rich-input]')
   await input.fill('Make a task to draft the weekly report')
   await input.press('Enter')
@@ -101,13 +82,29 @@ test('what I tell the assistant is a general chat', async ({ page }) => {
   await expect(page.locator('[data-screen="chats"]').getByRole('heading', { name: 'Make a task to draft the weekly report' })).toBeVisible()
 })
 
-test('the name and the time to hold come from Settings', async ({ page }) => {
+test('the assistant answers under its own name, and other chats keep the app name', async ({ page }) => {
+  const chats = page.locator('[data-screen="chats"]')
+  await open(page, 'today')
+  await expect(float(page)).toBeVisible()
+  await twice(page)
+  const input = assistant(page).locator('[data-rich-input]')
+  await input.fill('Make a task to draft the weekly report')
+  await input.press('Enter')
+  await expect(assistant(page).getByText('Tting', { exact: true })).toBeVisible()
+  await expect(assistant(page).getByText('tting-task-manager', { exact: true })).toHaveCount(0)
+
+  await assistant(page).getByRole('button', { name: 'Open in Free chats' }).click()
+  await expect(chats.getByText('Tting', { exact: true })).toBeVisible()
+  await expect(chats.getByText('tting-task-manager', { exact: true })).toHaveCount(0)
+
+  await open(page, 'chats?session=S3003')
+  await expect(chats.getByText('tting-task-manager', { exact: true }).first()).toBeVisible()
+  await expect(chats.getByText('Tting', { exact: true })).toHaveCount(0)
+})
+
+test('the name comes from Settings, and calling by key can be turned off', async ({ page }) => {
   await open(page, 'settings?tab=assistant')
   const settings = page.locator('[data-screen="settings"]')
-  const time = settings.getByRole('combobox', { name: 'Until the assistant appears' })
-  await time.click()
-  await page.getByRole('option', { name: '1 sec' }).click()
-  await expect(time).toHaveText('1 sec')
   const name = settings.getByRole('textbox', { name: 'Name' })
   await expect(name).toBeEnabled()
   await name.fill('Dana')
@@ -115,10 +112,20 @@ test('the name and the time to hold come from Settings', async ({ page }) => {
   await expect(name).toBeEnabled()
   await page.getByRole('button', { name: 'Back to app' }).click()
   await expect(row(page)).toHaveAccessibleName('Dana, AI assistant')
+  await twice(page)
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
+  await page.keyboard.press('Escape')
 
-  await page.keyboard.down('Meta')
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 2500 })
-  await page.keyboard.up('Meta')
+  await row(page).click()
+  const call = settings.getByRole('switch', { name: 'Press twice to call' })
+  await expect(call).toBeChecked()
+  await expect(settings.getByText('Press Ctrl twice quickly on its own', { exact: false })).toBeVisible()
+  await call.click()
+  await expect(call).not.toBeChecked()
+  await page.getByRole('button', { name: 'Back to app' }).click()
+  await twice(page)
+  await page.waitForTimeout(300)
+  await expect(assistant(page)).toHaveCount(0)
 })
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
@@ -157,15 +164,11 @@ test('my own images go into the persona, and the character is made from it', asy
   await expect(persona.getByTestId('assistant-source')).toHaveCount(0)
 })
 
-test('holding three more seconds turns voice mode on, and the bars move only with my voice', async ({ page }) => {
+test('the microphone button turns voice mode on, and the bars move only with my voice', async ({ page }) => {
   await open(page, 'today')
   await expect(float(page)).toBeVisible()
-  await page.keyboard.down('Meta')
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 4500 })
-  await expect(assistant(page).getByText('Hold 3 more sec for voice mode. Let go to tell me in writing.')).toBeVisible()
-  await expect(page.getByTestId('assistant-voice-ring')).toBeVisible()
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'voice', { timeout: 4500 })
-  await page.keyboard.up('Meta')
+  await twice(page)
+  await assistant(page).getByRole('button', { name: 'Voice mode' }).click()
   await expect(voice(page)).toHaveAttribute('data-phase', 'listening')
   await expect(voice(page).getByRole('heading', { name: 'Listening' })).toBeVisible()
   await expect(float(page)).toBeHidden()
@@ -240,25 +243,15 @@ test('voice mode asks for the speech model once, and a broken microphone falls b
   await expect(assistant(page).locator('[data-rich-input]')).toBeFocused()
 })
 
-test('with voice mode off in Settings, holding longer still only takes writing', async ({ page }) => {
+test('with voice mode off in Settings, the assistant only takes writing', async ({ page }) => {
   await open(page, 'settings?tab=assistant')
   const settings = page.locator('[data-screen="settings"]')
-  const more = settings.getByRole('combobox', { name: 'Until voice mode' })
-  await more.click()
-  await page.getByRole('option', { name: '1 sec' }).click()
-  await expect(more).toHaveText('1 sec')
+  await expect(settings.getByText('Press the microphone button in the input to tell it by voice.')).toBeVisible()
   await settings.getByRole('switch', { name: 'Voice mode' }).click()
-  await expect(more).toHaveCount(0)
   await expect(settings.getByText('Speech recognition model')).toHaveCount(0)
   await page.getByRole('button', { name: 'Back to app' }).click()
 
-  await page.keyboard.down('Meta')
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 4500 })
-  await expect(assistant(page).getByText('Let go to tell me in writing.', { exact: true })).toBeVisible()
-  await expect(page.getByTestId('assistant-voice-ring')).toHaveCount(0)
-  await page.waitForTimeout(1800)
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'called')
-  await page.keyboard.up('Meta')
+  await twice(page)
   await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
   await expect(assistant(page).getByRole('button', { name: 'Voice mode' })).toHaveCount(0)
 })

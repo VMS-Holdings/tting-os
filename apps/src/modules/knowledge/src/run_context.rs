@@ -1,10 +1,10 @@
 //! Run 시작 메시지의 `rules`(고정 선호) · `related`(관련 지식) 슬롯.
 
-use tting_os_base::AppResult;
-use tting_os_base::text::{clip, clip_line};
-use tting_os_db::db_err;
-use tting_os_runtime::Ctx;
-use tting_os_search::Truth;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_db::db_err;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_search::Truth;
 
 use crate::service::{SearchReq, hybrid_search};
 
@@ -67,7 +67,7 @@ pub async fn profile_rules(ctx: &Ctx) -> AppResult<Option<String>> {
                         )
                         .map_err(db_err)?;
                     let rows = st
-                        .query_map(tting_os_db::rusqlite::params![me, left], |r| {
+                        .query_map(tting_task_manager_db::rusqlite::params![me, left], |r| {
                             Ok((r.get(0)?, r.get(1)?))
                         })
                         .map_err(db_err)?;

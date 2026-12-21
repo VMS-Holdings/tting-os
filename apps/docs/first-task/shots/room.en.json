@@ -1,0 +1,26 @@
+{
+  "width": 1280,
+  "height": 800,
+  "marks": [
+    {
+      "box": [
+        634,
+        152,
+        247,
+        25
+      ],
+      "kind": "press",
+      "label": "Assignee · due date · project"
+    },
+    {
+      "box": [
+        495,
+        459,
+        430,
+        218
+      ],
+      "kind": "look",
+      "label": "Approval card"
+    }
+  ]
+}

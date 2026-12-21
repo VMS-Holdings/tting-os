@@ -1,10 +1,10 @@
-// heading 의 AI 사용량: 제공자마다 고리 하나. 커서를 올리거나 키보드 포커스를 주면 그 제공자의 펼침 칸이 열린다.
-import { Button, UsageBar, UsageRing, cn } from '@tting-os/ui'
+// heading 의 AI 사용량: 제공자마다 고리 하나. 커서를 올리거나 키보드 포커스를 주면 그 제공자의 펼침 칸이 열리고, 다른 아이콘 단추처럼 이름표(툴팁)도 뜬다.
+import { Button, Tooltip, UsageBar, UsageRing, cn } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { call } from '../api'
 import type { AgentsToday } from '../api-types'
 import { dayTime, useT } from '../i18n'
-import { providerName, USAGE_STALE_MS, type UsedProvider, usageStale, withUsage } from '../parts/providers'
+import { providerName, USAGE_STALE_MS, type UsedProvider, usageLabel, usageStale, withUsage } from '../parts/providers'
 import { useLatest, useServerEvent } from './data'
 import { go } from './nav'
 
@@ -52,6 +52,7 @@ function Ring({ p, spend, onRead }: { p: UsedProvider; spend: AgentsToday['provi
   React.useEffect(() => () => clearTimeout(closing.current), [])
   const name = providerName(p.id)
   const top = Math.round(Math.max(...p.usage.map((u) => u.percent)))
+  const label = t('shell.usage_of', { name, percent: top })
   return (
     <div
       className="no-drag relative flex h-heading items-center"
@@ -62,14 +63,17 @@ function Ring({ p, spend, onRead }: { p: UsedProvider; spend: AgentsToday['provi
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
       onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
     >
-      <button
-        type="button"
-        aria-label={t('shell.usage_of', { name, percent: top })}
-        aria-expanded={open}
-        className={cn('flex h-8 cursor-default items-center rounded-md px-1 hover:bg-hover', open && 'bg-hover')}
-      >
-        <UsageRing provider={p.id} name={name} limits={p.usage.map((u) => u.percent)} />
-      </button>
+      {/* 이름표는 고리 왼쪽에 띄운다(아래에는 펼침 칸이 열린다). 왼쪽 단추를 가리지 않게 고리를 벗어나면 바로 닫는다 */}
+      <Tooltip content={label} side="left" disableHoverableContent>
+        <button
+          type="button"
+          aria-label={label}
+          aria-expanded={open}
+          className={cn('flex h-8 cursor-default items-center rounded-md px-1 hover:bg-hover', open && 'bg-hover')}
+        >
+          <UsageRing provider={p.id} name={name} limits={p.usage.map((u) => u.percent)} />
+        </button>
+      </Tooltip>
       {open ? (
         <div role="group" aria-label={name} data-testid="usage-popover" className="absolute top-full right-0 z-50 w-scroll rounded-lg border border-line bg-panel text-ink shadow-pop">
           <div className="flex items-baseline gap-2 px-3 pt-3 pb-1">
@@ -79,7 +83,7 @@ function Ring({ p, spend, onRead }: { p: UsedProvider; spend: AgentsToday['provi
           <div className="flex flex-col gap-2.5 px-3 pt-1 pb-3">
             {p.usage.map((u) => {
               const when = u.resets_at ? dayTime(u.resets_at) : u.resets
-              return <UsageBar key={u.label} label={u.label} percent={u.percent} detail={when ? t('settings.resets_at', { when }) : undefined} />
+              return <UsageBar key={u.label} label={usageLabel(u.label)} percent={u.percent} detail={when ? t('settings.resets_at', { when }) : undefined} />
             })}
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-line py-1.5 pr-1.5 pl-3">

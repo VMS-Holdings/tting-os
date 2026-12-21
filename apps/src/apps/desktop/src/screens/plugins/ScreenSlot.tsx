@@ -1,12 +1,12 @@
 // 내장 window 화면(Today · People …)의 보기 자리 `<화면>.view`. 내장 보기도 플러그인 칸으로 그린다 (04 §5-2)
-import { EmptyState, ErrorLine, SkeletonList } from '@tting-os/ui'
+import { EmptyState, ErrorLine, SkeletonList } from '@tting-task-manager/ui'
 import { Puzzle } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
 import type { PluginView } from '../../api-types'
 import { useT } from '../../i18n'
 import { PluginFrame } from '../../parts/plugin-frame'
-import { Screen, TaskScreen } from '../../parts/screen'
+import { Screen, ScreenLoading, TaskScreen } from '../../parts/screen'
 import { type SlotViews, type SlotViewsApi, SlotViewsContext } from '../../parts/slot-views'
 import { slotChoices } from '../../parts/view-chooser'
 import { act, useLatest } from '../../shell/data'
@@ -14,7 +14,7 @@ import type { Route, ScreenProps } from '../../shell/nav'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from './model'
 
-const pickedKey = (slot: string) => `tting-os.view.${slot}`
+const pickedKey = (slot: string) => `tting-task-manager.view.${slot}`
 
 function storedPick(slot: string): string | null {
   try {
@@ -61,7 +61,7 @@ export function ScreenSlot({ slot, route, active }: ScreenProps & { slot: string
         </ErrorLine>
       </div>
     )
-  if (!views.data) return <SkeletonList className="px-screen-x py-4" rows={6} />
+  if (!views.data) return <ScreenLoading />
   if (!view) return <EmptyState icon={<Puzzle />} title={t('plugins.view.none')} />
   const frame = <SlotFrame view={view} route={route} active={active} context={context} slotViews={api} />
   const Frame = route.screen === 'today' ? TaskScreen : Screen
@@ -91,11 +91,22 @@ function SlotFrame({ view, route, active, context, slotViews }: { view: PluginVi
         </ErrorLine>
       </div>
     )
-  if (!frame.data) return <SkeletonList className="px-screen-x py-4" rows={6} />
+  // 내장 보기는 제목 줄까지 칸 안에 있다. 칸이 뜨기 전에는 셸이 제목 줄 자리까지 그려 둔다
+  if (!frame.data) return view.builtin ? <ScreenLoading /> : <SkeletonList className="px-screen-x py-4" rows={6} />
   if (fixtureMode && !frame.data.builtin) return <EmptyState icon={<Puzzle />} title={view.label} description={t('plugins.frame_fixture')} />
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-plugin-view={view.key}>
-      <PluginFrame key={frame.data.id} info={frame.data} active={active} route={route} context={context} label={view.label} ownDrops={frame.data.builtin} slotViews={slotViews} />
+      <PluginFrame
+        key={frame.data.id}
+        info={frame.data}
+        active={active}
+        route={route}
+        context={context}
+        label={view.label}
+        ownDrops={frame.data.builtin}
+        slotViews={slotViews}
+        cover={frame.data.builtin ? <ScreenLoading /> : undefined}
+      />
     </div>
   )
 }

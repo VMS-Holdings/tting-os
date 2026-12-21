@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 #[derive(Debug, Clone)]
 pub enum Body {
@@ -84,7 +84,7 @@ impl Http for LiveHttp {
         body: Option<Body>,
     ) -> AppResult<Value> {
         let r = self.exchange(method, url, headers, body).await?;
-        let line = || tting_os_scrub::scrubbed_line(&r.body, 200);
+        let line = || tting_task_manager_scrub::scrubbed_line(&r.body, 200);
         if r.status == 401 || r.status == 403 {
             return Err(AppError::forbidden(format!("{}: {}", r.status, line())));
         }
@@ -115,7 +115,7 @@ impl Http for LiveHttp {
             None => rb,
         };
         let resp = rb.send().await.map_err(|e| {
-            AppError::unavailable(tting_os_scrub::scrubbed_line(&e.to_string(), 300))
+            AppError::unavailable(tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300))
         })?;
         let status = resp.status().as_u16();
         let headers = resp

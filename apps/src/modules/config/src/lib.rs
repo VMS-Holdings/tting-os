@@ -17,7 +17,7 @@ pub use shortcut::normalize_shortcut;
 pub use types::*;
 pub use work::*;
 
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// `config.yml` 을 읽고 로컬 vault 폴더를 채운다. 파일이 없으면 기본값.
 pub fn load(paths: &Paths) -> AppResult<Config> {

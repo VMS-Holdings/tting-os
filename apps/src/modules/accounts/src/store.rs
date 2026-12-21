@@ -3,10 +3,11 @@
 
 use std::collections::BTreeMap;
 
+use serde::Deserialize;
 use serde_yaml::{Mapping, Value as Yaml};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{AccountConfig, Config, EditOp, Paths};
-use tting_os_secrets::{SecretKey, SecretStore, SecretString};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{AccountConfig, Config, EditOp, Paths};
+use tting_task_manager_secrets::{SecretKey, SecretStore, SecretString};
 
 use crate::names;
 use crate::oauth::TokenBundle;
@@ -15,6 +16,7 @@ use crate::providers;
 const SLUG_MAX: usize = 20;
 const CONNECTIONS: &str = "connections";
 const ACCOUNTS: &str = "accounts";
+pub const TASK: &str = "task";
 
 /// 비밀 종류: 브라우저 로그인 토큰 묶음 · 앞선 버전의 API 키 · 비밀번호 · 캘린더 주소.
 pub(crate) const OAUTH: &str = "oauth";
@@ -143,15 +145,49 @@ pub fn write_decided(a: &AccountConfig) -> bool {
     a.extra.contains_key("write")
 }
 
-/// 쓸 수 있는 계정은 쓰기를 켠 채로 시작한다. 사용자가 정한 계정은 그대로 둔다.
-pub(crate) fn write_on(
+/// 새 계정이 켠 채로 시작할 것. 연결을 추가하는 창의 체크박스가 정하고, 정하지 않으면 모두 켠다.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(default)]
+pub struct Start {
+    pub task: bool,
+    pub write: bool,
+}
+
+impl Default for Start {
+    fn default() -> Self {
+        Self {
+            task: true,
+            write: true,
+        }
+    }
+}
+
+/// 쓸 수 있는 계정의 쓰기를 정한다. 사용자가 정한 계정은 그대로 둔다.
+pub(crate) fn start_write(
     cfg: &Config,
     account: &str,
     caps: &[providers::CapScopes],
+    start: Start,
 ) -> Option<EditOp> {
     let can = caps.iter().any(|(c, _)| c.writes());
     let decided = cfg.accounts.get(account).is_some_and(write_decided);
-    (can && !decided).then(|| EditOp::set(&[ACCOUNTS, account, "write"], true))
+    (can && !decided).then(|| EditOp::set(&[ACCOUNTS, account, "write"], start.write))
+}
+
+/// 새 계정을 Task MCP 로 켠다. 끈 계정은 설정에 남는 값이 없어, 이미 있던 계정은 건드리지 않는다.
+pub(crate) fn start_task(
+    cfg: &Config,
+    account: &str,
+    source: Option<&str>,
+    start: Start,
+) -> Option<EditOp> {
+    let can = source.is_some_and(providers::task_source);
+    (can && start.task && !cfg.accounts.contains_key(account))
+        .then(|| EditOp::set(&[ACCOUNTS, account, TASK], true))
+}
+
+pub fn is_task(a: &AccountConfig) -> bool {
+    a.extra.get(TASK).and_then(Yaml::as_bool) == Some(true) && providers::task_source(&a.source)
 }
 
 fn slug(label: &str) -> String {
@@ -182,7 +218,12 @@ fn new_name(stem: &str, id: &Identity, taken: impl Fn(&str) -> bool) -> String {
     candidates
         .into_iter()
         .find(|c| !taken(c))
-        .unwrap_or_else(|| format!("{with}_{}", tting_os_base::ids::new_id().to_lowercase()))
+        .unwrap_or_else(|| {
+            format!(
+                "{with}_{}",
+                tting_task_manager_base::ids::new_id().to_lowercase()
+            )
+        })
 }
 
 pub(crate) fn identity_yaml(id: &Identity) -> Yaml {
@@ -374,7 +415,7 @@ pub(crate) fn merge_duplicates(cfg: &Config) -> (Vec<EditOp>, Vec<String>) {
     let tasks = |k: &str| {
         cfg.accounts_of(k)
             .iter()
-            .any(|a| cfg.accounts[*a].extra.get("task").and_then(Yaml::as_bool) == Some(true))
+            .any(|a| is_task(&cfg.accounts[*a]))
     };
     let (mut ops, mut gone) = (Vec::new(), Vec::new());
     for keys in groups.into_values().filter(|g| g.len() > 1) {
@@ -440,7 +481,7 @@ pub(crate) fn missing_accounts(cfg: &Config) -> Vec<EditOp> {
             put(&mut m, "vault", vault);
             put(&mut m, "server", Some(server));
             ops.push(EditOp::set(&[ACCOUNTS, name.as_str()], Yaml::Mapping(m)));
-            ops.extend(write_on(cfg, &name, e.caps));
+            ops.extend(start_write(cfg, &name, e.caps, Start::default()));
             named.push(name);
         }
     }
@@ -514,7 +555,7 @@ pub(crate) fn remove(
                 .map(|n| EditOp::delete(&[ACCOUNTS, n.as_str()])),
         );
     }
-    tting_os_config::edit_config_file(paths, None, &ops).map(|_| ())
+    tting_task_manager_config::edit_config_file(paths, None, &ops).map(|_| ())
 }
 
 /// 수집 소스 → 명부 칸. Jira 는 Atlassian 계정 id 로 잇는다.
@@ -529,11 +570,11 @@ fn roster_field(source: &str) -> Option<&'static str> {
     }
 }
 
-/// 브라우저로 로그인한 본인의 명부 값: Atlassian 은 계정 id, Notion 은 사용자 id(`워크스페이스:사용자` 의 뒤), GitHub 는 로그인 이름, 나머지는 이메일.
+/// 브라우저로 로그인한 본인의 명부 값: Atlassian 은 계정 id, Notion · Slack 은 사용자 id(`워크스페이스:사용자` 의 뒤), GitHub 는 로그인 이름, 나머지는 이메일.
 pub fn oauth_roster_value<'a>(source: &str, id: &'a Identity) -> Option<&'a str> {
     match roster_field(source)? {
         "atlassian" => Some(id.id.as_str()),
-        "notion" => id.id.rsplit(':').next(),
+        "notion" | "slack" => id.id.rsplit(':').next(),
         "github" => Some(id.label.as_str()),
         _ => id.email.as_deref(),
     }
@@ -585,7 +626,7 @@ pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec
 pub fn require_connection<'a>(
     cfg: &'a Config,
     key: &str,
-) -> AppResult<&'a tting_os_config::ConnectionConfig> {
+) -> AppResult<&'a tting_task_manager_config::ConnectionConfig> {
     cfg.connections.get(key).ok_or_else(|| {
         AppError::not_found(format!("connection {key}")).keyed(
             "server.error.account_not_found",
@@ -610,7 +651,7 @@ mod tests {
     use super::*;
 
     fn cfg(y: &str) -> Config {
-        tting_os_config::parse(y).unwrap()
+        tting_task_manager_config::parse(y).unwrap()
     }
 
     fn who(id: &str, label: &str) -> Identity {
@@ -625,8 +666,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths::at(tmp.path(), tmp.path());
         std::fs::write(paths.config_file(), text).unwrap();
-        tting_os_config::edit_config_file(&paths, None, ops).unwrap();
-        tting_os_config::load(&paths).unwrap()
+        tting_task_manager_config::edit_config_file(&paths, None, ops).unwrap();
+        tting_task_manager_config::load(&paths).unwrap()
     }
 
     #[test]

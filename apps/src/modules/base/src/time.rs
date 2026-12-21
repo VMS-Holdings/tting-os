@@ -36,6 +36,29 @@ pub fn day_range(day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
     (start(day), start(next))
 }
 
+/// 도구 인자의 시각: `2026-12-21` · RFC 3339 · `3h` · `2d`.
+pub fn since(s: Option<&str>) -> AppResult<Option<DateTime<Utc>>> {
+    let Some(s) = s.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let bad = || AppError::invalid(format!("{s}: use YYYY-MM-DD, RFC 3339, 3h or 2d"));
+    if let Ok(t) = DateTime::parse_from_rfc3339(s) {
+        return Ok(Some(t.to_utc()));
+    }
+    if let Ok(d) = s.parse::<NaiveDate>() {
+        let t = d.and_time(NaiveTime::MIN).and_local_timezone(chrono::Local);
+        return t.earliest().map(|t| Some(t.to_utc())).ok_or_else(bad);
+    }
+    let (n, unit) = s.split_at(s.len() - s.chars().next_back().map_or(0, char::len_utf8));
+    let n: i64 = n.parse().map_err(|_| bad())?;
+    let ago = match unit {
+        "h" => chrono::Duration::try_hours(n),
+        "d" => chrono::Duration::try_days(n),
+        _ => None,
+    };
+    Ok(Some(Utc::now() - ago.filter(|_| n >= 0).ok_or_else(bad)?))
+}
+
 /// Outlook · Exchange 가 쓰는 Windows 시간대 이름.
 /// <https://github.com/unicode-org/cldr/blob/main/common/supplemental/windowsZones.xml>
 const WINDOWS_ZONES: [(&str, Tz); 32] = [
@@ -157,5 +180,19 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 1, 2).unwrap()
         );
         assert!(parse_day("2026/01/02").is_err());
+    }
+
+    #[test]
+    fn since_forms() {
+        assert_eq!(since(None).unwrap(), None);
+        let near = |s: &str, h: i64| {
+            let d = Utc::now() - since(Some(s)).unwrap().unwrap();
+            (d.num_minutes() - h * 60).abs() <= 1
+        };
+        assert!(near("3h", 3) && near("2d", 48));
+        assert!(since(Some("2026-12-21")).unwrap().is_some());
+        for bad in ["어제", "3", "-1d", "d"] {
+            assert!(since(Some(bad)).is_err(), "{bad}");
+        }
     }
 }

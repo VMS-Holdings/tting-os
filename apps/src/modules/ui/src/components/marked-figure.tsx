@@ -72,6 +72,7 @@ export function MarkedFigure({
   width,
   height,
   marks,
+  caption = true,
   className,
 }: {
   src: string
@@ -79,6 +80,8 @@ export function MarkedFigure({
   width: number
   height: number
   marks: FigureMark[]
+  /** `false` 면 `alt` 를 그림 아래에 적지 않는다 (바로 위에 같은 글이 있을 때) */
+  caption?: boolean
   className?: string
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
@@ -152,7 +155,7 @@ export function MarkedFigure({
           </>
         ) : null}
       </div>
-      {alt ? <figcaption className="mt-1.5 text-meta text-ink2">{alt}</figcaption> : null}
+      {caption && alt ? <figcaption className="mt-1.5 text-meta text-ink2">{alt}</figcaption> : null}
     </figure>
   )
 }

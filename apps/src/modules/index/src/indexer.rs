@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use tting_os_base::AppResult;
+use tting_task_manager_base::AppResult;
 
 use crate::graph::{Edge, Node};
 use crate::set::IndexSet;

@@ -1,13 +1,13 @@
 [package]
-name = "tting-os-testkit"
+name = "tting-task-manager-testkit"
 version.workspace = true
 edition.workspace = true
 publish = false
 
 [dependencies]
-tting-os-config.workspace = true
-tting-os-db.workspace = true
-tting-os-runtime.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-runtime.workspace = true
 axum.workspace = true
 tokio.workspace = true
 tempfile.workspace = true

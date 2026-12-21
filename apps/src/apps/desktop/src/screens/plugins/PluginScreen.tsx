@@ -1,5 +1,5 @@
 // 플러그인 화면: 셸이 그리는 제목 줄 아래, 플러그인마다 따로인 출처의 iframe 과 postMessage 다리.
-import { EmptyState, ErrorLine, SkeletonList } from '@tting-os/ui'
+import { EmptyState, ErrorLine, SkeletonList } from '@tting-task-manager/ui'
 import { Puzzle } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'

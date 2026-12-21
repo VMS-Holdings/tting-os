@@ -3,10 +3,10 @@
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, Transaction, params};
-use tting_os_db::{Json, Ms, all, exec, scalar};
-use tting_os_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer, resolve};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params};
+use tting_task_manager_db::{Json, Ms, RowExt, all, exec, first, scalar};
+use tting_task_manager_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer, resolve};
 
 use crate::model::{self, COLS, Run};
 use crate::rules::LIVE;
@@ -79,7 +79,7 @@ struct In {
 }
 
 pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome> {
-    let r: In = serde_json::from_value(tting_os_scrub::scrub_value(v))?;
+    let r: In = serde_json::from_value(tting_task_manager_scrub::scrub_value(v))?;
     let id = resolve(tx, Kind::Run, &r.id)?;
     let task = resolve(tx, Kind::Task, &r.task)?;
     let here = |table: &str, id: &str| -> AppResult<bool> {
@@ -150,6 +150,167 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
         ],
     )?;
     model::touched(tx, &id)?;
+    Ok(if ours.is_some() {
+        Outcome::Updated
+    } else {
+        Outcome::Created
+    })
+}
+
+/// 결과물 코멘트. 결과물 파일은 이 컴퓨터의 경로라 경로만 낸다.
+pub fn comments_page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Page> {
+    let mut row: i64 = after.and_then(|a| a.parse().ok()).unwrap_or(0);
+    let mut out = PageBuilder::new(Kind::PreviewComment, budget);
+    loop {
+        let rows = all(
+            c,
+            "SELECT c.rowid AS at, c.*, p.path, p.kind AS file_kind, p.session_id FROM preview_comments c
+             LEFT JOIN previews p ON p.id = c.preview_id WHERE c.rowid > ?1 ORDER BY c.rowid LIMIT ?2",
+            (row, ROWS),
+            |r| Ok((r.get::<_, i64>("at")?, comment(r)?)),
+        )?;
+        if rows.is_empty() {
+            return Ok(out.finish(None));
+        }
+        for (n, v) in rows {
+            row = n;
+            if !out.push(v) {
+                return Ok(out.finish(Some(row.to_string())));
+            }
+        }
+    }
+}
+
+fn comment(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Value> {
+    let text = |k: &str| r.get::<_, Option<String>>(k);
+    Ok(json!({
+        "id": text("id")?, "task": text("task_id")?, "n": r.get::<_, i64>("n")?, "file": text("path")?,
+        "file_kind": text("file_kind")?, "run": text("run_id")?, "chat": text("session_id")?,
+        "quote": text("quote")?, "anchor": text("anchor")?, "page": r.get::<_, Option<i64>>("page")?,
+        "rect": r.json_opt::<Value>("rect")?, "mark": text("mark")?, "body": text("body")?,
+        "sent_at": r.time_opt("sent_at")?, "sent_to": text("sent_to")?, "answer_state": text("answer_state")?,
+        "answer": text("answer")?, "answered_at": r.time_opt("answered_at")?, "created_at": r.time("created_at")?,
+    }))
+}
+
+#[derive(Deserialize)]
+struct CommentIn {
+    id: String,
+    task: String,
+    n: Option<i64>,
+    file: Option<String>,
+    file_kind: Option<String>,
+    run: Option<String>,
+    chat: Option<String>,
+    quote: Option<String>,
+    anchor: Option<String>,
+    page: Option<i64>,
+    rect: Option<Vec<f64>>,
+    mark: Option<String>,
+    body: String,
+    sent_at: Option<DateTime<Utc>>,
+    sent_to: Option<String>,
+    answer_state: Option<String>,
+    answer: Option<String>,
+    answered_at: Option<DateTime<Utc>>,
+    created_at: Option<DateTime<Utc>>,
+}
+
+/// 여기 있는 것이면 이 컴퓨터의 id.
+fn known(
+    tx: &Transaction<'_>,
+    kind: Kind,
+    table: &str,
+    given: Option<&str>,
+) -> AppResult<Option<String>> {
+    let Some(given) = given else { return Ok(None) };
+    let id = resolve(tx, kind, given)?;
+    first(
+        tx,
+        &format!("SELECT id FROM {table} WHERE id = ?1"),
+        [id],
+        |r| r.get(0),
+    )
+}
+
+pub fn import_comment(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome> {
+    let c: CommentIn = serde_json::from_value(tting_task_manager_scrub::scrub_value(v))?;
+    let task = known(tx, Kind::Task, "items", Some(&c.task))?
+        .ok_or_else(|| AppError::invalid(format!("task {} is not here", c.task)))?;
+    let run = known(tx, Kind::Run, "runs", c.run.as_deref())?;
+    let chat = known(tx, Kind::Chat, "chat_sessions", c.chat.as_deref())?;
+    let id = resolve(tx, Kind::PreviewComment, &c.id)?;
+    let created = c.created_at.unwrap_or_else(Utc::now);
+    // 코멘트는 보낼 때와 답을 받을 때 바뀐다
+    let changed = c.answered_at.or(c.sent_at).unwrap_or(created);
+    let ours = first(
+        tx,
+        "SELECT body, answer_state, answer, COALESCE(answered_at, sent_at, created_at) AS changed FROM preview_comments WHERE id = ?1",
+        [&id],
+        |r| {
+            let text = |k: &str| r.get::<_, Option<String>>(k);
+            Ok((
+                (text("body")?, text("answer_state")?, text("answer")?),
+                r.time("changed")?,
+            ))
+        },
+    )?;
+    if let Some((now, at)) = &ours {
+        let theirs = (
+            Some(c.body.clone()),
+            c.answer_state.clone(),
+            c.answer.clone(),
+        );
+        if *now == theirs && at.timestamp_millis() == changed.timestamp_millis() {
+            return Ok(Outcome::Unchanged);
+        }
+        if let Some(keep) = newer(mode, Some(changed), Some(*at)) {
+            return Ok(keep);
+        }
+    }
+    let preview = match c.file.as_deref().filter(|p| !p.is_empty()) {
+        None => None,
+        Some(path) => {
+            let kind = c
+                .file_kind
+                .as_deref()
+                .or_else(|| crate::preview::output_kind(std::path::Path::new(path)));
+            exec(
+                tx,
+                "INSERT INTO previews (id, task_id, run_id, session_id, path, kind, origin, created_at, updated_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,'handed',?7,?7) ON CONFLICT (task_id, path) DO NOTHING",
+                params![
+                    tting_task_manager_base::ids::new_id(), task, run, chat, path, kind.unwrap_or("other"), Ms(created)
+                ],
+            )?;
+            first(
+                tx,
+                "SELECT id FROM previews WHERE task_id = ?1 AND path = ?2",
+                [task.as_str(), path],
+                |r| r.get::<_, String>(0),
+            )?
+        }
+    };
+    let sent_to = match c.sent_to.as_deref().and_then(|t| t.strip_prefix("run:")) {
+        Some(r) => Some(format!("run:{}", resolve(tx, Kind::Run, r)?)),
+        None => c.sent_to,
+    };
+    exec(
+        tx,
+        // 번호가 이미 쓰였으면 다음 번호를 준다
+        "INSERT INTO preview_comments (id, task_id, n, preview_id, run_id, anchor, quote, page, rect, mark, body, sent_at, sent_to,
+           answer_state, answer, answered_at, created_at)
+         VALUES (?1, ?2,
+           CASE WHEN ?3 IS NULL OR EXISTS (SELECT 1 FROM preview_comments WHERE task_id = ?2 AND n = ?3 AND id <> ?1)
+             THEN (SELECT COALESCE(max(n), 0) + 1 FROM preview_comments WHERE task_id = ?2) ELSE ?3 END,
+           ?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
+         ON CONFLICT (id) DO UPDATE SET body = excluded.body, sent_at = excluded.sent_at, sent_to = excluded.sent_to,
+           answer_state = excluded.answer_state, answer = excluded.answer, answered_at = excluded.answered_at",
+        params![
+            id, task, c.n, preview, run, c.anchor, c.quote, c.page, c.rect.map(Json), c.mark, c.body,
+            c.sent_at.map(Ms), sent_to, c.answer_state, c.answer, c.answered_at.map(Ms), Ms(created),
+        ],
+    )?;
     Ok(if ours.is_some() {
         Outcome::Updated
     } else {

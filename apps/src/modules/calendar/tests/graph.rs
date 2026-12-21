@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use chrono::{TimeZone, Utc};
 use serde_json::json;
-use tting_os_accounts::client::Tokens;
-use tting_os_base::AppResult;
-use tting_os_calendar::ics::{Fields, When};
-use tting_os_calendar::{CreateArgs, DeleteArgs, Env, RangeArgs, UpdateArgs};
-use tting_os_mcp::fake::FakeHttp;
-use tting_os_secrets::MemoryStore;
+use tting_task_manager_accounts::client::Tokens;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_calendar::ics::{Fields, When};
+use tting_task_manager_calendar::{CreateArgs, DeleteArgs, Env, RangeArgs, UpdateArgs};
+use tting_task_manager_mcp::fake::FakeHttp;
+use tting_task_manager_secrets::MemoryStore;
 
 struct Fixed;
 
@@ -61,17 +61,17 @@ async fn graph_calendar() {
     );
     let secrets = Arc::new(MemoryStore::default());
     let env = Env {
-        cfg: tting_os_config::parse(
+        cfg: tting_task_manager_config::parse(
             "accounts:\n  w_cal: {source: outlook_calendar, write: true}\n",
         )
         .unwrap(),
         secrets,
         http: fake.clone(),
         tokens: Arc::new(Fixed),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::default()),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::default()),
     };
     let from = Utc.with_ymd_and_hms(2026, 12, 15, 0, 0, 0).unwrap();
-    let got = tting_os_calendar::events(
+    let got = tting_task_manager_calendar::events(
         &env,
         &RangeArgs {
             account: None,
@@ -82,7 +82,7 @@ async fn graph_calendar() {
     .await
     .unwrap();
     assert_eq!(got[0].href, "AAMk/E1=");
-    let made = tting_os_calendar::create(
+    let made = tting_task_manager_calendar::create(
         &env,
         CreateArgs {
             account: None,
@@ -99,7 +99,7 @@ async fn graph_calendar() {
     .await
     .unwrap();
     assert_eq!(made.event.summary.as_deref(), Some("점심"));
-    let stale = tting_os_calendar::update(
+    let stale = tting_task_manager_calendar::update(
         &env,
         UpdateArgs {
             account: None,
@@ -111,7 +111,7 @@ async fn graph_calendar() {
     .await
     .unwrap_err();
     assert_eq!(stale.key(), Some("server.error.calendar_event_changed"));
-    let moved = tting_os_calendar::update(
+    let moved = tting_task_manager_calendar::update(
         &env,
         UpdateArgs {
             account: None,
@@ -126,7 +126,7 @@ async fn graph_calendar() {
     .await
     .unwrap();
     assert_eq!(moved.event.summary.as_deref(), Some("옮김"));
-    tting_os_calendar::delete(
+    tting_task_manager_calendar::delete(
         &env,
         DeleteArgs {
             account: None,

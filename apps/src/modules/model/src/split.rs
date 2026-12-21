@@ -1,6 +1,6 @@
 //! 배치 자동 분할. `{ items, chars }` 를 넘는 입력은 청크로 나눠 여러 번 부른다.
 
-use tting_os_config::BatchLimit;
+use tting_task_manager_config::BatchLimit;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {

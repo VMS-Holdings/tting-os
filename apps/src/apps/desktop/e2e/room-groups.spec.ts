@@ -46,7 +46,7 @@ test('opening an old room unfolds its week', async ({ page }) => {
 
 test('without old rooms only the status groups show, and Free chats keeps day groups', async ({ page }) => {
   await page.goto(`${APP}/#/rooms`)
-  await expect(heads(page)).toHaveText(['In Review', 'In Progress'])
+  await expect(heads(page)).toHaveText(['In Review', 'In Progress', 'Todo'])
   await page.goto(`${APP}/#/chats`)
   await expect(page.locator('[data-screen="chats"] [data-tour="rooms-list"] section h2')).toHaveText(['Today', 'Yesterday'])
 })

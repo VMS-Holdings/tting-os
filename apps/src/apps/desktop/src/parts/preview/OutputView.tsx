@@ -21,8 +21,8 @@ import {
   TabsTrigger,
   Textarea,
   toast,
-} from '@tting-os/ui'
-import { ChevronDown, ExternalLink, FileCode, FileImage, FileText, FileType, Maximize2, Minimize2, MousePointerClick, Send, X } from 'lucide-react'
+} from '@tting-task-manager/ui'
+import { Braces, ChevronDown, ExternalLink, FileCode, FileImage, FileText, FileType, Maximize2, Minimize2, MousePointerClick, Send, X } from 'lucide-react'
 import * as React from 'react'
 import { openPreview } from '../../api'
 import type { Preview, PreviewComment, Run } from '../../api-types'
@@ -34,7 +34,7 @@ import { shotsFor } from './snap'
 import { Viewer } from './viewers'
 import { setWide, useWide } from './wide'
 
-export const kindIcon = (k: Preview['kind']) => (k === 'html' ? <FileCode /> : k === 'pdf' ? <FileType /> : k === 'image' ? <FileImage /> : <FileText />)
+export const kindIcon = (k: Preview['kind']) => (k === 'html' ? <FileCode /> : k === 'pdf' ? <FileType /> : k === 'image' ? <FileImage /> : k === 'code' ? <Braces /> : <FileText />)
 
 /** 「Run A」 · 「할 일 대화」 */
 export function useWho(runs: readonly Run[]): (p: Preview | undefined) => string {
@@ -52,6 +52,7 @@ export function OutputView({
   active,
   onSent,
   showMaker,
+  widens = true,
 }: {
   task: string
   items: Preview[]
@@ -62,10 +63,11 @@ export function OutputView({
   onSent?: () => void
   /** 파일 탭에 만든 곳을 함께 보인다 (할 일 전체의 결과물) */
   showMaker?: boolean
+  /** 「크게」를 둔다 (할 일 방에서만 접을 것이 있다) */
+  widens?: boolean
 }) {
   const t = useT()
   const wide = useWide()
-  React.useEffect(() => () => setWide(false), [])
   const list = React.useMemo(() => ordered(items), [items])
   const current = list.find((p) => p.id === value) ?? list[0]
   const comments = useLatest('preview.comments', { task }, { active, scopes: ['previews'] })
@@ -103,10 +105,12 @@ export function OutputView({
               <ExternalLink />
               {t('chat.output_open')}
             </Button>
-            <Button size="sm" variant="ghost" aria-pressed={wide} onClick={() => setWide(!wide)} data-testid="output-wide">
-              {wide ? <Minimize2 /> : <Maximize2 />}
-              {t(wide ? 'chat.output_narrow' : 'chat.output_wide')}
-            </Button>
+            {widens ? (
+              <Button size="sm" variant="ghost" aria-pressed={wide} onClick={() => setWide(!wide)} data-testid="output-wide">
+                {wide ? <Minimize2 /> : <Maximize2 />}
+                {t(wide ? 'chat.output_narrow' : 'chat.output_wide')}
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -241,7 +245,7 @@ function Body({
           to: runLabel([...split.keys()][0] ?? makerOf(preview)),
         })
   const hint =
-    preview.kind === 'doc'
+    preview.kind === 'doc' || preview.kind === 'code'
       ? 'chat.comment_hint_doc'
       : preview.kind === 'html'
         ? 'chat.comment_hint_html'

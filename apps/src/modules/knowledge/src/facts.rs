@@ -2,13 +2,13 @@
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
-use tting_os_db::db_err;
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Json, Ms, Store};
-use tting_os_index::Indexes;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
+use tting_task_manager_db::db_err;
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Json, Ms, Store};
+use tting_task_manager_index::Indexes;
 
 use crate::memory::{Judge, RememberArgs, remember};
 use crate::ontology::TBox;
@@ -69,7 +69,7 @@ fn to_remember(
                 phenomenon_at: s
                     .get("phenomenon_at")
                     .and_then(Value::as_str)
-                    .filter(|p| tting_os_vault::okf::is_iso_tz(p))
+                    .filter(|p| tting_task_manager_vault::okf::is_iso_tz(p))
                     .map(str::to_string),
                 relations: None,
             })
@@ -77,7 +77,7 @@ fn to_remember(
         .collect()
 }
 
-/// 보낸 출력(`state='sent' AND facts_at IS NULL`) 에서 사실을 뽑아 후보로 넣고 `facts_at` 을 찍는다.
+/// 보낸 출력(`state='sent' AND facts_at IS NULL`, 메일 · tting-task-manager 피드백 제외) 에서 사실을 뽑아 후보로 넣고 `facts_at` 을 찍는다.
 pub async fn extract_output_facts(
     app: &Store,
     kg: Option<&Indexes>,
@@ -94,7 +94,7 @@ pub async fn extract_output_facts(
             let mut st = c
                 .prepare_cached(
                     "SELECT id, target, kind, payload, account, result FROM outputs
-                      WHERE state = 'sent' AND target <> 'mail' AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT ?1",
+                      WHERE state = 'sent' AND target NOT IN ('mail', 'tting') AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT ?1",
                 )
                 .map_err(db_err)?;
             let rows = st
@@ -123,7 +123,7 @@ pub async fn extract_output_facts(
             .as_ref()
             .and_then(|r| r.get("url").and_then(Value::as_str).map(str::to_string));
         let input = clip(
-            &tting_os_scrub::scrub(&format!(
+            &tting_task_manager_scrub::scrub(&format!(
                 "[{target}/{kind}]\n{}",
                 serde_json::to_string_pretty(&payload)?
             )),

@@ -2,22 +2,21 @@
 
 mod backup;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_config::Paths;
-use tting_os_db::{DbFile, Store};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_config::Paths;
+use tting_task_manager_db::{DbFile, Store};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
-const DB_FIX: &str =
-    "Restart tting-os. If the file is damaged, restore the latest backup in ~/.tting/data/backup";
-const SERVER_FIX: &str = "Restart tting-os (servers migrate on start)";
+const DB_FIX: &str = "Restart tting-task-manager. If the file is damaged, restore the latest backup in ~/.tting/data/backup";
+const SERVER_FIX: &str = "Restart tting-task-manager (servers migrate on start)";
 
 #[derive(Debug, Clone, Serialize)]
 struct Check {
@@ -45,13 +44,33 @@ fn check(
     }
 }
 
-/// (이름, 필수, 설치 안내). git 은 사용자 설치본을 쓴다.
-const CLIS: [(&str, bool, &str); 5] = [
-    ("claude", true, "npm i -g @anthropic-ai/claude-code"),
-    ("git", true, "https://git-scm.com/downloads"),
-    ("agy", false, "Antigravity CLI (optional)"),
-    ("codex", false, "npm i -g @openai/codex (optional)"),
-    ("gh", false, "https://cli.github.com (GitHub connection)"),
+#[derive(Clone, Copy, PartialEq)]
+enum Need {
+    /// 이 가운데 하나는 있어야 앱이 일한다.
+    OneOf,
+    Required,
+    Optional,
+}
+
+/// (이름, 필요, 설치 안내). git 은 사용자 설치본을 쓴다.
+const CLIS: [(&str, Need, &str); 5] = [
+    (
+        "claude",
+        Need::OneOf,
+        "https://code.claude.com/docs/en/setup",
+    ),
+    (
+        "agy",
+        Need::OneOf,
+        "https://antigravity.google/docs/getting-started/?tab=cli",
+    ),
+    ("git", Need::Required, "https://git-scm.com/downloads"),
+    ("codex", Need::Optional, "npm i -g @openai/codex (optional)"),
+    (
+        "gh",
+        Need::Optional,
+        "https://cli.github.com (GitHub connection)",
+    ),
 ];
 
 fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
@@ -60,7 +79,7 @@ fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
         "~/.tting",
         paths.home.is_dir(),
         paths.home.display().to_string(),
-        Some("Reinstall tting-os"),
+        Some("Reinstall tting-task-manager"),
     ));
     let cfg_file = paths.config_file();
     match std::fs::read_to_string(&cfg_file) {
@@ -71,7 +90,7 @@ fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
             format!("{} not created yet — using defaults", cfg_file.display()),
             None,
         )),
-        Ok(t) => match tting_os_config::parse(&t) {
+        Ok(t) => match tting_task_manager_config::parse(&t) {
             Ok(_) => out.push(check(
                 "setup",
                 "config.yml",
@@ -94,7 +113,7 @@ fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
         "bundled skills",
         code.is_dir(),
         code.display().to_string(),
-        Some("Reinstall tting-os (bundled resources not found)"),
+        Some("Reinstall tting-task-manager (bundled resources not found)"),
     ));
 }
 
@@ -112,7 +131,7 @@ fn skill_copy_checks(ctx: &Ctx, out: &mut Vec<Check>) {
         };
         let text = std::fs::read_to_string(ctx.paths.user_skills_dir().join(id).join("SKILL.md"))
             .unwrap_or_default();
-        let (_, user) = tting_os_skills::parse_sections(&text);
+        let (_, user) = tting_task_manager_skills::parse_sections(&text);
         let missing: Vec<&String> = code
             .sections
             .keys()
@@ -170,7 +189,7 @@ async fn db_checks(ctx: &Ctx, out: &mut Vec<Check>) {
             }
         };
         let version = store
-            .read(|c| tting_os_db::scalar::<u32, _>(c, "PRAGMA user_version", []))
+            .read(|c| tting_task_manager_db::scalar::<u32, _>(c, "PRAGMA user_version", []))
             .await;
         let alerts = store.alerts();
         let known = file.schema_version();
@@ -190,14 +209,11 @@ async fn db_checks(ctx: &Ctx, out: &mut Vec<Check>) {
 }
 
 static HEALTH: LazyLock<reqwest::Client> =
-    LazyLock::new(|| tting_os_server_kit::loopback_client(Some(HEALTH_TIMEOUT)));
+    LazyLock::new(|| tting_task_manager_server_kit::loopback_client(Some(HEALTH_TIMEOUT)));
 
 async fn health_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     let ports = ctx.config().ports;
-    for (name, base) in [
-        ("app server", ports.app_url()),
-        ("memory server", ports.memory_url()),
-    ] {
+    for (name, base) in [("app server", ports.app_url())] {
         let r = HEALTH.get(format!("{base}/api/v1/health")).send().await;
         match r {
             Ok(r) if r.status().is_success() => {
@@ -229,18 +245,28 @@ async fn health_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     }
 }
 
-fn cli_checks(out: &mut Vec<Check>) {
-    for (name, required, fix) in CLIS {
-        let p = tting_os_platform::resolve_bin(name);
-        let found = p.is_absolute() && p.is_file();
-        let detail = if found {
-            p.display().to_string()
-        } else if required {
-            "not found".into()
-        } else {
-            "not installed (optional)".into()
+fn installed(cli: &str) -> Option<PathBuf> {
+    let p = tting_task_manager_platform::resolve_bin(cli);
+    (p.is_absolute() && p.is_file()).then_some(p)
+}
+
+fn cli_checks(find: impl Fn(&str) -> Option<PathBuf>, out: &mut Vec<Check>) {
+    let one = CLIS
+        .iter()
+        .find(|(n, need, _)| *need == Need::OneOf && find(n).is_some())
+        .map(|(n, ..)| *n);
+    for (name, need, fix) in CLIS {
+        let path = find(name);
+        let found = path.is_some();
+        let required = need == Need::Required || (need == Need::OneOf && one.is_none());
+        let detail = match (path, need, one) {
+            (Some(p), ..) => p.display().to_string(),
+            (None, Need::OneOf, Some(other)) => format!("not installed ({other} is used)"),
+            (None, Need::OneOf, None) => "not found — install claude or agy".into(),
+            (None, Need::Required, _) => "not found".into(),
+            (None, Need::Optional, _) => "not installed (optional)".into(),
         };
-        // 선택 CLI 는 없어도 ok 지만 설치 명령은 보여 준다.
+        // 없어도 되는 CLI 도 설치 안내는 보여 준다.
         let mut c = check("cli", name, found || !required, detail, None);
         if !found {
             c.fix = Some(fix.to_string());
@@ -289,28 +315,28 @@ async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     count_check(
         out,
         "stuck outputs",
-        tting_os_outputs::stuck_queued(pool).await,
+        tting_task_manager_outputs::stuck_queued(ctx).await,
         0,
-        "Settings → Outputs (check outputs.enabled)",
+        "Settings → Outputs",
     );
     count_check(
         out,
         "stuck queued runs",
-        tting_os_runs::model::stuck_queued(pool).await,
+        tting_task_manager_runs::model::stuck_queued(pool).await,
         0,
-        "tting-os work overview",
+        "tting-task-manager work overview",
     );
     if let Ok(app) = ctx.app_sqlite() {
         // 후보는 14~28일이면 저절로 보관되고 Check 칸에서 한꺼번에 보관할 수 있어, 쌓여도 실패로 치지 않고 수만 보인다
         count_check(
             out,
             "knowledge candidate backlog",
-            tting_os_knowledge::memory::stale_candidates(app).await,
+            tting_task_manager_knowledge::memory::stale_candidates(app).await,
             i64::MAX,
             "Check screen → Archive all",
         );
     }
-    if let Ok(n) = tting_os_outputs::failed_recent(pool).await {
+    if let Ok(n) = tting_task_manager_outputs::failed_recent(pool).await {
         out.push(check(
             "outputs",
             "failed outputs (24h)",
@@ -374,9 +400,9 @@ async fn run(ctx: &Ctx) -> Vec<Check> {
     skill_copy_checks(ctx, &mut out);
     db_checks(ctx, &mut out).await;
     health_checks(ctx, &mut out).await;
-    cli_checks(&mut out);
+    cli_checks(installed, &mut out);
     vault_checks(ctx, &mut out);
-    let problem = tting_os_plugins::registry_problem();
+    let problem = tting_task_manager_plugins::registry_problem();
     out.push(check(
         "plugins",
         "Plugin registry",
@@ -386,13 +412,13 @@ async fn run(ctx: &Ctx) -> Vec<Check> {
     ));
     queue_checks(ctx, &mut out).await;
     proposal_check(&ctx.paths, &mut out);
-    let (ok, detail) = backup::age_check(&ctx.paths, tting_os_base::time::today_kst());
+    let (ok, detail) = backup::age_check(&ctx.paths, tting_task_manager_base::time::today_kst());
     out.push(check(
         "backup",
         "DB backup",
         ok,
         detail,
-        Some("tting-os backup"),
+        Some("tting-task-manager backup"),
     ));
     out
 }
@@ -412,7 +438,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_testkit::TestCtx;
 
     #[tokio::test]
     async fn offline_doctor_has_fixes() {
@@ -426,6 +452,21 @@ mod tests {
             checks.iter().filter(|c| !c.ok).all(|c| c.fix.is_some()),
             "실패에는 fix 가 붙는다"
         );
+    }
+
+    #[test]
+    fn one_of_the_two_working_clis_is_enough() {
+        let failed = |have: &[&str]| {
+            let mut out = Vec::new();
+            let find = |n: &str| have.contains(&n).then(|| PathBuf::from(n));
+            cli_checks(find, &mut out);
+            let bad = out.into_iter().filter(|c| !c.ok);
+            bad.map(|c| c.name).collect::<Vec<_>>()
+        };
+        assert!(failed(&["claude", "git"]).is_empty());
+        assert!(failed(&["agy", "git"]).is_empty());
+        assert_eq!(failed(&["codex", "git"]), ["claude", "agy"]);
+        assert_eq!(failed(&["claude"]), ["git"]);
     }
 
     #[test]

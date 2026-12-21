@@ -1,22 +1,22 @@
-//! 들어온 id → 이 컴퓨터의 id. tting-os 가 만든 id(ULID)는 그대로, 남의 id 는 늘 같은 ULID 로 바꾼다.
+//! 들어온 id → 이 컴퓨터의 id. tting-task-manager 가 만든 id(ULID)는 그대로, 남의 id 는 늘 같은 ULID 로 바꾼다.
 //! 같은 항목이 이미 다른 id 로 있으면 그 짝을 `import_ids` 에 남겨, 나중에 들어온 레코드도 그것을 가리키게 한다.
 
-use tting_os_base::AppResult;
-use tting_os_base::hash::sha256_hex;
-use tting_os_db::rusqlite::Connection;
-use tting_os_db::{exec, first};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_db::rusqlite::Connection;
+use tting_task_manager_db::{exec, first};
 
 use crate::Kind;
 
 pub fn is_own(id: &str) -> bool {
-    tting_os_base::ids::is_id(id)
+    tting_task_manager_base::ids::is_id(id)
 }
 
 pub fn local_id(kind: Kind, given: &str) -> String {
     if is_own(given) {
         given.to_string()
     } else {
-        tting_os_base::ids::id_from_hash(&sha256_hex(format!("{}:{given}", kind.name())))
+        tting_task_manager_base::ids::id_from_hash(&sha256_hex(format!("{}:{given}", kind.name())))
     }
 }
 
@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn foreign_ids_become_the_same_local_id() {
-        let own = tting_os_base::ids::new_id();
+        let own = tting_task_manager_base::ids::new_id();
         assert_eq!(local_id(Kind::Task, &own), own);
         let a = local_id(Kind::Task, "jira:OPS-12");
         assert_eq!(a, local_id(Kind::Task, "jira:OPS-12"));

@@ -1,5 +1,5 @@
 // 플러그인 권한: 처음 쓸 때 뜨는 승인 창, Settings 의 범위별 켜고 끄기.
-import { AlertDialog, Badge, Segmented } from '@tting-os/ui'
+import { AlertDialog, Badge, Segmented } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { PluginAsk, PluginGrant, PluginGrantState } from '../api-types'
 import { tKey, useT } from '../i18n'

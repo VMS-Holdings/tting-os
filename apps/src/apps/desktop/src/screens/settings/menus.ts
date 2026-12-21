@@ -1,5 +1,5 @@
 // 설정 메뉴 목록. 설정 메뉴 · 설정 화면 · ⌘K 바로 가기가 같이 쓴다. 플러그인 · 마켓플레이스 · 배치는 그 화면으로 옮겼다 (옛 주소는 shell/nav.ts 가 잇는다).
-import { Activity, ArrowDownUp, Bell, Bot, Boxes, Briefcase, Cable, Cpu, FlaskConical, type LucideIcon, Palette, SlidersHorizontal, Stethoscope, Terminal, UserRound, WandSparkles, Wrench } from 'lucide-react'
+import { Activity, ArrowDownUp, Bell, Bot, Boxes, Briefcase, Cable, Cpu, FlaskConical, type LucideIcon, MonitorSmartphone, Palette, SlidersHorizontal, Stethoscope, Terminal, UserRound, WandSparkles, Wrench } from 'lucide-react'
 import type { MsgKey } from '../../i18n'
 
 export const MENU_GROUPS = ['personal', 'work', 'lab', 'connect', 'system'] as const
@@ -16,6 +16,7 @@ interface Menu {
 
 export const MENUS = [
   { id: 'account', group: 'personal', icon: UserRound, desc: 'settings.menu_desc.account', keys: ['settings.account.tting'] },
+  { id: 'remote', group: 'personal', icon: MonitorSmartphone, desc: 'settings.remote.description', keys: ['settings.remote.enable', 'settings.remote.notice'] },
   {
     id: 'appearance',
     group: 'personal',
@@ -30,8 +31,8 @@ export const MENUS = [
     desc: 'settings.notifications.description',
     keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail', 'settings.notifications.to_tting'],
   },
-  { id: 'assistant', group: 'personal', icon: Bot, desc: 'settings.menu_desc.assistant', keys: ['assistant.persona', 'assistant.name', 'assistant.tone', 'assistant.calling', 'assistant.show_after'] },
-  { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder', 'settings.skip_issues'] },
+  { id: 'assistant', group: 'personal', icon: Bot, desc: 'settings.menu_desc.assistant', keys: ['assistant.persona', 'assistant.name', 'assistant.tone', 'assistant.calling', 'assistant.call', 'assistant.desktop'] },
+  { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder', 'settings.general.usage', 'settings.skip_issues'] },
   { id: 'workspace', group: 'work', icon: Boxes, desc: 'settings.menu_desc.workspace', keys: ['settings.workspace.new', 'settings.workspace.hint'] },
   { id: 'models', group: 'work', icon: Cpu, desc: 'settings.menu_desc.models', keys: ['settings.system_models'] },
   { id: 'work', group: 'work', icon: Briefcase, desc: 'settings.menu_desc.work', keys: ['work.roles', 'work.area_run'] },

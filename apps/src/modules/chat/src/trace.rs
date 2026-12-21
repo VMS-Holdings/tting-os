@@ -1,18 +1,18 @@
 //! 지연 트랜스크립트 뷰어. DB 에는 한 줄 요약만 두고,
 //! 펼칠 때만 `~/.claude/projects/**/<claude_session_id>.jsonl` 을 읽어 Changes · Command · McpHead 로 만든다.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 const MAX_LINES: usize = 400;
 
 pub(crate) fn projects_dir() -> PathBuf {
-    let base = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude"));
-    base.join("projects")
+    tting_task_manager_platform::ClaudeHome::from_env()
+        .dir
+        .join("projects")
 }
 
 /// 세션 JSONL 과 서브에이전트 JSONL 들.
@@ -83,6 +83,28 @@ fn find_tool(text: &str, tool_id: &str) -> Option<(String, Value, Option<(bool, 
     call.map(|(n, i)| (n, i, result))
 }
 
+/// 엔진의 기록에 남은 도구 입력 전부 (기록은 한 번만 읽는다).
+pub(crate) fn inputs_of(
+    root: &Path,
+    claude_session_id: &str,
+    tool_ids: &[&str],
+) -> HashMap<String, Value> {
+    let mut out = HashMap::new();
+    for p in transcript_files(root, claude_session_id) {
+        let Ok(text) = std::fs::read_to_string(p) else {
+            continue;
+        };
+        for id in tool_ids {
+            if !out.contains_key(*id)
+                && let Some((_, input, _)) = find_tool(&text, id)
+            {
+                out.insert((*id).to_owned(), input);
+            }
+        }
+    }
+    out
+}
+
 fn cap_lines(lines: Vec<String>) -> (Vec<String>, bool) {
     let truncated = lines.len() > MAX_LINES;
     (lines.into_iter().take(MAX_LINES).collect(), truncated)
@@ -90,8 +112,11 @@ fn cap_lines(lines: Vec<String>) -> (Vec<String>, bool) {
 
 /// 비밀이 든 줄이 하나라도 있으면 diff 를 통째로 가린다.
 fn masked(lines: Vec<String>) -> (Vec<String>, bool) {
-    if lines.iter().any(|l| tting_os_scrub::has_secret(l)) {
-        (vec![tting_os_scrub::MASK.to_string()], true)
+    if lines
+        .iter()
+        .any(|l| tting_task_manager_scrub::has_secret(l))
+    {
+        (vec![tting_task_manager_scrub::MASK.to_string()], true)
     } else {
         (lines, false)
     }
@@ -133,8 +158,14 @@ pub(crate) fn shape(name: &str, input: &Value, result: Option<(bool, String, Val
         .as_ref()
         .map(|(e, t, _)| (*e, t.clone()))
         .unwrap_or((false, String::new()));
-    let out_lines =
-        |t: &str| cap_lines(tting_os_scrub::scrub(t).lines().map(String::from).collect());
+    let out_lines = |t: &str| {
+        cap_lines(
+            tting_task_manager_scrub::scrub(t)
+                .lines()
+                .map(String::from)
+                .collect(),
+        )
+    };
     if matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit") {
         let (lines, secret) = masked(diff_lines(name, input));
         let (lines, truncated) = cap_lines(lines);
@@ -148,7 +179,8 @@ pub(crate) fn shape(name: &str, input: &Value, result: Option<(bool, String, Val
         let (server, tool) = rest.split_once("__").unwrap_or((rest, ""));
         let (lines, truncated) = out_lines(&out);
         let input: Value =
-            serde_json::from_str(&tting_os_scrub::scrub(&input.to_string())).unwrap_or(Value::Null);
+            serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string()))
+                .unwrap_or(Value::Null);
         return json!({"kind": "mcp", "server": server, "tool": tool, "input": input, "result": lines, "truncated": truncated, "is_error": is_error});
     }
     let command = match input.get("command").and_then(Value::as_str) {
@@ -157,7 +189,7 @@ pub(crate) fn shape(name: &str, input: &Value, result: Option<(bool, String, Val
     };
     let (lines, truncated) = out_lines(&out);
     json!({
-        "kind": "command", "tool": name, "command": tting_os_scrub::scrub(&command),
+        "kind": "command", "tool": name, "command": tting_task_manager_scrub::scrub(&command),
         "description": input.get("description").and_then(Value::as_str),
         "output": lines, "truncated": truncated, "is_error": is_error,
     })
@@ -190,7 +222,7 @@ mod tests {
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"echo hi","description":"say"}}]}}"#,
             r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"hi","is_error":false}]}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"Edit","input":{"file_path":"/a.rs","old_string":"a","new_string":"TOKEN=xxxxxxxxxxxx"}}]}}"#,
-            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t3","name":"mcp__tting-os__get_item","input":{"ref":"A"}}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t3","name":"mcp__tting-task-manager__get_item","input":{"ref":"A"}}]}}"#,
         ];
         std::fs::write(p.join("sess-1.jsonl"), lines.join("\n")).unwrap();
         let c = trace(dir.path(), "sess-1", "t1").unwrap();

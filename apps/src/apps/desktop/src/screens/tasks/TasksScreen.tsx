@@ -17,7 +17,7 @@ import {
   Segmented,
   SkeletonList,
   cn,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ChevronDown, Folder, KanbanSquare, ListChecks, ListFilter, Puzzle, Search } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
@@ -34,12 +34,14 @@ import { useWaitingCommand } from '../../shell/actions'
 import { act, useLatest } from '../../shell/data'
 import { BOARD_VIEW, go, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
+import { useShownTab } from '../../shell/usage'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from '../plugins/model'
+import { TaskGuide } from './TaskGuide'
 import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, matchTasks, REQUESTS, tabOf, visibleTasks, type TaskTab } from './filter'
 
 const SLOT = 'tasks.view'
-const VIEW_KEY = 'tting-os.tasks.view'
+const VIEW_KEY = 'tting-task-manager.tasks.view'
 const LIST = 'window.list'
 const BOARD = BOARD_VIEW
 const ALL = 'all'
@@ -140,6 +142,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
   const needle = q.trim().toLowerCase()
   const base = matchTasks(all, { q, topic, assignee, me, due, project })
   const countOf = (s: TaskStatus) => base.filter((i) => i.status === s).length
+  useShownTab('tasks', view.key.startsWith('window.') ? view.key.slice('window.'.length) : 'plugin')
   const shownCount = tab === ALL ? base.length : countOf(tab)
   const filtered = !!topic || !!assignee || !!due || !!project || !!needle || requests || tab !== ALL
   const context = React.useMemo(
@@ -244,7 +247,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
           </ErrorLine>
         </div>
       ) : null}
-      <PluginViewFrame view={view} active={active} context={context} />
+      {tasks.data && !all.length && !requests ? <TaskGuide active={active} /> : <PluginViewFrame view={view} active={active} context={context} />}
     </TaskScreen>
   )
 }

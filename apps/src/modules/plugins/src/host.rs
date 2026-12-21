@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{Mutex, oneshot};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// 사용자에게 그대로 보여 줄 오류 코드.
 pub const USER_ERROR: i64 = -32000;
@@ -29,7 +29,7 @@ pub struct SpawnSpec {
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
     pub log: PathBuf,
-    pub sandbox: tting_os_platform::sandbox::Sandbox,
+    pub sandbox: tting_task_manager_platform::sandbox::Sandbox,
 }
 
 type Pending = Mutex<HashMap<u64, oneshot::Sender<Result<Value, (i64, String)>>>>;
@@ -92,10 +92,10 @@ impl Proc {
             .open(&spec.log)
             .map_err(AppError::internal)?;
         let mut cmd = Command::from(
-            tting_os_platform::sandbox::command(&spec.program, &spec.sandbox)
+            tting_task_manager_platform::sandbox::command(&spec.program, &spec.sandbox)
                 .map_err(|e| AppError::unavailable(format!("plugin {id} sandbox: {e}")))?,
         );
-        tting_os_platform::prepare_tokio_command(&mut cmd);
+        tting_task_manager_platform::prepare_tokio_command(&mut cmd);
         cmd.args(&spec.args)
             .current_dir(&spec.cwd)
             .stdin(Stdio::piped())
@@ -125,6 +125,7 @@ impl Proc {
             alive: alive.clone(),
         });
         let pid = id.to_string();
+        let me = Arc::downgrade(&p);
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -133,7 +134,7 @@ impl Proc {
                     continue;
                 }
                 let Ok(msg) = serde_json::from_str::<Value>(line) else {
-                    tracing::warn!(plugin = %pid, "non-JSON output: {}", tting_os_scrub::scrubbed_line(line, 200));
+                    tracing::warn!(plugin = %pid, "non-JSON output: {}", tting_task_manager_scrub::scrubbed_line(line, 200));
                     continue;
                 };
                 if let Some(method) = msg.get("method").and_then(Value::as_str) {
@@ -172,11 +173,36 @@ impl Proc {
                 let _ = tx.send(r);
             }
             alive.store(false, Ordering::SeqCst);
+            let status = match me.upgrade() {
+                Some(p) => p.exit_status().await,
+                None => None,
+            };
+            let why = match &status {
+                Some(s) => format!(
+                    "plugin process exited ({})",
+                    tting_task_manager_platform::describe_exit(s)
+                ),
+                None => "plugin process exited".to_string(),
+            };
+            if status.is_some_and(|s| !s.success()) {
+                tracing::warn!(plugin = %pid, "{why}");
+            }
             for (_, tx) in pending.lock().await.drain() {
-                let _ = tx.send(Err((-32603, "plugin process exited".into())));
+                let _ = tx.send(Err((-32603, why.clone())));
             }
         });
         Ok(p)
+    }
+
+    /// stdout 이 닫힌 뒤 끝난 프로세스의 종료 상태. 끄는 중(`shutdown`)이라 이미 가져갔거나 2초 안에 안 끝나면 `None`.
+    async fn exit_status(&self) -> Option<std::process::ExitStatus> {
+        tokio::time::timeout(Duration::from_secs(2), async {
+            let mut g = self.child.lock().await;
+            g.as_mut()?.wait().await.ok()
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     pub fn is_alive(&self) -> bool {
@@ -210,7 +236,7 @@ impl Proc {
                 ))
                 .with_key(
                     "server.error.plugin_timeout",
-                    tting_os_base::vars(&[("id", &self.id), ("method", method)]),
+                    tting_task_manager_base::vars(&[("id", &self.id), ("method", method)]),
                 ))
             }
             Ok(Err(_)) => Err(not_running(&self.id)),
@@ -243,7 +269,7 @@ impl Proc {
         {
             if let Some(pid) = c.id() {
                 let _ = tokio::task::spawn_blocking(move || {
-                    tting_os_platform::kill_tree(pid, Duration::from_secs(1))
+                    tting_task_manager_platform::kill_tree(pid, Duration::from_secs(1))
                 })
                 .await;
             }
@@ -256,6 +282,6 @@ impl Proc {
 fn not_running(id: &str) -> AppError {
     AppError::unavailable(format!("plugin {id} is not running")).with_key(
         "server.error.plugin_not_running",
-        tting_os_base::vars(&[("id", id)]),
+        tting_task_manager_base::vars(&[("id", id)]),
     )
 }

@@ -1,14 +1,14 @@
 // 고정 자료: app.* (search/notes/timeline 제외) + knowledge 중복 검사 · 대기 지식
-import { emitLocal } from '../api'
 import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskDraft, TaskOrigin, TaskStatus } from '../api-types'
 import { connections } from './accounts'
+import { CLIS } from './clis'
 import { CONNECTIONS, day, EMPTY, findTask, iso, MANY, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
 import { hasProject } from './system'
 import { receivedMail } from './mail'
 import { noteMadeTask, notePageOfTask, noteTaskRefs, noteTitle } from './note'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
 // 되돌리기용 직전 상태
 const snapshots = new Map<string, { item: Item; where: 'tasks' | 'memos'; index: number }>()
@@ -58,7 +58,7 @@ const hidden = (t: Item) => {
 
 // 지식 대기열
 
-const CANDIDATES: KnowledgeCandidate[] = [
+export const CANDIDATES: KnowledgeCandidate[] = [
   {
     id: 'K5001',
     type: 'policy',
@@ -95,7 +95,7 @@ const STALE: KnowledgeCandidate[] = MANY
   ? [1, 2, 3].map((n) => ({ ...CANDIDATES[n % 2]!, id: `K4${String(n).padStart(3, '0')}`, title: `Fact ${n} still unconfirmed after a week`, created_at: iso(60 * 24 * (11 - n)) }))
   : []
 
-const CONFLICTS: KnowledgeConflict[] = [
+export const CONFLICTS: KnowledgeConflict[] = [
   {
     id: 'C6001',
     fact_key: 'logs.impressions.retention',
@@ -254,8 +254,9 @@ const handlers = {
   'app.agenda': () => ({ day: day(0), items: AGENDA, connected: connections().some((c) => c.accounts.some((a) => a.caps.includes('cal_read'))), memory: true }),
 
   'app.setup': () => {
-    const steps = { connect: connections().length > 0, model: true, task: TASKS.length > 0, folder: hasProject() }
-    return { show: EMPTY && !setupClosed && !Object.values(steps).every(Boolean), steps, model: { provider: 'claude', account: 'work' }, installed: ['claude'] }
+    const ready = CLIS.find((c) => c.signed_in)
+    const steps = { connect: connections().length > 0, model: !!ready, task: TASKS.length > 0, folder: hasProject() }
+    return { show: EMPTY && !setupClosed && !Object.values(steps).every(Boolean), steps, model: ready ? { provider: ready.id, account: ready.account } : null, installed: CLIS.filter((c) => c.installed).map((c) => c.id) }
   },
 
   'app.setup_close': () => {
@@ -271,6 +272,12 @@ const handlers = {
     return { items: limit ? items.slice(0, limit) : items }
   },
 
+  // 다시 읽어도 남아야 화면이 배치를 되찾는지 볼 수 있다
+  'app.layout': ({ ref }) => ({ layout: JSON.parse(sessionStorage.getItem(`layout:${ref}`) ?? 'null') as unknown }),
+  'app.set_layout': ({ ref, layout }) => {
+    sessionStorage.setItem(`layout:${ref}`, JSON.stringify(layout))
+    return { ok: true }
+  },
   'app.item': ({ ref }) => {
     const item = findTask(ref) ?? MEMOS.find((m) => m.ref === ref)
     if (!item) throw new FixtureError('not_found', `task ${ref} not found`)

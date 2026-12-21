@@ -2,7 +2,7 @@
 
 mod sqlite;
 
-use tting_os_base::AppError;
+use tting_task_manager_base::AppError;
 
 pub use rusqlite;
 pub use sqlite::*;

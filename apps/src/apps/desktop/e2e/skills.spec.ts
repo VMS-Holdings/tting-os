@@ -1,4 +1,4 @@
-// 설정 → 스킬: 세 층(tting-os 스킬 · 내 디렉토리 · CLI 에서 가져온 것) · 안 쓴 순 · 거르기 · 상세 · 보관함에 저장 · 넣기와 빼기 · 모델 평가 · 다시 읽기 · 사용 기록의 날짜 × 시간 표 · CLI 에 설치.
+// 설정 → 스킬: 세 층(tting-task-manager 스킬 · 내 디렉토리 · CLI 에서 가져온 것) · 안 쓴 순 · 거르기 · 상세 · 보관함에 저장 · 넣기와 빼기 · 모델 평가 · 다시 읽기 · 사용 기록의 날짜 × 시간 표 · CLI 에 설치.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
@@ -46,7 +46,7 @@ const CLAUDE = '~/.claude/skills'
 const SHARED = '~/.agents/skills'
 const DESIGN = '~/.claude/plugins/cache/acme-marketplace/design/1.4.0/skills'
 
-test('Skills is a Settings menu with three layers: tting-os first, then my directories, and the CLIs folded away', async ({ page }) => {
+test('Skills is a Settings menu with three layers: tting-task-manager first, then my directories, and the CLIs folded away', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
   await expect(page.getByTestId('nav-plugins')).toBeVisible()
   await expect(page.getByTestId('nav-skills')).toHaveCount(0)
@@ -68,7 +68,7 @@ test('Skills is a Settings menu with three layers: tting-os first, then my direc
   await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
 })
 
-test('the tting-os layer groups the skills by use, and a click edits one in place', async ({ page }) => {
+test('the tting-task-manager layer groups the skills by use, and a click edits one in place', async ({ page }) => {
   await open(page)
   const groups = layer(page, 'own').locator('[data-own-group]')
   await expect(groups).toHaveCount(8)
@@ -87,7 +87,7 @@ test('the tting-os layer groups the skills by use, and a click edits one in plac
   await expect(group('roles').locator('[data-group-counts]')).toHaveText('4 skills · 1 edited')
 
   await group('agents').getByRole('button').first().click()
-  await screen(page).locator('[data-own="agents/tting-os"]').click()
+  await screen(page).locator('[data-own="agents/tting-task-manager"]').click()
   await expect(page.getByTestId('setup-dialog')).toBeVisible()
 })
 
@@ -645,11 +645,11 @@ test('the detail shows the last 7 days by hour, for every agent that reads the f
   await expect(grid(page)).toHaveCount(0)
 })
 
-test('Install in CLIs turns the tting-os MCP and skill on and off per agent', async ({ page }) => {
+test('Install in CLIs turns the tting-task-manager MCP and skill on and off per agent', async ({ page }) => {
   await open(page, '', '?seed=agents')
   await page.getByTestId('skills-setup').click()
   const box = page.getByTestId('setup-dialog')
-  await expect(box.getByRole('heading', { name: 'tting-os MCP and skill' })).toBeVisible()
+  await expect(box.getByRole('heading', { name: 'tting-task-manager MCP and skill' })).toBeVisible()
   const line = (agent: string) => box.locator(`[data-setup="${agent}"]`)
   const part = (agent: string, id: string) => line(agent).locator(`[data-part="${id}"]`)
   await expect(box.locator('[data-setup]')).toHaveCount(6)

@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use chrono::{Duration, SecondsFormat, Utc};
 use serde_json::json;
-use tting_os_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
-use tting_os_collect::{CollectEnv, collect_all};
-use tting_os_store::items;
+use tting_task_manager_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
+use tting_task_manager_collect::{CollectEnv, collect_all};
+use tting_task_manager_store::items;
 
 const CONFIG: &str = r#"
 people:
@@ -58,7 +58,7 @@ fn http() -> FakeHttp {
 
 #[tokio::test]
 async fn outlook_calendar_and_mail() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let fake = Arc::new(http());
     let env = CollectEnv {
         store: db.store.clone(),
@@ -70,7 +70,9 @@ async fn outlook_calendar_and_mail() {
                 .with("work_outlook", "ms-token"),
         ),
         mailbox: Arc::new(FakeMailbox::new("")),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     };
     let reps = collect_all(&env, Some("outlook_calendar")).await.unwrap();
     assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);

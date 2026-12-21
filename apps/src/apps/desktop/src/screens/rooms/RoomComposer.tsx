@@ -1,18 +1,24 @@
 // 대화 탭 작업대의 칸 아래 입력: 할 일 대화와 Run 이 저마다 하나씩 갖는다. 떠 있는 입력과 같은 부품으로 파일 고르기 · 끌어 놓기 · 그림 붙여넣기 · 모델 고르기를 한다.
-import { Button, FloatComposer, ModelPicker, type RichInputHandle } from '@tting-os/ui'
+import { Button, cn, FloatComposer, type RichInputHandle } from '@tting-task-manager/ui'
 import * as React from 'react'
+import type { Effort, WorkArea } from '../../api-types'
 import { useT } from '../../i18n'
 import { useDraft } from '../../parts/draft'
 import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFiles } from '../../parts/files'
-import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { joinModel, splitModel } from '../../parts/models'
 import { CommentChip, useCommentChip } from '../../parts/preview/cards'
+import { useCliReady } from '../../shell/CliReady'
+import { modelReady } from '../../shell/clis'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
-import { modelReady } from '../../shell/new-task'
 import type { SessionView } from './useSession'
 
 export interface ComposerModel {
   value: string | null
+  area: WorkArea
+  /** 영역보다 앞서는 기본 노력 (Run 의 역할) */
+  effort?: Effort
   /** 시작한 대화는 같은 엔진의 모델로만 바꾼다. Run 은 지난 대화를 넘기므로 0 */
   turns?: number
   onChange: (model: string) => void
@@ -27,6 +33,8 @@ export function RoomComposer({
   stop,
   active,
   comments,
+  focus,
+  className,
   'data-testid': testid,
 }: {
   /** 보내지 않은 글 · 첨부를 남겨 둘 자리 */
@@ -40,6 +48,8 @@ export function RoomComposer({
   active: boolean
   /** 이 할 일의 보내기 전 결과물 코멘트를 칩으로 붙여 이곳에 보낸다 */
   comments?: { task: string; to: 'chat' | `run:${string}` }
+  focus?: boolean
+  className?: string
   'data-testid'?: string
 }) {
   const t = useT()
@@ -49,9 +59,14 @@ export function RoomComposer({
   /** 첨부를 올리는 동안 0–1 */
   const [sent, setSent] = React.useState<number | null>(null)
   const agents = useLatest('agents.overview', {}, { active, scopes: ['agents', 'settings'] })
-  const value = model.value ?? agents.data?.system_models.conversation ?? null
-  const ready = modelReady(agents.data?.providers, value)
+  const area = agents.data?.areas[model.area]
+  const value = model.value ?? area?.model ?? null
+  const { clis, none, openSetup } = useCliReady()
+  const ready = modelReady(clis, value)
   const chip = useCommentChip(comments?.task, active)
+  React.useEffect(() => {
+    if (focus) input.current?.focus()
+  }, [focus])
 
   const submit = async () => {
     const q = text.trim()
@@ -82,7 +97,7 @@ export function RoomComposer({
 
   const pick = (list: File[]) => void addFiles(draft, { files: list, folders: [] }, 'pick').then(() => input.current?.focus())
   return (
-    <div className="shrink-0 px-3 pt-1 pb-3">
+    <div className={cn('shrink-0 px-3 pt-1 pb-3', className)}>
       <FloatComposer
         inline
         data-testid={testid}
@@ -102,11 +117,11 @@ export function RoomComposer({
         top={
           chip.unsent.length && comments ? (
             <CommentChip chip={chip} />
-          ) : agents.data && !ready ? (
+          ) : clis && agents.data && !ready ? (
             <div data-testid="room-no-model" className="flex min-h-7 items-center gap-2 px-1.5 text-meta text-ink2">
               <span className="min-w-0 flex-1 truncate">{t('shell.float_room_no_model')}</span>
-              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => go({ screen: 'settings', tab: 'models' })}>
-                {t('shell.usage_models')}
+              <Button size="sm" variant="ghost" className="shrink-0" onClick={none ? openSetup : () => go({ screen: 'settings', tab: 'models' })}>
+                {t(none ? 'shell.cli_prepare_long' : 'shell.usage_models')}
               </Button>
             </div>
           ) : undefined
@@ -114,15 +129,7 @@ export function RoomComposer({
         hint={sent !== null ? <span data-testid="room-progress">{t('shell.float_sending', { n: Math.round(sent * 100) })}</span> : undefined}
         tools={
           value ? (
-            <ModelPicker
-              className="w-auto min-w-0 shrink-0"
-              value={value}
-              models={modelOptions(withCurrent(agents.data?.chat_models ?? [], value))}
-              turns={model.turns}
-              labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
-              aria-label={t('common.model')}
-              onChange={model.onChange}
-            />
+            <ModelEffortPicker value={splitModel(value)} onChange={(v) => model.onChange(joinModel(v))} catalog={agents.data} standing={model.effort || area?.effort} turns={model.turns} />
           ) : null
         }
       />

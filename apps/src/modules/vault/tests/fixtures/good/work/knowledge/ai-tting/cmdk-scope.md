@@ -24,7 +24,7 @@ relations:
   - rel: applies_to
     to: ./search-env-prod.md
 generated:
-  by: tting-os/2a7b43fa01
+  by: tting-task-manager/2a7b43fa01
   at: "2026-12-09T13:33:30+09:00"
 verified:
   by: human:alex

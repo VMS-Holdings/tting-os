@@ -1,6 +1,6 @@
 // 설정 화면 부품: 페이지 머리, 행을 구분선으로 잇는 묶음.
 import * as React from 'react'
-import { cn, Section } from '@tting-os/ui'
+import { cn, Section } from '@tting-task-manager/ui'
 
 export function SettingsPage({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -25,7 +25,7 @@ export function SettingsSection({ title, description, actions, children }: { tit
   )
 }
 
-/** 왼쪽 이름 · 설명, 오른쪽 컨트롤. 칩 · 출력처럼 넓은 것은 below 로 행 아래에 */
+/** 왼쪽 이름 · 설명, 오른쪽 컨트롤. 칩 · 출력처럼 넓은 것은 below 로 행 아래에. `inline` 이면 설명을 이름 옆 한 줄에 둔다 */
 export function SettingsRow({
   label,
   hint,
@@ -36,6 +36,7 @@ export function SettingsRow({
   htmlFor,
   onClick,
   selected,
+  inline,
   ...rest
 }: {
   label?: React.ReactNode
@@ -47,18 +48,19 @@ export function SettingsRow({
   htmlFor?: string
   onClick?: () => void
   selected?: boolean
+  inline?: boolean
 } & { [data: `data-${string}`]: string }) {
   const head = (
-    <div className={cn('flex items-center justify-between gap-4', !below && 'px-4 py-3', !below && className)}>
+    <div className={cn('flex items-center justify-between gap-x-4 gap-y-2', inline ? 'min-h-8' : 'flex-wrap', !below && (inline ? 'px-3 py-2' : 'px-4 py-3'), !below && className)}>
       {leading ? <div className="flex shrink-0 items-center">{leading}</div> : null}
       {label || hint ? (
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className={cn('flex min-w-40 flex-1', inline ? 'items-center gap-3' : 'flex-col gap-0.5')}>
           {label ? (
-            <label htmlFor={htmlFor} className="text-body text-ink">
+            <label htmlFor={htmlFor} className={inline ? 'w-36 shrink-0 truncate text-sub font-semibold text-ink' : 'text-body text-ink'}>
               {label}
             </label>
           ) : null}
-          {hint ? <div className="text-meta text-ink2">{hint}</div> : null}
+          {hint ? <div title={inline && typeof hint === 'string' ? hint : undefined} className={cn('text-meta text-ink2', inline && 'min-w-0 truncate')}>{hint}</div> : null}
         </div>
       ) : null}
       {children ? (
@@ -69,7 +71,7 @@ export function SettingsRow({
     </div>
   )
   const body = below ? (
-    <div className={cn('flex flex-col gap-3 px-4 py-3', className)}>
+    <div className={cn('flex flex-col gap-3', inline ? 'px-3 py-2' : 'px-4 py-3', className)}>
       {head}
       {below}
     </div>

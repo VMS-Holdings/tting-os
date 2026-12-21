@@ -68,6 +68,15 @@ const LiteralMarkdown = Markdown.extend({
   },
 })
 
+/** 입력기가 조합 중인 Enter(`isComposing` · keyCode 229)는 보내지도 줄을 바꾸지도 않는다. ProseMirror 는 조합 이벤트를 본 때만 거른다 */
+export const ComposingEnter = Extension.create({
+  name: 'composingEnter',
+  priority: 1001,
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { handleKeyDown: (_view, e) => e.key === 'Enter' && (e.isComposing || e.keyCode === 229) } })]
+  },
+})
+
 const ComposerKeys = Extension.create<{ handlers: () => Handlers }>({
   name: 'composerKeys',
   priority: 1000,
@@ -159,7 +168,7 @@ const LOOK = [
   '[&_th]:border-b [&_th]:border-line [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_th]:text-ink2 [&_td]:border-b [&_td]:border-line [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top',
 ].join(' ')
 
-/** Shift+Enter 는 줄바꿈 (목록 안에서는 다음 항목). 한글 조합 중의 Enter 는 ProseMirror 가 걸러 준다 */
+/** Shift+Enter 는 줄바꿈 (목록 안에서는 다음 항목). 한글 조합 중의 Enter 는 `ComposingEnter` 가 거른다 */
 export function RichInput({
   value,
   onChange,
@@ -211,6 +220,7 @@ export function RichInput({
     extensions: [
       ...markdownExtensions(ImageWithView),
       Placeholder.configure({ placeholder: () => hint.current }),
+      ComposingEnter,
       ComposerKeys.configure({ handlers: () => handlers.current }),
     ],
     editorProps: {

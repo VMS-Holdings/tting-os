@@ -119,7 +119,7 @@ export interface TodayResult {
   scrum: { morning: string | null; evening: string | null }
 }
 
-export type TurnKind = 'approval' | 'question' | 'result' | 'finish' | 'mail' | 'reauth' | 'request' | 'intake'
+export type TurnKind = 'approval' | 'question' | 'result' | 'finish' | 'mail' | 'message' | 'reauth' | 'request' | 'intake'
 
 /** `app.my_turn` 한 줄: 내가 답해야 하는 것 */
 export interface TurnItem {
@@ -128,13 +128,15 @@ export interface TurnItem {
   subject: string
   title: string | null
   task: string | null
-  /** 승인할 도구 · 받는 사람 · 요청이 온 곳 */
+  /** 승인할 도구 · 받는 사람 · 보낼 방 · 요청이 온 곳 */
   detail: string | null
   /** 메일을 쓴 쪽: `app`(사람) · `agent` · `plugin:<id>` */
   author?: string
   /** 할 일인지 정할 글을 보낸 사람 */
   from?: string
   uncertain?: boolean
+  /** 지난번에 보내지 못한 이유 */
+  error?: SendError | null
   at: string | null
   route: RouteTarget
 }
@@ -166,8 +168,20 @@ export type StartStep = 'connect' | 'model' | 'task' | 'folder'
 export interface StartState {
   show: boolean
   steps: Record<StartStep, boolean>
-  model: { provider: string; account: string } | null
+  /** 로그인한 AI CLI. API 키로 쓰면 계정 이름이 없다 */
+  model: { provider: string; account: string | null } | null
   installed: string[]
+}
+
+/** `agents.clis`: 일을 맡길 수 있는 AI CLI 하나 */
+export interface CliState {
+  id: 'claude' | 'agy'
+  installed: boolean
+  signed_in: boolean
+  account: string | null
+  /** 앱이 브라우저 로그인을 띄울 수 있다. 아니면 터미널에서 로그인한다 */
+  can_login: boolean
+  waiting: boolean
 }
 
 interface ItemRefLink {
@@ -218,7 +232,7 @@ export interface TaskOrigin {
   gone?: boolean
 }
 
-/** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `plugin:<id>` · `connection:<key>` */
+/** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `remote` · `plugin:<id>` · `connection:<key>` */
 export interface ActivityBy {
   actor: string
   actor_name?: string | null
@@ -326,7 +340,7 @@ export interface Connection {
 }
 export interface ConnectionsResult {
   items: Connection[]
-  /** memory 서버가 답했는가 (아니면 할 일 연결만) */
+  /** 기억을 읽었는가 (아니면 할 일 연결만) */
   memory: boolean
 }
 
@@ -387,6 +401,51 @@ export interface Session {
   approvals?: Approval[]
   claude_session_id?: string | null
   cwd?: string | null
+  /** 터미널 세션을 돌린 project 폴더 */
+  project?: string | null
+  /** 일반 대화로 시작했다가 그 대화에서 할 일이 생겨 할 일에 붙은 대화: 일반 대화 목록에도 남는다 */
+  from_free?: boolean
+  /** AI 비서가 연 대화: 답한 쪽의 이름은 비서 이름이다 */
+  assistant?: boolean
+  topic_id?: string | null
+  parent_session_id?: string | null
+  role?: string | null
+  /** 답을 쓰다 앱이 꺼져 끊겼다. 다시 받거나 그대로 두면 없어진다 */
+  interrupted_at?: string | null
+}
+
+/** 일반 대화를 묶는 주제. `layout` 은 화면이 저장한 패인 배치 */
+export interface Topic {
+  id: string
+  workspace: string | null
+  title: string
+  layout: unknown
+}
+
+export type ChatFileKind = 'doc' | 'html' | 'pdf' | 'image' | 'code' | 'other'
+
+export interface ChatFile {
+  id: string
+  session_id: string
+  path: string
+  name: string
+  kind: ChatFileKind
+  created: boolean
+  seq: number | null
+  writing: boolean
+  size: number | null
+  mtime: string | null
+  exists: boolean
+  created_at: string
+}
+
+export interface ChatFileContent {
+  file: ChatFile
+  text?: string
+  /** HTML (스크립트를 걷어 냄) */
+  html?: string
+  /** 코드: 이번 턴에 바뀐 줄 범위 */
+  changed?: [number, number][]
 }
 
 export interface Approval {
@@ -485,12 +544,16 @@ export interface AgentsOverview {
   providers: Provider[]
   system_models: { conversation: string; run: string; judge: string; batch: string }
   chat_models: string[]
+  /** Claude 모델마다 받는 노력. 없는 모델은 CLI 가 아직 알려 주지 않은 것이다 */
+  model_efforts: Record<string, Effort[]>
+  areas: Record<WorkArea, { model: string; effort: Effort }>
 }
 export type SystemModelRole = keyof AgentsOverview['system_models']
 
 /** 작업 설계: 영역 = 일반 대화 · 할 일 대화방 · Run */
 export type WorkArea = 'chat' | 'task_chat' | 'run'
-export type Effort = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+/** `none` 은 Antigravity 모델에만 있다 */
+export type Effort = '' | 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export interface AreaSetting {
   /** 지금 쓰는 기본 모델 (chat = models.conversation, run = models.run 이 비면 conversation, task_chat = 비면 chat 을 따름) */
   model: string
@@ -517,10 +580,10 @@ export interface RoleSetting {
 export interface WorkDesign {
   areas: Record<WorkArea, AreaSetting>
   roles: RoleSetting[]
-  efforts: Exclude<Effort, ''>[]
   /** 승인·막기 칩으로 고를 수 있는 도구 이름 */
   tools: string[]
   chat_models: string[]
+  model_efforts: Record<string, Effort[]>
 }
 
 interface SkillSection {
@@ -537,7 +600,7 @@ export interface LabSubject {
   id: string
   kind: 'area' | 'role' | 'skill' | 'mine'
   name: string
-  /** tting-os 스킬의 id 나 내 디렉토리. 보관함이면 null */
+  /** tting-task-manager 스킬의 id 나 내 디렉토리. 보관함이면 null */
   path: string | null
   target: number
   /** 지금 쓰는 글을 지금 쓰는 모델로 돌린 평균 */
@@ -573,6 +636,7 @@ export interface LabCell {
 }
 export interface LabBench extends LabSubject {
   judge: string
+  effort: Effort
   models: string[]
   candidates: LabCandidate[]
   cases: LabCase[]
@@ -590,7 +654,7 @@ export interface LabAnswer {
   error: string | null
 }
 
-/** tting-os 가 쓰는 스킬 하나 (`skills.list`) */
+/** tting-task-manager 가 쓰는 스킬 하나 (`skills.list`) */
 export interface OwnSkill {
   id: string
   group: string
@@ -633,7 +697,7 @@ export interface BatchJob {
   /** null = 배치 모델(models.batch) */
   model: string | null
   effort: Effort | null
-  /** read = tting-os 읽기 도구(할 일 · 대화 · Run · 기억 검색)를 쓴다 */
+  /** read = tting-task-manager 읽기 도구(할 일 · 대화 · Run · 기억 검색)를 쓴다 */
   tools: 'none' | 'read'
   notify: boolean
   enabled: boolean
@@ -649,7 +713,6 @@ export interface StartManyResult {
 
 export interface LoopSetting {
   name: 'collect' | 'enrich' | 'knowledge' | 'knowledge_layers' | 'watch' | string
-  server: 'app' | 'memory'
   every_minutes: number
   default_minutes: number
   min_minutes: number
@@ -706,7 +769,9 @@ export interface Run {
   seen_at: string | null
 }
 
-export type LiveKind = 'working' | 'result' | 'question' | 'approval'
+/** 급한 순서가 뒤로 갈수록 크다. `answered`: 할 일 대화에 안 읽은 답이 있다 (`runs.live` 에만 나오고, 방을 열면 `chat.seen` 으로 사라진다) */
+/** `interrupted`: 답을 쓰다 앱이 꺼져 끊겼다 */
+export type LiveKind = 'working' | 'answered' | 'interrupted' | 'result' | 'question' | 'approval'
 
 /** `runs.live` 한 줄: 할 일(없으면 대화)마다 가장 급한 것 하나 */
 export interface LiveTask {
@@ -722,17 +787,31 @@ export interface LiveTask {
   approval: { session: string; request_id: string; tool: string; description: string | null; input: unknown } | null
 }
 
-/** `app.live` 한 줄: 지금 돌고 있거나 내 답을 기다리는 것 */
+/** 작업 현황의 묶음, 급한 순: 내 차례 · 끊김과 실패 · 끝났고 안 봄 · 일하는 중 · 본 것 */
+export type LiveGroup = 'mine' | 'broken' | 'done' | 'working' | 'seen'
+
+/** `app.live` 한 줄: 지금 돌고 있거나 내 답을 기다리는 것. `since` 를 주면 끝난 일도 */
 export interface LiveItem {
   /** `chat`: 답하고 있는 방의 대화 (새 할 일의 첫 메시지도) */
-  kind: 'run' | 'chat' | 'collect' | 'job' | 'market'
-  state: LiveKind
+  kind: 'run' | 'chat' | 'collect' | 'job' | 'market' | TurnKind | 'knowledge'
+  /** `asked`: Run · 대화 밖에서 나를 기다린다 (`turn` · `knowledge`) */
+  state: LiveKind | 'finished' | 'failed' | 'asked'
+  group: LiveGroup
   title: string | null
   model: string | null
   /** 도는 것은 시작한 때, 기다리는 것은 기다리기 시작한 때 */
-  at: string
+  at: string | null
   run: string | null
+  session: string | null
+  job: string | null
+  parent: string | null
+  /** 지금 하는 일이나 기다리는 까닭 한 줄 */
+  now: string | null
+  output: string | null
+  finished_at: string | null
   route: RouteTarget
+  turn?: TurnItem
+  knowledge?: { candidates: number; conflicts: number }
 }
 
 export interface LiveWork {
@@ -746,7 +825,7 @@ export interface AgentsToday {
   providers: Record<string, { cost_usd: number; chats: number; runs: number }>
 }
 
-export type PreviewKind = 'doc' | 'html' | 'pdf' | 'image' | 'other'
+export type PreviewKind = ChatFileKind
 
 /** 할 일의 결과물: Run 이나 할 일 대화가 넘기거나(handed) 쓴 것을 찾은(found) 파일 */
 export interface Preview {
@@ -1052,7 +1131,8 @@ export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolea
   tting_text: boolean
 }
 
-export type WatchdogState = 'healthy' | 'recovering' | 'down'
+/** 데스크톱 메인의 서버 감시 상태. `starting` 은 앱을 켜고 처음 띄우는 중이라 띠를 띄우지 않는다 */
+export type WatchdogState = 'healthy' | 'starting' | 'recovering' | 'down'
 
 /** 앱 업데이트 (데스크톱 메인의 `updater::Status`). `ready` 는 받아 두어 다시 시작하면 적용된다 */
 export interface UpdateStatus {
@@ -1065,20 +1145,23 @@ export interface UpdateStatus {
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
 /** my_app · api_key 는 앞선 버전에서 만든 연결에만 있다 */
-export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'my_app' | 'api_key'
-type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
+export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'my_app' | 'api_key'
+/** 뒤의 다섯은 이 컴퓨터의 앱을 읽는 연결(local_app)에만 있다 */
+type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing' | 'needs_permission' | 'logged_out' | 'not_running' | 'not_installed' | 'unsupported'
 /** 할 수 있는 일. 쓰기 쪽은 계정마다 켠다 */
 export type Cap = 'read' | 'write' | 'mail_read' | 'mail_send' | 'cal_read' | 'cal_write'
 
 export interface ConnectedAccount {
   name: string
   source: string | null
-  transport: { kind: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'rest' } | null
+  transport: { kind: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'rest' | 'local_app' } | null
   vault: string | null
   server: string | null
   mcp_url: string | null
   caps: Cap[]
   write: boolean
+  /** 방을 열어 대화까지 읽는다 (카카오톡) */
+  open_rooms: boolean
 }
 
 /** 로그인 하나. key 는 바뀌지 않고 name 은 사용자가 정한다 */
@@ -1093,14 +1176,28 @@ export interface AccountConnection {
   identity: string | null
   status: ConnectionStatus
   expires_at: string | null
+  /** 사용자가 만든 앱의 Client ID (own_app) */
+  client_id: string | null
   accounts: ConnectedAccount[]
+}
+
+/** 이 컴퓨터에 깔린 앱으로 읽는 메신저 */
+export type LocalApp = 'kakaotalk' | 'teams'
+/** `local_app.status`: 그 앱을 지금 쓸 수 있는가 */
+export interface LocalAppStatus {
+  state: ConnectionStatus
+  /** 손쉬운 사용 · 전체 디스크 접근 허락 */
+  accessibility: boolean
+  full_disk: boolean
+  /** 이 OS 에서 보낼 수 있는가 */
+  sends: boolean
 }
 
 /** Task MCP 로 쓸 수 있는 계정 하나 */
 export interface TaskMcp {
   account: string
   enabled: boolean
-  /** 볼 데이터베이스 · 파일을 링크로 골라야 한다 */
+  /** 볼 파일을 링크로 골라야 읽을 것이 생긴다 */
   needs_links: boolean
   links: string[]
   workspace: string | null
@@ -1122,14 +1219,16 @@ export interface ReceivedItem {
   source: string
   title: string
   text: string | null
+  /** 무슨 일을 알리는 글인가 (Notion): 사람 칸에 넣음 · 나를 부름 · 댓글 · 문서를 고침 */
+  event: 'assigned' | 'mentioned' | 'commented' | 'edited' | null
   /** 받은 내 계정 (워크스페이스와 사람) */
   owner: string | null
   from: string | null
   url: string | null
   origin: TaskOrigin | null
   verdict: 'pending' | 'task' | 'not_task' | 'unsure'
-  /** `thread` = 같은 대화의 할 일에 댓글로 붙음 */
-  by: 'ai' | 'me' | 'thread' | null
+  /** `thread` = 같은 대화의 할 일에 댓글로 붙음 · `digest` = 변경을 모은 알림이라 판정하지 않음 */
+  by: 'ai' | 'me' | 'thread' | 'digest' | null
   reason: string | null
   at: string
   task: string | null
@@ -1147,6 +1246,13 @@ export interface MailAccount {
   connection: string | null
   from: MailAddr | null
   write: boolean
+}
+
+/** 밖으로 보내지 못한 이유. `key` 가 있으면 화면이 자기 말로 적는다 */
+export interface SendError {
+  key: string | null
+  vars?: Record<string, string | number>
+  message: string
 }
 
 /** 초안 · 보낸 메일 하나 */
@@ -1167,7 +1273,7 @@ export interface MailRow {
   author: string
   revision: string
   uncertain: boolean
-  error: { key: string | null; vars?: Record<string, string | number>; message: string } | null
+  error: SendError | null
   task_id: string | null
   created_at: string
   sent_at: string | null
@@ -1193,9 +1299,11 @@ export interface SetupStep {
 /** 제공자에 붙는 길 하나 */
 export interface ConnectionSetup {
   id: string
-  kind: 'tool' | 'mail' | 'calendar'
+  kind: 'tool' | 'mail' | 'calendar' | 'messenger'
   name_key: string
-  auth: 'browser' | 'gh' | 'app_password' | 'secret_url'
+  auth: 'browser' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'own_app'
+  /** 설정이 채워진 「앱 만들기」 페이지 (own_app) */
+  new_app_url: string | null
   /** 먼저 설치해야 하는 프로그램 */
   missing: 'gh' | null
   server: string | null
@@ -1204,7 +1312,11 @@ export interface ConnectionSetup {
   /** 보내는 서버를 따로 묻는다 (비워도 된다) */
   asks_send_server: boolean
   domains: string[]
+  /** 아이디가 이메일 주소인 서비스의 도메인 */
+  address_domain: string | null
   caps: Cap[]
+  /** Task MCP 로 쓸 수 있는 소스 */
+  task_source: string | null
   steps: SetupStep[]
   /** 이 길로 되지 않는 일과 이유 */
   blocked: { cap: Cap; reason_key: string }[]
@@ -1230,15 +1342,33 @@ export interface ConnectArgs {
   secret?: string
   server?: string
   send_server?: string
+  /** 사용자가 만든 앱의 Client ID (own_app). 다시 이을 때 없으면 쓰던 것 */
+  client_id?: string
   connection?: string
   name?: string
   note?: string
+  /** 새 계정을 Task MCP 로 켠 채 시작한다. 없으면 켠다 */
+  task?: boolean
+  /** 새 계정의 쓰기를 켠 채 시작한다. 없으면 켠다 */
+  write?: boolean
 }
 
 export type ConnectOutcome =
   | { kind: 'browser'; url: string; method: ConnectMethod }
   | { kind: 'device'; user_code: string; verification_uri: string; method: ConnectMethod }
   | { kind: 'saved'; connection: string; accounts: string[]; identity: string; renewed: boolean }
+
+/** 브라우저에서 마치기를 기다리는 로그인 하나. 대상 하나에 하나만 있다 */
+export interface PendingLogin {
+  /** 취소 · 다시 열기로 가리키는 이름 */
+  id: string
+  provider: string
+  /** 다시 잇는 연결의 키. 새 계정을 더하는 로그인과 tting 로그인은 null */
+  connection: string | null
+  started_at: string
+  /** 이때가 지나면 기다리지 않는다 (시작하고 15분) */
+  expires_at: string
+}
 
 // 플러그인
 type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'
@@ -1395,9 +1525,18 @@ export interface TtingStatus {
   signed_in: boolean
   state: 'signed_in' | 'signed_out' | 'needs_reauth'
   identity: string | null
+  /** 브라우저에서 마치기를 기다리는 로그인 */
+  login: PendingLogin | null
   api_url: string
   mcp_url: string
   web_url: string
+}
+
+/** 리모트: 폰 · 웹의 tting 에서 이 컴퓨터를 보고 시키기. `name` 은 tting 에 보이는 이 컴퓨터의 이름 */
+export interface RemoteStatus {
+  enabled: boolean
+  state: 'off' | 'login_required' | 'connecting' | 'online' | 'unavailable'
+  name: string | null
 }
 
 /** 주소 하나가 살아 있는가. 대답이 없으면 `status` 가 null */
@@ -1511,14 +1650,16 @@ export interface SettingsView {
   theme: ThemePref
   tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
   autostart: boolean
-  ports: { app: number; memory: number }
+  ports: { app: number }
   plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
   notifications: NotificationSettings
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
   shortcuts: { quick_chat: string; quick_chat_default: string }
   knowledge: { skip_issues: string[] }
-  /** AI 비서. 이름 · persona 를 비워 두면 null. `hold.show_ms`: ⌘ · Ctrl 을 누르기 시작해 비서가 나오기까지, `hold.voice_ms`: 그 뒤 보이스 모드까지 더 */
-  assistant: { name: string | null; persona: string | null; look: string | null; hold: { show_ms: number; voice_ms: number }; voice: { enabled: boolean } }
+  /** 사용 정보 공개. 아직 고르지 않았으면 null */
+  telemetry: { usage: boolean | null }
+  /** AI 비서. `call`: Ctrl 을 두 번 눌러 부르기. 이름 · persona 를 비워 두면 null */
+  assistant: { call: { enabled: boolean }; name: string | null; persona: string | null; look: string | null; voice: { enabled: boolean }; desktop: { enabled: boolean } }
   /** 내 스킬을 모아 둔 디렉토리의 절대 경로 */
   skills: { dirs: string[] }
   version: string
@@ -1791,7 +1932,7 @@ export interface HubSetupAgent {
   skill: InstallState
 }
 
-/** tting-os 전용 MCP · 스킬을 에이전트마다 넣은 상태 */
+/** tting-task-manager 전용 MCP · 스킬을 에이전트마다 넣은 상태 */
 export interface HubSetup {
   mcp_name: string
   mcp_url: string
@@ -1799,9 +1940,9 @@ export interface HubSetup {
   agents: HubSetupAgent[]
 }
 
-/** 설정 → 가져오기 · 내보내기 (`data.*`). 형식은 `skills/agents/tting-os/DATA.md` */
+/** 설정 → 가져오기 · 내보내기 (`data.*`). 형식은 `skills/agents/tting-task-manager/DATA.md` */
 export type DataSection = 'tasks' | 'chats' | 'runs' | 'files' | 'memory' | 'knowledge' | 'graph' | 'vault' | 'notes'
-export type DataKind = 'task' | 'chat' | 'run' | 'file' | 'memory' | 'memory_link' | 'memory_activity' | 'vault_doc' | 'graph_node' | 'graph_edge' | 'knowledge' | 'knowledge_judgment' | 'knowledge_conflict' | 'note'
+export type DataKind = 'task' | 'folder' | 'chat' | 'run' | 'preview_comment' | 'file' | 'memory' | 'memory_link' | 'memory_activity' | 'vault_doc' | 'graph_node' | 'graph_edge' | 'knowledge' | 'knowledge_judgment' | 'knowledge_conflict' | 'note'
 export type DataMode = 'merge' | 'add_only' | 'overwrite'
 
 export interface DataInfo {

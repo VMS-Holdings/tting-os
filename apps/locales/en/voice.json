@@ -1,5 +1,5 @@
 {
-  "mic_usage": "ttingOS listens to the microphone only while voice mode is on, and turns what it hears into text on this computer.",
+  "mic_usage": "tting-task-manager listens to the microphone only while voice mode is on, and turns what it hears into text on this computer.",
   "model_needed": "Voice mode needs a speech recognition model ({size}). It is downloaded once and kept on this computer.",
   "model_download": "Download speech recognition model",
   "model_downloading": "Downloading the speech recognition model… {percent}%",

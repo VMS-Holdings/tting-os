@@ -8,10 +8,11 @@ use std::sync::Arc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use serde_yaml::Value as Yaml;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{BUILTIN_ROLES, EFFORTS, EditOp, ROLE_SLOTS, WorkArea};
-use tting_os_model::catalog;
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::chat_models::split_effort;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{BUILTIN_ROLES, Config, EFFORTS, EditOp, ROLE_SLOTS, WorkArea};
+use tting_task_manager_model::catalog;
+use tting_task_manager_runtime::Ctx;
 
 /// 승인 · 막기 칩으로 고르는 도구 (Claude Code 도구 이름, `mcp__<서버>` 는 그 서버 도구 전부)
 const TOOLS: [&str; 12] = [
@@ -25,8 +26,8 @@ const TOOLS: [&str; 12] = [
     "Grep",
     "Glob",
     "Agent",
-    "mcp__tting-os",
-    "mcp__tting-os-memory",
+    "mcp__tting-task-manager",
+    "mcp__tting-task-manager-memory",
 ];
 const TOOL_NAME_MAX: usize = 100;
 const ROLE_NAME_MAX: usize = 31;
@@ -71,15 +72,24 @@ fn role_skill(name: &str) -> String {
     format!("roles/role-{name}")
 }
 
+/// 영역이 지금 쓰는 (모델, 노력).
+pub(crate) fn area_default(cfg: &Config, a: WorkArea) -> (String, String) {
+    let model = catalog::resolve(&cfg.area_model(a));
+    let (id, own) = split_effort(&model);
+    let effort = own.map_or_else(|| cfg.work.area(a).effort.clone(), String::from);
+    (id.to_string(), effort)
+}
+
 pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
     let cfg = ctx.config();
     let areas: serde_json::Map<String, Value> = WorkArea::ALL
         .into_iter()
         .map(|a| {
             let s = cfg.work.area(a);
+            let (model, effort) = area_default(&cfg, a);
             let mut v = json!({
-                "model": catalog::resolve(&cfg.area_model(a)),
-                "effort": s.effort,
+                "model": model,
+                "effort": effort,
                 "ask": s.ask,
                 "deny": s.deny,
                 "skills": area_skills(a),
@@ -111,13 +121,13 @@ pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
     json!({
         "areas": areas,
         "roles": roles,
-        "efforts": EFFORTS,
         "tools": TOOLS,
         "chat_models": catalog::choices(&cfg.models),
+        "model_efforts": catalog::current().efforts(),
     })
 }
 
-fn check_effort(e: &str) -> AppResult<()> {
+pub(crate) fn check_effort(e: &str) -> AppResult<()> {
     if e.is_empty() || EFFORTS.contains(&e) {
         Ok(())
     } else {
@@ -125,8 +135,9 @@ fn check_effort(e: &str) -> AppResult<()> {
     }
 }
 
-fn check_model(m: &str, empty_ok: bool) -> AppResult<()> {
-    if (m.is_empty() && empty_ok) || tting_os_base::chat_models::is_valid_model_setting(m) {
+pub(crate) fn check_model(m: &str, empty_ok: bool) -> AppResult<()> {
+    if (m.is_empty() && empty_ok) || tting_task_manager_base::chat_models::is_valid_model_setting(m)
+    {
         Ok(())
     } else {
         Err(AppError::invalid(format!("invalid model: {m}")))
@@ -163,7 +174,7 @@ fn set_or_delete(path: &[&str], v: Yaml, empty: bool) -> EditOp {
 
 fn apply(ctx: &Arc<Ctx>, ops: &[EditOp]) -> AppResult<Value> {
     if !ops.is_empty() {
-        tting_os_config::edit_config_file(&ctx.paths, None, ops)?;
+        tting_task_manager_config::edit_config_file(&ctx.paths, None, ops)?;
         ctx.reload_config()?;
         ctx.events.changed("settings");
     }
@@ -255,7 +266,7 @@ fn check_role_rules(rules: &str) -> AppResult<()> {
             "role rules must be 1–{ROLE_RULES_MAX} characters"
         )));
     }
-    let unknown: Vec<String> = tting_os_skills::slots_in(rules)
+    let unknown: Vec<String> = tting_task_manager_skills::slots_in(rules)
         .into_iter()
         .filter(|s| !ROLE_SLOTS.contains(&s.as_str()))
         .collect();
@@ -356,10 +367,10 @@ mod tests {
                 " Bash ".into(),
                 "".into(),
                 "Bash".into(),
-                "mcp__tting-os".into()
+                "mcp__tting-task-manager".into()
             ])
             .unwrap(),
-            vec!["Bash", "mcp__tting-os"]
+            vec!["Bash", "mcp__tting-task-manager"]
         );
         assert!(tool_list(&["rm -rf".into()]).is_err());
         assert!(check_role_rules("검토만 한다 {{run}}").is_ok());

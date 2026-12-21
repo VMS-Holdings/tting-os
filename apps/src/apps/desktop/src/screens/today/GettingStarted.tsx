@@ -1,5 +1,5 @@
 // 처음 켰을 때의 「시작하기」: 네 단계. 끝남은 서버가 실제 상태로 판정한다 (`app.setup`).
-import { Badge, Button, Card, IconButton, cn } from '@tting-os/ui'
+import { Badge, Button, Card, IconButton, cn } from '@tting-task-manager/ui'
 import { Check, X } from 'lucide-react'
 import type { StartState, StartStep } from '../../api-types'
 import { type MsgKey, useT } from '../../i18n'
@@ -48,7 +48,7 @@ export function GettingStarted({ state, onClose }: { state: StartState; onClose:
               {finished ? (
                 <Badge>{t('today.setup_done')}</Badge>
               ) : (
-                <Button size="sm" variant={k === next ? 'primary' : 'secondary'} onClick={() => openSetupStep(k)}>
+                <Button size="sm" variant={k === next ? 'primary' : 'secondary'} onClick={() => openSetupStep(k, state)}>
                   {t(BUTTON[k])}
                 </Button>
               )}

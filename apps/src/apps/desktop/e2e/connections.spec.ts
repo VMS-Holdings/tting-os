@@ -21,6 +21,44 @@ test('a service is connected by signing in with the browser, with no keys to pas
   await expect(wiki.getByRole('switch')).toBeChecked()
 })
 
+test('a new connection starts as a Task MCP with writing on, unless a box is cleared', async ({ page }) => {
+  const dialog = await open(page, 'linear', 'Connect Linear')
+  const task = dialog.getByRole('checkbox', { name: 'Show as tasks' })
+  const write = dialog.getByRole('checkbox', { name: 'Allow writing' })
+  await expect(task).toBeChecked()
+  await expect(write).toBeChecked()
+  await dialog.getByLabel('Connection name').fill('Both on')
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  const both = page.locator('[data-connection]', { hasText: 'Both on' })
+  await expect(both).toContainText('Task MCP')
+  await expect(both.getByRole('switch')).toBeChecked()
+
+  await service(page, 'linear').getByRole('button').click()
+  await task.click()
+  await write.click()
+  await dialog.getByLabel('Connection name').fill('Both off')
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  const none = page.locator('[data-connection]', { hasText: 'Both off' })
+  await expect(none).toBeVisible()
+  await expect(none).not.toContainText('Task MCP')
+  await expect(none.getByRole('switch')).not.toBeChecked()
+})
+
+test('Notion starts on and reads without asking for a link, and a calendar has no task box', async ({ page }) => {
+  const dialog = await open(page, 'notion', 'Connect Notion')
+  await dialog.getByLabel('Connection name').fill('Design wiki')
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  const wiki = page.locator('[data-task-mcp]', { hasText: 'Design wiki' })
+  await expect(wiki.getByRole('switch')).toBeChecked()
+  await expect(wiki).toContainText('Reading')
+  await expect(wiki.getByRole('button', { name: 'Add database links' })).toHaveCount(0)
+
+  await service(page, 'naver.calendar').getByRole('button').click()
+  const calendar = page.getByRole('dialog', { name: 'Connect Naver Calendar' })
+  await expect(calendar.getByRole('checkbox')).toHaveCount(1)
+  await expect(calendar.getByRole('checkbox', { name: 'Edit calendar' })).toBeChecked()
+})
+
 test('GitHub shows a code to enter in the browser and closes it when the sign-in is done', async ({ page }) => {
   const dialog = await open(page, 'github', 'Connect GitHub')
   await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
@@ -33,7 +71,7 @@ test('GitHub shows a code to enter in the browser and closes it when the sign-in
 
 test('services that do not take a browser sign-in yet have nothing to press', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=connections`)
-  for (const id of ['slack', 'figma', 'microsoft']) {
+  for (const id of ['figma', 'microsoft']) {
     await expect(service(page, id)).toContainText('Browser sign-in is not supported yet')
     await expect(service(page, id).getByRole('button')).toHaveCount(0)
   }
@@ -64,6 +102,28 @@ test('mail and calendar are listed by service and product, and each one takes mo
   await dialog.getByRole('button', { name: 'Check & save' }).click()
   await expect(page.getByText('Naver Email was already connected, so only the sign-in was renewed: team@naver.com')).toBeVisible()
   await expect(page.locator('[data-connection]', { hasText: 'Naver Email' })).toHaveCount(3)
+})
+
+test('Naver mail and calendar ask for the email address, and another CalDAV server asks for a username', async ({ page }) => {
+  for (const [id, name] of [
+    ['naver.mail', 'Connect Naver Email'],
+    ['naver.calendar', 'Connect Naver Calendar'],
+  ] as const) {
+    const dialog = await open(page, id, name)
+    await expect(dialog.getByLabel('Email address')).toHaveAttribute('placeholder', 'name@naver.com')
+    await page.keyboard.press('Escape')
+  }
+  const other = await open(page, 'caldav.calendar', 'Connect Other CalDAV server')
+  await expect(other.getByLabel('Username')).toBeVisible()
+  await expect(other.getByLabel('Email address')).toHaveCount(0)
+})
+
+test('Google Calendar shows where its secret address is', async ({ page }) => {
+  const dialog = await open(page, 'google.calendar', 'Connect Google Calendar')
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  const shot = dialog.getByRole('img', { name: /Secret address in iCal format/ })
+  await expect(shot).toBeVisible()
+  expect(await shot.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
 })
 
 test('mail fills in the servers from the address', async ({ page }) => {
@@ -104,6 +164,7 @@ test('changing a mail password keeps the address and servers', async ({ page }) 
   await expect(dialog.getByLabel('Email address')).toHaveValue('alex')
   await expect(dialog.getByLabel('Incoming server (IMAP)')).toHaveValue('imap.naver.com:993')
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
 })
 
 test('the MCP servers of each CLI are listed, folded at first, and open in detail', async ({ page }) => {
@@ -172,4 +233,58 @@ test('a sign-in can be cancelled while the browser is open', async ({ page }) =>
   await detail.getByRole('button', { name: 'Cancel' }).click()
   await expect(detail.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(detail).toContainText('Sign-in needed')
+})
+
+test('a service whose browser sign-in is still open says so on its row, and the sign-in can be reopened or cancelled', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  const trello = service(page, 'trello')
+  await expect(trello.getByRole('status', { name: 'Waiting for sign-in in your browser' })).toBeVisible()
+  await expect(trello.getByRole('button', { name: 'Open browser again' })).toBeVisible()
+  await expect(trello.getByRole('button', { name: 'Add account' })).toHaveCount(0)
+  // 기다리는 것이 없는 서비스는 그대로다
+  await expect(service(page, 'notion').getByRole('status')).toHaveCount(0)
+  await expect(service(page, 'notion').getByRole('button', { name: 'Add account' })).toBeVisible()
+
+  await trello.getByRole('button', { name: 'Cancel' }).click()
+  await expect(trello.getByRole('status')).toHaveCount(0)
+  await expect(trello.getByRole('button', { name: 'Add account' })).toBeVisible()
+})
+
+test('reconnecting waits on that connection row until the sign-in is done, apart from adding an account', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  const linear = page.locator('[data-connection="linear_browser"]')
+  const waiting = linear.getByRole('status', { name: 'Waiting for sign-in in your browser' })
+  await expect(linear).toContainText('Sign in again')
+  await linear.getByRole('button', { name: 'Reconnect' }).click()
+  await expect(waiting).toBeVisible()
+  await expect(linear.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
+  await expect(linear.getByRole('button', { name: 'Open browser again' })).toBeVisible()
+  await expect(service(page, 'linear').getByRole('button', { name: 'Add account' })).toBeVisible()
+  // 브라우저에서 마치면 기다리는 상태가 사라지고 연결이 살아난다
+  await expect(waiting).toHaveCount(0)
+  await expect(linear).not.toContainText('Sign in again')
+  await expect(linear.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
+})
+
+test('the tting sign-in button shows progress until the browser opens, then the row waits until the sign-in ends', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=account`)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  const signIn = page.getByRole('button', { name: 'Sign in to tting' })
+  const waiting = page.getByRole('status', { name: 'Waiting for sign-in in your browser' })
+
+  await expect(page.getByText('Signed out', { exact: true })).toBeVisible()
+  await signIn.click()
+  await expect(page.locator('button:disabled', { hasText: 'Opening browser…' })).toBeVisible()
+  await expect(waiting).toBeVisible()
+  await expect(page.getByText('Signed out', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Open browser again' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(signIn).toBeEnabled()
+  await expect(waiting).toHaveCount(0)
+
+  // 다시 시작해 브라우저에서 마치면 기다리는 상태가 사라지고 로그인된다
+  await signIn.click()
+  await expect(waiting).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await expect(waiting).toHaveCount(0)
 })

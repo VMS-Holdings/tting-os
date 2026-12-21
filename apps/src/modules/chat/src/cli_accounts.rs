@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
+use tting_task_manager_platform::ClaudeHome;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -18,9 +19,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Notify;
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::{AppError, AppResult};
-use tting_os_secrets::{SecretKey, SecretStore, SecretString};
+use tting_task_manager_base::chat_models::Engine;
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_secrets::{SecretKey, SecretStore, SecretString};
 
 mod live;
 mod login;
@@ -32,28 +34,36 @@ pub const PROVIDERS: [&str; 4] = ["claude", "antigravity", "codex", "grok"];
 /// 로그인을 보관했다가 바꿔 끼울 수 있는 제공자.
 const KEEPABLE: [&str; 3] = ["claude", "antigravity", "codex"];
 
-/// 사용자 홈. 시험·점검은 `TTING_OS_AGENT_HOME` 으로 다른 곳을 가리킨다.
+/// 사용자 홈. 시험·점검은 `TTING_TASK_MANAGER_AGENT_HOME` 으로 다른 곳을 가리킨다.
 #[derive(Debug, Clone)]
 pub struct Home {
     pub root: PathBuf,
+    pub claude: ClaudeHome,
 }
 
 impl Home {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        let root = root.into();
+        Self {
+            claude: ClaudeHome::at(&root, None),
+            root,
+        }
     }
-    /// 실제 홈 (또는 `TTING_OS_AGENT_HOME`).
+    /// 실제 홈 (또는 `TTING_TASK_MANAGER_AGENT_HOME`).
     fn real() -> Self {
-        match std::env::var_os("TTING_OS_AGENT_HOME") {
-            Some(p) if !p.is_empty() => Self::new(p),
-            _ => Self::new(dirs::home_dir().unwrap_or_default()),
+        match tting_task_manager_platform::agent_home_override() {
+            Some(p) => Self::new(p),
+            None => Self {
+                root: tting_task_manager_platform::user_home(),
+                claude: ClaudeHome::from_env(),
+            },
         }
     }
     fn is_override() -> bool {
-        std::env::var_os("TTING_OS_AGENT_HOME").is_some_and(|p| !p.is_empty())
+        tting_task_manager_platform::agent_home_override().is_some()
     }
     pub fn claude_json(&self) -> PathBuf {
-        self.root.join(".claude.json")
+        self.claude.json.clone()
     }
     pub fn codex_dir(&self) -> PathBuf {
         self.root.join(".codex")
@@ -93,7 +103,7 @@ pub trait Runner: Send + Sync {
     }
 }
 
-/// 실제 실행. `TTING_OS_AGENT_HOME` 이 있으면 자식의 HOME 도 그곳으로.
+/// 실제 실행. `TTING_TASK_MANAGER_AGENT_HOME` 이 있으면 자식의 HOME 도 그곳으로.
 struct LiveRunner {
     home: Option<PathBuf>,
     /// 자식의 작업 폴더 (CLI 가 작업 폴더마다 남기는 기록이 한곳에만 생기게).
@@ -109,14 +119,14 @@ impl LiveRunner {
         stdin: Option<&str>,
         timeout: Duration,
     ) -> AppResult<Out> {
-        let path = tting_os_platform::resolve_bin(bin);
+        let path = tting_task_manager_platform::resolve_bin(bin);
         let mut cmd = tokio::process::Command::new(&path);
-        tting_os_platform::prepare_tokio_command(&mut cmd);
+        tting_task_manager_platform::prepare_tokio_command(&mut cmd);
         cmd.args(args)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .env(
                 "PATH",
-                tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+                tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
             )
             .stdin(if stdin.is_some() {
                 Stdio::piped()
@@ -173,10 +183,10 @@ impl Runner for LiveRunner {
         self.spawn(bin, args, env, None, timeout).await
     }
     fn has(&self, bin: &str) -> bool {
-        tting_os_platform::resolve_bin(bin).is_absolute()
+        tting_task_manager_platform::resolve_bin(bin).is_absolute()
     }
     fn has_keychain(&self) -> bool {
-        tting_os_platform::has_security_cli()
+        tting_task_manager_platform::has_security_cli()
     }
 }
 
@@ -195,7 +205,7 @@ fn write_private(p: &Path, text: &str) -> AppResult<()> {
     }
     let tmp = p.with_extension(format!("tmp-{}", std::process::id()));
     std::fs::write(&tmp, text).map_err(AppError::internal)?;
-    let _ = tting_os_platform::set_private_permissions(&tmp);
+    let _ = tting_task_manager_platform::set_private_permissions(&tmp);
     std::fs::rename(&tmp, p).map_err(AppError::internal)
 }
 
@@ -213,6 +223,24 @@ pub trait Holder: Send + Sync {
     async fn hold(&self) -> Vec<String>;
     /// 끊었던 세션을 `--resume` 으로 다시 띄우고 `message` 를 보낸다. 이어 간 세션 id.
     async fn resume(&self, ids: &[String], message: &str) -> Vec<String>;
+}
+
+/// 대화 · Run · 판정을 맡길 수 있는 CLI 와 그 제공자.
+const WORKERS: [(Engine, &str); 2] = [(Engine::Claude, "claude"), (Engine::Agy, "antigravity")];
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CliState {
+    pub id: Engine,
+    pub installed: bool,
+    pub signed_in: bool,
+    /// CLI 가 제때 답하지 않아 로그인했는지 모른다.
+    #[serde(skip)]
+    pub unsure: bool,
+    /// API 키나 클라우드 계정으로 쓰면 이름이 없다.
+    pub account: Option<String>,
+    /// 앱이 브라우저 로그인을 띄울 수 있다. 아니면 터미널에서 로그인한다.
+    pub can_login: bool,
+    pub waiting: bool,
 }
 
 /// 로그인한 사람. `id` 는 제공자가 주는 계정 식별값에서 만든다 (조직마다 다르다).
@@ -390,15 +418,29 @@ impl Accounts {
         v
     }
 
-    pub fn signed_in(&self) -> (Vec<&'static str>, Option<(&'static str, String)>) {
-        let installed: Vec<&'static str> = PROVIDERS
-            .into_iter()
-            .filter(|p| self.installed(p))
-            .collect();
-        let who = installed
-            .iter()
-            .find_map(|p| self.current(p).map(|a| (*p, a.name())));
-        (installed, who)
+    /// 일을 맡길 수 있는 CLI 마다 이 컴퓨터에서 쓸 수 있는지. 로그인한 계정을 이미 알면 CLI 를 부르지 않는다.
+    pub async fn clis(&self) -> Vec<CliState> {
+        let mut out = Vec::new();
+        for (engine, provider) in WORKERS {
+            let installed = self.installed(provider);
+            let asked = match engine {
+                _ if !installed => Ok(false),
+                _ if self.current(provider).is_some() => Ok(true),
+                Engine::Claude => self.claude_auth().await,
+                Engine::Agy => self.refresh_who(provider).await,
+            };
+            let who = self.current(provider).filter(|_| installed);
+            out.push(CliState {
+                id: engine,
+                installed,
+                signed_in: *asked.as_ref().unwrap_or(&false),
+                unsure: asked.is_err(),
+                account: who.map(|w| w.name()),
+                can_login: self.switchable(provider),
+                waiting: self.waiting_since(provider).is_some(),
+            });
+        }
+        out
     }
 
     pub(crate) fn installed(&self, provider: &str) -> bool {

@@ -52,7 +52,7 @@ impl PluginService {
                 value: y,
             }
         };
-        let rev = tting_os_config::edit_config_file(&self.ctx.paths, revision, &[op])?;
+        let rev = tting_task_manager_config::edit_config_file(&self.ctx.paths, revision, &[op])?;
         self.ctx.reload_config()?;
         let values = self.values(&m);
         if let Some(p) = self.instance(id).await.and_then(|i| i.proc.clone())

@@ -9,7 +9,7 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// 토큰 응답에서 꺼낸 값. Slack 사용자 토큰은 `authed_user` 아래에 온다.
 #[derive(Clone, PartialEq)]

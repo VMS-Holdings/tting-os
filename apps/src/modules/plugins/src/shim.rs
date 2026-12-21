@@ -1,14 +1,14 @@
-//! `tting-os plugin-mcp <id>` — 독립 stdio MCP 의 CLI 심. 앱 서버 없이 `state.json` 과 스냅샷만으로 돈다.
+//! `tting-task-manager plugin-mcp <id>` — 독립 stdio MCP 의 CLI 심. 앱 서버 없이 `state.json` 과 스냅샷만으로 돈다.
 
 use std::io::{Read, Write};
 use std::process::Stdio;
 
 use serde_json::{Map, Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Paths;
-use tting_os_secrets::{SecretKey, SecretStore};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Paths;
+use tting_task_manager_secrets::{SecretKey, SecretStore};
 
-use tting_os_base::vars;
+use tting_task_manager_base::vars;
 
 /// 매니페스트에 선언한 비밀만 꺼낸다. 앱 서버 내부 RPC `plugins.secrets` 와 앱 서버가 꺼졌을 때의 CLI 가 쓴다.
 pub async fn declared_secrets(
@@ -37,13 +37,13 @@ pub async fn run(paths: &Paths, first: Map<String, Value>, id: &str, lang: &str)
             .with_key("server.error.plugin_no_mcp", vars(&[("id", id)])));
     };
     crate::storage::prepare(paths, id, &dir)?;
-    let cfg = tting_os_config::load(paths).unwrap_or_default();
+    let cfg = tting_task_manager_config::load(paths)?;
     let sandbox = crate::confine::policy(paths, &cfg, &m, &dir, Vec::new());
-    let mut cmd = tting_os_platform::sandbox::command(
-        &tting_os_platform::plugin_bin(&dir, &server.bin),
+    let mut cmd = tting_task_manager_platform::sandbox::command(
+        &tting_task_manager_platform::plugin_bin(&dir, &server.bin),
         &sandbox,
     )?;
-    tting_os_platform::prepare_command(&mut cmd);
+    tting_task_manager_platform::prepare_command(&mut cmd);
     cmd.args(&mcp.args)
         .current_dir(&dir)
         .env_clear()
@@ -60,7 +60,8 @@ pub async fn run(paths: &Paths, first: Map<String, Value>, id: &str, lang: &str)
         .take()
         .ok_or_else(|| AppError::internal("stdin"))?;
     if !first.is_empty() {
-        let line = json!({"jsonrpc": "2.0", "method": "tting_os/secrets", "params": first});
+        let line =
+            json!({"jsonrpc": "2.0", "method": "tting_task_manager/secrets", "params": first});
         writeln!(stdin, "{line}").map_err(AppError::internal)?;
     }
     std::thread::spawn(move || {

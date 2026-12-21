@@ -2,17 +2,17 @@ import { expect, test } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 
-test('work in progress lists the latest five, expands, and opens the room of a row', async ({ page }) => {
+test('the heading counts my turn and work, lists the five most urgent, and opens the room of a row', async ({ page }) => {
   await page.goto(`${APP}/#/note`)
   const button = page.getByTestId('live-work')
-  await expect(button).toHaveText('Work 6')
-  await expect(button.getByRole('status')).toBeVisible()
+  await expect(button).toHaveText('My turn 10Work 3')
   await button.click()
   const list = page.getByTestId('live-work-list')
   await expect(list.locator('[data-live]')).toHaveCount(5)
   await expect(list.getByText(/^Next · /)).toContainText('Weekly billing summary')
-  await page.getByTestId('live-work-more').click()
-  await expect(list.locator('[data-live]')).toHaveCount(6)
+  // 내 차례가 먼저, 도는 일이 뒤
+  await expect(list.locator('[data-live]').first()).toHaveAttribute('data-live', 'approval')
+  await expect(list.locator('[data-live]').last()).toHaveAttribute('data-live', 'working')
   await expect(list.getByRole('button').filter({ has: page.locator('[data-live="working"]') }).first()).toContainText(/Scheduled job|Collection|Run/)
   await list.locator('[data-live="approval"]').click()
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1001/)
@@ -42,6 +42,8 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await expect(card).toHaveCount(0)
   await claude.getByRole('button').first().hover()
   await expect(card).toBeVisible()
+  // 다른 아이콘 단추처럼 이름표(툴팁)도 뜬다
+  await expect(page.getByRole('tooltip')).toHaveText('Claude Code usage 93%')
   await expect(card).toContainText('Claude Code')
   await expect(card).toContainText('Primary account alex@acme.example')
   await expect(card.getByRole('progressbar')).toHaveCount(3)
@@ -54,6 +56,8 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await card.getByText('Opus weekly').hover()
   await page.waitForTimeout(300)
   await expect(card).toBeVisible()
+  // 고리를 벗어나면 이름표는 바로 닫힌다 (옆 단추를 가리지 않는다)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
   await page.mouse.move(300, 500)
   await expect(card).toHaveCount(0)
 })
@@ -82,7 +86,7 @@ test('an update waiting for a restart sits right of the bell and restarts into t
   expect(box.x).toBeGreaterThanOrEqual(bell.x + bell.width)
   await pill.click()
   const card = page.getByTestId('update-card')
-  await expect(card).toContainText('tting-os 0.1.50 is installed. Restart to start using it.')
+  await expect(card).toContainText('tting-task-manager 0.1.50 is ready. Restart to start using it.')
   await expect(card).toContainText('Current version 0.1.49')
   await expect(card.getByTestId('update-interrupts')).toHaveText(/^\d+ tasks? in progress will be interrupted\.$/)
   await card.getByTestId('update-restart').click()
@@ -95,14 +99,14 @@ test('a download shows its percent, and a failed one is retried from the card', 
   await expect(pill).toHaveText('Update 42%')
   await pill.click()
   const card = page.getByTestId('update-card')
-  await expect(card).toContainText('Downloading tting-os 0.1.50…')
+  await expect(card).toContainText('Downloading tting-task-manager 0.1.50…')
   await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42')
   await expect(card.getByTestId('update-restart')).toHaveCount(0)
 
   await page.goto(`${APP}/?update=failed#/today`)
   await expect(pill).toHaveAttribute('data-update', 'failed')
   await pill.click()
-  await expect(card).toContainText("Couldn't download tting-os 0.1.50.")
+  await expect(card).toContainText("Couldn't download tting-task-manager 0.1.50.")
   await expect(card).toContainText('connection reset')
   await card.getByTestId('update-retry').click()
   await expect(pill).toHaveAttribute('data-update', 'ready')

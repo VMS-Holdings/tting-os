@@ -3,16 +3,17 @@
 //! 이 기기에서 이 사용자로 도는 프로세스는 풀 수 있다(키체인처럼 앱별로 막지는 않는다).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, Salt};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 use zeroize::Zeroizing;
 
 use crate::vault::{Backend, unavailable};
 
-const INFO: &[u8] = b"tting-os secrets v1";
+/// 암호 키를 만드는 재료. 바꾸면 이미 있는 파일을 풀지 못한다.
+const INFO: &[u8] = b"tting-task-manager secrets v1";
 const SALT_LEN: usize = 16;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -31,13 +32,17 @@ pub(crate) struct FileBackend {
 
 type Accounts = BTreeMap<String, String>;
 
+fn vault_file(data: &Path, service: &str) -> PathBuf {
+    data.join(format!("{service}.vault"))
+}
+
 impl FileBackend {
     pub(crate) fn for_service(service: &str) -> AppResult<Self> {
-        let home = tting_os_platform::home_dir();
-        let device = tting_os_platform::device_id()
+        let home = tting_task_manager_platform::home_dir();
+        let device = tting_task_manager_platform::device_id()
             .ok_or_else(|| unavailable("no device id to derive the secrets file key"))?;
         Ok(Self {
-            path: home.join("data").join(format!("{service}.vault")),
+            path: vault_file(&home.join("data"), service),
             device: Zeroizing::new(format!("{device}\0{}", home.display())),
         })
     }
@@ -131,7 +136,7 @@ impl FileBackend {
         std::fs::create_dir_all(dir).map_err(unavailable)?;
         let tmp = self.path.with_extension("vault.tmp");
         std::fs::write(&tmp, "").map_err(unavailable)?;
-        tting_os_platform::set_private_permissions(&tmp)?;
+        tting_task_manager_platform::set_private_permissions(&tmp)?;
         std::fs::write(&tmp, text).map_err(unavailable)?;
         std::fs::rename(&tmp, &self.path).map_err(unavailable)
     }
@@ -161,7 +166,7 @@ mod tests {
 
     fn backend(dir: &std::path::Path, device: &str) -> FileBackend {
         FileBackend {
-            path: dir.join("ai.tting.os.vault"),
+            path: dir.join("ai.tting.task-manager.vault"),
             device: Zeroizing::new(device.to_string()),
         }
     }
@@ -183,6 +188,36 @@ mod tests {
         );
         b.delete("vault").unwrap();
         assert!(b.read("vault").unwrap().is_none());
+    }
+
+    /// 이미 쓴 파일이 계속 풀리도록 키 재료를 여기서 따로 적어 잠가 본다.
+    #[test]
+    fn the_key_material_stays_fixed() {
+        let (device, salt, nonce) = ("dev-1", [7u8; SALT_LEN], [9u8; NONCE_LEN]);
+        let label: &[u8] = b"tting-task-manager secrets v1";
+        let prk = Salt::new(HKDF_SHA256, &salt).extract(device.as_bytes());
+        let info = [label];
+        let okm = prk.expand(&info, &CHACHA20_POLY1305).unwrap();
+        let key = LessSafeKey::new(UnboundKey::from(okm));
+        let mut data = br#"{"vault":"{}"}"#.to_vec();
+        key.seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce),
+            Aad::from(label),
+            &mut data,
+        )
+        .unwrap();
+        let text = serde_json::to_string(&Sealed {
+            v: 1,
+            salt: hex::encode(salt),
+            nonce: hex::encode(nonce),
+            data: hex::encode(&data),
+        })
+        .unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let b = backend(dir.path(), device);
+        std::fs::write(&b.path, text).unwrap();
+        assert_eq!(b.read("vault").unwrap().as_deref(), Some("{}"));
     }
 
     #[test]

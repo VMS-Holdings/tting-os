@@ -6,13 +6,13 @@ use std::time::Duration;
 use chrono::{NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::text::{clip, clip_line};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::str_arg;
-use tting_os_model::ModelCall;
-use tting_os_store::items::{self, Item, NewAsk};
-use tting_os_store::{ops, query};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::str_arg;
+use tting_task_manager_model::ModelCall;
+use tting_task_manager_store::items::{self, Item, NewAsk};
+use tting_task_manager_store::{ops, query};
 
 use crate::env::EnrichEnv;
 use crate::schema;
@@ -85,7 +85,7 @@ async fn batched(
     }
     let system = env.system(skill)?;
     let sizes: Vec<usize> = inputs.iter().map(|v| v.to_string().len()).collect();
-    let chunks = tting_os_model::split_batches(&sizes, env.config.batch(batch));
+    let chunks = tting_task_manager_model::split_batches(&sizes, env.config.batch(batch));
     let mut out = Vec::new();
     for ch in chunks {
         let local: Vec<Value> = ch
@@ -121,7 +121,7 @@ fn roster_ctx(env: &EnrichEnv) -> Value {
     json!({
         "me": env.config.me().map(|p| p.handle.clone()),
         "people": env.config.people.iter().map(|p| json!({"handle": p.handle, "name": p.name})).collect::<Vec<_>>(),
-        "today": tting_os_base::time::today_kst().to_string(),
+        "today": tting_task_manager_base::time::today_kst().to_string(),
     })
 }
 
@@ -169,7 +169,7 @@ pub async fn e1_summary(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> A
         let raw = str_arg(&r, "summary")
             .or(it.title.as_deref())
             .unwrap_or(it.kind.as_str());
-        let summary = clip_line(&tting_os_scrub::scrub(raw), 200);
+        let summary = clip_line(&tting_task_manager_scrub::scrub(raw), 200);
         items::merge_meta(
             &env.store,
             &it.id,
@@ -212,7 +212,7 @@ async fn save_ask_from(
         NewAsk {
             origin_item_id: it.id.clone(),
             thread_key: query::thread_key_of(it),
-            title: tting_os_scrub::scrub(&title),
+            title: tting_task_manager_scrub::scrub(&title),
             body: it.url.clone(),
             requester,
             assignee: Some(assignee),
@@ -257,7 +257,7 @@ pub async fn e3_digest(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> Ap
         items::merge_meta(
             &env.store,
             &docs[gi].id,
-            &json!({"digest": tting_os_scrub::scrub_value(&d), "digest_at": Utc::now()}),
+            &json!({"digest": tting_task_manager_scrub::scrub_value(&d), "digest_at": Utc::now()}),
         )
         .await?;
         rep.bump("digests", 1);
@@ -321,10 +321,10 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
             .unwrap_or_default()
         {
             let args = json!({
-                "text": tting_os_scrub::scrub(str_arg(&f, "text").unwrap_or("")),
+                "text": tting_task_manager_scrub::scrub(str_arg(&f, "text").unwrap_or("")),
                 "kind": str_arg(&f, "kind").unwrap_or("fact"),
                 "subject": str_arg(&f, "subject"),
-                "quote": tting_os_scrub::scrub(str_arg(&f, "quote").unwrap_or("")),
+                "quote": tting_task_manager_scrub::scrub(str_arg(&f, "quote").unwrap_or("")),
                 "source_url": it.url,
                 "source_ref": format!("memory:{}", it.id),
                 "vault": vault_of(it.account.as_deref()),
@@ -337,7 +337,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
                 Err(AppError::Unavailable(e)) => {
                     rep.note = Some(format!(
                         "앱 서버 없음 — 건너뜀: {}",
-                        tting_os_scrub::scrubbed_line(&e.text, 120)
+                        tting_task_manager_scrub::scrubbed_line(&e.text, 120)
                     ));
                     return Ok(());
                 }
@@ -517,7 +517,7 @@ async fn write_digest(
     let system = env.system("day-digest")?;
     let sizes: Vec<usize> = inputs.iter().map(|v| v.to_string().len()).collect();
     let mut lines = Vec::new();
-    for ch in tting_os_model::split_batches(&sizes, env.config.batch("digest")) {
+    for ch in tting_task_manager_model::split_batches(&sizes, env.config.batch("digest")) {
         let local: Vec<Value> = ch
             .indices
             .iter()
@@ -560,7 +560,7 @@ async fn write_digest(
             lines.push(
                 format!(
                     "- {} {}",
-                    tting_os_scrub::scrub(str_arg(&l, "text").unwrap_or("")),
+                    tting_task_manager_scrub::scrub(str_arg(&l, "text").unwrap_or("")),
                     refs.join(" ")
                 )
                 .trim_end()
@@ -702,7 +702,7 @@ pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppRe
         }
         rep.bump("claims", claims.len() as i64);
         rep.bump("grounded", kept.len() as i64);
-        let patch = json!({"summary": tting_os_scrub::scrub(str_arg(&v, "summary").unwrap_or("")), "claims": tting_os_scrub::scrub_value(&json!(kept)), "grounded_at": Utc::now(), "summary_hash": hash});
+        let patch = json!({"summary": tting_task_manager_scrub::scrub(str_arg(&v, "summary").unwrap_or("")), "claims": tting_task_manager_scrub::scrub_value(&json!(kept)), "grounded_at": Utc::now(), "summary_hash": hash});
         items::merge_meta(&env.store, &t.id, &patch).await?;
         rep.bump("topics", 1);
     }
@@ -728,7 +728,7 @@ pub async fn run_stage(env: &EnrichEnv, stage: &str) -> AppResult<StageReport> {
         "knowledge" => e4_knowledge(env, &mut rep, 100).await,
         "late" => late_mentions(env, &mut rep, 50).await,
         "threads" => rejudge_threads(env, &mut rep, 50).await,
-        "day" => day_digest(env, &mut rep, tting_os_base::time::today_kst()).await,
+        "day" => day_digest(env, &mut rep, tting_task_manager_base::time::today_kst()).await,
         "topics" => topics(env, &mut rep, 30).await,
         "layers" => crate::layers::layers(env, &mut rep).await,
         _ => Ok(()),
@@ -739,7 +739,7 @@ pub async fn run_stage(env: &EnrichEnv, stage: &str) -> AppResult<StageReport> {
         } else {
             "error".into()
         };
-        rep.note = Some(tting_os_scrub::scrubbed_line(&e.to_string(), 300));
+        rep.note = Some(tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300));
     }
     let note = match (&rep.note, rep.counts.is_empty()) {
         (Some(n), _) => Some(format!("{n} {}", json!(rep.counts))),

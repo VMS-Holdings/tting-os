@@ -1,10 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use tting_os_db::rusqlite::params;
-use tting_os_db::{DbFile, Ms, Op, Store, db_err, outbox};
-use tting_os_index::fake::FakeEmbed;
-use tting_os_index::{
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{DbFile, Ms, Op, Store, db_err, outbox};
+use tting_task_manager_index::fake::FakeEmbed;
+use tting_task_manager_index::{
     Bucket, Embed, Filters, IndexSet, Indexer, Layer, OutboxSource, SqliteSource, trim_acked,
 };
 
@@ -113,7 +113,7 @@ async fn app_and_memory_outbox_reach_the_index() {
     );
     assert_eq!(idx.vectors.len(), 1);
 
-    // app 은 색인기가 바로 지우고, memory 는 읽기 전용이라 memory-server 가 manifest 번호로 지운다.
+    // app 은 색인기가 바로 지우고, memory 는 읽기 전용으로 열어 memory 쪽 정리 작업이 manifest 번호로 지운다.
     assert_eq!(outbox_len(&app_db).await, 0);
     assert_eq!(outbox_len(&mem_db).await, 2);
     assert_eq!(trim_acked(&mem_db, &data.join("index")).await.unwrap(), 2);

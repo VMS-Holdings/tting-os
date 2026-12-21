@@ -1,5 +1,5 @@
 // 페이지 하나: 큰 제목 + 마크다운 쓰기 / 미리보기, 그림 붙여넣기 · 끌어 놓기, 자동 저장, 「할 일로」와 이 페이지에서 만든 할 일
-import { Banner, Button, EmptyState, ErrorLine, IconButton, Markdown, PaneHead, Popover, PopoverContent, PopoverTrigger, RichInput, type RichInputHandle, ScrollArea, Segmented, SkeletonList, toast } from '@tting-os/ui'
+import { Banner, Button, EmptyState, ErrorLine, IconButton, Markdown, PaneHead, Popover, PopoverContent, PopoverTrigger, RichInput, type RichInputHandle, ScrollArea, Segmented, SkeletonList, toast } from '@tting-task-manager/ui'
 import { ChevronRight, History, ImagePlus, ListChecks, ListPlus } from 'lucide-react'
 import * as React from 'react'
 import { call, CallError, errorText, openUrl } from '../../api'

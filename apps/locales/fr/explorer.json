@@ -67,7 +67,7 @@
   "source_folder": "Dossier de cet ordinateur",
   "source_empty": "Projet vide",
   "project_url": "Adresse git",
-  "project_url_hint": "Il est téléchargé avec la connexion git de cet ordinateur. tting-os ne garde aucun mot de passe git.",
+  "project_url_hint": "Il est téléchargé avec la connexion git de cet ordinateur. tting-task-manager ne garde aucun mot de passe git.",
   "project_branch": "Branche (facultatif)",
   "project_path": "Dossier",
   "project_pick": "Choisir un dossier",

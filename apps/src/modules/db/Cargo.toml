@@ -1,12 +1,12 @@
 [package]
-name = "tting-os-db"
+name = "tting-task-manager-db"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-config.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-config.workspace = true
 rusqlite.workspace = true
 chrono.workspace = true
 serde.workspace = true
@@ -16,4 +16,4 @@ tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tting-os-base.workspace = true
+tting-task-manager-base.workspace = true

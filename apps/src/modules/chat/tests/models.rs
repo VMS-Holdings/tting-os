@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use tting_os_base::{AppError, AppResult};
-use tting_os_chat::testing::read_catalog;
-use tting_os_chat::{Accounts, Home, Out, Runner};
-use tting_os_model::catalog::Catalog;
-use tting_os_secrets::MemoryStore;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_chat::testing::read_catalog;
+use tting_task_manager_chat::{Accounts, Home, Out, Runner};
+use tting_task_manager_model::catalog::Catalog;
+use tting_task_manager_secrets::MemoryStore;
 
 const CLAUDE: &str = "{\"type\":\"system\"}\n{\"type\":\"control_response\",\"response\":{\"response\":{\"models\":[{\"value\":\"default\",\"resolvedModel\":\"claude-opus-5-5\"},{\"value\":\"opus\",\"resolvedModel\":\"claude-opus-5-5\"},{\"value\":\"haiku\",\"resolvedModel\":\"claude-haiku-5-5\"}]}}}\n";
 

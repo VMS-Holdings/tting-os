@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import WINDOW from '../../../../../plugins/window/plugin.json'
-import { ACTION_SCOPES, eventScope, frameSrc, isShellKey, mergeEntries, openMethods, SCOPE_METHODS, slotTabs } from './model'
+import { ACTION_SCOPES, type Entry, eventScope, frameSrc, installState, isShellKey, mergeEntries, openMethods, SCOPE_METHODS, slotTabs } from './model'
 
 describe('plugins', () => {
   it('builds the per-plugin origin for each OS', () => {
     const f = { id: 'hello', entry: 'index.html', version: '0.1.1' }
-    expect(frameSrc(f, 'macos-arm64')).toBe('tting-os-plugin://hello/index.html?v=0.1.1')
-    expect(frameSrc(f, 'windows-x64')).toBe('http://tting-os-plugin.localhost/hello/index.html?v=0.1.1')
+    expect(frameSrc(f, 'macos-arm64')).toBe('tting-task-manager-plugin://hello/index.html?v=0.1.1')
+    expect(frameSrc(f, 'windows-x64')).toBe('http://tting-task-manager-plugin.hello.localhost/index.html?v=0.1.1')
+    const origins = ['hello', 'customer_service'].map((id) => new URL(frameSrc({ ...f, id }, 'windows-x64')).origin)
+    expect(origins).toEqual(['http://tting-task-manager-plugin.hello.localhost', 'http://tting-task-manager-plugin.customer_service.localhost'])
     expect(frameSrc({ ...f, entry: 'views/folder.html' }, 'macos-arm64', true)).toBe('/__plugin-ui/hello/views/folder.html?v=0.1.1')
     expect(frameSrc({ ...f, id: 'window', builtin: true }, 'windows-x64')).toBe('/plugin-ui/window/index.html?v=0.1.1')
   })
@@ -31,6 +33,8 @@ describe('plugins', () => {
     expect(isShellKey({ key: '2' })).toBe(true)
     expect(isShellKey({ key: 'z' })).toBe(true)
     expect(isShellKey({ key: 'c', metaKey: true })).toBe(false)
+    for (const key of ['=', '+', '-', '0']) expect(isShellKey({ key, metaKey: true })).toBe(true)
+    expect(isShellKey({ key: '-' })).toBe(false)
     expect(isShellKey({ key: 'a' })).toBe(false)
     expect(isShellKey({ key: '2', altKey: true })).toBe(false)
   })
@@ -42,6 +46,15 @@ describe('plugins', () => {
     expect(eventScope('changed', 'people')).toBe('people:read')
     expect(eventScope('changed', 'accounts')).toBe('today:read')
     expect(eventScope('changed', 'vaults')).toBeNull()
+  })
+
+  it('shows the install button as in progress only for the plugin being installed', () => {
+    const entry = (id: string, available: boolean) => ({ id, name: id, description: '', category: 'other', catalog: { available } }) as unknown as Entry
+    expect(installState(entry('hello', true), null)).toBe('ready')
+    expect(installState(entry('hello', true), 'hello')).toBe('installing')
+    expect(installState(entry('hello', true), 'daily_article')).toBe('ready')
+    expect(installState(entry('hello', false), null)).toBe('unavailable')
+    expect(installState({ id: 'local', name: 'local', description: '', category: 'other' }, null)).toBe('unavailable')
   })
 
   it('merges catalog and installed plugins', () => {

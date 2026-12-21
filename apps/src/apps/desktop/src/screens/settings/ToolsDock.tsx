@@ -17,14 +17,14 @@ import {
   TabsTrigger,
   toast,
   Tooltip,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ChevronDown, ChevronUp, Play, ScrollText, Square, SquareTerminal, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { hhmm, useT } from '../../i18n'
+import { TerminalPane } from '../../parts/terminal-pane'
 import { blankIn, isCli, isDangerous, parseCommand } from '../../shell/cli'
 import { clearLog, isRunning, type LogRun, runInLog, stopLog, useLog, useLogRunning } from '../../shell/console-log'
-import { closeTerminal, focusTerminal, mountTerminal, reopenTerminal, runInTerminal, themeTerminal, useTerminal } from '../../shell/terminal'
-import { useTheme } from '../../shell/theme'
+import { closeTerminal, focusTerminal, reopenTerminal, runInTerminal, useTerminal } from '../../shell/terminal'
 
 type Tab = 'log' | 'term'
 const LIST_MIN = 160
@@ -32,13 +32,13 @@ const DOCK_HEIGHT = 300
 const DOCK_MIN = 160
 /** 접었을 때 남는 머리 (PaneHead 높이) */
 const DOCK_HEAD = 40
-const COMMAND_EXAMPLE = 'tting-os health'
+const COMMAND_EXAMPLE = 'tting-task-manager health'
 
 /** 화면을 옮겼다 돌아와도 보던 탭을 연다 */
 let lastTab: Tab = 'log'
 
 const RunContext = React.createContext<(cmd: string) => void>(() => {})
-/** 명령 모음의 「실행」: `tting-os` 는 콘솔 로그에서, 다른 프로그램은 터미널에서 돌린다. 적어 둔 비밀은 넘기지 않는다 */
+/** 명령 모음의 「실행」: `tting-task-manager` 는 콘솔 로그에서, 다른 프로그램은 터미널에서 돌린다. 적어 둔 비밀은 넘기지 않는다 */
 export const useRunCommand = () => React.useContext(RunContext)
 
 export function ToolsDock({ children }: { children: React.ReactNode }) {
@@ -177,7 +177,7 @@ export function ToolsDock({ children }: { children: React.ReactNode }) {
               </div>
             </TabsContent>
             <TabsContent value="term" inert={collapsed} className="flex min-h-0 flex-1 flex-col">
-              <TerminalPane />
+              <TerminalPane className="min-h-0 flex-1 px-6 py-2" />
             </TabsContent>
           </Tabs>
         </SplitPanel>
@@ -264,21 +264,5 @@ function TerminalActions() {
     <IconButton label={t('tools.terminal_close')} data-testid="term-close" disabled={phase !== 'running'} onClick={closeTerminal}>
       <Square />
     </IconButton>
-  )
-}
-
-function TerminalPane() {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const { theme } = useTheme()
-  React.useEffect(() => mountTerminal(ref.current!), [])
-  React.useEffect(themeTerminal, [theme])
-  return (
-    <div
-      ref={ref}
-      data-testid="terminal"
-      className="min-h-0 flex-1 overflow-hidden px-6 py-2"
-      // Esc · Ctrl+K 는 셸의 프로그램이 쓴다. 앱 단축키는 ⌘ 로만 받는다
-      onKeyDown={(e) => !e.metaKey && e.stopPropagation()}
-    />
   )
 }

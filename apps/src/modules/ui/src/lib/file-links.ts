@@ -42,7 +42,7 @@ function withSuffix(raw: string): FileRef {
 function pathLike(p: string): boolean {
   if (NOT_PATH.test(p) || /\s$/.test(p) || /^\s/.test(p)) return false
   const tilde = p.startsWith('~/')
-  if (!tilde && !p.startsWith('/')) return false
+  if (!tilde && (!p.startsWith('/') || p.startsWith('//'))) return false
   const segs = p.slice(tilde ? 2 : 1).split('/').filter(Boolean)
   if (segs.length === 0) return false
   if (tilde) return true

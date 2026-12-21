@@ -1,5 +1,5 @@
 // 스킬 화면이 같이 쓰는 작은 부품: 에이전트 · 출처 · 만듦새 배지, 값 한 쌍, 숫자 칸, 30일 막대, 토큰 내역, 목록 틀.
-import { Badge, Banner, Button, Dot, ScrollArea, Tooltip, cn, type Tone } from '@tting-os/ui'
+import { Badge, Banner, Button, Dot, ScrollArea, Tooltip, cn, type Tone } from '@tting-task-manager/ui'
 import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react'
 import type * as React from 'react'
 import type { AgentProvider, HubDay, HubSkill, HubTokens } from '../../api-types'

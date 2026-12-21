@@ -7,6 +7,7 @@ mod decide;
 pub mod finish;
 pub mod folders;
 mod item;
+mod layouts;
 pub mod links;
 mod memos;
 pub mod merges;
@@ -23,14 +24,15 @@ pub mod transfer;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::refs::parse_ref;
-use tting_os_base::time::{parse_day, today_kst};
-use tting_os_mcp::ToolRegistry;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::time::{parse_day, today_kst};
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 use actions::*;
+pub use board::ScrumHeads;
 use tasks::ListFilter;
 
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
@@ -48,7 +50,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         today(&c, a.workspace).await
     });
     r.handle(&ctx, "app.tasks", |c, mut f: ListFilter| async move {
-        f.workspace = Some(workspace_or_default(&c, f.workspace.take()));
+        let ws = workspace_or_default(&c, f.workspace.take());
+        f.project = f.project.take().map(|p| project_ref(&c, &ws, p));
+        f.workspace = Some(ws);
         let pool = c.app_sqlite()?;
         let found = if f.requests == Some(true) {
             pool.read(move |c| board::requests(c, f.workspace.as_deref(), today_kst()))
@@ -61,6 +65,14 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.item", |c, a: RefArgs| async move {
         item::detail(&c, &parse_ref(&a.r)?).await
+    });
+    r.handle(&ctx, "app.layout", |c, a: RefArgs| async move {
+        let v = layouts::get(c.app_sqlite()?, parse_ref(&a.r)?).await?;
+        Ok(json!({"layout": v}))
+    });
+    r.handle(&ctx, "app.set_layout", |c, a: LayoutArgs| async move {
+        layouts::set(c.app_sqlite()?, parse_ref(&a.r)?, a.layout).await?;
+        Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "app.capture", |c, mut a: CaptureArgs| async move {
         let source = a
@@ -76,6 +88,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             a.patch.assignee = Some(assignee_handle(&c, &h)?);
         }
         let before = tasks::get(pool, &id).await?;
+        if let Some(p) = a.patch.project.take() {
+            a.patch.project = Some(project_ref(&c, &before.workspace, p));
+        }
         let it = tasks::update(pool, &id, &a.patch).await?;
         let fields = a.patch.fields();
         let moved = changes(&before, &it);
@@ -136,8 +151,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         let who = a.via.who();
         report_ref(&c, a, &who).await
     });
-    r.handle(&ctx, "app.memos", |c, _: NoArgs| async move {
-        memos::memos(c.app_sqlite()?).await
+    r.handle(&ctx, "app.memos", |c, a: MemosArgs| async move {
+        memos::memos(c.app_sqlite()?, only_workspace(a.workspace)).await
     });
     r.handle(&ctx, "app.notes", |c, a: NotesArgs| async move {
         notes::notes(
@@ -145,6 +160,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             &a.period,
             date(a.date.as_deref())?,
             today_kst(),
+            only_workspace(a.workspace),
         )
         .await
     });
@@ -152,7 +168,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         timeline(&c, a).await
     });
     r.handle(&ctx, "app.people", |c, _: NoArgs| async move {
-        people::people(c.app_sqlite()?, &c.config().people, today_kst()).await
+        let heads = scrum_heads(&c);
+        people::people(c.app_sqlite()?, &c.config().people, today_kst(), &heads).await
     });
     r.handle(
         &ctx,
@@ -172,7 +189,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "app.scrum", |c, a: ScrumArgs| async move {
         let me = c.config().me().map(|p| p.handle.clone());
         let ws = Some(workspace_or_default(&c, a.workspace));
-        let text = notes::scrum(c.app_sqlite()?, &a.kind, me.as_deref(), today_kst(), ws).await?;
+        let (db, heads) = (c.app_sqlite()?, scrum_heads(&c));
+        let text = notes::scrum(db, &a.kind, me.as_deref(), today_kst(), ws, &heads).await?;
         Ok(json!({"text": text}))
     });
     r.handle(&ctx, "app.scrum_save", |c, a: ScrumSaveArgs| async move {
@@ -216,8 +234,8 @@ pub async fn has_tasks(ctx: &Ctx) -> AppResult<bool> {
     ctx.app_sqlite()?.read(tasks::any).await
 }
 
-fn save_roster(c: &Ctx, ops: &[tting_os_config::EditOp]) -> AppResult<Value> {
-    tting_os_config::edit_config_file(&c.paths, None, ops)?;
+fn save_roster(c: &Ctx, ops: &[tting_task_manager_config::EditOp]) -> AppResult<Value> {
+    tting_task_manager_config::edit_config_file(&c.paths, None, ops)?;
     c.reload_config()?;
     c.events.changed("people");
     Ok(json!({"ok": true}))

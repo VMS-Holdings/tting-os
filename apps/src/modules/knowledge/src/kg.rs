@@ -6,12 +6,12 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::hash::embed_text_hash;
-use tting_os_db::rusqlite::{OptionalExtension, Transaction, params};
-use tting_os_db::{Ms, db_err};
-use tting_os_index::{Doc, GraphStore, Indexes};
-use tting_os_vault::{Export, ExportNode};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::hash::embed_text_hash;
+use tting_task_manager_db::rusqlite::{OptionalExtension, Transaction, params};
+use tting_task_manager_db::{Ms, db_err};
+use tting_task_manager_index::{Doc, GraphStore, Indexes};
+use tting_task_manager_vault::{Export, ExportNode};
 
 use crate::index::{Owl2VecInput, TierInput, compute_index_tier, owl2vec_text};
 use crate::nodes::{self, KNOWLEDGE_EDGE, KNOWLEDGE_NODE, KgNode};
@@ -35,7 +35,8 @@ pub struct SyncReport {
 }
 
 fn t(s: &Option<String>) -> Option<DateTime<Utc>> {
-    s.as_deref().and_then(tting_os_vault::okf::parse_time)
+    s.as_deref()
+        .and_then(tting_task_manager_vault::okf::parse_time)
 }
 
 fn vnodes(ex: &Export) -> Vec<VNode> {
@@ -124,7 +125,7 @@ pub(crate) fn concept_doc(n: &KgNode) -> Doc {
     Doc {
         id: n.key.clone(),
         kind: CONCEPT_DOC.into(),
-        bucket: tting_os_search::fetch::bucket_of_type(n.typ.as_deref()),
+        bucket: tting_task_manager_search::fetch::bucket_of_type(n.typ.as_deref()),
         title: n.title.clone().unwrap_or_default(),
         body,
         lang: None,

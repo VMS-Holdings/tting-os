@@ -2,9 +2,11 @@
 //! 무엇으로 말하나([`Transport`])와 열쇠를 어떻게 받나([`Auth`])를 따로 적는다.
 
 use serde::Serialize;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
-/// 열쇠를 얻은 방식. `MyApp` · `ApiKey` 는 앞선 버전에서 만든 연결에만 있다.
+use crate::slack;
+
+/// 열쇠를 얻은 방식. `ApiKey` 와 Slack 이 아닌 `MyApp` 은 앞선 버전에서 만든 연결에만 있다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
@@ -13,6 +15,7 @@ pub enum Method {
     Gh,
     AppPassword,
     SecretUrl,
+    LocalApp,
     MyApp,
     ApiKey,
 }
@@ -25,6 +28,7 @@ impl Method {
             Method::Gh => "gh",
             Method::AppPassword => "app_password",
             Method::SecretUrl => "secret_url",
+            Method::LocalApp => "local_app",
             Method::MyApp => "my_app",
             Method::ApiKey => "api_key",
         }
@@ -52,6 +56,8 @@ pub enum Transport {
     },
     /// 캘린더 주소 구독. 주소는 비밀이라 설정에 없다.
     Ics,
+    /// 이 컴퓨터에 깔린 앱
+    LocalApp,
 }
 
 impl Transport {
@@ -61,7 +67,10 @@ impl Transport {
             Transport::Imap { server }
             | Transport::Smtp { server }
             | Transport::CalDav { server } => server,
-            Transport::Mcp { .. } | Transport::Rest { .. } | Transport::Ics => None,
+            Transport::Mcp { .. }
+            | Transport::Rest { .. }
+            | Transport::Ics
+            | Transport::LocalApp => None,
         }
     }
 
@@ -110,6 +119,25 @@ pub struct Endpoint {
     pub caps: &'static [CapScopes],
 }
 
+/// Task MCP 로 쓸 수 있는 소스. 읽는 쪽은 collect 의 `work` 다.
+pub fn task_source(source: &str) -> bool {
+    matches!(
+        source,
+        "linear"
+            | "jira"
+            | "github"
+            | "notion"
+            | "figma"
+            | "trello"
+            | "slack"
+            | "kakaotalk"
+            | "teams"
+            | "imap"
+            | "gmail"
+            | "outlook"
+    )
+}
+
 pub fn scopes(caps: &'static [CapScopes], writes: bool) -> Vec<&'static str> {
     caps.iter()
         .filter(|(c, _)| c.writes() == writes)
@@ -152,6 +180,10 @@ pub enum Auth {
     AppPassword,
     /// 주소 자체가 비밀
     SecretUrl,
+    /// 비밀이 없다. 이 컴퓨터에 깔린 앱의 로그인과 OS 허락으로 읽는다
+    LocalApp,
+    /// 사용자가 그 서비스에 등록한 앱의 Client ID 로 여는 브라우저 로그인
+    OwnApp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -160,6 +192,7 @@ pub enum Kind {
     Tool,
     Mail,
     Calendar,
+    Messenger,
 }
 
 /// 안내 한 단계: 문구 키와 그 일을 하는 곳.
@@ -313,7 +346,7 @@ pub(crate) fn loopback(u: &url::Url) -> bool {
     matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
 }
 
-/// tting 은 CIMD 의 `client_id` 로 tting-os 의 로그인임을 알아본다. 이 컴퓨터에서 띄운 개발용 서버만 DCR 로도 로그인한다.
+/// tting 은 CIMD 의 `client_id` 로 tting-task-manager 의 로그인임을 알아본다. 이 컴퓨터에서 띄운 개발용 서버만 DCR 로도 로그인한다.
 pub(crate) fn dcr_allowed(provider: &str, url: &str) -> bool {
     provider != TTING || url::Url::parse(url).is_ok_and(|u| loopback(&u))
 }
@@ -325,6 +358,8 @@ pub const APP_PASSWORD: &str = "app_password";
 /// 메일과 비밀번호를 따로 받는 캘린더의 길.
 pub const CALENDAR: &str = "calendar";
 pub const SECRET_URL: &str = "secret_url";
+pub const LOCAL_APP: &str = "local_app";
+pub const OWN_APP: &str = "own_app";
 
 /// 보내기만 하는 계정의 소스. 수집하지 않는다.
 pub const SMTP: &str = "smtp";
@@ -554,17 +589,25 @@ pub static PROVIDERS: &[Provider] = &[
             &[],
         )],
     },
-    // 아래 셋은 등록된 앱만 브라우저 로그인을 받는다(2026-12-17 실측).
-    // https://docs.slack.dev/ai/slack-mcp-server https://developers.figma.com/docs/figma-mcp-server
     Provider {
-        id: "slack",
+        id: slack::PROVIDER,
         name_key: "server.provider.slack",
-        setups: &[browser(
-            &whoami(&[("slack_read_user_profile", "{}")]),
-            &[mcp("slack", "https://mcp.slack.com/mcp", READ_WRITE)],
-        )
-        .closed()],
+        setups: &[Setup::new(
+            OWN_APP,
+            Kind::Messenger,
+            Auth::OwnApp,
+            &[Endpoint {
+                source: Some(slack::PROVIDER),
+                transport: Transport::Rest {
+                    url: "https://slack.com/api",
+                },
+                caps: &[(Cap::Read, slack::READ), (Cap::Write, slack::WRITE)],
+            }],
+            &[],
+        )],
     },
+    // 아래 둘은 등록된 앱만 브라우저 로그인을 받는다(2026-12-17 실측).
+    // https://developers.figma.com/docs/figma-mcp-server
     Provider {
         id: "figma",
         name_key: "server.provider.figma",
@@ -619,10 +662,13 @@ pub static PROVIDERS: &[Provider] = &[
             )
             .named("server.provider.gmail")
             .domains(&["gmail.com", "googlemail.com"]),
-            calendar_address(&[step(
-                "settings.connections.step.google_ics",
-                Some("https://calendar.google.com/calendar/u/0/r/settings"),
-            )])
+            calendar_address(&[
+                step(
+                    "settings.connections.step.google_ics_open",
+                    Some("https://calendar.google.com/calendar/u/0/r/settings"),
+                ),
+                step("settings.connections.step.google_ics", None),
+            ])
             .named("server.provider.google_calendar"),
             browser(
                 &whoami(&[]),
@@ -906,6 +952,36 @@ pub static PROVIDERS: &[Provider] = &[
             Some("https://outlook.live.com/calendar/0/options/calendar/SharedCalendars"),
         )])],
     },
+    Provider {
+        id: tting_task_manager_kakaotalk::SOURCE,
+        name_key: "server.provider.kakaotalk",
+        setups: &[Setup::new(
+            LOCAL_APP,
+            Kind::Messenger,
+            Auth::LocalApp,
+            &[Endpoint {
+                source: Some(tting_task_manager_kakaotalk::SOURCE),
+                transport: Transport::LocalApp,
+                caps: READ_WRITE,
+            }],
+            &[],
+        )],
+    },
+    Provider {
+        id: tting_task_manager_teams::SOURCE,
+        name_key: "server.provider.teams",
+        setups: &[Setup::new(
+            LOCAL_APP,
+            Kind::Messenger,
+            Auth::LocalApp,
+            &[Endpoint {
+                source: Some(tting_task_manager_teams::SOURCE),
+                transport: Transport::LocalApp,
+                caps: READ_WRITE,
+            }],
+            &[],
+        )],
+    },
 ];
 
 pub fn provider(id: &str) -> AppResult<&'static Provider> {
@@ -992,7 +1068,9 @@ mod tests {
             assert!(provider(id).unwrap().setup(Some(API_KEY)).is_err(), "{id}");
         }
         assert!(matches!(open("github").unwrap().auth, Auth::Gh(_)));
-        for id in ["slack", "figma", "microsoft", "google"] {
+        let slack = provider("slack").unwrap().setup(None).unwrap();
+        assert!(matches!(slack.auth, Auth::OwnApp));
+        for id in ["figma", "microsoft", "google"] {
             assert_eq!(
                 open(id).unwrap_err().key(),
                 Some("server.error.browser_login_unsupported"),
@@ -1016,11 +1094,12 @@ mod tests {
             }
             assert!(!s.asks_server() && !s.asks_send_server(), "{id}");
             assert!(
-                tting_os_mail::server(read.unwrap()).is_ok_and(|s| s.tls && s.port == 993),
+                tting_task_manager_mail::server(read.unwrap())
+                    .is_ok_and(|s| s.tls && s.port == 993),
                 "{id}"
             );
             assert!(
-                tting_os_mail::smtp::server(send.unwrap())
+                tting_task_manager_mail::smtp::server(send.unwrap())
                     .is_ok_and(|s| s.tls && matches!(s.port, 465 | 587)),
                 "{id}"
             );

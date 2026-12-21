@@ -3,13 +3,13 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use tting_os_accounts::migrate;
-use tting_os_accounts::oauth::{TokenBundle, random_token};
-use tting_os_accounts::store::{self, Owner};
-use tting_os_config::Paths;
-use tting_os_runtime::Ctx;
-use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
-use tting_os_testkit::oauth::{Shape, start};
+use tting_task_manager_accounts::migrate;
+use tting_task_manager_accounts::oauth::{TokenBundle, random_token};
+use tting_task_manager_accounts::store::{self, Owner};
+use tting_task_manager_config::Paths;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
+use tting_task_manager_testkit::oauth::{Shape, start};
 
 struct Old {
     _tmp: tempfile::TempDir,
@@ -48,7 +48,7 @@ impl Old {
     }
 
     fn ctx(&self) -> Arc<Ctx> {
-        let cfg = tting_os_config::load(&self.paths).unwrap();
+        let cfg = tting_task_manager_config::load(&self.paths).unwrap();
         Ctx::build(
             self.paths.clone(),
             cfg,
@@ -72,7 +72,7 @@ fn bundle(resource: &str, token_endpoint: &str, expires_at: &str, scope: &str) -
         refresh_token: Some(format!("rt{}", random_token())),
         expires_at: Some(expires_at.into()),
         token_endpoint: token_endpoint.into(),
-        client_id: "https://os.tting.ai/oauth/client.json".into(),
+        client_id: "https://task-manager.tting.ai/oauth/client.json".into(),
         resource: resource.into(),
         scope: scope.into(),
         method: "cimd".into(),
@@ -141,7 +141,7 @@ async fn installed_oauth_accounts_keep_working_without_signing_in() {
     old.put("accounts/tting/oauth", &linear.to_json()).await;
 
     let ctx = old.ctx();
-    tting_os_accounts::boot(&ctx).await;
+    tting_task_manager_accounts::boot(&ctx).await;
     assert_eq!(
         old.keys().await,
         [
@@ -160,7 +160,7 @@ async fn installed_oauth_accounts_keep_working_without_signing_in() {
         "토큰 묶음이 글자 하나 바뀌지 않는다"
     );
 
-    let list = tting_os_accounts::rpc(ctx.clone())
+    let list = tting_task_manager_accounts::rpc(ctx.clone())
         .call("accounts.list", json!({}))
         .await
         .unwrap();
@@ -182,12 +182,15 @@ async fn installed_oauth_accounts_keep_working_without_signing_in() {
     assert_eq!(items[1]["accounts"][0]["write"], true);
 
     // 수집기가 쓰는 길로 토큰을 받는다. 만료된 Notion 은 옮긴 갱신 토큰으로 갱신된다.
-    let got =
-        tting_os_accounts::access_token(&ctx, "default_linear", Some("https://mcp.linear.app/mcp"))
-            .await
-            .unwrap();
+    let got = tting_task_manager_accounts::access_token(
+        &ctx,
+        "default_linear",
+        Some("https://mcp.linear.app/mcp"),
+    )
+    .await
+    .unwrap();
     assert_eq!(got, linear.access_token);
-    let renewed = tting_os_accounts::access_token(&ctx, "default_notion", None)
+    let renewed = tting_task_manager_accounts::access_token(&ctx, "default_notion", None)
         .await
         .unwrap();
     assert_ne!(renewed, notion.access_token);
@@ -242,7 +245,7 @@ async fn shared_logins_become_one_connection() {
             "connections/w_imap/password"
         ]
     );
-    let cfg = tting_os_config::load(&old.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&old.paths).unwrap();
     assert_eq!(cfg.accounts_of("w_imap"), ["w_caldav", "w_imap"]);
     assert_eq!(
         cfg.connections["w_imap"].setup.as_deref(),
@@ -283,7 +286,7 @@ async fn interrupted_moves_finish_next_time() {
     old.put("accounts/w_linear/oauth", "left over").await;
     assert!(old.run().await.is_empty());
     assert_eq!(old.keys().await, ["connections/w_linear/oauth"]);
-    let cfg = tting_os_config::load(&old.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&old.paths).unwrap();
     let kept = store::load_bundle(old.secrets.as_ref(), &Owner::of(&cfg, "w_linear"))
         .await
         .unwrap()
@@ -297,8 +300,8 @@ async fn older_mail_connections_gain_a_sending_account() {
         "connections:\n  naver: {name: 개인, provider: naver, setup: app_password, username: jin}\naccounts:\n  work_imap: {source: imap, connection: naver, vault: work, server: 'imap.naver.com:993'}\n  work_caldav: {source: caldav, connection: naver, vault: work, server: 'https://caldav.calendar.naver.com'}\n",
     );
     for _ in 0..2 {
-        tting_os_accounts::boot(&old.ctx()).await;
-        let cfg = tting_os_config::load(&old.paths).unwrap();
+        tting_task_manager_accounts::boot(&old.ctx()).await;
+        let cfg = tting_task_manager_config::load(&old.paths).unwrap();
         assert_eq!(
             cfg.accounts_of("naver"),
             ["work_caldav", "work_imap", "work_smtp"]
@@ -325,8 +328,8 @@ async fn connections_of_the_same_account_are_merged_at_boot() {
         old.put(&format!("connections/{k}/oauth"), "{}").await;
     }
     for _ in 0..2 {
-        tting_os_accounts::boot(&old.ctx()).await;
-        let cfg = tting_os_config::load(&old.paths).unwrap();
+        tting_task_manager_accounts::boot(&old.ctx()).await;
+        let cfg = tting_task_manager_config::load(&old.paths).unwrap();
         assert_eq!(
             cfg.connections.keys().collect::<Vec<_>>(),
             ["notion_2", "notion_3"],

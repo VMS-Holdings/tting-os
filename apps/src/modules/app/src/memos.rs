@@ -1,27 +1,28 @@
 //! Memo 화면 — 맥락 없는 메모(인박스) · 할 일에 달린 메모.
 
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_db::rusqlite::Connection;
-use tting_os_db::{Json, Store, all};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Json, Store, all};
 
 use crate::tasks::{ITEM_COLUMNS, Item};
 
 pub(crate) const MEMO_LIMIT: i64 = 500;
 
 /// `{ inbox, with_context }`. with_context 항목엔 `task: {ref, title}` 를 붙인다.
-pub(crate) async fn memos(db: &Store) -> AppResult<Value> {
-    db.read(memos_in).await
+pub(crate) async fn memos(db: &Store, workspace: Option<String>) -> AppResult<Value> {
+    db.read(move |c| memos_in(c, workspace.as_deref())).await
 }
 
-fn memos_in(c: &Connection) -> AppResult<Value> {
+fn memos_in(c: &Connection, workspace: Option<&str>) -> AppResult<Value> {
     let notes = all(
         c,
         &format!(
             "SELECT {ITEM_COLUMNS} FROM items WHERE kind = 'note' AND invalid_at IS NULL
+               AND (?2 IS NULL OR workspace = ?2)
              ORDER BY created_at DESC NULLS LAST, seq DESC LIMIT ?1"
         ),
-        [MEMO_LIMIT],
+        params![MEMO_LIMIT, workspace],
         Item::from_row,
     )?;
     let ids: Vec<String> = notes.iter().filter_map(context_of).collect();
@@ -45,7 +46,7 @@ fn memos_in(c: &Connection) -> AppResult<Value> {
                 if let Value::Object(m) = &mut v {
                     m.insert(
                         "task".into(),
-                        json!({"ref": tting_os_base::refs::to_ref(&tid), "title": title}),
+                        json!({"ref": tting_task_manager_base::refs::to_ref(&tid), "title": title}),
                     );
                 }
                 with_context.push(v);

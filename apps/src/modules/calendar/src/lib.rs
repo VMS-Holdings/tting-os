@@ -13,16 +13,16 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_accounts::client::Tokens;
-use tting_os_accounts::names;
-use tting_os_accounts::store::Owner;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{AccountConfig, Config};
-use tting_os_feed::Feeds;
-use tting_os_mcp::Http;
-use tting_os_runtime::Ctx;
-use tting_os_secrets::SecretStore;
-use tting_os_server_kit::Rpc;
+use tting_task_manager_accounts::client::Tokens;
+use tting_task_manager_accounts::names;
+use tting_task_manager_accounts::store::Owner;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{AccountConfig, Config};
+use tting_task_manager_feed::Feeds;
+use tting_task_manager_mcp::Http;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_secrets::SecretStore;
+use tting_task_manager_server_kit::Rpc;
 
 pub use tools::tools;
 
@@ -35,7 +35,7 @@ use crate::ics::{Event, Fields};
 pub const SOURCES: [&str; 4] = ["caldav", google::SOURCE, graph::SOURCE, feed::SOURCE];
 const GOOGLE_PRIMARY: &str = "primary";
 const RANGE_MAX_DAYS: i64 = 93;
-const UID_HOST: &str = "tting-os";
+const UID_HOST: &str = "tting-task-manager";
 
 /// 계정 설정 · 비밀 · HTTP. 앱 서버에서는 [`Env::of`], 시험에서는 가짜를 넣는다.
 pub struct Env {
@@ -51,9 +51,9 @@ impl Env {
         Self {
             cfg: ctx.config(),
             secrets: ctx.secrets.clone(),
-            http: tting_os_accounts::http(),
-            tokens: Arc::new(tting_os_accounts::CtxTokens(ctx.clone())),
-            feeds: tting_os_accounts::feeds(),
+            http: tting_task_manager_accounts::http(),
+            tokens: Arc::new(tting_task_manager_accounts::CtxTokens(ctx.clone())),
+            feeds: tting_task_manager_accounts::feeds(),
         }
     }
 }
@@ -155,7 +155,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 /// memory 의 일정이 바로 따라오게 수집을 깨운다.
 pub(crate) fn after_write(ctx: &Arc<Ctx>) {
     for s in SOURCES.into_iter().filter(|s| *s != feed::SOURCE) {
-        tokio::spawn(tting_os_accounts::collect_now(ctx.clone(), s));
+        tokio::spawn(tting_task_manager_accounts::collect_now(ctx.clone(), s));
     }
 }
 
@@ -217,22 +217,24 @@ async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Back
         return Ok(Backend::Graph(Graph::new(env.http.as_ref(), &token)));
     }
     if a.source == google::SOURCE {
-        let url =
-            extra(a, "mcp_url").ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
+        let url = extra(a, "mcp_url")
+            .ok_or_else(|| tting_task_manager_accounts::client::not_connected(name))?;
         let token = env.tokens.access_token(name, Some(&url)).await?;
         return Ok(Backend::Google(
             Google::open(env.http.as_ref(), &url, &token).await?,
         ));
     }
-    let secret =
-        tting_os_accounts::store::load_secret(env.secrets.as_ref(), &Owner::of(&env.cfg, name))
-            .await?
-            .ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
+    let secret = tting_task_manager_accounts::store::load_secret(
+        env.secrets.as_ref(),
+        &Owner::of(&env.cfg, name),
+    )
+    .await?
+    .ok_or_else(|| tting_task_manager_accounts::client::not_connected(name))?;
     if a.source == feed::SOURCE {
         return Ok(Backend::Feed(env.feeds.fetch(&secret).await?));
     }
     let (Some(user), Some(server)) = (extra(a, "username"), extra(a, "server")) else {
-        return Err(tting_os_accounts::client::not_connected(name));
+        return Err(tting_task_manager_accounts::client::not_connected(name));
     };
     Ok(Backend::Dav(Dav::new(
         env.http.as_ref(),
@@ -251,7 +253,7 @@ fn check_write(env: &Env, name: &str, a: &AccountConfig) -> AppResult<()> {
     if a.source == feed::SOURCE {
         return Err(read_only(&names::of_account(&env.cfg, name)));
     }
-    if tting_os_accounts::store::writable(a) {
+    if tting_task_manager_accounts::store::writable(a) {
         return Ok(());
     }
     let shown = names::of_account(&env.cfg, name);
@@ -301,7 +303,7 @@ impl Backend<'_> {
             Backend::Graph(g) => g.calendars().await,
             Backend::Feed(text) => Ok(vec![Calendar {
                 href: String::new(),
-                name: tting_os_feed::name(text),
+                name: tting_task_manager_feed::name(text),
             }]),
         }
     }
@@ -364,8 +366,8 @@ pub async fn list(env: &Env, account: Option<&str>) -> AppResult<Vec<CalendarAcc
         let mut b = open(env, name, a).await?;
         out.push(CalendarAccount {
             account: name.clone(),
-            identity: tting_os_accounts::store::identity_of(a.extra.get("identity")).1,
-            write: tting_os_accounts::store::writable(a),
+            identity: tting_task_manager_accounts::store::identity_of(a.extra.get("identity")).1,
+            write: tting_task_manager_accounts::store::writable(a),
             calendars: b.calendars().await?,
         });
     }
@@ -429,7 +431,7 @@ pub async fn create(env: &Env, a: CreateArgs) -> AppResult<EventOut> {
                             .with_key("server.error.calendar_no_account", Default::default())
                     })?,
             };
-            let id = tting_os_base::ids::new_id().to_lowercase();
+            let id = tting_task_manager_base::ids::new_id().to_lowercase();
             let text = ics::build(&format!("{id}@{UID_HOST}"), &a.fields, Utc::now())?;
             // 파일 이름에는 `@` 를 넣지 않는다(서버가 `%40` 으로 바꿔 돌려줘 href 가 달라진다).
             let href = format!("{}/{id}.ics", cal.trim_end_matches('/'));

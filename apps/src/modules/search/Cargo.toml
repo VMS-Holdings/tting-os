@@ -1,13 +1,13 @@
 [package]
-name = "tting-os-search"
+name = "tting-task-manager-search"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-db.workspace = true
-tting-os-index.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-index.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
@@ -16,4 +16,4 @@ chrono.workspace = true
 proptest.workspace = true
 tokio.workspace = true
 tempfile.workspace = true
-tting-os-testkit.workspace = true
+tting-task-manager-testkit.workspace = true

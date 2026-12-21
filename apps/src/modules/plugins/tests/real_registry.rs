@@ -1,14 +1,14 @@
 //! 실제 GitHub 레지스트리에서 설치해 샌드박스 안에서 실행. 네트워크 · 모델 · edge-tts · ffmpeg · git · uv 가 필요해
-//! `cargo test -p tting-os-plugins --test real_registry -- --ignored --nocapture` 일 때만 돈다.
+//! `cargo test -p tting-task-manager-plugins --test real_registry -- --ignored --nocapture` 일 때만 돈다.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tting_os_config::{Config, Paths};
-use tting_os_plugins::PluginService;
-use tting_os_plugins::registry::Remote;
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_plugins::PluginService;
+use tting_task_manager_plugins::registry::Remote;
 
 const JOB_TIMEOUT: Duration = Duration::from_secs(900);
 
@@ -66,20 +66,20 @@ fn local_model(root: &Path) -> (String, String) {
 #[tokio::test]
 #[ignore = "network"]
 async fn installs_and_runs_every_registry_plugin() {
-    assert!(tting_os_platform::sandbox::is_enforced());
+    assert!(tting_task_manager_platform::sandbox::is_enforced());
     let home = tempfile::tempdir().unwrap();
-    let paths = Paths::at(home.path(), tting_os_testkit::repo_root());
+    let paths = Paths::at(home.path(), tting_task_manager_testkit::repo_root());
     paths.ensure().unwrap();
     let mut cfg = Config::default();
     cfg.vaults.insert(
         "default".into(),
-        tting_os_config::VaultConfig {
+        tting_task_manager_config::VaultConfig {
             default: true,
             ..Default::default()
         },
     );
-    let ctx = tting_os_runtime::Ctx::for_test(paths.clone(), cfg, Default::default());
-    let keys = tting_os_plugins::keys::REGISTRY_PUBLIC_KEYS
+    let ctx = tting_task_manager_runtime::Ctx::for_test(paths.clone(), cfg, Default::default());
+    let keys = tting_task_manager_plugins::keys::REGISTRY_PUBLIC_KEYS
         .iter()
         .map(|k| k.to_string())
         .collect();

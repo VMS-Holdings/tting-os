@@ -5,9 +5,9 @@ pub mod oauth;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use tting_os_config::{Config, Paths};
-use tting_os_db::{DbFile, Store};
-use tting_os_runtime::{Ctx, Stores};
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_db::{DbFile, Store};
+use tting_task_manager_runtime::{Ctx, Stores};
 
 pub fn repo_root() -> PathBuf {
     let mut dir = Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf();
@@ -75,7 +75,7 @@ impl TestCtx {
     }
 
     fn build(home: tempfile::TempDir, paths: Paths, config_yml: &str, stores: Stores) -> Self {
-        let config: Config = tting_os_config::parse(config_yml).unwrap();
+        let config: Config = tting_task_manager_config::parse(config_yml).unwrap();
         let ctx = Ctx::for_test(paths, config, stores);
         Self { ctx, home }
     }
@@ -147,7 +147,7 @@ mod tests {
         let n: i64 = db
             .read(|c| {
                 c.query_row("SELECT count(*) FROM items", [], |r| r.get(0))
-                    .map_err(tting_os_db::db_err)
+                    .map_err(tting_task_manager_db::db_err)
             })
             .await
             .unwrap();

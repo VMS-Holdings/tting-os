@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use serde_json::Value;
-use tting_os_base::AppResult;
+use tting_task_manager_base::AppResult;
 
 use crate::Driver;
 

@@ -5,34 +5,37 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
-use tting_os_base::chat_models::{Engine, engine_model_id};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::chat_models::{Engine, engine_model_id};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
 
 use crate::acp::{self, AcpIn, AcpParser};
 use crate::authorize::{Authorizer, LocalAuthorizer};
 use crate::claude::{self, Parsed, StreamParser};
 use crate::cli_accounts::{Accounts, Holder, UsageCache, UsagePoller};
+use crate::command_files::Ran;
 use crate::events::ChatEvent;
 use crate::files::{self, File, Image};
 use crate::loop_guard::{LoopGuard, Trip};
+use crate::made_files;
 use crate::store::{self, Session};
 
 /// 유휴 프로세스 회수 기준. 프로세스 하나가 ~300MB 라 오래 두지 않는다.
 pub(crate) fn idle_after() -> Duration {
     Duration::from_secs(
-        std::env::var("TTING_OS_CHAT_IDLE_SECS")
+        std::env::var("TTING_TASK_MANAGER_CHAT_IDLE_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(600),
@@ -41,6 +44,13 @@ pub(crate) fn idle_after() -> Duration {
 const ACP_TIMEOUT: Duration = Duration::from_secs(90);
 const TITLE_CHARS: usize = 40;
 const TERM_GRACE: Duration = Duration::from_secs(10);
+/// 쓰고 있는 문단을 저장하는 간격
+const DRAFT_EVERY: Duration = Duration::from_secs(1);
+/// 앱이 꺼져 끊긴 답을 스스로 이어 가는 횟수. 넘으면 끊긴 채로 두고 사용자가 고른다.
+const MAX_RESUMES: i64 = 3;
+/// 이어 갈 때 건네는 쓰던 글의 끝부분
+const CUT_TEXT_CHARS: usize = 12_000;
+const LEFT_FOR: Duration = Duration::from_secs(60 * 60);
 
 /// 세션을 띄울 때 더하는 것 (Run 세션은 runs 크레이트가 채운다).
 #[derive(Debug, Clone, Default)]
@@ -59,6 +69,7 @@ pub type ExtrasHook = Arc<dyn Fn(Session) -> ExtrasFuture + Send + Sync>;
 
 /// 엔진에 보낼 한 마디: 글과 그림 그대로 보내는 첨부.
 struct Prompt {
+    seq: i64,
     text: String,
     images: Vec<Image>,
 }
@@ -82,9 +93,14 @@ struct RunState {
     busy: bool,
     last: Option<Instant>,
     cut: bool,
+    /// 끊고 곧 이어 간다 (계정 전환 · 다시 띄우기): 턴이 끝난 것으로 치지 않는다
+    moving: bool,
     tripped: bool,
     approvals: HashMap<String, (Pending, PendingApproval)>,
     turn_text: String,
+    /// 아직 메시지로 남지 않은 문단과 마지막으로 저장한 때
+    draft: String,
+    draft_saved: Option<Instant>,
     last_total: f64,
     queue: VecDeque<Prompt>,
     next_id: u64,
@@ -95,8 +111,15 @@ struct RunState {
     acp_images: bool,
     background: usize,
     names: HashMap<String, String>,
+    commands: HashMap<String, Ran>,
+    command_dir: Option<PathBuf>,
+    command_ended: Option<SystemTime>,
+    /// 뒤에서 도는 명령: 파일은 나중 턴이 끝날 때 다시 찾는다
+    left: Vec<(String, Ran)>,
     /// `authorize` 성공 → 턴 끝에 새 `--mcp-config` 로 다시 띄운다.
     reconnect: bool,
+    /// 프로세스가 스스로 끝났을 때의 까닭(종료 코드). 끝내라고 해서 끝났으면 없다.
+    exit: Option<String>,
 }
 
 pub struct Running {
@@ -109,6 +132,7 @@ pub struct Running {
     pub deny: Vec<String>,
     pub pid: Option<u32>,
     pub started: Instant,
+    cwd: PathBuf,
     stdin: mpsc::UnboundedSender<String>,
     kill: Arc<Notify>,
     ended: watch::Receiver<bool>,
@@ -126,6 +150,10 @@ impl Running {
     }
     fn touch(&self) {
         self.st.lock().expect("st lock").last = Some(Instant::now());
+    }
+    fn ran_since(&self, at: SystemTime) -> bool {
+        let st = self.st.lock().expect("st lock");
+        !st.commands.is_empty() || st.command_ended.is_some_and(|t| t >= at)
     }
     fn idle_for(&self) -> Duration {
         self.st
@@ -208,23 +236,30 @@ pub fn engine_with(
     e
 }
 
-fn area_of(s: &Session) -> tting_os_config::WorkArea {
-    tting_os_config::WorkArea::of_session(&s.kind, s.task_id.is_some())
+fn area_of(s: &Session) -> tting_task_manager_config::WorkArea {
+    tting_task_manager_config::WorkArea::of_session(&s.kind, s.task_id.is_some())
 }
 
-/// 엔진 CLI. `TTING_OS_CLAUDE_BIN` · `TTING_OS_AGY_BIN` 이 있으면 그것(시험 · 다른 설치 경로).
+/// 엔진 CLI. `TTING_TASK_MANAGER_CLAUDE_BIN` · `TTING_TASK_MANAGER_AGY_BIN` 이 있으면 그것(시험 · 다른 설치 경로).
 pub fn cli_bin(engine: Engine) -> std::path::PathBuf {
     let (var, name) = match engine {
-        Engine::Claude => ("TTING_OS_CLAUDE_BIN", "claude"),
-        Engine::Agy => ("TTING_OS_AGY_BIN", "agy"),
+        Engine::Claude => ("TTING_TASK_MANAGER_CLAUDE_BIN", "claude"),
+        Engine::Agy => ("TTING_TASK_MANAGER_AGY_BIN", "agy"),
     };
     match std::env::var(var) {
         Ok(p) if !p.is_empty() => p.into(),
-        _ => tting_os_platform::resolve_bin(name),
+        _ => tting_task_manager_platform::resolve_bin(name),
     }
 }
 
 /// 마지막 줄이 JSON 이면 그 안의 할 일 id.
+/// claude CLI 가 이미 있는 세션을 `--session-id` 로 다시 만들려 할 때 내는 오류에서 세션 id 를 꺼낸다.
+fn session_in_use(stderr: &str) -> Option<&str> {
+    let rest = stderr.split("Session ID ").nth(1)?;
+    let (id, _) = rest.split_once(" is already in use")?;
+    Some(id.trim()).filter(|id| !id.is_empty() && !id.contains(' '))
+}
+
 fn task_made_by(text: &str) -> Option<String> {
     let v: Value = serde_json::from_str(text.lines().last()?.trim()).ok()?;
     let r = v
@@ -232,7 +267,7 @@ fn task_made_by(text: &str) -> Option<String> {
         .or_else(|| v.get("ref"))
         .or_else(|| v.get("id"))
         .and_then(Value::as_str)?;
-    tting_os_base::refs::parse_ref(r).ok()
+    tting_task_manager_base::refs::parse_ref(r).ok()
 }
 
 impl ChatEngine {
@@ -385,7 +420,9 @@ impl ChatEngine {
                 .collect();
             self.ctx.events.changed("files");
         }
-        store::add_message(&pool, session_id, "user", Some(text), meta).await?;
+        let seq = store::add_message(&pool, session_id, "user", Some(text), meta).await?;
+        // 프로세스를 띄우다 앱이 꺼져도 이어 가도록 먼저 적는다
+        store::begin_turn(&pool, session_id, seq).await?;
         if s.kind == "app" {
             let first = text.lines().next().filter(|l| !l.trim().is_empty());
             let first = first.or(files.first().map(|f| f.name.as_str()));
@@ -395,16 +432,96 @@ impl ChatEngine {
         self.emit(ChatEvent::Turn {
             session_id: session_id.into(),
         });
-        let r = self.ensure(session_id).await?;
+        let r = match self.ensure(session_id).await {
+            Ok(r) => r,
+            Err(e) => {
+                store::end_turn(&pool, session_id).await?;
+                return Err(e);
+            }
+        };
         let takes_images = r.engine == Engine::Claude || r.st.lock().expect("st lock").acp_images;
         let images = if takes_images { images } else { vec![] };
         let text = self.with_files(text, &files, &images)?;
         let prompt = Prompt {
+            seq,
             text: self.compose_prompt(session_id, &text).await?,
             images: images.into_iter().map(|(_, i)| i).collect(),
         };
+        // 기다리는 사이 앞 턴이 끝나 지웠을 수 있다
+        store::begin_turn(&pool, session_id, seq).await?;
         self.dispatch(&r, prompt);
         Ok(())
+    }
+
+    /// 앱이 꺼져 끊긴 답을 모두 「끊김」으로 적고, 스스로 이어 갈 대화를 돌려준다. 여러 번 이어도 끝나지 못한 답은 사람을 기다린다.
+    /// 요청을 받기 전에 부른다: 그 뒤에 시작한 답과 섞이지 않는다.
+    pub async fn settle(&self) -> AppResult<Vec<String>> {
+        let pool = self.ctx.app_sqlite()?;
+        let mut again = Vec::new();
+        for (id, resumes) in store::cut_off(pool).await? {
+            store::settle_cut_off(pool, &id).await?;
+            if resumes < MAX_RESUMES {
+                again.push(id);
+            } else {
+                tracing::info!(session = %id, resumes, "left an interrupted answer to the user");
+            }
+        }
+        Ok(again)
+    }
+
+    /// `settle` 이 돌려준 대화를 이어 가고, 꺼지기 전에 끝났지만 전하지 못한 맡긴 일의 답을 전한다.
+    pub async fn recover(self: &Arc<Self>, ids: Vec<String>) -> AppResult<usize> {
+        let mut n = 0;
+        for id in ids {
+            match self.resume_turn(&id).await {
+                Ok(on) => n += usize::from(on),
+                Err(e) => {
+                    tracing::warn!(session = %id, error = %e, "resume interrupted answer failed")
+                }
+            }
+        }
+        for id in store::unreported(self.ctx.app_sqlite()?).await? {
+            crate::delegate::on_turn_end(&self.ctx, &id);
+        }
+        self.ctx.events.changed("chat");
+        Ok(n)
+    }
+
+    /// 끊긴 답을 한 번 이어 간다. 이미 이어 가고 있으면 `false`.
+    pub(crate) async fn resume_turn(self: &Arc<Self>, session_id: &str) -> AppResult<bool> {
+        let pool = self.ctx.app_sqlite()?;
+        let mut said = Vec::new();
+        for (text, meta) in store::unanswered(pool, session_id).await? {
+            let files = files::in_message(&meta);
+            said.push(self.with_files(&text, &files, &[])?);
+        }
+        let cut = store::cut_text(pool, session_id).await?;
+        let from = cut.chars().count().saturating_sub(CUT_TEXT_CHARS);
+        let msg = {
+            let skills = self.ctx.skills.get();
+            let wrote = if cut.is_empty() {
+                String::new()
+            } else {
+                skills.render(
+                    "app-sessions/chat-resume-after-restart",
+                    "wrote",
+                    &tting_task_manager_skills::slots! {"text" => cut.chars().skip(from).collect::<String>()},
+                )?
+            };
+            skills.render(
+                "app-sessions/chat-resume-after-restart",
+                "message",
+                &tting_task_manager_skills::slots! {"said" => said.join("\n\n"), "wrote" => wrote},
+            )?
+        };
+        if !store::claim_resume(pool, session_id).await? {
+            return Ok(false);
+        }
+        if let Err(e) = self.send(session_id, &msg, json!({"auto": "resume"})).await {
+            store::settle_cut_off(pool, session_id).await?;
+            return Err(e);
+        }
+        Ok(true)
     }
 
     /// 발화 뒤에 첨부의 경로 목록을 붙인다.
@@ -421,7 +538,7 @@ impl ChatEngine {
         let list = self.ctx.skills.get().render(
             "app-sessions/app-mcp-instructions",
             "attached-files",
-            &tting_os_skills::slots! {"files" => files::listing(&self.ctx, files, &shown)},
+            &tting_task_manager_skills::slots! {"files" => files::listing(&self.ctx, files, &shown)},
         )?;
         Ok(if text.is_empty() {
             list
@@ -453,7 +570,7 @@ impl ChatEngine {
                 let m = self.ctx.skills.get().render(
                     "delegated-runs/session-carry-over",
                     "message",
-                    &tting_os_skills::slots! {"transcript" => transcript},
+                    &tting_task_manager_skills::slots! {"transcript" => transcript},
                 )?;
                 parts.push(m);
             }
@@ -467,7 +584,7 @@ impl ChatEngine {
                     parts.push(skills.render(
                         "app-sessions/task-chat-room-rules",
                         "merged-summary",
-                        &tting_os_skills::slots! {"title" => title.as_str(), "summary" => summary.as_str()},
+                        &tting_task_manager_skills::slots! {"title" => title.as_str(), "summary" => summary.as_str()},
                     )?);
                 }
             }
@@ -490,6 +607,8 @@ impl ChatEngine {
         }
         st.busy = true;
         st.turn_text.clear();
+        st.draft.clear();
+        st.draft_saved = None;
         match r.engine {
             Engine::Claude => r.write(claude::user_line(&prompt.text, &prompt.images)),
             Engine::Agy => {
@@ -527,13 +646,20 @@ impl ChatEngine {
         let mut out = vec![skills.render(
             "app-sessions/app-mcp-instructions",
             "rules",
-            &tting_os_skills::slots! {"today" => tting_os_base::time::today_kst().to_string(), "me" => me, "language" => cfg.language()},
+            &tting_task_manager_skills::slots! {"today" => tting_task_manager_base::time::today_kst().to_string(), "me" => me, "language" => cfg.language()},
         )?];
+        if s.parent_session_id.is_some() {
+            out.push(skills.render(
+                "app-sessions/delegated-chat-rules",
+                "rules",
+                &tting_task_manager_skills::Slots::new(),
+            )?);
+        }
         if let (Some(task), "app") = (&s.task_id, s.kind.as_str()) {
             out.push(skills.render(
                 "app-sessions/task-chat-room-rules",
                 "rules",
-                &tting_os_skills::slots! {"ref" => tting_os_base::refs::to_ref(task)},
+                &tting_task_manager_skills::slots! {"ref" => tting_task_manager_base::refs::to_ref(task)},
             )?);
         }
         Ok(out.join("\n\n"))
@@ -559,7 +685,12 @@ impl ChatEngine {
         let s = store::get(&pool, session_id).await?;
         let x = self.extras(&s).await?;
         let wanted = x.model.clone().unwrap_or_else(|| self.default_model(&s));
-        let model = tting_os_model::catalog::resolve(&wanted);
+        let list = tting_task_manager_model::catalog::current();
+        let model = if s.engine_started {
+            list.same_engine(&wanted)
+        } else {
+            list.resolve(&wanted)
+        };
         if s.model.as_ref() == Some(&wanted) && model != wanted {
             store::set_model(&pool, &s.id, &model).await?;
         }
@@ -569,7 +700,7 @@ impl ChatEngine {
         let effort = x
             .effort
             .clone()
-            .filter(|e| tting_os_config::EFFORTS.contains(&e.as_str()))
+            .filter(|e| tting_task_manager_config::EFFORTS.contains(&e.as_str()))
             .or_else(|| cfg.effort_for(area, None));
         let cwd = x.cwd.or_else(|| s.cwd.clone()).unwrap_or_else(|| {
             self.ctx
@@ -579,23 +710,19 @@ impl ChatEngine {
                 .to_string()
         });
         let _ = std::fs::create_dir_all(&cwd);
-        let mut headers = vec![("x-tting-os-session".to_string(), s.id.clone())];
+        let mut headers = vec![("x-tting-task-manager-session".to_string(), s.id.clone())];
         headers.extend(x.headers);
-        let ports = self.ctx.config().ports;
-        let (app_url, mem_url) = (ports.app_url(), ports.memory_url());
-        let engine = tting_os_base::chat_models::engine_of_model(&model);
+        let servers = claude::servers(&self.ctx.config(), &headers);
+        let engine = tting_task_manager_base::chat_models::engine_of_model(&model);
         let (mut cmd, tmp) = match engine {
             Engine::Claude => {
                 let tmp = tempfile::Builder::new()
-                    .prefix("tting-os-mcp-")
+                    .prefix("tting-task-manager-mcp-")
                     .tempdir()
                     .map_err(AppError::internal)?;
                 let cfg_path = tmp.path().join("mcp.json");
-                std::fs::write(
-                    &cfg_path,
-                    claude::mcp_config(&app_url, &mem_url, &headers).to_string(),
-                )
-                .map_err(AppError::internal)?;
+                std::fs::write(&cfg_path, claude::mcp_config(&servers).to_string())
+                    .map_err(AppError::internal)?;
                 let args = claude::chat_args(&claude::SpawnSpec {
                     model: model.clone(),
                     claude_session_id: s.claude_session_id.clone(),
@@ -616,11 +743,11 @@ impl ChatEngine {
                 (c, None)
             }
         };
-        tting_os_platform::prepare_tokio_command(&mut cmd);
+        tting_task_manager_platform::prepare_tokio_command(&mut cmd);
         cmd.current_dir(&cwd)
             .env(
                 "PATH",
-                tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+                tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
             )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -629,25 +756,21 @@ impl ChatEngine {
         let child = cmd
             .spawn()
             .map_err(|e| AppError::unavailable(format!("{engine:?} CLI failed to start: {e}")))?;
-        let r = self
-            .clone()
-            .start_process(child, &s, engine, model.clone(), policy, tmp);
+        let r = self.clone().start_process(
+            child,
+            &s,
+            engine,
+            model.clone(),
+            policy,
+            (PathBuf::from(&cwd), tmp),
+        );
         self.running
             .lock()
             .expect("running lock")
             .insert(s.id.clone(), r.clone());
         if engine == Engine::Agy
             && let Err(e) = self
-                .acp_handshake(
-                    &r,
-                    &s,
-                    &cwd,
-                    &model,
-                    x.rules.as_deref(),
-                    &headers,
-                    &app_url,
-                    &mem_url,
-                )
+                .acp_handshake(&r, &s, &cwd, &model, x.rules.as_deref(), &servers)
                 .await
         {
             self.detach_if_same(&r);
@@ -658,7 +781,6 @@ impl ChatEngine {
         Ok(r)
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn acp_handshake(
         &self,
         r: &Arc<Running>,
@@ -666,9 +788,7 @@ impl ChatEngine {
         cwd: &str,
         model: &str,
         rules: Option<&str>,
-        headers: &[(String, String)],
-        app_url: &str,
-        mem_url: &str,
+        servers: &[claude::Server],
     ) -> AppResult<()> {
         let pool = self.ctx.app_sqlite()?;
         let unavailable = |e: Value| {
@@ -685,7 +805,7 @@ impl ChatEngine {
             .pointer("/agentCapabilities/promptCapabilities/image")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let mcp = acp::mcp_servers(app_url, mem_url, headers);
+        let mcp = acp::mcp_servers(servers);
         let mut sid: Option<String> = None;
         if s.engine_started {
             match self
@@ -752,7 +872,14 @@ impl ChatEngine {
         r.write(acp::request(id, method, params));
         match tokio::time::timeout(ACP_TIMEOUT, rx).await {
             Ok(Ok(v)) => v,
-            Ok(Err(_)) => Err(json!({"message": "the process exited"})),
+            Ok(Err(_)) => {
+                let exit = r.st.lock().expect("st lock").exit.clone();
+                let message = exit.map_or_else(
+                    || "the process exited".to_string(),
+                    |e| format!("the process exited ({e})"),
+                );
+                Err(json!({ "message": message }))
+            }
             Err(_) => Err(json!({"message": format!("{method} timed out")})),
         }
     }
@@ -763,8 +890,8 @@ impl ChatEngine {
         s: &Session,
         engine: Engine,
         model: String,
-        policy: tting_os_config::Area,
-        tmp: Option<tempfile::TempDir>,
+        policy: tting_task_manager_config::Area,
+        (cwd, tmp): (PathBuf, Option<tempfile::TempDir>),
     ) -> Arc<Running> {
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
         let (ended_tx, ended_rx) = watch::channel(false);
@@ -782,6 +909,7 @@ impl ChatEngine {
             deny: policy.deny,
             pid: child.id(),
             started: Instant::now(),
+            cwd,
             stdin: tx,
             kill: kill.clone(),
             ended: ended_rx,
@@ -810,21 +938,22 @@ impl ChatEngine {
             }
         });
         // 종료 감시 (kill 요청 → SIGTERM → 10초 → SIGKILL)
-        let (exit_tx, exit_rx) = oneshot::channel::<()>();
+        let (exit_tx, exit_rx) = oneshot::channel::<Option<std::process::ExitStatus>>();
         tokio::spawn(async move {
-            tokio::select! {
-                _ = child.wait() => {}
+            let status = tokio::select! {
+                s = child.wait() => s.ok(),
                 _ = kill.notified() => {
                     if let Some(pid) = child.id() {
                         // 엔진이 띄운 자식(node 등)까지 끝낸다.
-                        let _ = tokio::task::spawn_blocking(move || tting_os_platform::kill_tree(pid, TERM_GRACE)).await;
+                        let _ = tokio::task::spawn_blocking(move || tting_task_manager_platform::kill_tree(pid, TERM_GRACE)).await;
                     }
                     if tokio::time::timeout(Duration::from_secs(1), child.wait()).await.is_err() {
                         let _ = child.kill().await;
                     }
+                    None
                 }
-            }
-            let _ = exit_tx.send(());
+            };
+            let _ = exit_tx.send(status);
         });
         // stdout 처리 (순서대로: DB 기록 → 이벤트)
         let me = self;
@@ -861,29 +990,59 @@ impl ChatEngine {
                     tracing::warn!(session = %rr.session_id, error = %e, "handle chat event failed");
                 }
             }
-            let _ = exit_rx.await;
-            me.on_exit(&rr).await;
+            let status = exit_rx.await.ok().flatten();
+            me.on_exit(&rr, status).await;
             let _ = ended_tx.send(true);
         });
         r
     }
 
-    async fn on_exit(&self, r: &Arc<Running>) {
+    async fn on_exit(&self, r: &Arc<Running>, status: Option<std::process::ExitStatus>) {
         self.detach_if_same(r);
-        let (cut, tripped, busy, waiters) = {
+        let exit = status.map(|s| tting_task_manager_platform::describe_exit(&s));
+        let (cut, tripped, busy, open, waiters) = {
             let mut st = r.st.lock().expect("st lock");
-            (st.cut, st.tripped, st.busy, std::mem::take(&mut st.waiters))
+            st.exit = exit.clone();
+            (
+                st.cut,
+                st.tripped,
+                st.busy,
+                (st.busy || st.background > 0) && !st.moving,
+                std::mem::take(&mut st.waiters),
+            )
         };
         drop(waiters); // 기다리던 ACP 호출은 실패로 끝난다
-        if busy && !cut && !tripped {
+        let failed = busy && !cut && !tripped;
+        if open {
+            // 끊고 곧바로 다시 띄웠으면 그 턴의 것이라 건드리지 않는다
+            if self.get(&r.session_id).is_none()
+                && let Ok(pool) = self.ctx.app_sqlite()
+                && let Err(e) = if failed && r.kind == "app" {
+                    // 쓰던 글을 남기고 다시 답 받기를 기다린다
+                    store::settle_cut_off(pool, &r.session_id).await
+                } else {
+                    store::end_turn(pool, &r.session_id).await
+                }
+            {
+                tracing::warn!(session = %r.session_id, error = %e, "turn end not saved");
+            }
+            crate::delegate::on_turn_end(&self.ctx, &r.session_id);
+        }
+        if failed {
             let tail: Vec<String> = r.stderr.lock().expect("stderr").iter().cloned().collect();
-            let detail = tting_os_scrub::scrubbed_line(&tail.join(" "), 400);
-            let message = if detail.is_empty() {
-                "엔진 프로세스가 응답 중에 끝났습니다".to_string()
-            } else {
-                format!("엔진 프로세스가 응답 중에 끝났습니다: {detail}")
-            };
+            let detail = tting_task_manager_scrub::scrubbed_line(&tail.join(" "), 400);
+            let mut message = "엔진 프로세스가 응답 중에 끝났습니다".to_string();
+            if let Some(e) = &exit {
+                message.push_str(&format!(" ({e})"));
+            }
+            if !detail.is_empty() {
+                message.push_str(&format!(": {detail}"));
+            }
             if let Ok(pool) = self.ctx.app_sqlite() {
+                // 첫 턴 중에 앱이 다시 켜져 `--session-id` 로 다시 만들려다 막힌 세션은 다음부터 잇는다
+                if let Some(sid) = session_in_use(&detail) {
+                    let _ = store::mark_engine_started(pool, &r.session_id, sid).await;
+                }
                 let _ = store::add_message(
                     pool,
                     &r.session_id,
@@ -947,15 +1106,25 @@ impl ChatEngine {
         parent: Option<String>,
     ) -> AppResult<()> {
         let pool = self.ctx.app_sqlite()?;
-        r.st.lock()
-            .expect("st lock")
-            .names
-            .insert(id.clone(), name.clone());
+        {
+            let mut st = r.st.lock().expect("st lock");
+            st.names.insert(id.clone(), name.clone());
+            let st = &mut *st;
+            let at = st.command_dir.get_or_insert_with(|| r.cwd.clone());
+            if r.kind == "app"
+                && let Some(ran) = Ran::start(&name, &input, &r.cwd, at)
+            {
+                st.commands.insert(id.clone(), ran);
+            }
+        }
         let line = claude::step_line(&name, &input);
         let scrubbed: Value =
-            serde_json::from_str(&tting_os_scrub::scrub(&input.to_string())).unwrap_or(Value::Null);
+            serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string()))
+                .unwrap_or(Value::Null);
         let small = if scrubbed.to_string().len() <= 2000 {
             scrubbed.clone()
+        } else if let Some(path) = scrubbed.get("file_path") {
+            json!({"file_path": path, "cut": true})
         } else {
             Value::Null
         };
@@ -991,7 +1160,29 @@ impl ChatEngine {
         background: Option<bool>,
     ) -> AppResult<()> {
         let pool = self.ctx.app_sqlite()?;
-        store::mark_tool_result(pool, &r.session_id, &id, is_error, background).await?;
+        let created = !is_error && made_files::created_by(&name, text);
+        store::mark_tool_result(pool, &r.session_id, &id, is_error, background, created).await?;
+        if !is_error {
+            made_files::record(&self.ctx, &r.session_id, &id, &name, created).await?;
+        }
+        let ran = {
+            let mut st = r.st.lock().expect("st lock");
+            let ran = st.commands.remove(&id);
+            if ran.is_some() {
+                st.command_ended = Some(SystemTime::now());
+            }
+            ran
+        };
+        match ran {
+            Some(ran) if ran.background => {
+                r.st.lock().expect("st lock").left.push((id.clone(), ran));
+            }
+            Some(ran) => {
+                let scan = !self.shares_folder(r, &ran);
+                self.find_files(r, &id, ran, text, scan);
+            }
+            None => {}
+        }
         self.emit(ChatEvent::ToolResult {
             session_id: r.session_id.clone(),
             id,
@@ -1004,7 +1195,7 @@ impl ChatEngine {
             && r.kind == "app"
             && matches!(
                 name.as_str(),
-                "mcp__tting-os__capture" | "mcp__tting-os__run_request"
+                "mcp__tting-task-manager__capture" | "mcp__tting-task-manager__run_request"
             )
             && let Some(task) = task_made_by(text)
             && store::link_task(pool, &r.session_id, &task)
@@ -1019,6 +1210,28 @@ impl ChatEngine {
         Ok(())
     }
 
+    /// 흘러나온 글. 쓰던 문단은 앱이 꺼져도 남게 이따금 저장한다.
+    async fn on_text(&self, r: &Arc<Running>, text: String) -> AppResult<()> {
+        let draft = {
+            let mut st = r.st.lock().expect("st lock");
+            st.turn_text.push_str(&text);
+            st.draft.push_str(&text);
+            let due = st.draft_saved.is_none_or(|t| t.elapsed() >= DRAFT_EVERY);
+            due.then(|| {
+                st.draft_saved = Some(Instant::now());
+                st.draft.clone()
+            })
+        };
+        self.emit(ChatEvent::Text {
+            session_id: r.session_id.clone(),
+            text,
+        });
+        if let Some(d) = draft.filter(|_| r.kind == "app") {
+            store::save_draft(self.ctx.app_sqlite()?, &r.session_id, Some(&d)).await?;
+        }
+        Ok(())
+    }
+
     async fn on_assistant_text(&self, r: &Arc<Running>, text: &str) -> AppResult<()> {
         store::add_message(
             self.ctx.app_sqlite()?,
@@ -1028,27 +1241,33 @@ impl ChatEngine {
             json!({}),
         )
         .await?;
+        let saved = {
+            let mut st = r.st.lock().expect("st lock");
+            st.draft.clear();
+            st.draft_saved.take().is_some()
+        };
+        if saved && r.kind == "app" {
+            store::save_draft(self.ctx.app_sqlite()?, &r.session_id, None).await?;
+        }
         if let Some(t) = self.guard(&r.session_id, |g| g.on_response(text)) {
             self.trip(r, t).await?;
         }
         Ok(())
     }
 
-    /// 권한 요청: 대화방의 ASK 5종과 설정의 승인 도구(Run 포함)만 카드, 나머지는 즉시 허락.
+    /// 앱이 정한 승인 도구와 설정의 승인 도구만 카드, 나머지는 즉시 허락.
     fn needs_card(r: &Running, tool: &str, input: &Value) -> bool {
-        (r.kind == "app" && claude::asks_user(tool, input)) || claude::tool_matches(&r.ask, tool)
+        crate::approvals::needs_card(r.kind == "app", tool, input)
+            || claude::tool_matches(&r.ask, tool)
     }
 
     async fn on_claude(&self, r: &Arc<Running>, p: Parsed, parser: &StreamParser) -> AppResult<()> {
         match p {
-            Parsed::Init { .. } => {}
-            Parsed::TextDelta { text } => {
-                r.st.lock().expect("st lock").turn_text.push_str(&text);
-                self.emit(ChatEvent::Text {
-                    session_id: r.session_id.clone(),
-                    text,
-                });
+            Parsed::Init { session_id } => {
+                store::mark_engine_started(self.ctx.app_sqlite()?, &r.session_id, &session_id)
+                    .await?;
             }
+            Parsed::TextDelta { text } => self.on_text(r, text).await?,
             Parsed::AssistantText { text, parent } => {
                 if parent.is_none() {
                     self.on_assistant_text(r, &text).await?;
@@ -1205,13 +1424,7 @@ impl ChatEngine {
                     self.finish_turn(r, shown, 0.0, is_error, subtype).await?;
                 }
             }
-            AcpIn::Text { text } => {
-                r.st.lock().expect("st lock").turn_text.push_str(&text);
-                self.emit(ChatEvent::Text {
-                    session_id: r.session_id.clone(),
-                    text,
-                });
-            }
+            AcpIn::Text { text } => self.on_text(r, text).await?,
             AcpIn::Tool { id, name, input } => self.on_tool(r, id, name, input, None).await?,
             AcpIn::ToolDone {
                 id,
@@ -1273,6 +1486,24 @@ impl ChatEngine {
         Ok(())
     }
 
+    /// 그 사이 같은 폴더에서 다른 대화도 명령을 돌렸으면 누가 만든 파일인지 알 수 없다.
+    fn shares_folder(&self, r: &Arc<Running>, ran: &Ran) -> bool {
+        let all = self.running.lock().expect("running lock");
+        all.values().any(|o| {
+            o.kind == "app" && !Arc::ptr_eq(o, r) && ran.shares(&o.cwd) && o.ran_since(ran.since())
+        })
+    }
+
+    fn find_files(&self, r: &Arc<Running>, tool_id: &str, ran: Ran, output: &str, scan: bool) {
+        let (ctx, session, id) = (self.ctx.clone(), r.session_id.clone(), tool_id.to_owned());
+        let output = output.to_owned();
+        tokio::spawn(async move {
+            if let Err(e) = made_files::record_ran(&ctx, &session, &id, ran, output, scan).await {
+                tracing::warn!(session = %session, error = %e, "files of a command not recorded");
+            }
+        });
+    }
+
     async fn finish_turn(
         &self,
         r: &Arc<Running>,
@@ -1281,7 +1512,19 @@ impl ChatEngine {
         is_error: bool,
         subtype: Option<String>,
     ) -> AppResult<()> {
-        store::finish_turn(self.ctx.app_sqlite()?, &r.session_id, cost).await?;
+        let open = {
+            let st = r.st.lock().expect("st lock");
+            !st.cut && !st.tripped && (st.reconnect || !st.queue.is_empty() || st.background > 0)
+        };
+        store::finish_turn(self.ctx.app_sqlite()?, &r.session_id, cost, open).await?;
+        let left = {
+            let mut st = r.st.lock().expect("st lock");
+            st.left.retain(|(_, ran)| ran.age() < LEFT_FOR);
+            st.left.clone()
+        };
+        for (id, ran) in left {
+            self.find_files(r, &id, ran, "", false);
+        }
         let (cut, continues, reconnect) = {
             let mut st = r.st.lock().expect("st lock");
             st.busy = false;
@@ -1300,6 +1543,13 @@ impl ChatEngine {
             )
         };
         if !cut {
+            // 이벤트보다 먼저 남긴다: `done` 을 받고 표시(`runs.live`)를 읽는 화면이 「답 옴」을 본다.
+            // 남기지 못해도 턴은 끝난 것으로 알린다
+            if let Err(e) =
+                store::mark_answered(self.ctx.app_sqlite()?, &r.session_id, is_error).await
+            {
+                tracing::warn!(session = %r.session_id, error = %e, "answer end time not saved");
+            }
             self.emit(ChatEvent::Done {
                 session_id: r.session_id.clone(),
                 text,
@@ -1316,7 +1566,10 @@ impl ChatEngine {
         // 기다리던 발화를 이어 보낸다
         let next = r.st.lock().expect("st lock").queue.pop_front();
         if let Some(n) = next {
+            store::begin_turn(self.ctx.app_sqlite()?, &r.session_id, n.seq).await?;
             self.dispatch(r, n);
+        } else if !continues {
+            crate::delegate::on_turn_end(&self.ctx, &r.session_id);
         }
         Ok(())
     }
@@ -1332,20 +1585,23 @@ impl ChatEngine {
         let eng = engine(&self.ctx);
         let id = r.session_id.clone();
         tokio::spawn(async move {
-            eng.cut_and_wait(&id).await;
-            let msg = match eng.ctx.skills.get().render(
+            eng.cut_to_resume(&id).await;
+            let msg = eng.ctx.skills.get().render(
                 "delegated-runs/session-resume-after-authorize",
                 "message",
-                &tting_os_skills::Slots::new(),
-            ) {
+                &tting_task_manager_skills::Slots::new(),
+            );
+            let msg = match msg {
                 Ok(m) => m,
                 Err(e) => {
                     tracing::warn!(error = %e, "session-resume-after-authorize skill missing");
+                    eng.give_up(&id).await;
                     return;
                 }
             };
             if let Err(e) = eng.send(&id, &msg, json!({"auto": "authorize"})).await {
                 tracing::warn!(session = %id, error = %e, "restart after authorize failed");
+                eng.give_up(&id).await;
                 return;
             }
             if let Some(nr) = eng.get(&id) {
@@ -1395,7 +1651,9 @@ impl ChatEngine {
             Err(_) => None,
         };
         let route = match task {
-            Some(t) => json!({"screen": "rooms", "task": tting_os_base::refs::to_ref(&t)}),
+            Some(t) => {
+                json!({"screen": "rooms", "task": tting_task_manager_base::refs::to_ref(&t)})
+            }
             None => json!({"screen": "chats", "session": session_id}),
         };
         // 화면에는 도구의 내부 이름(`mcp__<서버>__`) 대신 무엇을 묻는지 적는다
@@ -1406,7 +1664,7 @@ impl ChatEngine {
         };
         self.ctx.events.notice_about(
             &approval_subject(session_id, request_id),
-            tting_os_server_kit::NoticeLevel::Info,
+            tting_task_manager_server_kit::NoticeLevel::Info,
             key,
             vars,
             Some(route),
@@ -1442,6 +1700,23 @@ impl ChatEngine {
         true
     }
 
+    /// 곧 `send` 로 이어 갈 세션을 끊는다. 잇지 못하면 `give_up` 으로 그 턴을 끝낸다.
+    async fn cut_to_resume(&self, session_id: &str) {
+        if let Some(r) = self.get(session_id) {
+            r.st.lock().expect("st lock").moving = true;
+        }
+        self.cut_and_wait(session_id).await;
+    }
+
+    async fn give_up(&self, session_id: &str) {
+        if let Ok(pool) = self.ctx.app_sqlite()
+            && let Err(e) = store::end_turn(pool, session_id).await
+        {
+            tracing::warn!(session = %session_id, error = %e, "turn end not saved");
+        }
+        crate::delegate::on_turn_end(&self.ctx, session_id);
+    }
+
     /// Restart session: 응답 중이면 cut 후 끝나길 기다리고, 스킬을 다시 읽고, `message` 로 이어 간다.
     /// 유휴면 끊기만 하고 `message` 가 있으면 보낸다 (다음 발화가 `--resume` + 최신 시스템 프롬프트).
     pub async fn restart(
@@ -1451,11 +1726,17 @@ impl ChatEngine {
         meta: Value,
     ) -> AppResult<bool> {
         let was_busy = self.is_busy(session_id);
-        self.cut_and_wait(session_id).await;
+        match message {
+            Some(_) => self.cut_to_resume(session_id).await,
+            None => drop(self.cut_and_wait(session_id).await),
+        }
         self.guard(session_id, |g| g.reset_calls());
         self.ctx.skills.reload();
-        if let Some(m) = message {
-            self.send(session_id, m, meta).await?;
+        if let Some(m) = message
+            && let Err(e) = self.send(session_id, m, meta).await
+        {
+            self.give_up(session_id).await;
+            return Err(e);
         }
         Ok(was_busy)
     }
@@ -1472,9 +1753,11 @@ impl ChatEngine {
             .collect();
         let mut cut = Vec::new();
         for (id, busy) in ids {
-            self.cut_and_wait(&id).await;
             if busy {
+                self.cut_to_resume(&id).await;
                 cut.push(id);
+            } else {
+                self.cut_and_wait(&id).await;
             }
         }
         cut
@@ -1509,7 +1792,8 @@ impl ChatEngine {
             {
                 Ok(()) => ok.push(id.clone()),
                 Err(e) => {
-                    tracing::warn!(session = %id, error = %e, "resume after account switch failed")
+                    tracing::warn!(session = %id, error = %e, "resume after account switch failed");
+                    self.give_up(id).await;
                 }
             }
         }
@@ -1518,7 +1802,7 @@ impl ChatEngine {
 
     /// 다른 엔진으로 넘긴다 (work_handoff): 끊고, 모델을 바꾸고, 이월 표시. 다음 발화가 새 엔진에서 이어 간다.
     pub async fn handoff(self: &Arc<Self>, session_id: &str, model: &str) -> AppResult<()> {
-        self.cut_and_wait(session_id).await;
+        self.cut_to_resume(session_id).await;
         store::switch_engine(self.ctx.app_sqlite()?, session_id, model).await
     }
 }
@@ -1533,5 +1817,22 @@ impl Holder for EngineHolder {
     }
     async fn resume(&self, ids: &[String], message: &str) -> Vec<String> {
         self.0.resume_after_switch(ids, message).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_in_use;
+
+    #[test]
+    fn the_session_id_comes_out_of_the_in_use_error() {
+        assert_eq!(
+            session_in_use(
+                "Error: Session ID 376418a5-6673-4e26-95fb-2bb36762168f is already in use."
+            ),
+            Some("376418a5-6673-4e26-95fb-2bb36762168f")
+        );
+        assert_eq!(session_in_use("Error: rate limited"), None);
+        assert_eq!(session_in_use("Session ID  is already in use"), None);
     }
 }

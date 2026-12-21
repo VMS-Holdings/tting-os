@@ -1,13 +1,12 @@
 // 고정 자료: 플러그인 (레지스트리 registry-v5 모양 · hello 설치됨 · daily_article 미설치)
-import { emitLocal } from '../api'
 import type { PluginCatalog, PluginGrantState, PluginItem, PluginPermissions, PluginView } from '../api-types'
 import { getLang, t, type MsgKey } from '../i18n'
 import { ACTION_SCOPES, openMethods } from '../screens/plugins/model'
 import WINDOW_MANIFEST from '../../../../plugins/window/plugin.json'
 import { PLUGIN_VIEWS } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'plugins' } }), 0)
 const NONE: PluginPermissions = { network: [], filesystem: ['data'], run: [] }
 const DAILY: PluginPermissions = { network: ['*'], filesystem: ['data', 'vault:write'], run: ['edge-tts', 'ffmpeg'] }
 const PLATFORMS = ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-x64']
@@ -22,7 +21,7 @@ const WINDOW_VIEWS = (slot: string): PluginView[] =>
 const hello = (): PluginItem => ({
   id: 'hello',
   name: 'Hello',
-  description: 'The smallest tting-os plugin: a greeting command, a screen and an MCP tool.',
+  description: 'The smallest tting-task-manager plugin: a greeting command, a screen and an MCP tool.',
   category: 'developer',
   publisher: 'tting official',
   version: '0.1.1',
@@ -49,10 +48,10 @@ const hello = (): PluginItem => ({
   mcp: {
     name: 'hello',
     commands: {
-      claude: 'claude mcp add --scope user tting-os-hello -- tting-os plugin-mcp hello',
-      codex: 'codex mcp add tting-os-hello -- tting-os plugin-mcp hello',
-      gemini: 'gemini mcp add --scope user tting-os-hello tting-os plugin-mcp hello',
-      generic: '{"mcpServers":{"tting-os-hello":{"command":"tting-os","args":["plugin-mcp","hello"]}}}',
+      claude: 'claude mcp add --scope user tting-task-manager-hello -- tting-task-manager plugin-mcp hello',
+      codex: 'codex mcp add tting-task-manager-hello -- tting-task-manager plugin-mcp hello',
+      gemini: 'gemini mcp add --scope user tting-task-manager-hello tting-task-manager plugin-mcp hello',
+      generic: '{"mcpServers":{"tting-task-manager-hello":{"command":"tting-task-manager","args":["plugin-mcp","hello"]}}}',
     },
   },
   permissions: NONE,
@@ -91,7 +90,7 @@ const CATALOG: PluginCatalog = {
     {
       id: 'hello',
       name: 'Hello',
-      description: 'The smallest tting-os plugin: a greeting command, a screen and an MCP tool.',
+      description: 'The smallest tting-task-manager plugin: a greeting command, a screen and an MCP tool.',
       category: 'developer',
       publisher: 'tting official',
       channel: 'stable',
@@ -103,7 +102,7 @@ const CATALOG: PluginCatalog = {
     },
   ],
   delisted: [],
-  registry: { repo: 'VMS-Holdings/tting-os-plugin', serial: 5, generated_at: '2026-12-13T18:38:27Z', fetched_at: '2026-12-14T00:00:00Z', platform: 'macos-arm64', stale: null },
+  registry: { repo: 'VMS-Holdings/tting-task-manager-plugin', serial: 5, generated_at: '2026-12-13T18:38:27Z', fetched_at: '2026-12-14T00:00:00Z', platform: 'macos-arm64', stale: null },
 }
 
 const consentOf = (id: string) => `consent-${id}`
@@ -121,25 +120,25 @@ export default {
     if (consent !== consentOf(id))
       return { status: 'consent_required', id, version: c.latest ?? '', name: c.name, permissions, requires: { plugins: [], mcp: [] }, consent: consentOf(id) }
     installed.set(id, { ...hello(), id, name: c.name, description: c.description, category: c.category, version: c.latest, menu: { section: 'tools', label: c.name }, permissions, skills: [], mcp: null, settings: [], values: {} })
-    changed()
+    changed('plugins')
     return { status: 'installed', id, version: c.latest }
   },
   'plugins.update': ({ id }) => ({ status: 'current', id, version: installed.get(id)?.version ?? null }),
   'plugins.toggle': ({ id, enabled }) => {
     const p = installed.get(id)
     if (p) installed.set(id, { ...p, enabled })
-    changed()
+    changed('plugins')
     return { ok: true }
   },
   'plugins.auto_update': ({ id, on }) => {
     const p = installed.get(id)
     if (p) installed.set(id, { ...p, auto_update: on })
-    changed()
+    changed('plugins')
     return { ok: true }
   },
   'plugins.remove': ({ id }) => {
     installed.delete(id)
-    changed()
+    changed('plugins')
     return { ok: true }
   },
   'plugins.configure': ({ id, key, value }) => {
@@ -147,12 +146,11 @@ export default {
     if (!p) throw new FixtureError('not_found', id)
     const values = { ...p.values, [key]: value }
     installed.set(id, { ...p, values })
-    changed()
+    changed('plugins')
     return { id, values, revision: 'r-0008' }
   },
   'plugins.set_secret': () => ({ ok: true }),
   'plugins.delete_secret': () => ({ ok: true }),
-  'plugins.mcp_command': ({ id, client }) => ({ command: installed.get(id)?.mcp?.commands[client] ?? '' }),
   'plugins.call': ({ method, args }) => (method === 'greet' ? { text: `Hello, ${(args as { name?: string })?.name ?? 'everyone'}!` } : null),
   'plugins.frame': ({ id, view }) => {
     if (id === 'window')
@@ -168,7 +166,7 @@ export default {
   'plugins.choose_view': ({ view, use }) => {
     if (use) chosen[view] = use
     else delete chosen[view]
-    changed()
+    changed('plugins')
     return { ok: true }
   },
   'plugins.permissions': ({ id }) => {
@@ -187,7 +185,7 @@ export default {
   'plugins.grant': ({ id, scope, state }) => {
     if (state) grants.set(`${id}/${scope}`, state)
     else grants.delete(`${id}/${scope}`)
-    changed()
+    changed('plugins')
     return { ok: true }
   },
   'plugins.host_call': async ({ id, method, args }) => {

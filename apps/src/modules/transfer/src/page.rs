@@ -71,7 +71,7 @@ const SECRET_KEYS: [&str; 9] = [
 /// 글마다 비밀값을 가리고 `null` · 빈 목록 · 빈 객체를 뺀다.
 fn clean(v: &Value) -> Value {
     match v {
-        Value::String(s) => Value::String(tting_os_scrub::scrub(s)),
+        Value::String(s) => Value::String(tting_task_manager_scrub::scrub(s)),
         Value::Array(a) => Value::Array(a.iter().map(clean).collect()),
         Value::Object(m) => Value::Object(
             m.iter()
@@ -80,7 +80,7 @@ fn clean(v: &Value) -> Value {
                     let hide =
                         x.is_string() && SECRET_KEYS.contains(&k.to_ascii_lowercase().as_str());
                     let x = if hide {
-                        json!(tting_os_scrub::MASK)
+                        json!(tting_task_manager_scrub::MASK)
                     } else {
                         clean(x)
                     };

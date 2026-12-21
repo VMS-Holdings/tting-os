@@ -4,7 +4,7 @@ description: Tool descriptions for the skill and MCP usage history of every codi
 ---
 # Usage history tools
 
-tting-os keeps one record for every time an AI agent on this computer uses a skill or calls an MCP server: when, which agent, which skill or server, and which tool. Texts and arguments are not kept. Days and hours are in the time zone of the app.
+tting-task-manager keeps one record for every time an AI agent on this computer uses a skill or calls an MCP server: when, which agent, which skill or server, and which tool. Texts and arguments are not kept. Days and hours are in the time zone of the app.
 
 ## get_usage
 How often skills and MCP servers were used: totals, uses per day with the hours that had any, uses per agent, and the most used names. Use it for questions such as "which skills did I use this week" or "when do I use Linear most".
@@ -46,7 +46,7 @@ Words in the name of the skill, server or tool.
 Maximum count (default 30, max 100).
 
 ## record_usage
-Records that you have just used a skill or an MCP server. Call it once after each use, unless you are Claude Code, Antigravity, Codex, Grok, Gemini CLI or Cursor: tting-os records those by itself. Calls to tting-os tools are recorded without it.
+Records that you have just used a skill or an MCP server. Call it once after each use, unless you are Claude Code, Antigravity, Codex, Grok, Gemini CLI or Cursor: tting-task-manager records those by itself. Calls to tting-task-manager tools are recorded without it.
 
 ## record_usage.args.kind
 `skill` when you followed a skill, `mcp` when you called a tool of an MCP server.

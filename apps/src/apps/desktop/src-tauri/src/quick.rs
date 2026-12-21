@@ -100,7 +100,8 @@ fn apply(app: &AppHandle, want: &str) -> Hotkey {
 }
 
 pub(crate) fn sync(app: &AppHandle) -> Hotkey {
-    let c = tting_os_config::load(&tting_os_config::Paths::from_env()).unwrap_or_default();
+    let c = tting_task_manager_config::load(&tting_task_manager_config::Paths::from_env())
+        .unwrap_or_default();
     apply(app, c.quick_chat_shortcut())
 }
 
@@ -132,7 +133,7 @@ pub(crate) async fn quick_open_app(app: AppHandle, session: String) -> Result<()
     app.state::<Quick>().from.lock().expect("from").take();
     hide(&app);
     crate::show_main(&app);
-    app.emit_to("main", "tting-os://route", route_to(&session))
+    app.emit_to("main", "tting-task-manager://route", route_to(&session))
         .map_err(|e| e.to_string())
 }
 
@@ -156,7 +157,7 @@ pub(crate) fn open(app: &AppHandle) {
     if !quick.making.start() {
         return;
     }
-    *quick.from.lock().expect("from") = tting_os_platform::front_app();
+    *quick.from.lock().expect("from") = tting_task_manager_platform::front_app();
     if let Some(w) = app.get_webview_window(LABEL) {
         quick.making.done();
         return show(&w);
@@ -174,8 +175,9 @@ pub(crate) fn open(app: &AppHandle) {
 /// 창 단추 없이 만들고 다 그려진 뒤에 보인다. 닫기는 화면의 X 하나다.
 fn create(app: &AppHandle) -> tauri::Result<()> {
     let conf = app.config().app.windows.iter().find(|w| w.label == LABEL);
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))] // cfg-allow: w 는 macOS 만 쓴다
     let w = WebviewWindowBuilder::from_config(app, conf.ok_or(tauri::Error::WindowNotFound)?)?
-        .decorations(tting_os_platform::FRAME_WITHOUT_BUTTONS)
+        .decorations(tting_task_manager_platform::FRAME_WITHOUT_BUTTONS)
         .on_page_load(|w, p| {
             if p.event() == PageLoadEvent::Finished {
                 show(&w);
@@ -186,7 +188,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     w.clone().run_on_main_thread(move || {
         if let Ok(ns) = w.ns_window() {
             // SAFETY: 살아 있는 창의 NSWindow 를 메인 스레드에서 넘긴다.
-            unsafe { tting_os_platform::hide_window_buttons(ns) };
+            unsafe { tting_task_manager_platform::hide_window_buttons(ns) };
         }
     })?;
     Ok(())
@@ -203,7 +205,7 @@ pub(crate) fn hide(app: &AppHandle) {
         let _ = w.hide();
     }
     if let Some(pid) = app.state::<Quick>().from.lock().expect("from").take() {
-        tting_os_platform::activate_app(pid);
+        let _ = app.run_on_main_thread(move || tting_task_manager_platform::activate_app(pid));
     }
 }
 
@@ -276,12 +278,13 @@ mod tests {
     fn every_key_settings_accept_is_one_the_plugin_knows() {
         let keys = "Space Enter Tab Home End PageUp PageDown ArrowUp ArrowDown ArrowLeft ArrowRight Comma Period Slash Semicolon Quote BracketLeft BracketRight Backslash Minus Equal Backquote A Z 0 9 F1 F24";
         for k in keys.split(' ') {
-            let s = tting_os_config::normalize_shortcut(&format!("Ctrl+Alt+Shift+Cmd+{k}"))
-                .unwrap_or_else(|| panic!("{k}"));
+            let s =
+                tting_task_manager_config::normalize_shortcut(&format!("Ctrl+Alt+Shift+Cmd+{k}"))
+                    .unwrap_or_else(|| panic!("{k}"));
             s.parse::<Shortcut>().unwrap_or_else(|e| panic!("{s}: {e}"));
         }
         assert!(
-            tting_os_platform::QUICK_CHAT_SHORTCUT
+            tting_task_manager_platform::QUICK_CHAT_SHORTCUT
                 .parse::<Shortcut>()
                 .is_ok()
         );
@@ -302,5 +305,23 @@ mod tests {
             (&json!(false), &json!(false))
         );
         assert_eq!(w["url"], "index.html#/quick");
+    }
+
+    /// 가려져도 응답을 제때 처리하게 깨워 두는 창은 `main` 뿐이다. 숨겨 두는 이 창은 재운다 (#173).
+    #[test]
+    fn only_the_main_window_keeps_working_while_covered() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let policy = |label: &str| {
+            conf["app"]["windows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|w| w["label"] == label)
+                .unwrap()["backgroundThrottling"]
+                .clone()
+        };
+        assert_eq!(policy("main"), json!("throttle"));
+        assert_eq!(policy(LABEL), json!(null));
     }
 }

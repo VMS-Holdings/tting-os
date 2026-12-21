@@ -4,13 +4,13 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{TimeZone, Utc};
 use serde_json::{Value, json};
-use tting_os_accounts::client::Tokens;
-use tting_os_base::AppResult;
-use tting_os_calendar::ics::{Fields, When};
-use tting_os_calendar::{CreateArgs, DeleteArgs, Env, RangeArgs, UpdateArgs};
-use tting_os_mcp::{Body, Http, LiveHttp};
-use tting_os_secrets::MemoryStore;
-use tting_os_testkit::oauth::{FakeAuth, Shape};
+use tting_task_manager_accounts::client::Tokens;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_calendar::ics::{Fields, When};
+use tting_task_manager_calendar::{CreateArgs, DeleteArgs, Env, RangeArgs, UpdateArgs};
+use tting_task_manager_mcp::{Body, Http, LiveHttp};
+use tting_task_manager_secrets::MemoryStore;
+use tting_task_manager_testkit::oauth::{FakeAuth, Shape};
 
 struct Fixed(String);
 
@@ -100,21 +100,21 @@ async fn google_calendar_through_mcp_tools() {
         let base = base.clone();
         async move {
             Env {
-                cfg: tting_os_config::parse(&format!(
+                cfg: tting_task_manager_config::parse(&format!(
                     "connections:\n  g1: {{name: 회사, provider: google, setup: oauth, method: my_app}}\naccounts:\n  w_gcal: {{source: gcal, connection: g1, write: {write}, mcp_url: '{base}/mcp'}}\n"
                 ))
                 .unwrap(),
                 secrets,
                 http: Arc::new(LiveHttp::default()),
                 tokens: Arc::new(Fixed(token(&base).await)),
-                feeds: Arc::new(tting_os_feed::LiveFeeds::default()),
+                feeds: Arc::new(tting_task_manager_feed::LiveFeeds::default()),
             }
         }
     };
 
     let ro = mk(false).await;
     let from = Utc.with_ymd_and_hms(2026, 12, 15, 0, 0, 0).unwrap();
-    let got = tting_os_calendar::events(
+    let got = tting_task_manager_calendar::events(
         &ro,
         &RangeArgs {
             account: None,
@@ -134,7 +134,7 @@ async fn google_calendar_through_mcp_tools() {
         attendees: Some(vec!["Kim@Acme.com".into()]),
         ..Default::default()
     };
-    let e = tting_os_calendar::create(
+    let e = tting_task_manager_calendar::create(
         &ro,
         CreateArgs {
             account: None,
@@ -147,7 +147,7 @@ async fn google_calendar_through_mcp_tools() {
     assert_eq!(e.key(), Some("server.error.calendar_write_off"));
 
     let rw = mk(true).await;
-    let made = tting_os_calendar::create(
+    let made = tting_task_manager_calendar::create(
         &rw,
         CreateArgs {
             account: None,
@@ -158,7 +158,7 @@ async fn google_calendar_through_mcp_tools() {
     .await
     .unwrap();
     assert_eq!(made.href, "primary/e2");
-    let stale = tting_os_calendar::update(
+    let stale = tting_task_manager_calendar::update(
         &rw,
         UpdateArgs {
             account: None,
@@ -170,7 +170,7 @@ async fn google_calendar_through_mcp_tools() {
     .await
     .unwrap_err();
     assert_eq!(stale.key(), Some("server.error.calendar_event_changed"));
-    let moved = tting_os_calendar::update(
+    let moved = tting_task_manager_calendar::update(
         &rw,
         UpdateArgs {
             account: None,
@@ -186,7 +186,7 @@ async fn google_calendar_through_mcp_tools() {
     .await
     .unwrap();
     assert_eq!(moved.event.summary.as_deref(), Some("회의 (옮김)"));
-    tting_os_calendar::delete(
+    tting_task_manager_calendar::delete(
         &rw,
         DeleteArgs {
             account: None,

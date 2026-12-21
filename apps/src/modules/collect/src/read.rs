@@ -5,11 +5,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
 
 use crate::env::{Account, Body, Http, Tokens};
-use crate::{jira, linear, notion, slack};
+use crate::{jira, linear, notion};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Read {
@@ -47,7 +47,7 @@ pub async fn read(
     match r {
         Err(e)
             if e.key()
-                .is_some_and(tting_os_accounts::client::is_account_key) =>
+                .is_some_and(tting_task_manager_accounts::client::is_account_key) =>
         {
             Ok(Read::Skip(e.text().to_string()))
         }
@@ -73,9 +73,10 @@ async fn read_slack(
         .nth(1)
         .map(|t| t.split('&').next().unwrap_or(t).to_string());
     let ts = thread.or_else(|| c.get(2).map(|a| format!("{}.{}", a.as_str(), &c[3])));
-    let api = slack::Api {
+    let api = tting_task_manager_slack::Api {
         http,
-        token: tokens.access_token(&acc.name, None).await?,
+        tokens,
+        account: &acc.name,
     };
     let v = match ts {
         Some(ts) => {

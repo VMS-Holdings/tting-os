@@ -1,9 +1,9 @@
 // 대화 기록 그리기: 말 · 도구 단계(서브에이전트 트리) · 승인 카드
-import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, type FileRef, Markdown, Spinner, StepRow, type Tone } from '@tting-os/ui'
+import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, type FileRef, Markdown, Spinner, StepRow, type Tone } from '@tting-task-manager/ui'
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { Approval, Message, Preview, SentComment, SentFile } from '../../api-types'
+import type { Approval, Message, SentComment, SentFile } from '../../api-types'
 import { openChatPath, SentFiles } from '../../parts/files'
 import { SentComments } from '../../parts/preview/cards'
 import { runRequestTask } from '../../parts/place'
@@ -12,7 +12,7 @@ import { hhmm, useT } from '../../i18n'
 import { roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { approvalView } from './approval'
-import { blocksOf, cardSlots } from './blocks'
+import { autoOf, blocksOf, cardSlots, type Made } from './blocks'
 import { stepOf, traceView } from './steps'
 
 /** 부모 단계 id → 자식 단계 */
@@ -81,8 +81,9 @@ function StepLine({ m, kids, session, live }: { m: Message; kids: Map<string, Me
   )
 }
 
-export function Transcript({
+export function Transcript<T extends Made>({
   session,
+  answerer,
   messages,
   live,
   busy,
@@ -93,7 +94,11 @@ export function Transcript({
   failure,
   outputs,
   renderOutput,
+  afterSteps,
+  openInApp,
 }: {
+  /** 답한 쪽의 이름. 비우면 앱 이름 */
+  answerer?: string
   /** 이 세션의 엔진이 지금 돌고 있나 (결과가 없는 단계를 도는 중으로 보일지) */
   running?: boolean
   approvals?: Approval[]
@@ -104,16 +109,26 @@ export function Transcript({
   busy?: boolean
   highlightSeq?: number
   onAnswered?: () => void
-  outputs?: Preview[]
-  renderOutput?: (p: Preview) => React.ReactNode
+  outputs?: T[]
+  renderOutput?: (p: T) => React.ReactNode
+  afterSteps?: (steps: Message[]) => React.ReactNode
+  /** 앱 안에서 볼 수 있는 파일이면 열고 true. 아니면 OS 의 기본 앱으로 연다 */
+  openInApp?: (path: string) => boolean
 }) {
   const t = useT()
   // 메시지 속 로컬 파일 경로 링크 (마크다운 부품을 다시 만들지 않게 고정한다)
-  const onFile = React.useCallback((ref: FileRef) => void openChatPath(ref.path), [])
+  const inApp = React.useRef(openInApp)
+  React.useEffect(() => {
+    inApp.current = openInApp
+  })
+  const onFile = React.useCallback((ref: FileRef) => {
+    if (!inApp.current?.(ref.path)) void openChatPath(ref.path)
+  }, [])
   const fileTitle = React.useCallback((path: string) => t('chat.path_open', { path }), [t])
+  const answeredBy = answerer ?? t('common.app.name')
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
-  const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, Preview[]>()), [blocks, outputs, renderOutput])
+  const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, T[]>()), [blocks, outputs, renderOutput])
   const withCards = (i: number, el: React.ReactNode) =>
     slots.has(i) ? (
       <React.Fragment key={`c${i}`}>
@@ -140,6 +155,7 @@ export function Transcript({
               {b.items.map((m) => (
                 <StepLine key={m.seq} m={m} kids={kids} session={session} live={!!running} />
               ))}
+              {afterSteps?.(b.items)}
             </div>
           )
         const m = b.m
@@ -147,6 +163,13 @@ export function Transcript({
           return (
             <ChatMessage key={m.seq} role="system">
               {t('chat.loop_break')}
+            </ChatMessage>
+          )
+        const auto = autoOf(m)
+        if (auto === 'resume' || auto === 'delegated')
+          return (
+            <ChatMessage key={m.seq} role="system">
+              {t(auto === 'resume' ? 'chat.auto_resume' : 'chat.auto_delegated', { n: Array.isArray(m.meta.children) ? m.meta.children.length : 1 })}
             </ChatMessage>
           )
         if (m.role === 'system')
@@ -166,7 +189,7 @@ export function Transcript({
           <div key={m.seq} ref={hl ? hlRef : undefined}>
             <ChatMessage
               role={m.role === 'user' ? 'user' : 'assistant'}
-              author={m.role === 'user' ? t('chat.me') : t('common.app.name')}
+              author={auto === 'delegate' ? t('chat.auto_delegate') : m.role === 'user' ? t('chat.me') : answeredBy}
               time={hhmm(m.at)}
               highlighted={hl}
             >
@@ -214,7 +237,7 @@ export function Transcript({
       })}
       {failure ? <ErrorLine className="px-1">{failure}</ErrorLine> : null}
       {live ? (
-        <ChatMessage role="assistant" author={t('common.app.name')}>
+        <ChatMessage role="assistant" author={answeredBy}>
           <Markdown compact>{live}</Markdown>
         </ChatMessage>
       ) : busy ? (

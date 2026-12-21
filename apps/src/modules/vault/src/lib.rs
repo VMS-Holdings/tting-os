@@ -13,11 +13,11 @@ use std::sync::Arc;
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::time::{local, today_kst};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::time::{local, today_kst};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use export::{Export, ExportBundle, ExportEdge, ExportNode, export_vaults};
 
@@ -31,10 +31,13 @@ pub fn kst_iso(t: chrono::DateTime<Utc>) -> String {
     local(t).to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
 }
 
-/// 생성 문서 머리말 `generated.by` (`tting-os/<sha10>`).
+/// 생성 문서 머리말 `generated.by` (`tting-task-manager/<sha10>`).
 pub fn generated_by() -> String {
-    let h = tting_os_base::hash::sha256_hex(format!("tting-os/{}", env!("CARGO_PKG_VERSION")));
-    format!("tting-os/{}", &h[..10])
+    let h = tting_task_manager_base::hash::sha256_hex(format!(
+        "tting-task-manager/{}",
+        env!("CARGO_PKG_VERSION")
+    ));
+    format!("tting-task-manager/{}", &h[..10])
 }
 
 /// 모든 설정 vault 내보내기 (kg sync 입력).

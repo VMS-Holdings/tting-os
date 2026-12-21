@@ -269,8 +269,9 @@ test('a similar task is still warned about, above the text', async ({ page }) =>
   expect(warned[3]!).toBeGreaterThan(before[3]!)
 })
 
-test('with no model signed in the input says so, links to the model settings and only makes the task', async ({ page }) => {
+test('with no model signed in the input says so, opens the CLI setup and only makes the task', async ({ page }) => {
   await page.goto(`${APP}/?seed=nomodel#/tasks`)
+  await page.getByRole('button', { name: 'Look around first' }).click()
   const note = float(page).getByTestId('float-no-model')
   await expect(note).toContainText('No model is signed in')
   await input(page).fill('Only a task this time')
@@ -281,8 +282,8 @@ test('with no model signed in the input says so, links to the model settings and
   await expect(page.locator('[data-screen="rooms"]').getByText('about this task here', { exact: false })).toBeVisible()
   const inRoom = page.getByTestId('task-composer').getByTestId('room-no-model')
   await expect(inRoom).toContainText('This chat’s model isn’t signed in')
-  await inRoom.getByRole('button', { name: 'Model settings' }).click()
-  await expect(page).toHaveURL(/#\/settings\?tab=models$/)
+  await inRoom.getByRole('button', { name: 'Set up an AI CLI' }).click()
+  await expect(page.getByTestId('cli-setup')).toBeVisible()
 })
 
 test('other screens: N brings the same input up, Escape puts it away, sending keeps you there', async ({ page }) => {

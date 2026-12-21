@@ -1,10 +1,11 @@
 // TaskBench 오른쪽: + New run 폼 · 상태별 Run 카드
-import { Badge, Button, EmptyState, Field, MarkdownArea, ModelPicker, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-os/ui'
+import { Badge, Button, EmptyState, Field, MarkdownArea, type PaneControl, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-task-manager/ui'
 import { Bot, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { Preview, Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
-import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { joinModel, modelLabel, splitModel } from '../../parts/models'
 import { roleOptions, useRoles } from '../../parts/roles'
 import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
@@ -22,6 +23,8 @@ export function RunList({
   onStarted,
   active,
   outputs,
+  pane,
+  tools,
 }: {
   taskRef: string
   /** 이 할 일의 결과물 (Run 카드에 수) */
@@ -31,6 +34,8 @@ export function RunList({
   selected?: string
   onStarted: () => void
   active: boolean
+  pane?: PaneControl
+  tools?: React.ReactNode
 }) {
   const t = useT()
   const [adding, setAdding] = React.useState(false)
@@ -38,13 +43,17 @@ export function RunList({
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneHead
+        {...pane?.grip}
         title={t('chat.runs')}
         count={runs?.length ?? 0}
         actions={
-          <Button size="sm" variant={adding ? 'ghost' : 'secondary'} onClick={() => setAdding((a) => !a)} data-testid="new-run">
-            <Plus />
-            {t('chat.new_run')}
-          </Button>
+          <>
+            <Button size="sm" variant={adding ? 'ghost' : 'secondary'} onClick={() => setAdding((a) => !a)} data-testid="new-run">
+              <Plus />
+              {t('chat.new_run')}
+            </Button>
+            {tools}
+          </>
         }
       />
       <ScrollArea className="flex-1">
@@ -105,14 +114,13 @@ function NewRunForm({ taskRef, active, onClose, onStarted }: { taskRef: string; 
   const roles = useRoles(active)
   const [note, setNote] = React.useState('')
   const [role, setRole] = React.useState('developer')
-  const [model, setModel] = React.useState<string>()
+  const [picked, setPicked] = React.useState<string>()
   const [busy, setBusy] = React.useState(false)
-  React.useEffect(() => {
-    if (!model && agents.data) setModel(agents.data.system_models.run || agents.data.system_models.conversation)
-  }, [agents.data, model])
+  const own = roles.find((r) => r.name === role)
+  const area = agents.data?.areas.run
   const start = async () => {
     setBusy(true)
-    const r = await act('runs.start', { task: taskRef, note: note.trim(), role, model })
+    const r = await act('runs.start', { task: taskRef, note: note.trim(), role, model: picked })
     setBusy(false)
     if (r) {
       setNote('')
@@ -124,7 +132,7 @@ function NewRunForm({ taskRef, active, onClose, onStarted }: { taskRef: string; 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-line bg-panel p-3">
       <div className="grid grid-cols-2 gap-2">
-        <Field label={t('chat.role')}>
+        <Field label={t('chat.role')} className="col-span-2">
           <Select
             size="sm"
             aria-label={t('chat.role')}
@@ -133,16 +141,7 @@ function NewRunForm({ taskRef, active, onClose, onStarted }: { taskRef: string; 
             options={roleOptions(roles)}
           />
         </Field>
-        <Field label={t('common.model')}>
-          <ModelPicker
-            className="w-full"
-            value={model}
-            onChange={setModel}
-            models={modelOptions(withCurrent(agents.data?.chat_models ?? [], model))}
-            labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
-            aria-label={t('common.model')}
-          />
-        </Field>
+        <ModelEffortPicker layout="fields" value={splitModel(picked ?? (own?.model || area?.model))} onChange={(v) => setPicked(joinModel(v))} catalog={agents.data} standing={own?.effort || area?.effort} />
       </div>
       <Field label={t('chat.spec')} hint={t('chat.spec_hint')} htmlFor="run-spec">
         <MarkdownArea

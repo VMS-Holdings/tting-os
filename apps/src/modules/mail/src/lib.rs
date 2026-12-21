@@ -15,7 +15,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 pub mod compose;
 #[cfg(any(test, feature = "fake"))]
@@ -31,6 +31,8 @@ const NEEDS_ID: [&str; 3] = ["imap.163.com", "imap.126.com", "imap.yeah.net"];
 /// 이보다 큰 메일은 머리만 남긴다(첨부가 큰 메일을 통째로 받지 않는다).
 const BODY_MAX_BYTES: u32 = 512 * 1024;
 const TEXT_MAX_CHARS: usize = 4000;
+/// 보이지 않는 글자가 이만큼 이어지면 채움으로 본다. 하나씩은 낱말 안에서도 쓰인다.
+const FILLER_MIN: usize = 3;
 
 // 앱 HTTP(reqwest rustls-tls)와 같은 ring 공급자를 쓴다. aws-lc-rs 는 C 빌드가 붙어 들이지 않는다.
 #[allow(deprecated)]
@@ -195,7 +197,7 @@ async fn login(
         Err(_) => Err(unavailable("login", "timed out")),
         Ok(Ok(mut s)) => {
             if NEEDS_ID.contains(&srv.host.as_str()) {
-                s.id([("name", Some("tting-os"))])
+                s.id([("name", Some("tting-task-manager"))])
                     .await
                     .map_err(|e| unavailable("id", e))?;
             }
@@ -317,6 +319,28 @@ fn addrs(a: Option<AddressList<'_>>) -> Vec<Addr> {
         .collect()
 }
 
+/// 소식 메일이 목록의 미리 보기를 밀어내려고 넣는 보이지 않는 글자 묶음을 빈칸 하나로 바꾼다.
+pub fn without_filler(s: &str) -> String {
+    let hidden = |c: char| {
+        matches!(
+            c,
+            '\u{34f}' | '\u{ad}' | '\u{200b}' | '\u{200c}' | '\u{feff}'
+        )
+    };
+    let blank = |c: char| hidden(c) || matches!(c, ' ' | '\u{a0}' | '\u{2007}');
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(start) = rest.find(blank) {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let (run, after) = rest.split_at(rest.find(|c| !blank(c)).unwrap_or(rest.len()));
+        let filler = run.chars().filter(|c| hidden(*c)).count() >= FILLER_MIN;
+        out.push_str(if filler { " " } else { run });
+        rest = after;
+    }
+    out + rest
+}
+
 fn ids(v: Option<mail_parser::TextList<'_>>) -> Vec<String> {
     v.iter()
         .flat_map(|l| l.iter())
@@ -354,7 +378,7 @@ pub fn parse(uid: u32, raw: &[u8], internal: Option<DateTime<Utc>>) -> Mail {
         || header_raw(&m, "List-Unsubscribe").is_some();
     let text = m
         .body_text(0)
-        .map(|t| tting_os_base::text::clip(t.trim(), TEXT_MAX_CHARS));
+        .map(|t| tting_task_manager_base::text::clip(without_filler(&t).trim(), TEXT_MAX_CHARS));
     Mail {
         uid,
         message_id: m.message_id().map(str::to_string),
@@ -399,6 +423,20 @@ mod tests {
         assert!(server("mail.example.com:143").unwrap().tls, "바깥은 늘 TLS");
         assert!(server("a/b").is_err());
         assert!(server("x:port").is_err());
+    }
+
+    #[test]
+    fn drops_only_long_runs_of_hidden_characters() {
+        let filler = "\u{34f} \u{a0} \u{ad} ".repeat(40);
+        assert_eq!(
+            without_filler(&format!("See what’s changed {filler}Mina edited")),
+            "See what’s changed Mina edited"
+        );
+        let words = "می\u{200c}خواهم  두 칸 · co\u{ad}operate";
+        assert_eq!(without_filler(words), words);
+        let raw =
+            format!("From: n@x.com\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{filler}소식");
+        assert_eq!(parse(1, raw.as_bytes(), None).text.as_deref(), Some("소식"));
     }
 
     #[test]

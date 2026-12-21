@@ -5,12 +5,12 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::routing::get;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::chat_models::Engine;
-use tting_os_db::{Json, all, exec, scalar};
-use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_testkit::TestCtx;
-use tting_os_watch::Watcher;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::chat_models::Engine;
+use tting_task_manager_db::{Json, all, exec, scalar};
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+use tting_task_manager_testkit::TestCtx;
+use tting_task_manager_watch::Watcher;
 
 /// 가짜 판정 모델. 부른 (system, input) 을 남긴다.
 #[derive(Default)]
@@ -76,9 +76,9 @@ async fn watch_round() {
     let w = Watcher::with_model(ctx.clone(), model);
 
     // 링크 든 할 일 → 자동 Watch
-    let task = tting_os_app::tasks::create(
+    let task = tting_task_manager_app::tasks::create(
         &pool,
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: "배포 확인".into(),
             body: Some(format!("{base}/page 참고")),
             ..Default::default()
@@ -87,7 +87,7 @@ async fn watch_round() {
     .await
     .unwrap();
     w.tick().await.unwrap();
-    let watch = tting_os_watch::for_task(&pool, &task.id)
+    let watch = tting_task_manager_watch::for_task(&pool, &task.id)
         .await
         .unwrap()
         .expect("자동 watch");
@@ -121,7 +121,9 @@ async fn watch_round() {
     assert_eq!(comments.len(), 2);
     assert_eq!(comments[0].0, "배포가 금요일로 잡혔다");
     assert_eq!(comments[0].1["watch"]["watch_id"], watch.id.as_str());
-    let t = tting_os_app::tasks::get(&pool, &task.id).await.unwrap();
+    let t = tting_task_manager_app::tasks::get(&pool, &task.id)
+        .await
+        .unwrap();
     assert_eq!(
         t.status.as_deref(),
         Some("todo"),
@@ -139,25 +141,35 @@ async fn watch_round() {
     assert_eq!(outputs, 0, "외부 출력 없음");
 
     // 할 일 닫힘 → done, 재오픈 → wait
-    tting_os_app::tasks::set_status(&pool, &task.id, "done")
+    tting_task_manager_app::tasks::set_status(&pool, &task.id, "done")
         .await
         .unwrap();
-    tting_os_watch::sync_watch_states(&pool).await.unwrap();
+    tting_task_manager_watch::sync_watch_states(&pool)
+        .await
+        .unwrap();
     assert_eq!(
-        tting_os_watch::get(&pool, &watch.id).await.unwrap().state,
+        tting_task_manager_watch::get(&pool, &watch.id)
+            .await
+            .unwrap()
+            .state,
         "done"
     );
-    tting_os_app::tasks::set_status(&pool, &task.id, "in_progress")
+    tting_task_manager_app::tasks::set_status(&pool, &task.id, "in_progress")
         .await
         .unwrap();
-    tting_os_watch::sync_watch_states(&pool).await.unwrap();
+    tting_task_manager_watch::sync_watch_states(&pool)
+        .await
+        .unwrap();
     assert_eq!(
-        tting_os_watch::get(&pool, &watch.id).await.unwrap().state,
+        tting_task_manager_watch::get(&pool, &watch.id)
+            .await
+            .unwrap()
+            .state,
         "wait"
     );
 
     // DELETE → 안 본 알림 회수, 자동 켜짐으로 되살아나지 않음
-    tting_os_watch::set(&pool, &task.id, "delete")
+    tting_task_manager_watch::set(&pool, &task.id, "delete")
         .await
         .unwrap();
     let tid = task.id.clone();
@@ -174,26 +186,38 @@ async fn watch_round() {
     assert_eq!(left, 0);
     w.tick().await.unwrap();
     assert_eq!(
-        tting_os_watch::get(&pool, &watch.id).await.unwrap().state,
+        tting_task_manager_watch::get(&pool, &watch.id)
+            .await
+            .unwrap()
+            .state,
         "delete"
     );
-    assert!(tting_os_watch::set(&pool, &task.id, "pause").await.is_err());
+    assert!(
+        tting_task_manager_watch::set(&pool, &task.id, "pause")
+            .await
+            .is_err()
+    );
     assert_eq!(
-        tting_os_watch::get(&pool, &watch.id).await.unwrap().state,
+        tting_task_manager_watch::get(&pool, &watch.id)
+            .await
+            .unwrap()
+            .state,
         "delete",
         "pause 는 delete 를 못 벗어난다"
     );
     // 사람이 다시 켜면 wait
-    let back = tting_os_watch::add(&pool, &task.id, Some(&format!("{base}/broken")))
+    let back = tting_task_manager_watch::add(&pool, &task.id, Some(&format!("{base}/broken")))
         .await
         .unwrap();
     assert_eq!(back.state, "wait");
 
     // 실패 상한 → 대상 끔
-    for _ in 0..tting_os_watch::FAILURE_CAP {
+    for _ in 0..tting_task_manager_watch::FAILURE_CAP {
         w.check(&watch.id).await.unwrap();
     }
-    let refs = tting_os_watch::refs(&pool, &watch.id).await.unwrap();
+    let refs = tting_task_manager_watch::refs(&pool, &watch.id)
+        .await
+        .unwrap();
     let broken = refs.iter().find(|r| r.url.ends_with("/broken")).unwrap();
     assert!(!broken.enabled);
     assert!(
@@ -215,9 +239,9 @@ async fn reclassifies_kind_and_blocks_overlap() {
         ctx.clone(),
         Arc::new(FakeModel::default()),
     ));
-    let task = tting_os_app::tasks::create(
+    let task = tting_task_manager_app::tasks::create(
         &pool,
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: "kind".into(),
             ..Default::default()
         },
@@ -225,7 +249,7 @@ async fn reclassifies_kind_and_blocks_overlap() {
     .await
     .unwrap();
     let url = "https://app.notion.com/p/0123456789abcdef0123456789abcdef";
-    let watch = tting_os_watch::add(&pool, &task.id, Some(url))
+    let watch = tting_task_manager_watch::add(&pool, &task.id, Some(url))
         .await
         .unwrap();
     let wid = watch.id.clone();
@@ -241,7 +265,9 @@ async fn reclassifies_kind_and_blocks_overlap() {
 
     let r = w.check(&watch.id).await.unwrap();
     assert_eq!(r.skipped.len(), 1, "notion 계정 없음 → 건너뜀");
-    let refs = tting_os_watch::refs(&pool, &watch.id).await.unwrap();
+    let refs = tting_task_manager_watch::refs(&pool, &watch.id)
+        .await
+        .unwrap();
     assert_eq!(refs[0].kind, "notion");
     assert_eq!(refs[0].checksum, None);
 
@@ -255,25 +281,70 @@ async fn reclassifies_kind_and_blocks_overlap() {
     })
     .await
     .unwrap();
-    tting_os_watch::add(&pool, &task.id, Some(url))
+    tting_task_manager_watch::add(&pool, &task.id, Some(url))
         .await
         .unwrap();
-    let refs = tting_os_watch::refs(&pool, &watch.id).await.unwrap();
+    let refs = tting_task_manager_watch::refs(&pool, &watch.id)
+        .await
+        .unwrap();
     assert_eq!(refs[0].kind, "notion", "다시 넣으면 kind 도 다시 매긴다");
 
-    let (a, b) = tokio::join!(w.check(&watch.id), w.check(&watch.id));
-    let codes: Vec<_> = [a, b]
-        .iter()
-        .map(|r| r.as_ref().err().map(|e| e.code()))
-        .collect();
-    assert!(codes.contains(&Some("conflict")), "{codes:?}");
-    assert!(codes.contains(&None), "{codes:?}");
-    assert!(!w.is_running(&watch.id));
-
-    let jira = "https://acme.atlassian.net/browse/OPS-7";
-    tting_os_watch::add(&pool, &task.id, Some(jira))
+    // 첫 확인이 페이지 응답을 기다리는 동안 둘째 확인을 부른다. 두 확인을 한꺼번에 poll 하면 DB 호출이
+    // 곧바로 끝날 때 첫 확인이 한 번도 양보하지 않고 끝나, 둘째가 겹치지 않을 수 있다(Windows CI).
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let held = {
+        let gate = gate.clone();
+        let app = Router::new().route(
+            "/held",
+            get(move || {
+                let gate = gate.clone();
+                async move {
+                    gate.notified().await;
+                    axum::response::Html("<p>held</p>")
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        format!("http://{addr}/held")
+    };
+    let slow_task = tting_task_manager_app::tasks::create(
+        &pool,
+        tting_task_manager_app::tasks::NewTask {
+            title: "overlap".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let slow = tting_task_manager_watch::add(&pool, &slow_task.id, Some(held.as_str()))
         .await
         .unwrap();
-    let refs = tting_os_watch::refs(&pool, &watch.id).await.unwrap();
+    let first = tokio::spawn({
+        let w = w.clone();
+        let id = slow.id.clone();
+        async move { w.check(&id).await }
+    });
+    for _ in 0..500 {
+        if w.is_running(&slow.id) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(w.is_running(&slow.id), "첫 확인이 시작되지 않음");
+    let second = w.check(&slow.id).await;
+    assert_eq!(second.err().map(|e| e.code()), Some("conflict"));
+    gate.notify_one();
+    first.await.unwrap().unwrap();
+    assert!(!w.is_running(&slow.id));
+
+    let jira = "https://acme.atlassian.net/browse/OPS-7";
+    tting_task_manager_watch::add(&pool, &task.id, Some(jira))
+        .await
+        .unwrap();
+    let refs = tting_task_manager_watch::refs(&pool, &watch.id)
+        .await
+        .unwrap();
     assert_eq!(refs.iter().find(|r| r.url == jira).unwrap().kind, "jira");
 }

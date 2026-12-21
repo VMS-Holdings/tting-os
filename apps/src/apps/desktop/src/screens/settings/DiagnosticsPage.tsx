@@ -1,5 +1,5 @@
 // 설정 → 진단: doctor 검사
-import { Button, ErrorLine, SkeletonList, Status } from '@tting-os/ui'
+import { Button, ErrorLine, SkeletonList, Status } from '@tting-task-manager/ui'
 import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import type { DoctorCheck } from '../../api-types'

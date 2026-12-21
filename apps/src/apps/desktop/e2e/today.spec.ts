@@ -26,6 +26,17 @@ test('My turn lists the same waiting work the heading does, plus mail, sign-in a
   await expect(page.getByTestId('live-work-list').locator('[data-live]:not([data-live="working"])')).toHaveCount(3)
 })
 
+test('the heading counts what Today counts, and closing the finish question lowers both', async ({ page }) => {
+  await open(page, 'today')
+  const section = today(page).getByRole('heading', { name: 'My turn' }).locator('..')
+  const mine = page.getByTestId('live-mine')
+  await expect(section).toContainText('10')
+  await expect(mine).toHaveText('My turn 10')
+  await today(page).locator('[data-turn="finish"]').getByRole('button', { name: 'Close' }).click()
+  await expect(section).toContainText('9')
+  await expect(mine).toHaveText('My turn 9')
+})
+
 test('an approval is not answered on Today: the row only opens its room', async ({ page }) => {
   await open(page, 'today')
   const row = today(page).locator('[data-turn="approval"]')
@@ -84,6 +95,70 @@ test("today's tasks put what is due first and show what each one waits for", asy
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1001$/)
 })
 
+test('a reply waiting in a task chat shows on its Today row and its room row until the room is opened', async ({ page }) => {
+  const title = 'Review extending impression log S3 retention'
+  await open(page, 'today')
+  const row = today(page).getByTestId('today-todo').locator('[role="button"]').filter({ hasText: title })
+  await expect(row.locator('[data-live]')).toHaveText('New reply')
+
+  await open(page, 'rooms')
+  const rooms = page.locator('[data-screen="rooms"]')
+  const room = rooms.locator('[data-tour="rooms-list"]').getByRole('button', { name: /#T1004/ })
+  await expect(room.locator('[data-live="answered"]')).toHaveText('New reply')
+  await room.click()
+  await expect(page).toHaveURL(/#\/rooms\?task=%23T1004$/)
+  await expect(rooms.getByText('roughly $28 more a month')).toBeVisible()
+  await expect(rooms.locator('[data-live="answered"]')).toHaveCount(0)
+
+  await open(page, 'today')
+  await expect(row).toBeVisible()
+  await expect(row.locator('[data-live]')).toHaveCount(0)
+})
+
+test('a task written on Today says AI is answering, then that the reply has come', async ({ page }) => {
+  await open(page, 'today')
+  await expect(today(page).getByTestId('today-todo')).toContainText('Scope down Slack alert bot permissions')
+  await page.keyboard.press('n')
+  const text = page.locator('[data-float] [data-float-composer] [data-rich-input]')
+  await expect(text).toBeFocused()
+  await text.fill('Check the Q1 invoice totals')
+  await page.keyboard.press('Enter')
+  const row = today(page).getByTestId('today-todo').locator('[role="button"]').filter({ hasText: 'Check the Q1 invoice totals' })
+  await expect(row.locator('[data-live="working"]')).toBeVisible()
+  await expect(row.locator('[data-live="answered"]')).toHaveText('New reply')
+  // 방을 열어 보고 있는 동안 온 답은 안 읽은 답이 되지 않는다
+  await row.click()
+  await expect(page).toHaveURL(/#\/rooms\?task=/)
+  const rooms = page.locator('[data-screen="rooms"]')
+  const mine = rooms.locator('[data-task-head], [data-tour="rooms-list"] .bg-selected')
+  await expect(mine).toHaveCount(2)
+  const box = page.getByTestId('task-composer').locator('[data-rich-input]')
+  await box.fill('And the totals for Q2?')
+  await box.press('Enter')
+  await expect(rooms.getByText('Let me know if you need anything else.')).toBeVisible()
+  await expect(mine.locator('[data-live]')).toHaveCount(0)
+  await open(page, 'today')
+  await expect(row).toBeVisible()
+  await expect(row.locator('[data-live]')).toHaveCount(0)
+})
+
+test('a reply read in Free chats is read for the task that chat belongs to', async ({ page }) => {
+  await open(page, 'chats?session=S3007', 'linked')
+  const chats = page.locator('[data-screen="chats"]')
+  await expect(chats.getByText('The PDF is saved under out/loan-plan.pdf.')).toBeVisible()
+  const float = page.locator('[data-float] [data-float-composer]')
+  await float.locator('[data-rich-input]').fill('Which scopes did you drop?')
+  await float.locator('[data-rich-input]').press('Enter')
+  await expect(float.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(float.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await expect(chats.getByText('send a follow-up to that Run instead of starting a new one')).toBeVisible()
+
+  await open(page, 'today', 'linked')
+  const todo = today(page).getByTestId('today-todo')
+  await expect(todo.locator('[data-live="approval"]')).toBeVisible()
+  await expect(todo.locator('[role="button"]').filter({ hasText: 'Scope down Slack alert bot permissions' }).locator('[data-live]')).toHaveCount(0)
+})
+
 test('the schedule shows the events collected for today', async ({ page }) => {
   await open(page, 'today')
   const agenda = today(page).getByTestId('today-agenda')
@@ -102,10 +177,12 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await expect(today(page).getByTestId('my-turn')).toHaveCount(0)
   await expect(page.getByTestId('usage-rings')).toHaveCount(0)
 
+  await expect(start.locator('[data-step]').first()).toHaveAttribute('data-step', 'model')
+
   await start.locator('[data-step="connect"]').getByRole('button', { name: 'Connect' }).click()
-  await expect(page).toHaveURL(/#\/settings\?tab=connections$/)
-  // 칸에서 연 설정도 Esc 로 돌아온다 (초점이 가려진 칸에 남지 않는다)
-  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/tasks$/)
+  await expect(page.locator('[data-screen="tasks"]').getByTestId('tasks-guide')).toBeVisible()
+  await page.keyboard.press('1')
   await expect(page).toHaveURL(/#\/today$/)
   await start.locator('[data-step="task"]').getByRole('button', { name: 'Write' }).click()
   const title = page.locator('[data-float] [data-float-composer] [data-rich-input]')
@@ -117,6 +194,11 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await expect(today(page).getByTestId('today-todo')).toContainText('Draft the launch plan')
 
   // 작업 폴더 단계는 오늘 화면에 있는 채로 「새 프로젝트」 창을 열고, 만들면 끝난다
+  // 할 일이 생긴 뒤에는 할 일 화면에 안내가 없으므로 설정으로 간다. Esc 로 돌아온다 (초점이 가려진 칸에 남지 않는다)
+  await start.locator('[data-step="connect"]').getByRole('button', { name: 'Connect' }).click()
+  await expect(page).toHaveURL(/#\/settings\?tab=connections$/)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/today$/)
   await start.locator('[data-step="folder"]').getByRole('button', { name: 'Pick a folder' }).click()
   const project = page.getByTestId('new-project-dialog')
   await expect(page).toHaveURL(/#\/today$/)
@@ -134,14 +216,7 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await expect(page).toHaveURL(/#\/settings\?tab=connections$/)
 })
 
-test('empty Task and Chatting screens say what to do with one button', async ({ page }) => {
-  await open(page, 'tasks', 'empty')
-  const none = page.frameLocator('[data-screen="tasks"] iframe').getByTestId('tasks-none')
-  await expect(none).toContainText('Write a task and it shows up here by status.')
-  await expect(none.getByRole('button')).toHaveText(['Write your first task'])
-  await none.getByRole('button').click()
-  await expect(page.locator('[data-float] [data-float-composer] [data-rich-input]')).toBeFocused()
-
+test('an empty Chatting screen says what to do with one button', async ({ page }) => {
   await open(page, 'rooms', 'empty')
   const rooms = page.getByTestId('rooms-none')
   await expect(rooms).toContainText('Every task gets a room where you talk with AI.')
@@ -150,14 +225,49 @@ test('empty Task and Chatting screens say what to do with one button', async ({ 
   await expect(page.locator('[data-float] [data-float-composer] [data-rich-input]')).toBeFocused()
 })
 
-test('the tutorial points at today’s tasks, at My turn and then at the floating input', async ({ page }) => {
-  await page.goto(`${APP}/?tour=1#/today`)
-  await expect(page.getByRole('dialog').getByText('Here are today\'s tasks, what waits for your answer', { exact: false })).toBeVisible()
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
+test('the tutorial points at the task views, the floating input, the rooms, My turn and Help', async ({ page }) => {
+  await page.goto(`${APP}/?tour=0#/today`)
+  const card = page.getByRole('dialog')
+  const spot = page.locator('[data-tour-overlay] .outline-accent')
+  await expect(card.getByText('Gather tasks, hand them over, answer')).toBeVisible()
+  await expect(spot).toHaveCount(0)
+  for (const title of ['Where tasks gather', 'Hand it to AI', 'The chat where AI works', 'My turn', 'Learn more']) {
+    await page.keyboard.press('ArrowRight')
+    await expect(card.getByText(title)).toBeVisible()
+    await expect(spot).toHaveCount(1)
+  }
+  await page.keyboard.press('Enter')
+  await expect(card).toHaveCount(0)
+})
+
+test('on a first run the tutorial highlights nothing where a card is missing, and puts the highlight straight on the floating input', async ({ page }) => {
+  await page.goto(`${APP}/?seed=empty&tour=1#/today`)
+  const card = page.getByRole('dialog')
+  const spot = page.locator('[data-tour-overlay] .outline-accent')
+  await expect(card.getByText('2 / 6')).toBeVisible()
+  await expect(spot).toHaveCount(1)
+
+  // 다음 단계로 넘긴 뒤 입력을 처음 비추는 프레임부터 칸이 입력 자리에 있다 (앞 단계의 자리에서 옮겨 오지 않는다)
+  const first = await page.evaluate(
+    () =>
+      new Promise<number[]>((resolve) => {
+        const read = () => {
+          const el = document.querySelector('[data-tour-overlay] .outline-accent')
+          const at = document.querySelector('[data-tour="float-composer"]')
+          const on = document.querySelector('[role=dialog]')?.textContent?.includes('3 / 6')
+          if (!el || !at || !on) return void requestAnimationFrame(read)
+          const [r, t] = [el.getBoundingClientRect(), at.getBoundingClientRect()]
+          resolve([r.x - t.x, r.y - t.y, r.width - t.width, r.height - t.height].map(Math.round))
+        }
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+        requestAnimationFrame(read)
+      }),
+  )
+  expect(first).toEqual([-6, -6, 12, 12])
+
+  // 처음 켠 오늘에는 「내 차례」 카드가 없다. 앞에서 비추던 것을 계속 비추지 않는다
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('dialog').getByText('Everything that waits for your answer is in this one list')).toBeVisible()
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('dialog').getByText('pick a model and press Enter', { exact: false })).toBeVisible()
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
+  await expect(card.getByText('5 / 6')).toBeVisible()
+  await expect(spot).toHaveCount(0)
 })

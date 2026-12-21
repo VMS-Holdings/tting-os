@@ -24,7 +24,7 @@ vaults:
     default: true
 
 plugins:
-  repo: VMS-Holdings/tting-os-plugin
+  repo: VMS-Holdings/tting-task-manager-plugin
   channel: stable               # stable | beta
   auto_update: true
 
@@ -41,9 +41,9 @@ models:
   judge: claude-sonnet-5-5
   batch: claude-haiku-5-5
 
-ports: { app: 7990, memory: 7991 }
+ports: { app: 7990 }
 autostart: true
-telemetry: { crash_reports: false, usage: false }
+telemetry: { crash_reports: false }   # usage: 사용 정보 공개(true) · 비공개(false). 없으면 앱이 켜질 때 묻는다
 
 notifications:                  # 종류마다 앱 알림(종 목록 · 토스트) · OS 알림 · tting 알림함으로 보내기. Settings → 알림
   approval: { app: true, os: true, tting: false }
@@ -56,6 +56,8 @@ notifications:                  # 종류마다 앱 알림(종 목록 · 토스�
   system: { app: true, os: true, tting: false }
   tting_text: false             # true 면 tting 으로 보낼 때 알림 문장도 싣는다
   quiet: { enabled: false, from: "21:00", to: "08:00" }   # 이 시간에는 OS 알림만 막는다
+
+remote: { enabled: false }      # true 면 폰 · 웹의 tting 에서 이 컴퓨터를 보고 시킨다. 통신 기록이 tting 서버에 최대 1일 저장된다. Settings → 리모트
 
 shortcuts: {}                   # { quick_chat: Alt+Space } 빠른 대화를 여는 전역 단축키. "" 이면 끔. Settings → 일반
 

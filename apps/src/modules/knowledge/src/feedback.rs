@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, Params, Row};
-use tting_os_db::{Ms, Store, db_err};
-use tting_os_index::Indexes;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, Params, Row};
+use tting_task_manager_db::{Ms, Store, db_err};
+use tting_task_manager_index::Indexes;
 
 use crate::ontology::TBox;
 
@@ -240,7 +240,7 @@ fn rows<T, P: Params>(
     c: &Connection,
     sql: &str,
     p: P,
-    f: impl FnMut(&Row<'_>) -> tting_os_db::rusqlite::Result<T>,
+    f: impl FnMut(&Row<'_>) -> tting_task_manager_db::rusqlite::Result<T>,
 ) -> AppResult<Vec<T>> {
     let mut st = c.prepare_cached(sql).map_err(db_err)?;
     let it = st.query_map(p, f).map_err(db_err)?;

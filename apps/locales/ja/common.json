@@ -1,5 +1,5 @@
 {
-  "app.name": "tting-os",
+  "app.name": "tting-task-manager",
   "action.back": "戻る",
   "action.restart_now": "今すぐ再起動",
   "state.server_offline": "アプリサーバーが動いていません。自動で再起動します。",

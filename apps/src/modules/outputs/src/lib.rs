@@ -3,36 +3,55 @@
 
 mod allow;
 mod deliver;
+mod feedback;
+mod kakaotalk;
 mod mail;
+mod message;
+mod messenger;
 mod rate;
 mod send;
+mod slack;
+mod teams;
 
 /// 통합 시험이 허용 목록을 바로 보는 것.
 #[cfg(feature = "testing")]
 pub mod testing {
     pub use crate::allow::check;
     pub use crate::deliver::{Job, Route, deliver};
+    pub use crate::kakaotalk::{queue, release};
+    pub use crate::slack::{
+        Message as SlackMessage, queue as queue_slack, release as release_slack,
+    };
+    pub use crate::teams::{queue as queue_teams, release as release_teams};
 }
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
-use tting_os_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
-use tting_os_mcp::{
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, list_limit, object, req,
     require_str, str_arg, string,
 };
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoticeLevel, Rpc, require_screen};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoticeLevel, Rpc, require_screen};
 
 use mail::ReleaseArgs;
-pub use mail::{WaitingMail, boot, waiting_mails};
+pub use mail::{WaitingMail, waiting_mails};
+pub use message::{WaitingMessage, route as message_route, waiting_messages};
+pub use messenger::tools as messenger_tools;
+pub use slack::tools as slack_tools;
+
+/// 앱이 뜰 때 한 번: 보내던 중에 꺼진 것은 나갔는지 모른다고 표시한다.
+pub async fn boot(ctx: &Ctx) {
+    mail::boot(ctx).await;
+}
 
 /// 받은 메일 하나 (「할 일로」가 원문을 확인한다).
 pub async fn received_mail(ctx: &Ctx, id: &str) -> AppResult<serde_json::Value> {
@@ -42,9 +61,9 @@ use rate::RateLimiter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewOutput {
-    /// `linear` | `slack` | `mail`
+    /// `linear` | `slack` | `mail` | `kakaotalk` | `teams`
     pub target: String,
-    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `mail_send`
+    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `slack_send` · `mail_send` · `kakaotalk_send` · `teams_send`
     pub kind: String,
     pub task_id: Option<String>,
     pub run_id: Option<String>,
@@ -105,7 +124,7 @@ pub struct OutputRow {
 }
 
 impl OutputRow {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             target: r.get("target")?,
@@ -177,17 +196,22 @@ pub async fn get(db: &Store, id: &str) -> AppResult<OutputRow> {
 const STUCK_AFTER: chrono::TimeDelta = chrono::TimeDelta::minutes(10);
 const RECENT_FAILURES: chrono::TimeDelta = chrono::TimeDelta::hours(24);
 
-/// 10분 넘게 queued 인 것 수 (진단).
-pub async fn stuck_queued(db: &Store) -> AppResult<i64> {
-    let before = Ms(Utc::now() - STUCK_AFTER);
-    db.read(move |c| {
-        scalar(
-            c,
-            "SELECT count(*) FROM outputs WHERE state = 'queued' AND created_at < ?1",
-            [before],
-        )
-    })
-    .await
+/// 보낼 수 있는데도 10분 넘게 queued 인 것 수 (진단). 스위치가 꺼져 있던 동안 기다린 것은 켠 뒤부터 센다.
+pub async fn stuck_queued(ctx: &Ctx) -> AppResult<i64> {
+    let before = Utc::now() - STUCK_AFTER;
+    let since = *ctx.sending_since.lock().expect("sending lock");
+    if !ctx.config().outputs.enabled || since.is_none_or(|t| DateTime::<Utc>::from(t) > before) {
+        return Ok(0);
+    }
+    ctx.app_sqlite()?
+        .read(move |c| {
+            scalar(
+                c,
+                "SELECT count(*) FROM outputs WHERE state = 'queued' AND created_at < ?1",
+                [Ms(before)],
+            )
+        })
+        .await
 }
 
 /// 24시간 안에 실패한 것 수 (진단).
@@ -243,6 +267,13 @@ pub async fn cancel(db: &Store, id: &str) -> AppResult<OutputRow> {
     .await
 }
 
+async fn cancel_one(ctx: &Arc<Ctx>, id: &str) -> AppResult<OutputRow> {
+    let row = cancel(ctx.app_sqlite()?, id).await?;
+    mail::remove_files(ctx, id).await;
+    ctx.events.changed("outputs");
+    Ok(row)
+}
+
 /// held → queued (사용자 확인).
 pub async fn release(db: &Store, id: &str) -> AppResult<OutputRow> {
     transition(
@@ -275,8 +306,13 @@ impl Outbox {
     /// 한 회차. 보낸 건수를 돌려준다. `outputs.enabled=false` 면 아무것도 보내지 않는다 (모두 보류).
     pub async fn tick(&self, ctx: &Ctx) -> AppResult<usize> {
         let cfg = ctx.config();
-        if !cfg.outputs.enabled {
-            return Ok(0);
+        {
+            let mut since = ctx.sending_since.lock().expect("sending lock");
+            if !cfg.outputs.enabled {
+                *since = None;
+                return Ok(0);
+            }
+            since.get_or_insert_with(SystemTime::now);
         }
         let pool = ctx.app_sqlite()?;
         let rows = pool
@@ -284,7 +320,7 @@ impl Outbox {
                 all(
                     c,
                     &format!(
-                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target <> 'mail' ORDER BY created_at LIMIT ?1"
+                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target NOT IN ('mail', 'kakaotalk', 'teams') ORDER BY created_at LIMIT ?1"
                     ),
                     [TICK_BATCH],
                     OutputRow::from_row,
@@ -331,7 +367,7 @@ impl Outbox {
                     notify_canceled(ctx, pool, &row, &why).await;
                 }
                 Err(e) => {
-                    let msg = tting_os_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
+                    let msg = tting_task_manager_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
                     let retry =
                         matches!(e, AppError::Unavailable(_)) && row.attempts + 1 < MAX_ATTEMPTS;
                     set_state(
@@ -390,7 +426,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
     };
     match row.kind.as_str() {
         "slack_dm" => {
-            let token = tting_os_accounts::source_token(ctx, "slack", acct)
+            let token = tting_task_manager_accounts::source_token(ctx, "slack", acct)
                 .await?
                 .ok_or_else(|| missing("slack"))?;
             let me =
@@ -400,7 +436,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
             ))
         }
         kind => {
-            let token = tting_os_accounts::source_token(ctx, "linear", acct)
+            let token = tting_task_manager_accounts::source_token(ctx, "linear", acct)
                 .await?
                 .ok_or_else(|| missing("linear"))?;
             if kind == "linear_create" {
@@ -468,7 +504,7 @@ async fn notify_canceled(ctx: &Ctx, pool: &Store, row: &OutputRow, why: &str) {
     }
 }
 
-async fn set_state(
+pub(crate) async fn set_state(
     db: &Store,
     id: &str,
     state: &str,
@@ -511,24 +547,36 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"items": items, "enabled": c.config().outputs.enabled}))
     });
     r.handle(&ctx, "outputs.cancel", |c, a: IdArgs| async move {
-        let row = cancel(c.app_sqlite()?, &a.id).await?;
-        mail::remove_files(&c, &a.id).await;
-        c.events.changed("outputs");
-        Ok(row)
+        cancel_one(&c, &a.id).await
     });
     r.handle(&ctx, "outputs.release", |c, a: ReleaseArgs| async move {
         require_screen()?;
         let db = c.app_sqlite()?;
-        if get(db, &a.id).await?.target == mail::TARGET {
-            mail::release(&c, &a).await?;
-        } else {
-            release(db, &a.id).await?;
-            c.events.changed("outputs");
+        match get(db, &a.id).await?.kind.as_str() {
+            mail::KIND => mail::release(&c, &a).await?,
+            kakaotalk::KIND => {
+                let app = tting_task_manager_kakaotalk::app();
+                kakaotalk::release(&c, app, &a.id, a._via.is_some()).await?;
+            }
+            teams::KIND => {
+                let app = tting_task_manager_teams::app();
+                teams::release(&c, app, &a.id, a._via.is_some()).await?;
+            }
+            slack::KIND => slack::release(&c, &a.id, a._via.is_some()).await?,
+            _ => {
+                release(db, &a.id).await?;
+                c.events.changed("outputs");
+            }
         }
         Ok(json!({"ok": true}))
     });
     mail::rpc(&ctx, &mut r);
     r
+}
+
+/// 앱 안 대화만 내는 tting-task-manager 불만 신고 도구.
+pub fn feedback_tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+    feedback::tools(ctx, reg)
 }
 
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
@@ -567,7 +615,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 c.config().outputs.slack_dm_user.as_deref(),
             )?;
             let task_id = str_arg(&a, "task")
-                .map(tting_os_base::refs::parse_ref)
+                .map(tting_task_manager_base::refs::parse_ref)
                 .transpose()?;
             let key = format!(
                 "mcp:{}",
@@ -577,7 +625,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 target: target.into(),
                 kind,
                 task_id,
-                run_id: tc.headers.get("x-tting-os-run").cloned(),
+                run_id: tc.headers.get("x-tting-task-manager-run").cloned(),
                 account: None,
                 payload,
                 idempotency_key: key,
@@ -613,12 +661,12 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
 
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let outbox = Arc::new(Outbox::new());
-    tting_os_runtime::every("outputs.outbox", TICK_EVERY, move || {
+    tting_task_manager_runtime::every("outputs.outbox", TICK_EVERY, move || {
         let ctx = ctx.clone();
         let ob = outbox.clone();
         async move {
             ob.tick(&ctx).await?;
-            // memory 서버가 꺼져 있으면 다음 회차에 남긴다.
+            // 기억에 못 남기면 다음 회차에 남긴다.
             if let Err(e) = mail::record_pending(&ctx).await {
                 tracing::debug!(error = %e, "sent mail waits for the memory server");
             }

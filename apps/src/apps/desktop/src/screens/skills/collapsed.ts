@@ -3,7 +3,7 @@ import * as React from 'react'
 import { OWN_GROUPS } from './model'
 
 const KEY = 'skills.closed'
-/** 처음에는 CLI 에서 가져온 것과, 역할을 뺀 tting-os 스킬 묶음이 접혀 있다 */
+/** 처음에는 CLI 에서 가져온 것과, 역할을 뺀 tting-task-manager 스킬 묶음이 접혀 있다 */
 const AT_FIRST = ['layer:cli', ...OWN_GROUPS.filter((g) => g !== 'roles').map((g) => `own:${g}`)]
 
 export interface Folding {

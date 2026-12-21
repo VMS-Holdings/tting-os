@@ -7,7 +7,8 @@ const frame = (page: Page, screen: string) => page.locator(`[data-screen="${scre
 /** 찾아서 그 묶음의 첫 결과를 누른다 */
 async function pick(page: Page, q: string, group: string, title: string) {
   await page.keyboard.press('Meta+k')
-  const dialog = page.getByRole('dialog')
+  // 누른 결과가 그 화면에서 또 창(메일 보기 등)을 열 수 있어 검색 창만 집는다
+  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
   await dialog.getByRole('combobox').fill(q)
   const hits = dialog.getByRole('group', { name: new RegExp(`^${group} · \\d+$`) })
   await hits.getByRole('option').filter({ hasText: title }).first().click()

@@ -1,16 +1,21 @@
-//! 대화 엔진(claude -p stream-json · agy acp)·LoopGuard·chat_* 저장·멀티 계정.
+//! 대화 엔진(claude -p stream-json · agy acp)·LoopGuard·chat_* 저장·주제·맡긴 일·만든 파일·멀티 계정.
 
 mod acp;
 mod agents;
+mod approvals;
 mod authorize;
 mod claude;
 mod cli_accounts;
+mod command_files;
+mod delegate;
 mod design;
 mod engine;
 mod events;
 pub mod files;
 mod loop_guard;
+pub mod made_files;
 pub mod store;
+mod topics;
 mod trace;
 pub mod transfer;
 
@@ -20,15 +25,16 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::chat_models::{Engine, can_switch_model};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::ToolRegistry;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::chat_models::{Engine, can_switch_model};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
-pub use agents::{set_system_model, signed_in};
+pub use agents::{clis, set_system_model};
+pub use approvals::CALL_READS;
 pub use authorize::{AuthOutcome, Authorizer};
-pub use cli_accounts::{Accounts, Home, Out, PollPlan, Runner, UsageCache, UsagePoller};
+pub use cli_accounts::{Accounts, CliState, Home, Out, PollPlan, Runner, UsageCache, UsagePoller};
 pub use engine::{ChatEngine, ExtrasHook, SessionExtras, cli_bin, engine, engine_with};
 pub use store::{NewSession, Session};
 
@@ -68,6 +74,32 @@ struct CreateArgs {
     model: Option<String>,
     title: Option<String>,
     workspace: Option<String>,
+    topic: Option<String>,
+}
+#[derive(Deserialize)]
+struct TopicsArgs {
+    workspace: Option<String>,
+}
+#[derive(Deserialize)]
+struct SaveTopicArgs {
+    id: Option<String>,
+    title: String,
+    workspace: Option<String>,
+}
+#[derive(Deserialize)]
+struct TopicArgs {
+    id: String,
+}
+#[derive(Deserialize)]
+struct SetTopicArgs {
+    session: String,
+    /// 비우면 주제에서 뺀다
+    topic: Option<String>,
+}
+#[derive(Deserialize)]
+struct LayoutArgs {
+    id: String,
+    layout: Option<Value>,
 }
 #[derive(Deserialize)]
 struct MessagesArgs {
@@ -109,6 +141,7 @@ struct TraceArgs {
 struct RoleArgs {
     role: String,
     model: String,
+    effort: Option<String>,
 }
 #[derive(Deserialize)]
 struct SwitchArgs {
@@ -133,19 +166,21 @@ pub async fn create_room(
     workspace: Option<&str>,
 ) -> AppResult<Session> {
     let pool = ctx.app_sqlite()?;
-    let task_id = task.map(tting_os_base::refs::parse_ref).transpose()?;
+    let task_id = task
+        .map(tting_task_manager_base::refs::parse_ref)
+        .transpose()?;
     if let Some(t) = &task_id
         && let Some(s) = store::task_chat(pool, t).await?
     {
         return Ok(s);
     }
-    let area = tting_os_config::WorkArea::of_session("app", task_id.is_some());
+    let area = tting_task_manager_config::WorkArea::of_session("app", task_id.is_some());
     let model = model
         .filter(|m| !m.is_empty())
         .map(String::from)
         .unwrap_or_else(|| ctx.config().area_model(area));
-    let model = tting_os_model::catalog::resolve(&model);
-    if !tting_os_base::chat_models::is_valid_model_setting(&model) {
+    let model = tting_task_manager_model::catalog::resolve(&model);
+    if !tting_task_manager_base::chat_models::is_valid_model_setting(&model) {
         return Err(AppError::invalid(format!("invalid model: {model}")));
     }
     let s = store::create(
@@ -223,6 +258,20 @@ pub async fn trace_of(ctx: &Arc<Ctx>, session: &str, tool_id: &str) -> AppResult
     ))
 }
 
+/// 돌던 답을 멈추고 대화와 맡긴 일, 그 첨부를 지운다.
+pub async fn delete_room(ctx: &Arc<Ctx>, session: &str) -> AppResult<()> {
+    let gone = store::with_children(ctx.app_sqlite()?, session).await?;
+    // 먼저 지운다: 멈추는 맡긴 일이 지울 대화에 답을 전하지 않는다
+    store::soft_delete(ctx.app_sqlite()?, session).await?;
+    for id in gone {
+        engine(ctx).stop(&id);
+        files::drop_session(ctx, &id).await?;
+    }
+    delegate::on_turn_end(ctx, session);
+    ctx.events.changed("chat");
+    Ok(())
+}
+
 async fn rooms(ctx: &Arc<Ctx>, a: RoomsArgs) -> AppResult<Value> {
     // 할 일 하나의 방을 찾을 때는 workspace 로 거르지 않는다 (다른 workspace 의 알림에서 열 수 있다)
     let workspace = a
@@ -264,8 +313,55 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             a.workspace.as_deref(),
         )
         .await?;
-        Ok(session_json(&c, &s))
+        if let (Some(topic), None) = (a.topic.as_deref(), &s.task_id) {
+            topics::set_topic(c.app_sqlite()?, &s.id, Some(topic)).await?;
+            c.events.changed("chat");
+        }
+        Ok(session_json(&c, &store::get(c.app_sqlite()?, &s.id).await?))
     });
+    r.handle(&ctx, "chat.topics", |c, a: TopicsArgs| async move {
+        let default = c.config().default_workspace().to_string();
+        let ws = a
+            .workspace
+            .filter(|w| !w.trim().is_empty())
+            .unwrap_or_else(|| default.clone());
+        Ok(json!({"items": topics::list(c.app_sqlite()?, &ws, &default).await?}))
+    });
+    r.handle(&ctx, "chat.save_topic", |c, a: SaveTopicArgs| async move {
+        let ws = a.workspace.as_deref().filter(|w| !w.trim().is_empty());
+        let t = topics::save(c.app_sqlite()?, a.id.as_deref(), &a.title, ws).await?;
+        c.events.changed("chat");
+        Ok(t)
+    });
+    r.handle(&ctx, "chat.delete_topic", |c, a: TopicArgs| async move {
+        topics::delete(c.app_sqlite()?, &a.id).await?;
+        c.events.changed("chat");
+        Ok(json!({"ok": true}))
+    });
+    r.handle(&ctx, "chat.set_topic", |c, a: SetTopicArgs| async move {
+        topics::set_topic(c.app_sqlite()?, &a.session, a.topic.as_deref()).await?;
+        c.events.changed("chat");
+        Ok(json!({"ok": true}))
+    });
+    r.handle(&ctx, "chat.set_layout", |c, a: LayoutArgs| async move {
+        topics::set_layout(c.app_sqlite()?, &a.id, a.layout).await?;
+        Ok(json!({"ok": true}))
+    });
+    r.handle(&ctx, "chat.resume", |c, a: SessionArgs| async move {
+        engine(&c).resume_turn(&a.session).await?;
+        c.events.changed("chat");
+        Ok(json!({"ok": true}))
+    });
+    r.handle(
+        &ctx,
+        "chat.leave_interrupted",
+        |c, a: SessionArgs| async move {
+            store::leave_cut_off(c.app_sqlite()?, &a.session).await?;
+            delegate::on_turn_end(&c, &a.session);
+            c.events.changed("chat");
+            Ok(json!({"ok": true}))
+        },
+    );
     r.handle(&ctx, "chat.messages", |c, a: MessagesArgs| async move {
         let items = store::messages(
             c.app_sqlite()?,
@@ -300,14 +396,19 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         c.events.changed("chat");
         Ok(json!({"ok": true}))
     });
+    r.handle(&ctx, "chat.seen", |c, a: SessionArgs| async move {
+        // 안 읽은 답이 있었을 때만 표시(`runs.live`)를 다시 읽게 한다
+        if store::mark_seen(c.app_sqlite()?, &a.session).await? {
+            c.events.changed("chat");
+        }
+        Ok(json!({"ok": true}))
+    });
     r.handle(&ctx, "chat.delete", |c, a: SessionArgs| async move {
-        engine(&c).stop(&a.session);
-        store::soft_delete(c.app_sqlite()?, &a.session).await?;
-        files::drop_session(&c, &a.session).await?;
-        c.events.changed("chat");
+        delete_room(&c, &a.session).await?;
         Ok(json!({"ok": true}))
     });
     files::rpc(&ctx, &mut r);
+    made_files::rpc(&ctx, &mut r);
     r.handle(&ctx, "chat.trace", |c, a: TraceArgs| async move {
         trace_of(&c, &a.session, &a.tool_id).await
     });
@@ -323,7 +424,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(
         &ctx,
         "agents.set_system_model",
-        |c, a: RoleArgs| async move { agents::set_system_model(&c, &a.role, &a.model) },
+        |c, a: RoleArgs| async move {
+            agents::set_system_model(&c, &a.role, &a.model, a.effort.as_deref())
+        },
     );
     r.handle(&ctx, "agents.work", |c, _: NoArgs| async move {
         Ok(design::view(&c))
@@ -343,6 +446,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         "agents.delete_role",
         |c, a: design::RoleNameArgs| async move { design::delete_role(&c, &a.name) },
     );
+    r.handle(&ctx, "agents.clis", |c, _: NoArgs| async move {
+        agents::clis(&c).await
+    });
     r.handle(&ctx, "agents.switch", |c, a: SwitchArgs| async move {
         agents::switch(&c, &a.provider, &a.account).await
     });
@@ -381,10 +487,25 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         &skills,
         "authorize",
         vec![
-            tting_os_mcp::req("source", tting_os_mcp::enumeration(&authorize::SOURCES)),
-            tting_os_mcp::arg("account", tting_os_mcp::string()),
+            tting_task_manager_mcp::req(
+                "source",
+                tting_task_manager_mcp::enumeration(&authorize::SOURCES),
+            ),
+            tting_task_manager_mcp::arg("account", tting_task_manager_mcp::string()),
         ],
         authorize_tool,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "delegate",
+        vec![
+            tting_task_manager_mcp::req("title", tting_task_manager_mcp::string()),
+            tting_task_manager_mcp::req("message", tting_task_manager_mcp::string()),
+            tting_task_manager_mcp::arg("role", tting_task_manager_mcp::string()),
+            tting_task_manager_mcp::arg("model", tting_task_manager_mcp::string()),
+        ],
+        delegate::tool,
     )
 }
 
@@ -392,16 +513,20 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
 async fn authorize_tool(
     ctx: Arc<Ctx>,
     a: Value,
-    tc: tting_os_mcp::ToolCtx,
-) -> AppResult<tting_os_mcp::ToolOutput> {
-    let source = tting_os_mcp::require_str(&a, "source")?;
+    tc: tting_task_manager_mcp::ToolCtx,
+) -> AppResult<tting_task_manager_mcp::ToolOutput> {
+    let source = tting_task_manager_mcp::require_str(&a, "source")?;
     if !authorize::SOURCES.contains(&source) {
         return Err(AppError::invalid(format!("unknown source: {source}")));
     }
     let eng = engine(&ctx);
     let out = eng
         .authorizer()
-        .authorize(&ctx.config(), source, tting_os_mcp::str_arg(&a, "account"))
+        .authorize(
+            &ctx.config(),
+            source,
+            tting_task_manager_mcp::str_arg(&a, "account"),
+        )
         .await?;
     let reconnect = tc
         .session_id
@@ -416,32 +541,57 @@ async fn authorize_tool(
             "{source} authorized again. The session continues with new access after this turn"
         ),
     };
-    Ok(tting_os_mcp::ToolOutput::new(sum, v))
+    Ok(tting_task_manager_mcp::ToolOutput::new(sum, v))
 }
 
-/// 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
-pub fn spawn_loops(ctx: Arc<Ctx>) {
-    if !tting_os_runtime::loops_disabled() {
+/// 요청을 받기 전에 한 번: 지난번에 끊긴 답을 정리하고, 이어 갈 대화를 돌려준다.
+pub async fn boot(ctx: &Arc<Ctx>) -> Vec<String> {
+    if ctx.app_sqlite().is_err() {
+        return Vec::new();
+    }
+    engine(ctx).settle().await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "cut-off answers not settled");
+        Vec::new()
+    })
+}
+
+/// 끊긴 답 `cut_off` 이어 가기 (켤 때 한 번) · 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
+pub fn spawn_loops(ctx: Arc<Ctx>, cut_off: Vec<String>) {
+    let e = engine(&ctx);
+    tokio::spawn(async move {
+        // MCP 가 뜬 뒤에 이어 간다
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        match e.recover(cut_off).await {
+            Ok(n) if n > 0 => tracing::info!(n, "resumed interrupted answers"),
+            Err(e) => tracing::warn!(error = %e, "resume interrupted answers failed"),
+            _ => {}
+        }
+    });
+    if !tting_task_manager_runtime::loops_disabled() {
         agents::spawn_usage(&ctx, PollPlan::default());
     }
     let c = ctx.clone();
     let w = Arc::new(std::sync::Mutex::new(cli_accounts::ClaudeWatch::default()));
-    tting_os_runtime::every("chat.account_watch", Duration::from_secs(5), move || {
+    tting_task_manager_runtime::every("chat.account_watch", Duration::from_secs(5), move || {
         let c = c.clone();
         let w = w.clone();
         async move { agents::watch_external(&c, &w).await }
     });
     let m = ctx.clone();
-    tting_os_runtime::every("chat.models", Duration::from_secs(60 * 60), move || {
+    tting_task_manager_runtime::every("chat.models", Duration::from_secs(60 * 60), move || {
         let m = m.clone();
         async move { agents::refresh_models(&m, None).await.map(drop) }
     });
     let f = ctx.clone();
-    tting_os_runtime::every("chat.files", Duration::from_secs(60 * 60), move || {
-        let f = f.clone();
-        async move { files::sweep(&f).await }
-    });
-    tting_os_runtime::every("chat.idle", Duration::from_secs(60), move || {
+    tting_task_manager_runtime::every(
+        "chat.attachments",
+        Duration::from_secs(60 * 60),
+        move || {
+            let f = f.clone();
+            async move { files::sweep(&f).await }
+        },
+    );
+    tting_task_manager_runtime::every("chat.idle", Duration::from_secs(60), move || {
         let ctx = ctx.clone();
         async move {
             let gone = engine(&ctx).reap_idle(engine::idle_after());

@@ -1,12 +1,13 @@
 //! 활성 인스턴스: 띄우기 · 역호출(`host.*`) · 호출 · 페이지 · tick.
 
 use super::*;
-use tting_os_model::catalog;
+use tting_task_manager_model::catalog;
 
 impl PluginService {
     pub fn values(&self, m: &Manifest) -> Map<String, Value> {
         let mut out = m.defaults();
-        let cfg = tting_os_config::load(&self.ctx.paths).unwrap_or_else(|_| self.ctx.config());
+        let cfg =
+            tting_task_manager_config::load(&self.ctx.paths).unwrap_or_else(|_| self.ctx.config());
         if let Some(Ok(Value::Object(o))) =
             cfg.plugins.sections.get(&m.id).map(serde_json::to_value)
         {
@@ -66,7 +67,7 @@ impl PluginService {
             "models": catalog::system(&cfg.models),
             "lang": self.lang(),
             "platform": self.platform,
-            "paths_sep": tting_os_platform::PATH_SEPARATOR,
+            "paths_sep": tting_task_manager_platform::PATH_SEPARATOR,
         })
     }
 
@@ -92,7 +93,7 @@ impl PluginService {
             }));
         };
         let spec = SpawnSpec {
-            program: tting_os_platform::plugin_bin(dir, &server.bin),
+            program: tting_task_manager_platform::plugin_bin(dir, &server.bin),
             args: server.args.clone(),
             cwd: dir.to_path_buf(),
             env: plugin_env(&self.ctx.paths, &m, dir, &self.lang()),
@@ -251,7 +252,7 @@ impl PluginService {
                     .cloned()
                     .unwrap_or(json!({"type": "object"}));
                 let lang = self.lang();
-                let out = tting_os_model::run_json(tting_os_model::ModelCall {
+                let out = tting_task_manager_model::run_json(tting_task_manager_model::ModelCall {
                     model: &model,
                     system: p["system"].as_str().unwrap_or(""),
                     input: p["input"].as_str().unwrap_or(""),
@@ -276,7 +277,7 @@ impl PluginService {
                 tracing::info!(
                     plugin = %m.id,
                     target = p["target"].as_str().unwrap_or(""),
-                    message = %tting_os_scrub::scrubbed_line(p["message"].as_str().unwrap_or(""), 2000),
+                    message = %tting_task_manager_scrub::scrubbed_line(p["message"].as_str().unwrap_or(""), 2000),
                     "plugin say"
                 );
                 Ok(Value::Null)
@@ -286,7 +287,7 @@ impl PluginService {
                 let msgs = Messages::load(&dir.unwrap_or_default(), &self.lang());
                 let key = p["key"].as_str().unwrap_or("");
                 let empty = Map::new();
-                let text = tting_os_base::text::clip(
+                let text = tting_task_manager_base::text::clip(
                     &msgs.format(key, p["vars"].as_object().unwrap_or(&empty)),
                     NOTIFY_MAX_CHARS,
                 );
@@ -299,7 +300,7 @@ impl PluginService {
                 self.notice(
                     level,
                     "plugins.notice",
-                    json!({"plugin": msgs.text(&m.name), "text": tting_os_scrub::scrub(&text)}),
+                    json!({"plugin": msgs.text(&m.name), "text": tting_task_manager_scrub::scrub(&text)}),
                     "plugin",
                     &m.id,
                 );
@@ -333,7 +334,7 @@ impl PluginService {
             }
             "host.t" => {
                 let key = p["key"].as_str().unwrap_or("");
-                let v: tting_os_i18n::Vars = p["vars"]
+                let v: tting_task_manager_i18n::Vars = p["vars"]
                     .as_object()
                     .cloned()
                     .unwrap_or_default()
@@ -348,10 +349,12 @@ impl PluginService {
                 }
                 let account = self.ctx.account_for_source(provider);
                 match account {
-                    Some(a) => match tting_os_accounts::access_token(&self.ctx, &a, None).await {
-                        Ok(t) => Ok(json!({"access_token": t})),
-                        Err(_) => Err((NOT_CONNECTED, "not_connected".into())),
-                    },
+                    Some(a) => {
+                        match tting_task_manager_accounts::access_token(&self.ctx, &a, None).await {
+                            Ok(t) => Ok(json!({"access_token": t})),
+                            Err(_) => Err((NOT_CONNECTED, "not_connected".into())),
+                        }
+                    }
                     None => Err((NOT_CONNECTED, "not_connected".into())),
                 }
             }
@@ -521,7 +524,7 @@ async fn host_run(p: &Value) -> AppResult<Value> {
                 .collect()
         })
         .unwrap_or_default();
-    let bin = tting_os_platform::resolve_bin(cmd);
+    let bin = tting_task_manager_platform::resolve_bin(cmd);
     let ext = bin
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase());
@@ -529,13 +532,13 @@ async fn host_run(p: &Value) -> AppResult<Value> {
         return Err(AppError::forbidden(format!("{cmd} resolves to a script")));
     }
     let mut c = tokio::process::Command::new(&bin);
-    tting_os_platform::prepare_tokio_command(&mut c);
+    tting_task_manager_platform::prepare_tokio_command(&mut c);
     c.args(&args)
         .env_clear()
         .envs(crate::host::inherited_env())
         .env(
             "PATH",
-            tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+            tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
         )
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

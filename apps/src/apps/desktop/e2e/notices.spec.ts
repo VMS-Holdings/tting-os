@@ -91,17 +91,17 @@ test('a clicked macOS notification opens the same screen as its row in the bell'
       invoke: async (cmd: string, args: { event: string; handler: number; method: string; args: unknown }) => {
         if (cmd === 'plugin:event|listen') return (heard[args.event] = args.handler)
         if (cmd === 'watchdog_state') return 'healthy'
-        if (cmd !== 'tting_os_call') return null
+        if (cmd !== 'tting_task_manager_call') return null
         calls.push({ method: args.method, args: args.args })
         return { ok: false, error: { code: 'unavailable', message: 'offline' } }
       },
     }
-    w.clickNotification = (payload: unknown) => callbacks[heard['tting-os://route'] ?? -1]?.({ event: 'tting-os://route', id: 1, payload })
+    w.clickNotification = (payload: unknown) => callbacks[heard['tting-task-manager://route'] ?? -1]?.({ event: 'tting-task-manager://route', id: 1, payload })
     w.calls = calls
     w.heard = heard
   })
   await page.goto(`${APP}/#/today`)
-  await page.waitForFunction(() => 'tting-os://route' in (window as unknown as { heard: object }).heard)
+  await page.waitForFunction(() => 'tting-task-manager://route' in (window as unknown as { heard: object }).heard)
   await page.evaluate(() =>
     (window as unknown as { clickNotification: (p: unknown) => void }).clickNotification({ id: 'N2', route: { screen: 'rooms', task: '#T1001', run: 'R4002' } }),
   )

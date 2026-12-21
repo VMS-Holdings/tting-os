@@ -3,10 +3,10 @@
 use std::sync::{Arc, Mutex};
 
 use chrono::{Duration, Utc};
-use tting_os_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
-use tting_os_collect::{CollectEnv, collect_all};
-use tting_os_feed::LiveFeeds;
-use tting_os_store::items::{self, Item, NewItem};
+use tting_task_manager_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
+use tting_task_manager_collect::{CollectEnv, collect_all};
+use tting_task_manager_feed::LiveFeeds;
+use tting_task_manager_store::items::{self, Item, NewItem};
 
 const CONFIG: &str = "accounts:\n  w_ics: {source: ics}\n  w_caldav: {source: caldav}\n";
 
@@ -28,8 +28,8 @@ async fn follows_the_feed() {
             async move { format!("BEGIN:VCALENDAR\r\n{b}END:VCALENDAR\r\n") }
         }),
     );
-    let base = tting_os_testkit::serve(app).await;
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let base = tting_task_manager_testkit::serve(app).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let env = || CollectEnv {
         store: db.store.clone(),
         config: serde_yaml::from_str(CONFIG).unwrap(),
@@ -37,6 +37,8 @@ async fn follows_the_feed() {
         tokens: Arc::new(FakeTokens::default().with("w_ics", &format!("{base}/private/a.ics"))),
         mailbox: Arc::new(FakeMailbox::new("")),
         feeds: Arc::new(LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     };
     let round = async |text: String| -> Vec<String> {
         *body.lock().unwrap() = text;

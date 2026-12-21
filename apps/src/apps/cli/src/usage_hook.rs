@@ -1,9 +1,9 @@
-//! `tting-os usage-hook <에이전트>`: 에이전트의 hook 이 쓸 때마다 부른다. 앱이 꺼져 있어도 남도록 파일에 적고, 앱 서버가 읽어 간다.
+//! `tting-task-manager usage-hook <에이전트>`: 에이전트의 hook 이 쓸 때마다 부른다. 앱이 꺼져 있어도 남도록 파일에 적고, 앱 서버가 읽어 간다.
 
 use std::io::{Read, Write};
 use std::path::Path;
 
-use tting_os_config::Paths;
+use tting_task_manager_config::Paths;
 
 const INPUT_LIMIT: u64 = 32 * 1024 * 1024;
 
@@ -11,9 +11,9 @@ const INPUT_LIMIT: u64 = 32 * 1024 * 1024;
 pub(crate) fn run(paths: &Paths, agent: &str) {
     let mut input = Vec::new();
     let read = std::io::stdin().take(INPUT_LIMIT).read_to_end(&mut input);
-    let lines = read.map(|_| tting_os_skillhub::hook_lines(agent, &input));
+    let lines = read.map(|_| tting_task_manager_skillhub::hook_lines(agent, &input));
     if let Err(e) = lines.and_then(|l| append(&paths.usage_dir(), agent, &l)) {
-        eprintln!("tting-os usage-hook: {e}");
+        eprintln!("tting-task-manager usage-hook: {e}");
     }
     println!("{{}}");
 }
@@ -44,14 +44,14 @@ mod tests {
             append(
                 home.path(),
                 "cursor",
-                &tting_os_skillhub::hook_lines("cursor", input),
+                &tting_task_manager_skillhub::hook_lines("cursor", input),
             )
             .unwrap();
         }
         append(
             home.path(),
             "other",
-            &tting_os_skillhub::hook_lines("other", input),
+            &tting_task_manager_skillhub::hook_lines("other", input),
         )
         .unwrap();
         let files: Vec<_> = std::fs::read_dir(home.path()).unwrap().flatten().collect();

@@ -1,4 +1,4 @@
-//! 토큰을 받아 가는 쪽 (memory-server 수집기 · CLI). 갱신은 앱 서버의 단일 갱신자만 한다.
+//! 토큰을 받아 가는 쪽 (CLI). 갱신은 앱 서버의 단일 갱신자만 한다.
 //! 키 저장소는 앱 서버만 연다. 앱 서버가 꺼져 있을 때 CLI 만 키 저장소를 읽기만 하고, 만료된 토큰은 내주지 않는다.
 
 use std::sync::Arc;
@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::json;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
-use tting_os_secrets::{SecretStore, SecretString};
-use tting_os_server_kit::{AgentClient, INTERNAL_PATH};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
+use tting_task_manager_secrets::{SecretStore, SecretString};
+use tting_task_manager_server_kit::{AgentClient, INTERNAL_PATH};
 
 use crate::oauth::check_resource;
 use crate::store::{self, Owner};
@@ -156,7 +156,7 @@ impl Tokens for AppServerTokens {
 
 #[cfg(test)]
 mod tests {
-    use tting_os_secrets::{MemoryStore, SecretKey, SecretString};
+    use tting_task_manager_secrets::{MemoryStore, SecretKey, SecretString};
 
     use super::*;
 

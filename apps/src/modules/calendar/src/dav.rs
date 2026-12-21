@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, Utc};
 use regex::Regex;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{Body, Exchange, Http};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{Body, Exchange, Http};
 
 const XML: &str = "application/xml; charset=utf-8";
 const ICS: &str = "text/calendar; charset=utf-8";
@@ -65,7 +65,7 @@ impl<'a> Dav<'a> {
                 "Authorization".into(),
                 format!(
                     "Basic {}",
-                    tting_os_accounts::oauth::basic_auth(username, password)
+                    tting_task_manager_accounts::oauth::basic_auth(username, password)
                 ),
             ),
         })
@@ -98,7 +98,7 @@ impl<'a> Dav<'a> {
             .http
             .exchange(method, &self.url(href)?, &headers, body)
             .await?;
-        let line = || tting_os_scrub::scrubbed_line(&r.body, 200);
+        let line = || tting_task_manager_scrub::scrubbed_line(&r.body, 200);
         match r.status {
             200..=299 => Ok(r),
             401 | 403 => Err(AppError::forbidden(format!(
