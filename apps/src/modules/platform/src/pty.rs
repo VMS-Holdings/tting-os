@@ -15,7 +15,12 @@ use crate::process::kill_session;
 const GRACE: Duration = Duration::from_secs(1);
 
 /// 치던 글을 지우는 키. 명령을 대신 넣기 전에 보낸다.
-pub const CLEAR_LINE: &str = if cfg!(windows) { "\x1b" } else { "\x05\x15" };
+/// Windows 는 Ctrl+End · Ctrl+Home 이다. Esc 는 바로 뒤의 글자와 합쳐져 Alt 단축키가 된다 (`agy` → Alt+A, `gy`).
+pub const CLEAR_LINE: &str = if cfg!(windows) {
+    "\x1b[1;5F\x1b[1;5H"
+} else {
+    "\x05\x15"
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shell {
