@@ -237,12 +237,24 @@ pub fn pid_alive(pid: u32) -> bool {
     }
     #[cfg(windows)]
     {
-        let mut cmd = std::process::Command::new("tasklist");
-        cmd.args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"]);
-        prepare_command(&mut cmd);
-        cmd.output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
-            .unwrap_or(false)
+        use windows_sys::Win32::Foundation::{
+            CloseHandle, ERROR_ACCESS_DENIED, GetLastError, WAIT_TIMEOUT,
+        };
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+        };
+        // SAFETY: 얻은 핸들만 쓰고 바로 닫는다. 기다리는 시간은 0 이다.
+        unsafe {
+            let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+            if h.is_null() {
+                // 열 권한이 없을 뿐 돌고 있다
+                return GetLastError() == ERROR_ACCESS_DENIED;
+            }
+            // 끝난 프로세스도 누가 핸들을 쥐고 있으면 열린다. 끝났으면 곧바로 신호가 온다
+            let running = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+            CloseHandle(h);
+            running
+        }
     }
 }
 
@@ -293,7 +305,20 @@ mod tests {
 
 #[cfg(test)]
 mod exit_tests {
-    use super::{describe_exit, process_mark};
+    use super::{describe_exit, pid_alive, process_mark};
+
+    /// 핸들(`child`)을 쥐고 있어도 끝난 프로세스는 살아 있지 않다.
+    #[test]
+    fn an_ended_process_is_not_alive() {
+        assert!(pid_alive(std::process::id()));
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        child.wait().unwrap();
+        assert!(!pid_alive(child.id()));
+    }
 
     #[test]
     fn a_process_keeps_its_mark_and_a_missing_one_has_none() {

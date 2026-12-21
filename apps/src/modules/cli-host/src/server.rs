@@ -23,6 +23,8 @@ use crate::proto::{
 const KEEP_BYTES: usize = 32 * 1024 * 1024;
 /// 맡은 CLI 도 붙은 앱도 없이 이만큼 지나면 끝난다.
 const LINGER: Duration = Duration::from_secs(10);
+/// 막 떠서 아직 아무도 붙지 않았을 때는 이만큼은 기다린다: 느린 컴퓨터에서 띄운 앱 서버가 붙기 전에 끝나지 않게.
+const FIRST_GUEST: Duration = Duration::from_secs(60);
 const LINGER_ENV: &str = "TTING_TASK_MANAGER_CLI_HOST_LINGER_SECS";
 /// 앱이 이만큼 돌아오지 않고 CLI 도 그동안 말이 없으면 끝낸다.
 const ABANDONED: Duration = Duration::from_secs(12 * 60 * 60);
@@ -385,15 +387,24 @@ impl Host {
 
     /// 붙은 앱이 없을 때 할 일. 호스트가 끝나도 되면 `true`.
     pub(crate) fn tidy(&self) -> bool {
-        let (alone, clis) = {
+        let (alone, clis, met) = {
             let inner = self.inner.lock().expect("host");
             if inner.guest.is_some() {
                 return false;
             }
-            (inner.alone_since.elapsed(), inner.clis.len())
+            (
+                inner.alone_since.elapsed(),
+                inner.clis.len(),
+                inner.epoch > 0,
+            )
         };
         if clis == 0 {
-            return alone >= self.opt.linger;
+            let linger = if met {
+                self.opt.linger
+            } else {
+                self.opt.linger.max(FIRST_GUEST)
+            };
+            return alone >= linger;
         }
         for c in self.all() {
             let quiet = alone.min(c.spoke.lock().expect("spoke").elapsed());
@@ -401,7 +412,7 @@ impl Host {
                 if quiet >= self.opt.keep_ended {
                     self.forget(&c);
                 }
-            } else if quiet >= self.opt.abandoned {
+            } else if quiet >= self.opt.abandoned && c.why.lock().expect("why").is_none() {
                 c.end(SIGNAL_GRACE, Why::Stop);
             }
         }

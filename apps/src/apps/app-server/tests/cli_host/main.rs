@@ -19,7 +19,7 @@ fn main() {
         .filter(|a| !a.starts_with('-'))
         .collect();
     let listing = std::env::args().any(|a| a == "--list");
-    let tests: [(&str, fn()); 13] = [
+    let tests: [(&str, fn()); 14] = [
         (
             "answers_go_on_over_every_kind_of_restart",
             answers_go_on_over_every_kind_of_restart,
@@ -65,6 +65,10 @@ fn main() {
         (
             "work_nobody_comes_back_for_is_let_go",
             host::work_nobody_comes_back_for_is_let_go,
+        ),
+        (
+            "a_host_that_failed_to_start_is_tried_again",
+            host::a_host_that_failed_to_start_is_tried_again,
         ),
     ];
     // 시험마다 홈 · 포트가 달라 같이 돌 수 있다

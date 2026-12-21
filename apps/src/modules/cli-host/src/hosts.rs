@@ -228,19 +228,21 @@ impl Hosts {
         }
         let conn = match &self.bin {
             Some(bin) => match self.launch(bin.clone()).await {
-                Ok(c) => Some(c),
+                Ok(c) => {
+                    *self.build.lock().expect("build") = Some(c.build.clone());
+                    c
+                }
                 Err(e) => {
-                    tracing::error!(error = %e, "cli host not started; CLIs will end with the app server");
-                    None
+                    // 새 CLI 의 판으로 기억하지 않는다: 다음 CLI 에서 다시 띄워 본다
+                    tracing::error!(error = %e, "cli host not started; this CLI will end with the app server");
+                    local().await
                 }
             },
-            None => None,
+            None => {
+                *self.build.lock().expect("build") = Some(LOCAL.into());
+                local().await
+            }
         };
-        let conn = match conn {
-            Some(c) => c,
-            None => local().await,
-        };
-        *self.build.lock().expect("build") = Some(conn.build.clone());
         self.conns.lock().expect("conns").push(conn.clone());
         conn
     }

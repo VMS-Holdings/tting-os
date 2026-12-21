@@ -210,6 +210,7 @@ pub fn work_nobody_comes_back_for_is_let_go() {
             keep_ended: short,
             ..HostOptions::default()
         });
+        assert!(!host.tidy(), "it waits for the app server that started it");
         let c = host.join().await;
         let a = c.spawn(fake_claude(tmp.path())).await.unwrap();
         tokio::time::sleep(short * 2).await;
@@ -224,4 +225,27 @@ pub fn work_nobody_comes_back_for_is_let_go() {
         }
         assert!(!crate::bench::alive(a.pid));
     });
+}
+
+/// 호스트를 한 번 띄우지 못해도 그 CLI 는 돌고, 다음 CLI 부터는 다시 띄워 본다.
+pub fn a_host_that_failed_to_start_is_tried_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let runtime = tmp.path().join("runtime");
+    let bin = tmp.path().join("cli-host-bin");
+    wait(async {
+        let hosts = Hosts::with_bin(runtime.clone(), Some(bin.clone()));
+        let first = hosts.current().await;
+        assert_eq!(first.pid, std::process::id(), "inside this process");
+        let mut a = first.spawn(fake_claude(tmp.path())).await.unwrap();
+
+        std::fs::copy(env!("CARGO_BIN_EXE_tting-task-manager-cli-host"), &bin).unwrap();
+        let next = hosts.current().await;
+        assert_ne!(next.pid, std::process::id());
+        assert_eq!(hosts.current().await.pid, next.pid, "one host is enough");
+        end(&first, &mut a).await;
+        hosts.release(&first);
+        assert!(!next.is_closed());
+        next.close();
+    });
+    tting_task_manager_cli_host::end_all(&runtime);
 }
