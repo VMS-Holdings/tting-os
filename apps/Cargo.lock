@@ -5620,6 +5620,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "snap"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "199905e6153d6405f9728fe44daace35f8f837bbf830bb6e85fbd5828709a886"
+
+[[package]]
 name = "socket2"
 version = "0.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6847,6 +6853,7 @@ dependencies = [
  "tting-task-manager-scrub",
  "tting-task-manager-secrets",
  "tting-task-manager-server-kit",
+ "tting-task-manager-teams",
  "tting-task-manager-testkit",
  "url",
 ]
@@ -7088,6 +7095,7 @@ dependencies = [
  "tting-task-manager-server-kit",
  "tting-task-manager-slack",
  "tting-task-manager-store",
+ "tting-task-manager-teams",
  "tting-task-manager-testkit",
  "url",
 ]
@@ -7521,6 +7529,7 @@ dependencies = [
  "tting-task-manager-secrets",
  "tting-task-manager-server-kit",
  "tting-task-manager-slack",
+ "tting-task-manager-teams",
  "tting-task-manager-testkit",
  "walkdir",
 ]
@@ -7861,6 +7870,23 @@ dependencies = [
  "tting-task-manager-server-kit",
  "tting-task-manager-skills",
  "tting-task-manager-testkit",
+]
+
+[[package]]
+name = "tting-task-manager-teams"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "serde",
+ "serde_json",
+ "snap",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
+ "url",
 ]
 
 [[package]]

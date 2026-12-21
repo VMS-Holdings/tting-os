@@ -228,10 +228,10 @@ interface Methods {
   'accounts.rename': [{ connection: string; name: string; note?: string }, { connection: string; name: string }]
   'accounts.remove': [{ connection: string }, { connection: string; revoked: boolean; accounts: string[] }]
   'accounts.set_write': [{ account: string; enabled: boolean }, T.ConnectOutcome | { account: string; write: boolean }]
-  'kakaotalk.status': [{}, T.KakaoTalkStatus]
+  'local_app.status': [{ app: T.LocalApp }, T.LocalAppStatus]
   /** 시스템 설정에서 그 허락 화면을 연다 */
-  'kakaotalk.permit': [{ pane: 'accessibility' | 'full_disk' }, Ok]
-  'kakaotalk.launch': [{}, Ok]
+  'local_app.permit': [{ app: T.LocalApp; pane: 'accessibility' | 'full_disk' }, Ok]
+  'local_app.launch': [{ app: T.LocalApp }, Ok]
   'kakaotalk.set_open_rooms': [{ account: string; enabled: boolean }, { account: string; open_rooms: boolean }]
   'mail.accounts': [{}, { items: T.MailAccount[] }]
   'mail.list': [{}, { items: T.MailRow[]; waiting: number }]

@@ -320,7 +320,7 @@ impl RoomWindow {
         // 26.5 는 단추 누르기를 받고도 보내지 않는다. 글이 그대로면 Return 으로 보낸다
         if wait(PRESS_WAIT, || typed().is_empty().then_some(())).is_none() {
             self.focus(&field)?;
-            ax::press_return(self.app.pid);
+            ax::press(self.app.pid, ax::Key::Return);
             if wait(SEND_WAIT, || typed().is_empty().then_some(())).is_none() {
                 // Return 이 줄바꿈인 설정이다. 넣은 글을 지우고 보내지 못했다고 한다
                 let _ = field.put("AXValue", "");

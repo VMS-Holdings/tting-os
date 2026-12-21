@@ -82,6 +82,7 @@ async fn google_calendar_and_gmail() {
         mailbox: Arc::new(FakeMailbox::new("")),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
         kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     };
 
     let reps = collect_all(&env, Some("gcal")).await.unwrap();

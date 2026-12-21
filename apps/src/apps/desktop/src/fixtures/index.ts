@@ -10,11 +10,11 @@ import files from './files'
 import find from './find'
 import folders from './folders'
 import jobs from './jobs'
-import kakaotalk from './kakaotalk'
 import knowledge from './knowledge'
 import dataIo from './data-io'
 import lab from './lab'
 import mail from './mail'
+import messenger from './messenger'
 import plugins from './plugins'
 import projects from './projects'
 import market from './market'
@@ -29,7 +29,7 @@ import trigger from './trigger'
 import work from './work'
 import { FixtureError, type Handlers } from './types'
 
-const handlers = { ...app, ...assistant, ...files, ...find, ...folders, ...projects, ...chat, ...topics, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...kakaotalk, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo } satisfies Required<Handlers>
+const handlers = { ...app, ...assistant, ...files, ...find, ...folders, ...projects, ...chat, ...topics, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...messenger, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo } satisfies Required<Handlers>
 const table = handlers as Record<string, ((a: unknown) => unknown) | undefined>
 
 async function one(method: string, args: unknown): Promise<Envelope> {

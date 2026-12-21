@@ -80,6 +80,7 @@ impl Rig {
             mailbox: Arc::new(FakeMailbox::new("")),
             feeds: Arc::new(LiveFeeds::loopback()),
             kakaotalk: self.app.clone(),
+            teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
         }
     }
 

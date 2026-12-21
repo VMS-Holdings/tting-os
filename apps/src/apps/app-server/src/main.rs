@@ -27,7 +27,7 @@ const APP_TOOL_SKILLS: [&str; 13] = [
     "app-sessions/app-mcp-tools-calendar",
     "app-sessions/app-mcp-tools-screen",
     "app-sessions/app-mcp-tools-feedback",
-    KAKAOTALK_TOOL_SKILL,
+    MESSENGER_TOOL_SKILL,
     SHARED_TOOL_SKILL,
     DATA_TOOL_SKILL,
     USAGE_TOOL_SKILL,
@@ -42,12 +42,12 @@ const CONNECT_TOOL_SKILLS: [&str; 10] = [
     "app-sessions/app-mcp-tools-calendar",
     MEMORY_TOOL_SKILL,
     SHARED_TOOL_SKILL,
-    KAKAOTALK_TOOL_SKILL,
+    MESSENGER_TOOL_SKILL,
     DATA_TOOL_SKILL,
     USAGE_TOOL_SKILL,
 ];
 const USAGE_TOOL_SKILL: &str = "app-sessions/usage-mcp-tools";
-const KAKAOTALK_TOOL_SKILL: &str = "app-sessions/kakaotalk-mcp-tools";
+const MESSENGER_TOOL_SKILL: &str = "app-sessions/messenger-mcp-tools";
 const DATA_TOOL_SKILL: &str = "app-sessions/data-mcp-tools";
 const MEMORY_TOOL_SKILL: &str = "app-sessions/memory-mcp-tools";
 const SHARED_TOOL_SKILL: &str = "app-sessions/shared-mcp-tools";
@@ -157,9 +157,9 @@ fn internal_rpc(ctx: &Arc<Ctx>) -> Rpc {
 }
 
 /// 앱 안 대화와 바깥 에이전트가 같이 쓴다.
-fn kakaotalk_tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
-    tting_task_manager_collect::kakaotalk::tools(ctx.clone(), reg)?;
-    tting_task_manager_outputs::kakaotalk_tools(ctx.clone(), reg)
+fn messenger_tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+    tting_task_manager_collect::messenger::tools(ctx, reg)?;
+    tting_task_manager_outputs::messenger_tools(ctx, reg)
 }
 
 fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
@@ -174,7 +174,7 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
     tting_task_manager_runs::tools(ctx.clone(), &mut app)?;
     tting_task_manager_knowledge::tools(ctx.clone(), &mut app)?;
     tting_task_manager_outputs::tools(ctx.clone(), &mut app)?;
-    kakaotalk_tools(ctx, &mut app)?;
+    messenger_tools(ctx, &mut app)?;
     tting_task_manager_outputs::feedback_tools(ctx, &mut app)?;
     tting_task_manager_calendar::tools(ctx.clone(), &mut app)?;
     tting_task_manager_assistant::tools(ctx.clone(), &mut app)?;
@@ -211,7 +211,7 @@ fn build_connect_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<ToolReg
     tting_task_manager_store::memory_tools(ctx.clone(), &mut reg)?;
     tting_task_manager_calendar::tools(ctx.clone(), &mut reg)?;
     tting_task_manager_outputs::tools(ctx.clone(), &mut reg)?;
-    kakaotalk_tools(ctx, &mut reg)?;
+    messenger_tools(ctx, &mut reg)?;
     tting_task_manager_exchange::tools(ctx.clone(), &mut reg)?;
     tting_task_manager_skillhub::tools(ctx.clone(), &mut reg)?;
     tting_task_manager_skillhub::record_tool(ctx.clone(), &mut reg)?;

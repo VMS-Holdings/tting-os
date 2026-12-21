@@ -7,9 +7,11 @@ mod feedback;
 mod kakaotalk;
 mod mail;
 mod message;
+mod messenger;
 mod rate;
 mod send;
 mod slack;
+mod teams;
 
 /// 통합 시험이 허용 목록을 바로 보는 것.
 #[cfg(feature = "testing")]
@@ -20,6 +22,7 @@ pub mod testing {
     pub use crate::slack::{
         Message as SlackMessage, queue as queue_slack, release as release_slack,
     };
+    pub use crate::teams::{queue as queue_teams, release as release_teams};
 }
 
 use std::sync::Arc;
@@ -39,10 +42,10 @@ use tting_task_manager_mcp::{
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoticeLevel, Rpc, require_screen};
 
-pub use kakaotalk::tools as kakaotalk_tools;
 use mail::ReleaseArgs;
 pub use mail::{WaitingMail, waiting_mails};
 pub use message::{WaitingMessage, route as message_route, waiting_messages};
+pub use messenger::tools as messenger_tools;
 pub use slack::tools as slack_tools;
 
 /// 앱이 뜰 때 한 번: 보내던 중에 꺼진 것은 나갔는지 모른다고 표시한다.
@@ -58,9 +61,9 @@ use rate::RateLimiter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewOutput {
-    /// `linear` | `slack` | `mail` | `kakaotalk`
+    /// `linear` | `slack` | `mail` | `kakaotalk` | `teams`
     pub target: String,
-    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `slack_send` · `mail_send` · `kakaotalk_send`
+    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `slack_send` · `mail_send` · `kakaotalk_send` · `teams_send`
     pub kind: String,
     pub task_id: Option<String>,
     pub run_id: Option<String>,
@@ -307,7 +310,7 @@ impl Outbox {
                 all(
                     c,
                     &format!(
-                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target NOT IN ('mail', 'kakaotalk') ORDER BY created_at LIMIT ?1"
+                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target NOT IN ('mail', 'kakaotalk', 'teams') ORDER BY created_at LIMIT ?1"
                     ),
                     [TICK_BATCH],
                     OutputRow::from_row,
@@ -544,6 +547,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             kakaotalk::KIND => {
                 let app = tting_task_manager_kakaotalk::app();
                 kakaotalk::release(&c, app, &a.id, a._via.is_some()).await?;
+            }
+            teams::KIND => {
+                let app = tting_task_manager_teams::app();
+                teams::release(&c, app, &a.id, a._via.is_some()).await?;
             }
             slack::KIND => slack::release(&c, &a.id, a._via.is_some()).await?,
             _ => {

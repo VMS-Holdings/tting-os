@@ -9,7 +9,7 @@ publish.workspace = true
 pty = ["dep:portable-pty"]
 # 마이크를 써도 되는지 묻는다 (보이스 모드). 데스크톱 앱만 켠다.
 mic = ["dep:objc2-av-foundation", "dep:block2"]
-# 다른 앱의 화면을 손쉬운 사용으로 읽는다 (카카오톡).
+# 다른 앱의 화면을 손쉬운 사용으로 읽는다 (카카오톡 · Teams).
 ax = ["dep:serde", "dep:objc2-application-services", "dep:objc2-core-foundation", "dep:objc2-core-graphics", "dep:objc2-foundation"]
 
 [dependencies]

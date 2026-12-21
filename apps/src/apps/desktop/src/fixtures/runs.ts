@@ -8,8 +8,8 @@ import { connections, toConfirm } from './accounts'
 import { requestsIn } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
 import { sendFiles } from './files'
-import { waitingMessages } from './kakaotalk'
 import { waitingMails } from './mail'
+import { waitingMessages } from './messenger'
 import { FixtureError, type Handlers } from './types'
 
 const get = (id: string): Run => {

@@ -1,6 +1,6 @@
 use tting_task_manager_base::{AppError, AppResult};
 
-use super::{Node, Pane};
+use super::{Key, Node, Pane};
 
 fn unsupported() -> AppError {
     AppError::unavailable("not supported on this OS")
@@ -46,7 +46,7 @@ impl Element {
     }
 }
 
-pub fn press_return(_pid: i32) {}
+pub fn press(_pid: i32, _key: Key) {}
 
 pub fn trusted() -> bool {
     false
@@ -58,6 +58,19 @@ pub fn pid_of(_bundle: &str) -> Option<i32> {
 
 pub fn launch(_bundle: &str) -> AppResult<()> {
     Err(unsupported())
+}
+
+pub fn open_behind(_url: &str) -> AppResult<()> {
+    Err(unsupported())
+}
+
+pub fn front() -> Option<String> {
+    None
+}
+
+/// 이 허락은 macOS 에만 있다.
+pub fn full_disk() -> bool {
+    true
 }
 
 pub fn request(_pane: Pane) -> AppResult<()> {

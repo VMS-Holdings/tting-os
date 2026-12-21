@@ -2,7 +2,7 @@
 import type { MailAddr, MailRow, ReceivedMail } from '../api-types'
 import { mailSenders } from './accounts'
 import { EMPTY } from './data'
-import { isMessage, sendMessage, takeMessage } from './kakaotalk'
+import { isMessage, sendMessage, takeMessage } from './messenger'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 

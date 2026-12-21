@@ -1,8 +1,7 @@
-//! 이 컴퓨터의 카카오톡을 기억에 쌓고, 그것을 읽는 MCP 도구 하나를 낸다.
+//! 이 컴퓨터의 카카오톡을 기억에 쌓고 읽는다.
 //! 1:1 · 단체 방의 글은 저장하지 않는 것이 규칙이지만 카카오톡은 사용자가 정한 예외다 (2026-12-21, TNG-5547).
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Local, Utc};
@@ -15,14 +14,13 @@ use tting_task_manager_base::time::since;
 use tting_task_manager_db::Store;
 use tting_task_manager_kakaotalk::parse::shortened;
 use tting_task_manager_kakaotalk::{KakaoTalk, Message, Reach, Room, RoomKind};
-use tting_task_manager_mcp::{
-    ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, list_limit, str_arg, string,
-};
+use tting_task_manager_mcp::{ToolOutput, list_limit, str_arg};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_store::items::{self, Item, NewItem};
 use tting_task_manager_store::query::{self, Said};
 
 use crate::env::{Account, CollectEnv, Report};
+use crate::messenger::{Ask, ask, local_time, stored};
 use crate::{Collector, common};
 
 pub use tting_task_manager_kakaotalk::SOURCE;
@@ -328,13 +326,9 @@ fn with_name(cfg: &tting_task_manager_config::Config, acc: &Account) -> Account 
 
 fn connected(ctx: &Ctx) -> AppResult<(Account, bool)> {
     let cfg = ctx.config();
-    let (name, a) = local::kakaotalk(&cfg).ok_or_else(|| client::not_connected(SOURCE))?;
+    let (name, a) = local::account(&cfg, SOURCE).ok_or_else(|| client::not_connected(SOURCE))?;
     let acc = with_name(&cfg, &Account::from_config(name, a));
     Ok((acc, local::opens_rooms(a)))
-}
-
-fn local_time(t: DateTime<Utc>) -> String {
-    t.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string()
 }
 
 fn room_row(r: &Room) -> Value {
@@ -351,14 +345,6 @@ fn room_row(r: &Room) -> Value {
 
 fn message_row(m: &Message) -> Value {
     json!({"from": m.from, "mine": m.mine, "text": m.text, "at": m.at.map(local_time)})
-}
-
-fn stored_row(i: &Item) -> Value {
-    json!({
-        "id": i.id, "room": i.meta_str("channel_name"),
-        "from": i.meta.pointer("/from/name"), "mine": i.meta.get("sent").is_some(),
-        "text": i.body, "at": i.created_at.map(local_time),
-    })
 }
 
 pub async fn list_rooms(
@@ -426,30 +412,11 @@ pub async fn open_room(
     Ok(all)
 }
 
-/// `list_kakaotalk` 이 무엇을 읽을지. 준 인자로 정한다.
-#[derive(Debug, PartialEq, Eq)]
-enum Ask<'a> {
-    Rooms,
-    Room(&'a str),
-    Collected,
-}
-
-fn ask(a: &Value) -> Ask<'_> {
-    let has = |k: &str| str_arg(a, k).is_some();
-    match str_arg(a, "room") {
-        _ if has("q") || has("from") => Ask::Collected,
-        Some(room) => Ask::Room(room),
-        None if has("since") => Ask::Collected,
-        None => Ask::Rooms,
-    }
-}
-
-async fn read(c: &Ctx, a: &Value) -> AppResult<ToolOutput> {
+pub(crate) async fn read(c: &Ctx, a: &Value) -> AppResult<ToolOutput> {
     let (acc, opens) = connected(c)?;
     let (since, limit) = (since(str_arg(a, "since"))?, list_limit(a));
     let store = c.memory_sqlite()?;
     let app = tting_task_manager_kakaotalk::app();
-    let stored = |rows: &[Item]| rows.iter().map(stored_row).collect::<Vec<_>>();
     match ask(a) {
         Ask::Rooms => {
             let unread = a.get("unread_only").and_then(Value::as_bool) == Some(true);
@@ -504,26 +471,6 @@ async fn read(c: &Ctx, a: &Value) -> AppResult<ToolOutput> {
     }
 }
 
-/// 읽는 도구. 보내기는 outputs 가 낸다.
-pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
-    let skills = ctx.skills.get();
-    reg.define_with(
-        &ctx,
-        &skills,
-        "list_kakaotalk",
-        vec![
-            arg("room", string()),
-            arg("q", string()),
-            arg("from", string()),
-            arg("since", string()),
-            arg("unread_only", boolean()),
-            arg("kind", enumeration(&RoomKind::ALL)),
-            limit_arg(),
-        ],
-        |c, a, _| async move { read(&c, &a).await },
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -533,20 +480,5 @@ mod tests {
         assert_eq!(calls("김알렉"), ["김알렉", "알렉"]);
         assert_eq!(calls("Alex Morgan"), ["Alex Morgan"]);
         assert!(calls("나").is_empty());
-    }
-
-    #[test]
-    fn what_is_read_follows_the_arguments() {
-        for (a, want) in [
-            (json!({}), Ask::Rooms),
-            (json!({"unread_only": true, "kind": "group"}), Ask::Rooms),
-            (json!({"room": "민지"}), Ask::Room("민지")),
-            (json!({"room": "민지", "since": "3h"}), Ask::Room("민지")),
-            (json!({"room": "민지", "q": "회의"}), Ask::Collected),
-            (json!({"from": "민지"}), Ask::Collected),
-            (json!({"since": "2026-12-21"}), Ask::Collected),
-        ] {
-            assert_eq!(ask(&a), want, "{a}");
-        }
     }
 }

@@ -30,7 +30,7 @@ import { loginOf, LoginStarting, LoginWaiting, useStarting, useWaiting } from '.
 import { act, useLatest } from '../../shell/data'
 import { CliMcpSection } from './CliMcp'
 import { ConnectDialog, inBrowser, NameFields, StartCheck, type Way, waysOf, WRITE_CAPS, writeLabel } from './ConnectDialog'
-import { isLocalApp, KakaoTalkService, LocalFix, localHint, LocalLines } from './KakaoTalk'
+import { isLocalApp, LocalFix, localHint, LocalLines, LocalService } from './LocalApps'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { AccountLabel, TaskMcpSection } from './TaskMcp'
 
@@ -230,7 +230,7 @@ export function ConnectionsPage() {
       {messengers.length > 0 ? (
         <SettingsSection title={t('settings.connections.messenger')}>
           {messengers.map((w) =>
-            w.setup.auth === 'local_app' ? <KakaoTalkService key={w.provider} way={w} connection={usedBy(w)[0]} onConnected={list.reload} /> : row(w),
+            w.setup.auth === 'local_app' ? <LocalService key={w.provider} way={w} connection={usedBy(w)[0]} onConnected={list.reload} /> : row(w),
           )}
         </SettingsSection>
       ) : null}
@@ -255,7 +255,7 @@ export function ConnectionsPage() {
         open={!!del}
         onOpenChange={(o) => !o && setDel(null)}
         title={t('settings.connections.remove_title', { name: del?.name ?? '' })}
-        description={t(del && isLocalApp(del) ? 'settings.connections.remove_body_local' : 'settings.connections.remove_body')}
+        description={del && isLocalApp(del) ? t('settings.connections.remove_body_local', { name: service(del) }) : t('settings.connections.remove_body')}
         confirmLabel={t('settings.connections.remove')}
         cancelLabel={t('common.cancel')}
         danger
@@ -340,7 +340,7 @@ function ConnectionRow({
       }
     >
       {local ? (
-        <LocalFix status={c.status} />
+        <LocalFix provider={c.provider} status={c.status} />
       ) : login ? (
         <LoginWaiting login={login} />
       ) : (stale || starting) && onReconnect ? (

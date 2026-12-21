@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tting_task_manager_accounts::store;
 use tting_task_manager_base::{AppError, AppResult, ids::new_id};
-use tting_task_manager_db::{all, exec};
+use tting_task_manager_db::{Json, all, exec};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::NoticeLevel;
 
@@ -37,7 +37,7 @@ pub(crate) enum Went {
 #[derive(Debug, Clone, Serialize)]
 pub struct WaitingMessage {
     pub id: String,
-    /// `kakaotalk` · `slack`
+    /// `kakaotalk` · `slack` · `teams`
     pub service: String,
     pub room: String,
     pub text: String,
@@ -55,16 +55,20 @@ pub fn route(id: &str) -> Value {
 }
 
 pub async fn waiting_messages(ctx: &Ctx) -> AppResult<Vec<WaitingMessage>> {
-    let kinds = (crate::kakaotalk::KIND, crate::slack::KIND);
+    let kinds = [
+        crate::kakaotalk::KIND,
+        crate::slack::KIND,
+        crate::teams::KIND,
+    ];
     let rows = ctx
         .app_sqlite()?
         .read(move |c| {
             all(
                 c,
                 &format!(
-                    "SELECT {COLS} FROM outputs WHERE kind IN (?1, ?2) AND state IN ('held','failed') ORDER BY created_at DESC LIMIT ?3"
+                    "SELECT {COLS} FROM outputs WHERE kind IN (SELECT value FROM json_each(?1)) AND state IN ('held','failed') ORDER BY created_at DESC LIMIT ?2"
                 ),
-                (kinds.0, kinds.1, LIST_MAX),
+                (Json(&kinds), LIST_MAX),
                 OutputRow::from_row,
             )
         })

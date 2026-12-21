@@ -15,6 +15,7 @@ tting-task-manager-scrub.workspace = true
 tting-task-manager-config.workspace = true
 tting-task-manager-mail.workspace = true
 tting-task-manager-kakaotalk.workspace = true
+tting-task-manager-teams.workspace = true
 tting-task-manager-slack.workspace = true
 tting-task-manager-secrets.workspace = true
 base64 = "0.22"
@@ -32,6 +33,7 @@ testing = []
 
 [dev-dependencies]
 tting-task-manager-kakaotalk = { workspace = true, features = ["fake"] }
+tting-task-manager-teams = { workspace = true, features = ["fake"] }
 tting-task-manager-db.workspace = true
 tting-task-manager-testkit.workspace = true
 tting-task-manager-mail = { workspace = true, features = ["fake"] }

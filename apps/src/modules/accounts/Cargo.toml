@@ -17,6 +17,7 @@ tting-task-manager-i18n.workspace = true
 tting-task-manager-mail.workspace = true
 tting-task-manager-feed.workspace = true
 tting-task-manager-kakaotalk.workspace = true
+tting-task-manager-teams.workspace = true
 tting-task-manager-platform = { workspace = true, features = ["ax"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -37,6 +38,7 @@ tempfile.workspace = true
 
 [dev-dependencies]
 tting-task-manager-kakaotalk = { workspace = true, features = ["fake"] }
+tting-task-manager-teams = { workspace = true, features = ["fake"] }
 tting-task-manager-mcp = { workspace = true, features = ["fake"] }
 tting-task-manager-mail = { workspace = true, features = ["fake"] }
 tting-task-manager-feed = { workspace = true, features = ["fake"] }

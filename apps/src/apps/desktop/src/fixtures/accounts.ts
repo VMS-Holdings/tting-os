@@ -1,8 +1,8 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, LocalApp, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
 import { tKey } from '../i18n'
-import { EMPTY, KAKAOTALK, SLACK } from './data'
-import { status as kakaotalk } from './kakaotalk'
+import { EMPTY, KAKAOTALK, SLACK, TEAMS } from './data'
+import { statusOf } from './messenger'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
@@ -19,7 +19,7 @@ interface Setup extends ConnectionSetup {
   endpoints: Endpoint[]
 }
 
-const TASK_SOURCES = ['linear', 'jira', 'github', 'trello', 'notion', 'figma', 'slack', 'kakaotalk', 'imap', 'gmail', 'outlook']
+const TASK_SOURCES = ['linear', 'jira', 'github', 'trello', 'notion', 'figma', 'slack', 'kakaotalk', 'teams', 'imap', 'gmail', 'outlook']
 const step = (key: string, url: string | null = null): SetupStep => ({ text_key: `settings.connections.step.${key}`, url })
 const serverOf = (endpoints: Endpoint[], transport: Endpoint[1]) => endpoints.find((e) => e[1] === transport)?.[3] ?? null
 const setup = (kind: ConnectionSetup['kind'], auth: ConnectionSetup['auth'], name: string, endpoints: Endpoint[], more: Partial<Setup> = {}): Setup => ({
@@ -84,6 +84,7 @@ const PROVIDERS = [
   provider('caldav', [setup('calendar', 'app_password', 'caldav', [['caldav', 'cal_dav', CAL, null]])]),
   provider('ics', [address('ics', [step('microsoft_ics', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars')])]),
   provider('kakaotalk', [setup('messenger', 'local_app', 'kakaotalk', [['kakaotalk', 'local_app', RW, null]])]),
+  provider('teams', [setup('messenger', 'local_app', 'teams', [['teams', 'local_app', RW, null]])]),
 ]
 
 const WRITES: readonly Cap[] = ['write', 'mail_send', 'cal_write']
@@ -167,14 +168,18 @@ if (KAKAOTALK) {
   c.accounts[0]!.write = true
   STATE.connections.unshift(c)
 }
+if (TEAMS) {
+  const c = connection('teams', 'local_app', ME, 'alex@acme.test')
+  c.accounts[0]!.write = true
+  STATE.connections.unshift(c)
+}
 if (SLACK) {
   const c = connection('slack', 'own_app', 'Slack', 'Acme · alex@acme.test')
   c.accounts[0]!.write = true
   STATE.connections.unshift(c)
 }
-/** 카카오톡 연결의 상태는 저장하지 않고 그때그때 앱에서 읽는다 */
-const LOCAL_STATUS = { ready: 'connected', no_permission: 'needs_permission', not_running: 'not_running', logged_out: 'logged_out', unsupported: 'unsupported' } as const
-const listed = () => STATE.connections.map((c) => (c.method === 'local_app' ? { ...c, status: LOCAL_STATUS[kakaotalk().state] } : c))
+/** 이 컴퓨터 앱의 상태는 저장하지 않고 그때그때 앱에서 읽는다 */
+const listed = () => STATE.connections.map((c) => (c.method === 'local_app' ? { ...c, status: statusOf(c.provider as LocalApp).state } : c))
 
 const TASKS = new Map<string, Partial<TaskMcp>>([['default_imap', { enabled: true, open: 2, last: { at: new Date(Date.now() - 4 * 60_000).toISOString(), error: null } }]])
 const taskRows = (): TaskMcp[] =>
@@ -272,9 +277,9 @@ export default {
     const browser = s.auth === 'browser' || s.auth === 'gh' || s.auth === 'own_app'
     const local = s.auth === 'local_app'
     if (s.auth === 'own_app' && !key && !client_id) throw new FixtureError('invalid', 'not a Slack client id')
-    if (local && kakaotalk().state !== 'ready') throw new FixtureError('unavailable', 'KakaoTalk is not ready')
+    if (local && statusOf(id as LocalApp).state !== 'connected') throw new FixtureError('unavailable', `${id} is not ready`)
     if (!browser && !local && !secret?.trim()) throw new FixtureError('invalid', 'secret required')
-    const identity = local ? ME : username?.trim() || 'alex@acme.test'
+    const identity = local ? (id === 'teams' ? 'alex@acme.test' : ME) : username?.trim() || 'alex@acme.test'
     const same = browser ? undefined : STATE.connections.find((c) => c.provider === id && c.setup === s.id && c.identity === identity)
     if (key && same && same.key !== key) throw new FixtureError('conflict', `${identity} is already connected as ${same.name}`)
     if (key && (s.auth === 'browser' || s.auth === 'own_app')) {
