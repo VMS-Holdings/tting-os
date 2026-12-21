@@ -13,3 +13,28 @@ pub(crate) static MERGE_SUMMARY: LazyLock<Value> = LazyLock::new(
 pub(crate) static JOB_RESULT: LazyLock<Value> = LazyLock::new(
     || json!({"type": "object", "properties": {"result": {"type": "string"}}, "required": ["result"]}),
 );
+
+/// 정리한 새 할 일. 항목의 머리말과 원문은 앱이 붙인다.
+pub(crate) static TIDY: LazyLock<Value> = LazyLock::new(|| {
+    let list = json!({"type": "array", "items": {"type": "string"}});
+    json!({
+        "type": "object",
+        "properties": {
+            "title": {"type": "string"},
+            "goal": {"type": "string"},
+            "todo": list,
+            "done": list,
+            "open": list,
+            "references": {"type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "ref": {"type": "string"},
+                    "title": {"type": "string"},
+                    "why": {"type": "string"},
+                },
+                "required": ["ref", "title", "why"],
+            }},
+        },
+        "required": ["title", "goal", "todo", "done", "open", "references"],
+    })
+});

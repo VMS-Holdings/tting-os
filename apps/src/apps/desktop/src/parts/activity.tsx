@@ -54,7 +54,9 @@ export function activityText(e: ItemActivity, t: ReturnType<typeof useT>, people
     case 'update': {
       const changed = changeTexts(e, t, people)
       const rest = (e.detail.fields ?? []).filter((f) => !(f in (e.detail.changes ?? {})))
-      if (!changed.length || rest.length) changed.push(t('chat.activity_update', { fields: rest.map((f) => (FIELDS[f] ? t(FIELDS[f]) : f)).join(' · ') }))
+      const names = { fields: rest.map((f) => (FIELDS[f] ? t(FIELDS[f]) : f)).join(' · ') }
+      if (e.detail.tidy) return t('chat.activity_tidy', names)
+      if (!changed.length || rest.length) changed.push(t('chat.activity_update', names))
       return changed.join(' · ')
     }
     case 'move':

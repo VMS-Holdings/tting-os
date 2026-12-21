@@ -1,4 +1,5 @@
 // Ctrl 만 짧게 두 번 누르면 AI 비서가 글 입력으로 나온다 (설정 `assistant.call.enabled`).
+import type { HoldOn } from './desk'
 
 /** 부르는 키. macOS 도 같다 (⌘ 두 번은 Siri 가 쓴다) */
 const HOLD_KEY = 'Control'
@@ -72,6 +73,20 @@ export function holdFromFrame(on: unknown, key: unknown): void {
   if (on === 'up') holdUp()
   else if (on !== 'down') holdCancel()
   else if (key === HOLD_KEY) holdDown()
+}
+
+/** 데스크톱이 앱 창에 알린 누름. 두 번째면 부르고 true */
+export function holdFromDesk(on: HoldOn, ms: number): boolean {
+  if (on === 'cancel' || !sink?.on()) {
+    holdCancel()
+    return false
+  }
+  if (on === 'down') taps.down(performance.now())
+  else if (taps.up(ms, performance.now())) {
+    sink.twice()
+    return true
+  }
+  return false
 }
 
 export function watchHold(to: HoldSink): () => void {

@@ -118,6 +118,7 @@
   "activity_move": "{from} → {to}",
   "activity_decided_date": "{date} 로 미룸",
   "activity_undo": "되돌림",
+  "activity_tidy": "정리: {fields}",
   "activity_finish": "끝냄",
   "activity_delete": "지움",
   "activity_by_app": "앱 화면",

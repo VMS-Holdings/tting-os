@@ -300,5 +300,12 @@
   "notice.figma_waiting": "AI wrote a Figma comment on {room}. Check it on Today and post it yourself.",
   "notice.figma_not_sent": "The Figma comment on {room} was not posted. It is back on Today.",
   "notice.figma_uncertain": "It is not clear whether the Figma comment on {room} was posted. Check in Figma.",
-  "notice.account_token_ending": "The token for {account} expires on {date}. Generate a new one and replace it in Settings → Connections."
+  "notice.account_token_ending": "The token for {account} expires on {date}. Generate a new one and replace it in Settings → Connections.",
+  "tidy.goal": "Goal",
+  "tidy.todo": "To do",
+  "tidy.done": "Done when",
+  "tidy.open": "To decide",
+  "tidy.references": "References",
+  "tidy.original": "What I wrote",
+  "tidy.source": "Original text"
 }

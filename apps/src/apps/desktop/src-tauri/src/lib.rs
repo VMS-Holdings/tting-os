@@ -375,6 +375,7 @@ pub fn run() {
             quick::quick_open_app,
             desk::desk_hits,
             desk::desk_state,
+            desk::desk_out,
             desk::desk_focus,
             desk::desk_open_app,
             desk::desk_log,

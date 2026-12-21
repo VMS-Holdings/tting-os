@@ -39,5 +39,6 @@ tracing = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+proptest.workspace = true
 tauri = { version = "2", features = ["test"] }
 tempfile.workspace = true

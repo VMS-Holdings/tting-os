@@ -98,6 +98,20 @@ test.describe('the description', () => {
     await expect(editor(page)).toHaveCount(0)
   })
 
+  test('what I write in place stays when the tidying behind it ends', async ({ page }) => {
+    await page.goto(`${APP}/?tidy=ok#/explorer`)
+    const input = page.locator('[data-float] [data-rich-input]')
+    await input.fill('Check the invoices')
+    await input.press('Meta+Enter')
+    await expect(head(page).locator('[data-tidy="waiting"]')).toBeVisible()
+    await write(page, 'My own words')
+    await expect(head(page).getByRole('heading', { name: 'Tidied title' })).toBeVisible({ timeout: 10_000 })
+    await expect(editor(page)).toHaveText('My own words')
+    await page.keyboard.press('Meta+Enter')
+    await expect(desc(page)).toHaveText('My own words')
+    await expect(head(page).getByRole('heading', { name: 'Tidied title' })).toBeVisible()
+  })
+
   test('the click decides where the cursor goes, even far down a long text', async ({ page }) => {
     await open(page, 'T1002')
     await write(page, LONG)

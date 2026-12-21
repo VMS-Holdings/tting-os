@@ -33,6 +33,35 @@ function seeded(item: Item): ItemActivity[] {
     ...base,
   ]
 }
+// 새 할 일의 정리 흉내. 주소에 `?tidy=ok` · `?tidy=fail`(첫 번만 실패)이 있을 때만 한다
+const TIDY = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('tidy')
+const TIDY_MS = 1500
+const typed = new Map<string, { title: string | null; body: string | null; text: string }>()
+function tidyLater(id: string, ok: boolean) {
+  setTimeout(() => {
+    const index = TASKS.findIndex((t) => t.id === id)
+    const cur = TASKS[index]
+    const from = typed.get(id)
+    if (!cur || !from) return
+    const { tidy: _tidy, ...meta } = cur.meta
+    if (!ok) TASKS[index] = { ...cur, meta: { ...meta, tidy: { state: 'failed', error: 'Not logged in' } } }
+    else {
+      const title = cur.title === from.title
+      const body = (cur.body ?? '') === (from.body ?? '')
+      TASKS[index] = { ...cur, meta, ...(title ? { title: 'Tidied title' } : {}), ...(body ? { body: `## Goal\n\nWhat this is for.\n\n## What I wrote\n\n${from.text}` } : {}) }
+      log(cur.ref, 'update', {}, { tidy: true, fields: [...(title ? ['title'] : []), ...(body ? ['body'] : [])] })
+    }
+    changed('tasks')
+  }, TIDY_MS)
+}
+/** 만든 할 일을 기다리게 한다 */
+function tidyNew(item: Item, text?: string): Item {
+  if (!TIDY) return item
+  typed.set(item.id, { title: item.title, body: item.body, text: text ?? item.body ?? item.title ?? '' })
+  tidyLater(item.id, TIDY !== 'fail')
+  return { ...item, meta: { ...item.meta, tidy: { state: 'waiting', error: null } } }
+}
+
 const decisions = new Map<string, { action: 'tomorrow' | 'date' | 'today' | 'ignore'; until: string | null }>()
 
 function locate(ref: string): { list: Item[]; where: 'tasks' | 'memos'; index: number } {
@@ -340,7 +369,7 @@ const handlers = {
         done_at: null,
       }
       log(item.ref, 'create', args, { origin: { kind: origin.kind, title: origin.title } })
-      return item
+      return tidyNew(item)
     })
     TASKS.unshift(...made)
     if (from.kind === 'memo') MEMOS.splice(MEMOS.findIndex((m) => m.ref === from.ref), 1)
@@ -382,11 +411,25 @@ const handlers = {
       updated_at: iso(0),
       done_at: null,
     }
-    if (kind === 'task') TASKS.unshift(item)
-    else MEMOS.unshift(item)
-    if (kind !== 'task' && context_ref) log(context_ref, 'memo', args, { memo: item.ref, title })
-    changed(kind === 'task' ? 'tasks' : 'memos')
+    if (kind === 'task') {
+      const made = tidyNew(item, args.text)
+      TASKS.unshift(made)
+      changed('tasks')
+      return made
+    }
+    MEMOS.unshift(item)
+    if (context_ref) log(context_ref, 'memo', args, { memo: item.ref, title })
+    changed('memos')
     return item
+  },
+
+  'app.tidy': ({ ref }) => {
+    const { list, index } = locate(ref)
+    const next = { ...list[index]!, meta: { ...list[index]!.meta, tidy: { state: 'waiting', error: null } } }
+    list[index] = next
+    tidyLater(next.id, true)
+    changed('tasks')
+    return next
   },
 
   'app.update': (args) => {

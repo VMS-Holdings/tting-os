@@ -12,7 +12,7 @@ use tting_task_manager_config::Person;
 
 use crate::activity::{self, Who};
 use crate::tasks::{self, NewTask, Patch};
-use crate::{board, decide, finish, notes, scrum};
+use crate::{board, decide, finish, notes, scrum, tidy};
 
 fn my_handle(ctx: &Ctx) -> String {
     ctx.config()
@@ -54,6 +54,9 @@ pub(crate) struct CaptureArgs {
     /// 플러그인 `host.call` 이 넣는 `plugin:<id>`. 그 밖의 값은 버린다.
     #[serde(default)]
     pub(crate) source: Option<String>,
+    /// 화면이 보낸 원문과 첨부. 제목 · 본문은 여기서 뽑은 임시 값이다.
+    #[serde(flatten)]
+    pub(crate) typed: tidy::Ask,
     #[serde(default, rename = "_via")]
     pub(crate) via: crate::activity::Via,
 }
@@ -287,6 +290,7 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
             due,
             tags: a.tags.unwrap_or_default(),
             meta: Some(meta),
+            tidy: tidy::wanted(&who).then_some(a.typed),
             kind: Some(kind),
             ..Default::default()
         },

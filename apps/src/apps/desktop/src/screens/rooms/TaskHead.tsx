@@ -27,7 +27,7 @@ import {
   TabsTrigger,
   cn,
 } from '@tting-task-manager/ui'
-import { ArrowRightLeft, ExternalLink, FileStack, Mail, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, ExternalLink, FileStack, Mail, NotebookPen, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import { type Item, type ItemDetail, type LiveKind, TASK_STATUSES, type TaskOrigin, type TaskStatus } from '../../api-types'
@@ -39,7 +39,7 @@ import { pushUndoRef } from '../../shell/undo'
 import { ActivityList } from '../../parts/activity'
 import { FilesButton } from '../../parts/files'
 import { assigneeOf } from '../../parts/people'
-import { LiveBadge, moveTask, PriorityName, statusLabel, StatusIcon, StatusName, TaskRef, updateTask } from '../../parts/task'
+import { LiveBadge, moveTask, PriorityName, statusLabel, StatusIcon, StatusName, TaskRef, TidyBadge, tidyAgain, tidyOf, updateTask } from '../../parts/task'
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
 import { isLocalSource, projectOf, sourceName, topicOf } from '../../parts/task-source'
 import { WorkPlaceLine } from '../../parts/work-place'
@@ -120,6 +120,7 @@ export function TaskHead({
     <div ref={root} data-task-head className="@container flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-start gap-2 px-4 pt-3 pb-1">
         <h1 className={cn('min-w-0 flex-1 font-semibold text-ink', compact ? 'line-clamp-2 text-sub' : 'text-body')}>{item.title}</h1>
+        <TidyBadge item={item} />
         <LiveBadge kind={live} />
       </div>
       <Tabs ref={scroller} value={tab} onValueChange={setTab} data-testid="task-head-scroll" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
@@ -197,6 +198,12 @@ export function TaskHead({
             ))}
           </MenuContent>
         </Menu>
+        {tidyOf(item)?.state === 'failed' ? (
+          <Button size="sm" variant="ghost" onClick={() => void tidyAgain(item).then(reload)}>
+            <Sparkles />
+            {t('tasks.tidy_again')}
+          </Button>
+        ) : null}
         <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
           <Pencil />
           {t('common.edit')}
@@ -339,14 +346,17 @@ function EditDialog({ open, onOpenChange, detail, onSaved }: { open: boolean; on
   const t = useT()
   const [title, setTitle] = React.useState(detail.item.title ?? '')
   const [body, setBody] = React.useState(detail.item.body ?? '')
+  // 여는 때의 값. 쓰는 동안 뒤에서 정리가 끝나도 쓰던 글을 지우지 않고, 고친 칸만 보낸다
+  const from = React.useRef({ title, body })
   React.useEffect(() => {
-    if (open) {
-      setTitle(detail.item.title ?? '')
-      setBody(detail.item.body ?? '')
-    }
-  }, [open, detail])
+    if (!open) return
+    from.current = { title: detail.item.title ?? '', body: detail.item.body ?? '' }
+    setTitle(from.current.title)
+    setBody(from.current.body)
+  }, [open])
   const save = async () => {
-    if (await act('app.update', { ref: detail.item.ref, title, body })) {
+    const patch = { ...(title !== from.current.title ? { title } : {}), ...(body !== from.current.body ? { body } : {}) }
+    if (!Object.keys(patch).length || (await act('app.update', { ref: detail.item.ref, ...patch }))) {
       onOpenChange(false)
       onSaved()
     }

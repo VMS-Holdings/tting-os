@@ -118,6 +118,7 @@
   "activity_move": "{from} → {to}",
   "activity_decided_date": "Pospuesta al {date}",
   "activity_undo": "Deshecho",
+  "activity_tidy": "Ordenada: {fields}",
   "activity_finish": "Terminada",
   "activity_delete": "Eliminada",
   "activity_by_app": "Pantalla de la app",

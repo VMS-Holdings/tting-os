@@ -5,7 +5,7 @@ import * as React from 'react'
 import type { FolderRow, FolderTree, ProjectInfo, TaskStatus } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import type { LiveKinds } from '../../parts/live'
-import { LiveBadge, liveLabel, StatusIcon, statusLabel, TaskRow } from '../../parts/task'
+import { LiveBadge, liveLabel, StatusIcon, statusLabel, TaskRow, TidyBadge, tidyLabel, tidyOf } from '../../parts/task'
 import { projectStateKey } from '../../parts/place'
 import { kindLabel } from './dialogs'
 import { containerKey, isOpen, layout, step, type Cell, type Dir, type Entry, type Loc, type Model } from './model'
@@ -214,6 +214,9 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
             const target = p.targetOf(e)
             const pick = p.picking && e.type === 'task' ? { on: p.picking.has(e.task.ref), toggle: () => p.picking?.toggle(e.task.ref) } : null
             const live = e.type === 'task' ? p.live.get(e.task.ref) : undefined
+            const tidy = e.type === 'task' ? tidyOf(e.task) : null
+            const badge = live ? <LiveBadge kind={live} /> : null
+            const mark = e.type === 'task' && tidy && (!live || live === 'working') ? <TidyBadge item={e.task} /> : badge
             const review = l.review ? <CountBadge n={l.review} tone="accent" /> : undefined
             return (
               <IconTile
@@ -222,10 +225,10 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
                 data-entry-type={e.type}
                 tabIndex={p.selected === e.key || (!p.selected && i === 0) ? 0 : -1}
                 cell={cells.get(e.key)}
-                aria-label={[l.label, l.sub, live && liveLabel(live)].filter(Boolean).join(', ')}
+                aria-label={[l.label, l.sub, tidy && tidyLabel(tidy.state), live && liveLabel(live)].filter(Boolean).join(', ')}
                 glyph={l.glyph(false)}
                 label={l.label}
-                sub={live ? <LiveBadge kind={live} /> : l.sub}
+                sub={mark ?? l.sub}
                 badge={pick ? <PickMark on={pick.on} /> : review}
                 data-picked={pick ? pick.on : undefined}
                 selected={pick ? pick.on : p.selected === e.key}

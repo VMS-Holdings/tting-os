@@ -1,5 +1,6 @@
 //! 바탕화면의 AI 비서 창 `assistant`: tting-task-manager 창 밖, 화면 오른쪽 아래 (설정 `assistant.desktop.enabled`, 끄면 부를 때만 나온다).
 //! 창은 투명하고, 캐릭터 · 말풍선 위가 아닌 곳의 누름은 뒤의 창으로 넘긴다. 다른 앱을 쓰는 중의 Ctrl 누름은 키 상태를 읽어 알린다 (`assistant.call` 이 off 면 읽지 않는다).
+//! 앱 안의 비서와 이 위젯의 비서는 함께 나오지 않는다: 누름을 셀 곳은 `count_at` 이 하나만 고르고, 위젯의 비서가 나오면 앱 안의 비서는 들어간다.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -10,10 +11,13 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewWindow, WebviewWindowBuilder,
+};
 use tting_task_manager_platform::HoldKeys;
 
 pub(crate) const LABEL: &str = "assistant";
+const MAIN: &str = "main";
 const EVENT: &str = "tting-task-manager://desk";
 /// 작업 영역 가장자리에서 띄우는 거리. 화면이 창 안쪽에 고리 · 그림자 자리를 두어서 창은 가장자리에 붙인다
 const MARGIN: f64 = 0.0;
@@ -58,6 +62,9 @@ pub(crate) struct Desk {
     /// 말풍선 · 메뉴가 열려 있다
     open: AtomicBool,
     focused: AtomicBool,
+    /// 앱 안의 비서 · 위젯의 비서가 나와 있다 (화면이 `desk_out` 으로 알린다)
+    app_out: AtomicBool,
+    widget_out: AtomicBool,
     /// 마지막으로 앞에 있던 다른 앱. 말풍선을 닫으면 돌아간다
     last_app: Mutex<Option<i32>>,
     making: AtomicBool,
@@ -105,6 +112,66 @@ impl HoldWatch {
     }
 }
 
+/// Ctrl 누름을 세는 곳. 한 번의 누름은 한 곳에서만 센다
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum CountAt {
+    /// 데스크톱은 알리지 않는다: 앱 창이 스스로 세거나, 앱 안의 비서가 이미 나와 있다
+    #[default]
+    Nowhere,
+    /// 앱이 맨 앞인데 앱 창이 키 입력을 받지 않는다: 앱 창에 알려 앱 안의 비서가 나온다
+    App,
+    Widget,
+}
+
+/// 누름을 셀 곳을 정하는 지금 모습
+#[derive(Debug, Clone, Copy)]
+struct Scene {
+    /// 설정 「두 번 눌러 부르기」
+    call: bool,
+    /// 앱 창이 키 입력을 받는다
+    main_front: bool,
+    /// 앱 창이 화면에 보인다
+    main_seen: bool,
+    /// 이 앱이 맨 앞이다 (앱 창이 아닌 창 · 메뉴가 포커스를 가졌어도)
+    app_front: bool,
+    app_out: bool,
+    widget_out: bool,
+}
+
+fn count_at(s: Scene) -> CountAt {
+    if !s.call || s.main_front {
+        CountAt::Nowhere
+    } else if !s.main_seen {
+        CountAt::Widget
+    } else if s.app_out {
+        CountAt::Nowhere
+    } else if s.app_front && !s.widget_out {
+        CountAt::App
+    } else {
+        CountAt::Widget
+    }
+}
+
+/// 누름을 셀 곳에 알린다. 셀 곳이 바뀌면 앞 곳에서 센 것을 버리게 하고, 손을 뗀 뒤부터 새 곳에서 센다.
+#[derive(Debug, Default)]
+struct HoldRoute {
+    at: CountAt,
+    watch: HoldWatch,
+}
+
+impl HoldRoute {
+    fn step(&mut self, keys: HoldKeys, at: CountAt, now: Instant) -> Option<(CountAt, HoldOut)> {
+        let was = std::mem::replace(&mut self.at, at);
+        if was != at {
+            self.watch.step(keys, false, now);
+            return (was != CountAt::Nowhere).then_some((was, HoldOut::Cancel));
+        }
+        self.watch
+            .step(keys, at != CountAt::Nowhere, now)
+            .map(|out| (at, out))
+    }
+}
+
 /// 비서가 나와 있는데 위젯이 키 입력을 받지 않을 때(다른 앱을 쓰는 중) 누른 Esc 를 한 번씩 알린다.
 #[derive(Debug, Default)]
 struct EscWatch {
@@ -117,6 +184,19 @@ impl EscWatch {
         let pressed = down && !self.down;
         self.down = down;
         pressed
+    }
+}
+
+/// 받는 창과 보낼 것. 화면의 `listen` 은 다른 창에 보낸 것도 받으므로 받을 곳을 `kind` 로 가른다.
+fn hold_to(at: CountAt, out: HoldOut) -> Option<(&'static str, Value)> {
+    let mut event = hold_event(out);
+    match at {
+        CountAt::Nowhere => None,
+        CountAt::Widget => Some((LABEL, event)),
+        CountAt::App => {
+            event["kind"] = json!("app_hold");
+            Some((MAIN, event))
+        }
     }
 }
 
@@ -272,7 +352,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
 pub(crate) fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
     let app = w.app_handle();
     match (w.label(), ev) {
-        ("main", tauri::WindowEvent::Focused(front)) => {
+        (MAIN, tauri::WindowEvent::Focused(front)) => {
             tracing::info!(front, "desk: tting-task-manager window focus");
             app.state::<Desk>()
                 .main_front
@@ -298,33 +378,83 @@ pub(crate) fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
     }
 }
 
+/// 숨기거나 최소화하지 않았다
+fn is_up<R: Runtime>(w: &WebviewWindow<R>) -> bool {
+    w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)
+}
+
+/// 다 가리지 않았다. macOS 가 아니면 알 수 없어 가리지 않은 것으로 친다
+#[cfg(target_os = "macos")] // cfg-allow: ns_window 는 macOS 에만 있다
+fn uncovered(w: &WebviewWindow) -> bool {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let win = w.clone();
+    let asked = w.run_on_main_thread(move || {
+        // SAFETY: 살아 있는 창의 NSWindow 를 메인 스레드에서 넘긴다.
+        let seen = win
+            .ns_window()
+            .is_ok_and(|ns| unsafe { tting_task_manager_platform::window_seen(ns) });
+        let _ = tx.send(seen);
+    });
+    asked.is_ok() && rx.recv().unwrap_or(false)
+}
+
+#[cfg(not(target_os = "macos"))] // cfg-allow: 위와 짝
+fn uncovered(_: &WebviewWindow) -> bool {
+    true
+}
+
+fn scene(app: &AppHandle, desk: &Desk) -> Scene {
+    let other = tting_task_manager_platform::front_app();
+    if let Some(pid) = other {
+        *desk.last_app.lock().expect("last app") = Some(pid);
+    }
+    let call = desk.keys.load(Ordering::SeqCst);
+    let main_front = desk.main_front.load(Ordering::SeqCst);
+    let app_front = other.is_none() && tting_task_manager_platform::is_front();
+    let app_out = desk.app_out.load(Ordering::SeqCst);
+    // 메인 스레드에 묻는 값이라 답이 달라질 때만 본다
+    let ask = call && !main_front && (app_front || app_out);
+    let main_seen = ask
+        && app
+            .get_webview_window(MAIN)
+            .is_some_and(|w| is_up(&w) && uncovered(&w));
+    Scene {
+        call,
+        main_front,
+        main_seen,
+        app_front,
+        app_out,
+        widget_out: desk.widget_out.load(Ordering::SeqCst),
+    }
+}
+
 pub(crate) fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut hold = HoldWatch::default();
+        let mut hold = HoldRoute::default();
         let mut let_go: Option<Instant> = None;
         let mut esc = EscWatch::default();
         loop {
             let Some(w) = app.get_webview_window(LABEL) else {
-                hold = HoldWatch::default();
+                hold = HoldRoute::default();
                 std::thread::sleep(IDLE_TICK);
                 continue;
             };
             let desk = app.state::<Desk>();
-            if let Some(pid) = tting_task_manager_platform::front_app() {
-                *desk.last_app.lock().expect("last app") = Some(pid);
-            }
-            let may = desk.keys.load(Ordering::SeqCst) && !desk.main_front.load(Ordering::SeqCst);
-            let keys = match may {
+            let scene = scene(&app, &desk);
+            // 앱 창이 앞이어도 읽는다: 앱 창에서 누른 채 다른 앱으로 가면 손을 뗄 때까지 세지 않는다
+            let keys = match scene.call {
                 true => tting_task_manager_platform::hold_keys(),
                 false => HoldKeys::Up,
             };
             let now = Instant::now();
-            if let Some(out) = hold.step(keys, may, now) {
-                tracing::info!(?out, "desk: hold");
+            if let Some((at, out)) = hold.step(keys, count_at(scene), now) {
+                tracing::info!(?at, ?out, "desk: hold");
                 if matches!(out, HoldOut::Up(_)) {
                     let_go = Some(now);
                 }
-                let _ = app.emit_to(LABEL, EVENT, hold_event(out));
+                if let Some((label, event)) = hold_to(at, out) {
+                    let _ = app.emit_to(label, EVENT, event);
+                }
             }
             let watching = desk.open.load(Ordering::SeqCst) && !desk.focused.load(Ordering::SeqCst);
             if esc.step(
@@ -335,8 +465,8 @@ pub(crate) fn spawn(app: AppHandle) {
                 let _ = app.emit_to(LABEL, EVENT, json!({ "kind": "escape" }));
             }
             pass_clicks(&app, &w, &desk);
-            let busy =
-                hold.since.is_some() || let_go.is_some_and(|t| now.duration_since(t) < FAST_FOR);
+            let busy = hold.watch.since.is_some()
+                || let_go.is_some_and(|t| now.duration_since(t) < FAST_FOR);
             std::thread::sleep(if busy { FAST_TICK } else { TICK });
         }
     });
@@ -373,6 +503,24 @@ pub(crate) fn desk_state(desk: tauri::State<'_, Desk>) -> Value {
     json!({ "shown": !desk.main_front.load(Ordering::SeqCst) })
 }
 
+/// 비서가 나오고 들어간 것을 앱 창과 위젯이 저마다 알린다. 위젯의 비서가 나오면 앱 안의 비서는 들어간다
+/// (앱 창이 앞으로 오면 위젯의 비서가 들어가는 것과 짝이다). 숨기거나 최소화한 앱 창의 비서는 그대로 둔다.
+#[tauri::command]
+pub(crate) fn desk_out<R: Runtime>(w: WebviewWindow<R>, desk: tauri::State<'_, Desk>, out: bool) {
+    let was = match w.label() {
+        MAIN => &desk.app_out,
+        LABEL => &desk.widget_out,
+        _ => return,
+    };
+    if was.swap(out, Ordering::SeqCst) == out {
+        return;
+    }
+    tracing::info!(window = w.label(), out, "desk: assistant");
+    if out && w.label() == LABEL && w.get_webview_window(MAIN).is_some_and(|m| is_up(&m)) {
+        let _ = w.emit_to(MAIN, EVENT, json!({ "kind": "widget_out" }));
+    }
+}
+
 /// 말풍선이 글을 받을 때만 위젯이 키 입력을 받는다. 닫으면 쓰던 앱으로 돌아간다(`stay` 면 그대로).
 #[tauri::command]
 pub(crate) async fn desk_focus(app: AppHandle, on: bool, stay: Option<bool>) -> Result<(), ()> {
@@ -400,7 +548,7 @@ pub(crate) async fn desk_open_app(app: AppHandle, route: Option<Value>) -> Resul
     match route {
         Some(route) => app
             .emit_to(
-                "main",
+                MAIN,
                 "tting-task-manager://route",
                 json!({ "route": route }),
             )
@@ -465,6 +613,321 @@ mod tests {
             h.step(HoldKeys::Alone, false, at(200)),
             Some(HoldOut::Cancel)
         );
+    }
+
+    /// 앱 · 위젯의 비서가 들어가 있고, 다른 앱이 앞이고, 앱 창은 뒤에 보인다
+    const OTHER_APP: Scene = Scene {
+        call: true,
+        main_front: false,
+        main_seen: true,
+        app_front: false,
+        app_out: false,
+        widget_out: false,
+    };
+
+    #[test]
+    fn the_app_in_front_counts_for_the_app_and_never_for_the_widget() {
+        let front = Scene {
+            app_front: true,
+            ..OTHER_APP
+        };
+        // 앱 창이 키를 받으면 앱 창이 스스로 센다
+        let focused = Scene {
+            main_front: true,
+            ..front
+        };
+        assert_eq!(count_at(focused), CountAt::Nowhere);
+        // 맨 앞 앱을 알 수 없는 OS 에서도 앱 창의 포커스로 안다
+        let focused = Scene {
+            main_front: true,
+            ..OTHER_APP
+        };
+        assert_eq!(count_at(focused), CountAt::Nowhere);
+        // 앱은 앞인데 앱 창만 포커스를 잃었다 (메뉴 · 빠른 대화 · 눌러 본 위젯)
+        assert_eq!(count_at(front), CountAt::App);
+    }
+
+    #[test]
+    fn an_assistant_already_out_in_a_visible_app_window_keeps_the_widget_from_coming_out() {
+        for app_front in [true, false] {
+            let out = Scene {
+                app_front,
+                app_out: true,
+                ..OTHER_APP
+            };
+            assert_eq!(count_at(out), CountAt::Nowhere);
+        }
+    }
+
+    #[test]
+    fn another_app_in_front_or_a_hidden_app_window_counts_for_the_widget() {
+        assert_eq!(count_at(OTHER_APP), CountAt::Widget);
+        for (app_front, app_out) in [(true, true), (true, false), (false, true), (false, false)] {
+            let hidden = Scene {
+                main_seen: false,
+                app_front,
+                app_out,
+                ..OTHER_APP
+            };
+            assert_eq!(count_at(hidden), CountAt::Widget, "{hidden:?}");
+        }
+        // 위젯의 말풍선이 글을 받는 동안에는 이 앱이 맨 앞이다: 앱 안의 비서를 또 부르지 않는다
+        let widget_out = Scene {
+            app_front: true,
+            widget_out: true,
+            ..OTHER_APP
+        };
+        assert_eq!(count_at(widget_out), CountAt::Widget);
+    }
+
+    /// pairwise.mjs: 설정 × 앱 창 포커스 × 앱 창 보임 × 맨 앞 앱 × 앱 안의 비서 × 위젯의 비서
+    #[test]
+    fn where_presses_count_for_each_pair_of_conditions() {
+        use CountAt::{Nowhere, Widget};
+        for (call, main_front, main_seen, app_front, app_out, widget_out, at) in [
+            (true, true, true, true, true, true, Nowhere),
+            (true, false, false, false, false, false, Widget),
+            (false, true, false, false, true, true, Nowhere),
+            (false, false, true, true, false, false, Nowhere),
+            (true, true, false, true, false, true, Nowhere),
+            (true, false, true, false, true, true, Nowhere),
+            (true, true, true, true, true, false, Nowhere),
+        ] {
+            let s = Scene {
+                call,
+                main_front,
+                main_seen,
+                app_front,
+                app_out,
+                widget_out,
+            };
+            assert_eq!(count_at(s), at, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn when_the_front_app_changes_between_two_presses_neither_place_gets_both() {
+        for (first, second) in [
+            (CountAt::Widget, CountAt::App),
+            (CountAt::App, CountAt::Widget),
+            (CountAt::Widget, CountAt::Nowhere),
+        ] {
+            let mut h = HoldRoute::default();
+            assert_eq!(h.step(HoldKeys::Up, first, at(0)), None);
+            assert_eq!(
+                h.step(HoldKeys::Alone, first, at(10)),
+                Some((first, HoldOut::Down))
+            );
+            assert_eq!(
+                h.step(HoldKeys::Up, first, at(90)),
+                Some((first, HoldOut::Up(80)))
+            );
+            // 센 하나를 버린다
+            assert_eq!(
+                h.step(HoldKeys::Up, second, at(150)),
+                Some((first, HoldOut::Cancel))
+            );
+            let down = (second != CountAt::Nowhere).then_some((second, HoldOut::Down));
+            assert_eq!(h.step(HoldKeys::Alone, second, at(200)), down);
+        }
+    }
+
+    #[test]
+    fn a_press_held_while_the_front_app_changes_counts_nowhere() {
+        // 앱 창에서 누른 채 다른 앱으로 갔다
+        let mut h = HoldRoute::default();
+        assert_eq!(h.step(HoldKeys::Alone, CountAt::Nowhere, at(0)), None);
+        assert_eq!(h.step(HoldKeys::Alone, CountAt::Widget, at(40)), None);
+        assert_eq!(h.step(HoldKeys::Alone, CountAt::Widget, at(80)), None);
+        assert_eq!(h.step(HoldKeys::Up, CountAt::Widget, at(120)), None);
+        assert_eq!(
+            h.step(HoldKeys::Alone, CountAt::Widget, at(160)),
+            Some((CountAt::Widget, HoldOut::Down))
+        );
+        // 다른 앱에서 누른 채 앱으로 왔다
+        assert_eq!(
+            h.step(HoldKeys::Alone, CountAt::App, at(200)),
+            Some((CountAt::Widget, HoldOut::Cancel))
+        );
+        assert_eq!(h.step(HoldKeys::Up, CountAt::App, at(240)), None);
+    }
+
+    #[test]
+    fn presses_for_the_app_and_for_the_widget_are_told_apart_by_kind() {
+        assert_eq!(hold_to(CountAt::Nowhere, HoldOut::Down), None);
+        assert_eq!(
+            hold_to(CountAt::Widget, HoldOut::Up(90)),
+            Some((LABEL, json!({ "kind": "hold", "on": "up", "ms": 90 })))
+        );
+        assert_eq!(
+            hold_to(CountAt::App, HoldOut::Up(90)),
+            Some((MAIN, json!({ "kind": "app_hold", "on": "up", "ms": 90 })))
+        );
+    }
+
+    mod properties {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn scenes() -> impl Strategy<Value = Scene> {
+            any::<[bool; 6]>().prop_map(
+                |[call, main_front, main_seen, app_front, app_out, widget_out]| Scene {
+                    call,
+                    main_front,
+                    main_seen,
+                    app_front,
+                    app_out,
+                    widget_out,
+                },
+            )
+        }
+
+        fn keys() -> impl Strategy<Value = HoldKeys> {
+            prop_oneof![
+                4 => Just(HoldKeys::Up),
+                4 => Just(HoldKeys::Alone),
+                1 => Just(HoldKeys::Mixed),
+            ]
+        }
+
+        fn places() -> impl Strategy<Value = CountAt> {
+            prop_oneof![
+                Just(CountAt::Nowhere),
+                Just(CountAt::App),
+                Just(CountAt::Widget),
+            ]
+        }
+
+        proptest! {
+            /// 불변: 앱 안의 비서가 보이는 채 나와 있으면 어디서도 세지 않고, 위젯의 비서가 나와 있으면 앱에서 세지 않는다
+            #[test]
+            fn a_press_never_brings_out_a_second_assistant(s in scenes()) {
+                let at = count_at(s);
+                if s.main_front || !s.call {
+                    prop_assert_eq!(at, CountAt::Nowhere);
+                }
+                if s.main_seen && s.app_out {
+                    prop_assert_eq!(at, CountAt::Nowhere);
+                }
+                if s.main_seen && s.app_front && !s.widget_out {
+                    prop_assert_ne!(at, CountAt::Widget);
+                }
+                if s.widget_out {
+                    prop_assert_ne!(at, CountAt::App);
+                }
+                if s.call && !s.main_front && !s.main_seen {
+                    prop_assert_eq!(at, CountAt::Widget);
+                }
+            }
+
+            /// 불변: 다른 곳에 알리기 전에 앞 곳에서 센 것을 버리게 하고, 뗌 앞에는 같은 곳의 누름이 있다.
+            /// 멱등: 같은 모습을 다시 읽으면 알리지 않는다
+            #[test]
+            fn presses_are_counted_in_one_place_at_a_time(
+                steps in prop::collection::vec((keys(), places(), 5u64..200), 1..80)
+            ) {
+                let mut h = HoldRoute::default();
+                let mut now = 0;
+                let mut counting = CountAt::Nowhere;
+                let mut down = false;
+                for (keys, place, ms) in steps {
+                    now += ms;
+                    if let Some((to, out)) = h.step(keys, place, at(now)) {
+                        prop_assert_ne!(to, CountAt::Nowhere);
+                        prop_assert!(counting == CountAt::Nowhere || counting == to);
+                        match out {
+                            HoldOut::Down => {
+                                prop_assert!(!down);
+                                prop_assert_eq!(to, place);
+                                down = true;
+                                counting = to;
+                            }
+                            HoldOut::Up(_) => {
+                                prop_assert!(down);
+                                prop_assert_eq!(to, place);
+                                down = false;
+                            }
+                            HoldOut::Cancel => {
+                                down = false;
+                                counting = CountAt::Nowhere;
+                            }
+                        }
+                    }
+                    prop_assert_eq!(h.step(keys, place, at(now)), None);
+                }
+            }
+        }
+    }
+
+    mod out {
+        use std::sync::mpsc::{Receiver, channel};
+
+        use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
+        use tauri::{App, Listener};
+
+        use super::*;
+
+        fn app() -> (App<MockRuntime>, Receiver<String>) {
+            let app = mock_builder()
+                .manage(Desk::default())
+                .build(mock_context(noop_assets()))
+                .unwrap();
+            for label in [MAIN, LABEL, "quick"] {
+                if app.get_webview_window(label).is_none() {
+                    WebviewWindowBuilder::new(&app, label, Default::default())
+                        .build()
+                        .unwrap();
+                }
+            }
+            let (tx, rx) = channel();
+            app.listen_any(EVENT, move |e| {
+                let _ = tx.send(e.payload().to_string());
+            });
+            (app, rx)
+        }
+
+        fn tell(app: &App<MockRuntime>, label: &str, out: bool) {
+            desk_out(app.get_webview_window(label).unwrap(), app.state(), out);
+        }
+
+        fn both(app: &App<MockRuntime>) -> (bool, bool) {
+            let d = app.state::<Desk>();
+            (
+                d.app_out.load(Ordering::SeqCst),
+                d.widget_out.load(Ordering::SeqCst),
+            )
+        }
+
+        #[test]
+        fn each_window_reports_its_own_assistant() {
+            let (app, _rx) = app();
+            tell(&app, "quick", true);
+            assert_eq!(both(&app), (false, false));
+            tell(&app, MAIN, true);
+            assert_eq!(both(&app), (true, false));
+            tell(&app, LABEL, true);
+            assert_eq!(both(&app), (true, true));
+            tell(&app, MAIN, false);
+            tell(&app, LABEL, false);
+            assert_eq!(both(&app), (false, false));
+        }
+
+        #[test]
+        fn the_widget_coming_out_sends_the_assistant_in_the_app_away() {
+            let (app, rx) = app();
+            tell(&app, MAIN, true);
+            tell(&app, LABEL, false);
+            assert!(rx.try_recv().is_err());
+            tell(&app, LABEL, true);
+            let told = rx.recv_timeout(Duration::from_secs(1)).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&told).unwrap(),
+                json!({ "kind": "widget_out" })
+            );
+            // 같은 것을 다시 알려도 한 번만 보낸다
+            tell(&app, LABEL, true);
+            assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+        }
     }
 
     #[test]

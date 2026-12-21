@@ -300,5 +300,12 @@
   "notice.figma_waiting": "L’IA a rédigé un commentaire Figma sur {room}. Vérifiez-le dans Aujourd’hui et publiez-le vous-même.",
   "notice.figma_not_sent": "Le commentaire Figma sur {room} n’a pas été publié. Il est de retour dans Aujourd’hui.",
   "notice.figma_uncertain": "Impossible de savoir si le commentaire Figma sur {room} a été publié. Vérifiez dans Figma.",
-  "notice.account_token_ending": "Le jeton de {account} expire le {date}. Générez-en un nouveau et remplacez-le dans Réglages → Connexions."
+  "notice.account_token_ending": "Le jeton de {account} expire le {date}. Générez-en un nouveau et remplacez-le dans Réglages → Connexions.",
+  "tidy.goal": "Objectif",
+  "tidy.todo": "À faire",
+  "tidy.done": "Terminée quand",
+  "tidy.open": "À décider",
+  "tidy.references": "Références",
+  "tidy.original": "Ce que j’ai écrit",
+  "tidy.source": "Texte d’origine"
 }

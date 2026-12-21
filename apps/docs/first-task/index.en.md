@@ -9,7 +9,7 @@ order: 3
 
 ![The new task input: attach, model, effort, assignee, due date and project](shots/input.en.png)
 
-Write what needs doing in the input at the bottom, pick a model and how much effort it puts in, and press `Enter`. The first line becomes the title, and the whole text goes to that model as the first message of the task's chat. You stay where you were; click the notice to open the room.
+Write what needs doing in the input at the bottom, pick a model and how much effort it puts in, and press `Enter`. The task appears right away with “Tidying up” on it. AI then writes a short title and a description with references, and keeps what you wrote at the end. What you wrote also goes to that model as the first message of the task's chat. You stay where you were; click the notice to open the room.
 
 `⌘Enter` creates the task and opens its room, and `⇧Enter` adds a line. On other screens, such as Note, Mail or Settings, press `N` and the same input comes up. `Esc` closes it.
 

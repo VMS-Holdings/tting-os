@@ -56,7 +56,7 @@ impl File {
     }
 }
 
-pub(crate) fn path_of(ctx: &Ctx, f: &File) -> PathBuf {
+pub fn path_of(ctx: &Ctx, f: &File) -> PathBuf {
     ctx.paths.files_dir().join(&f.id).join(&f.name)
 }
 

@@ -27,6 +27,7 @@ const SCOPES: [(&str, &[&str]); 15] = [
         &[
             "app.capture",
             "app.to_task",
+            "app.tidy",
             "app.update",
             "app.move",
             "app.decide",
