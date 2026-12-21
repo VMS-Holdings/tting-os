@@ -8,6 +8,7 @@ mod legacy;
 mod page_scheme;
 mod plugin_drop;
 mod plugin_scheme;
+mod probe;
 mod quick;
 mod quit;
 mod rpc;
@@ -359,6 +360,8 @@ pub fn run() {
             open_preview,
             open_chat_file,
             quit::quit_answer,
+            probe::probe_report,
+            probe::probe_wait,
             pick_folder,
             set_theme,
             autostart_set,
@@ -403,7 +406,7 @@ pub fn run() {
             desk::sync(&handle);
             desk::spawn(handle.clone());
             events::spawn(handle.clone());
-            updater::spawn(handle.clone());
+            probe::spawn(handle.clone());
             exit_on_signal(handle.clone());
             sync_quit_menu(&handle, &lang);
             if let Err(e) = build_tray(&handle, &lang) {

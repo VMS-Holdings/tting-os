@@ -12,6 +12,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 name = "tting-task-manager-desktop"
 path = "src/main.rs"
 
+[features]
+probe = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 serde_json = { workspace = true }
