@@ -13,11 +13,13 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
+  paneDragProps,
   ScrollArea,
   SidebarItem,
   SidebarSection,
   Spinner,
   toast,
+  usePaneDrop,
 } from '@tting-task-manager/ui'
 import { CalendarRange, ChevronRight, FileText, Inbox, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import * as React from 'react'
@@ -26,7 +28,9 @@ import { useT } from '../../i18n'
 import { act } from '../../shell/data'
 import { ancestors, canDrop, type DropAt, dropAt, INBOX, moveTargets, SUMMARY, TRASH } from './tree'
 
-const DRAG_TYPE = 'application/x-tting-note'
+const NOTE = 'note:'
+/** 맨 위 단계로 옮기는 자리 (「페이지」 제목 줄) */
+const TOP = 'top'
 
 type Zone = 'before' | 'inside' | 'after'
 
@@ -64,8 +68,6 @@ export function NoteTree({
   const [renaming, setRenaming] = React.useState<string | null>(null)
   const [moving, setMoving] = React.useState<NoteNode | null>(null)
   const [deleting, setDeleting] = React.useState<NoteNode | null>(null)
-  const dragging = React.useRef<string | null>(null)
-  const [over, setOver] = React.useState<{ path: string; zone: Zone } | null>(null)
 
   // 고른 페이지의 조상은 펼쳐 둔다
   React.useEffect(() => {
@@ -124,12 +126,29 @@ export function NoteTree({
     }
   }
 
-  const zoneOf = (e: React.DragEvent<HTMLElement>): Zone => {
-    const r = e.currentTarget.getBoundingClientRect()
-    const ratio = (e.clientY - r.top) / Math.max(r.height, 1)
-    return ratio <= 0.25 ? 'before' : ratio >= 0.75 ? 'after' : 'inside'
-  }
   const RATIO: Record<Zone, number> = { before: 0, inside: 0.5, after: 1 }
+  /** 마우스 아래의 자리: `<앞 · 안 · 뒤>:<페이지>` 이거나 맨 위 */
+  const { ref: dropArea, zone: over } = usePaneDrop<HTMLDivElement>(
+    true,
+    (at, d) => {
+      const from = d.open.slice(NOTE.length)
+      if (at === TOP) return void move(from, { parent: '' })
+      const [zone, path] = at.split(/:(.*)/s) as [Zone, string]
+      void move(from, dropAt(items, path, RATIO[zone]))
+    },
+    (at, d) => {
+      if (!d.open.startsWith(NOTE)) return null
+      const under = document.elementFromPoint(at.x, at.y)
+      if (under?.closest('[data-note-top]')) return TOP
+      const line = under?.closest<HTMLElement>('[data-note-page]')
+      const path = line?.dataset.notePage
+      if (!line || path === undefined) return null
+      const r = line.getBoundingClientRect()
+      const ratio = (at.y - r.top) / Math.max(r.height, 1)
+      const zone: Zone = ratio <= 0.25 ? 'before' : ratio >= 0.75 ? 'after' : 'inside'
+      return canDrop(d.open.slice(NOTE.length), dropAt(items, path, RATIO[zone])) ? `${zone}:${path}` : null
+    },
+  )
 
   const newRow = (parent: string) => (
     <div className="py-0.5 pr-1 pl-6">
@@ -151,39 +170,12 @@ export function NoteTree({
 
   const row = (n: NoteNode): React.ReactNode => {
     const expanded = open.has(n.path)
-    const zone = over?.path === n.path ? over.zone : null
+    const zone = (['before', 'inside', 'after'] as const).find((z) => over === `${z}:${n.path}`) ?? null
     return (
       <div key={n.path}>
         <div
           data-note-page={n.path}
-          draggable={renaming !== n.path}
-          onDragStart={(e) => {
-            dragging.current = n.path
-            e.dataTransfer.setData(DRAG_TYPE, n.path)
-            e.dataTransfer.effectAllowed = 'move'
-          }}
-          onDragEnd={() => {
-            dragging.current = null
-            setOver(null)
-          }}
-          onDragOver={(e) => {
-            const from = dragging.current
-            if (!from) return
-            const z = zoneOf(e)
-            if (!canDrop(from, dropAt(items, n.path, RATIO[z]))) return
-            e.preventDefault()
-            if (over?.path !== n.path || over.zone !== z) setOver({ path: n.path, zone: z })
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null)
-          }}
-          onDrop={(e) => {
-            const from = dragging.current
-            setOver(null)
-            if (!from) return
-            e.preventDefault()
-            void move(from, dropAt(items, n.path, RATIO[zoneOf(e)]))
-          }}
+          {...(renaming === n.path ? null : paneDragProps(NOTE + n.path, { title: n.title }))}
           onClick={() => ops.open(n.path)}
           onDoubleClick={() => setRenaming(n.path)}
           aria-current={selected === n.path ? 'page' : undefined}
@@ -251,7 +243,7 @@ export function NoteTree({
   return (
     <>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="px-2 py-2">
+        <div ref={dropArea} className="px-2 py-2">
           <SidebarSection>
             <SidebarItem icon={<Inbox />} active={selected === INBOX} count={inboxCount} onClick={() => ops.open(INBOX)}>
               {t('note.inbox')}
@@ -264,16 +256,8 @@ export function NoteTree({
             </SidebarItem>
           </SidebarSection>
           <div
-            className="group mt-2 flex h-7 items-center justify-between px-2.5"
-            onDragOver={(e) => {
-              if (dragging.current) e.preventDefault()
-            }}
-            onDrop={(e) => {
-              const from = dragging.current
-              if (!from) return
-              e.preventDefault()
-              void move(from, { parent: '' })
-            }}
+            data-note-top
+            className={cn('group mt-2 flex h-7 items-center justify-between rounded-md px-2.5', over === TOP && 'bg-accent-soft')}
           >
             <span className="text-meta font-medium text-ink2">{t('note.pages')}</span>
             <IconButton size="sm" label={t('note.new_page')} onClick={() => setCreating('')}>

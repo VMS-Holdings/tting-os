@@ -1,5 +1,5 @@
 // 내장 window 의 할 일 보기(목록 · 보드). 외부 플러그인처럼 칸 안만 그리고 앱 자료는 host 로만 받는다.
-import { Card, EmptyState, ErrorLine, Input, KanbanColumn, ScrollArea, Section, SkeletonList, cn } from '@tting-task-manager/ui'
+import { Card, cardDragProps, EmptyState, ErrorLine, Input, KanbanColumn, ScrollArea, Section, SkeletonList, cn } from '@tting-task-manager/ui'
 import { ListChecks, Plus } from 'lucide-react'
 import * as React from 'react'
 import { BOARD_COLUMNS, TASK_STATUSES, type Item, type LiveTask, type TaskStatus } from '../../api-types'
@@ -80,6 +80,10 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   const tab = tabOf(context?.status)
   const shown = inTab(matchTasks(all, { q: context?.q, topic: context?.topic, assignee: context?.assignee, me: context?.me, due: dueFilterOf(context?.due), project: context?.project }), tab, waits)
 
+  const shownNow = React.useRef(all)
+  shownNow.current = all
+  React.useEffect(() => bridge.forwardDrag((ref) => shownNow.current.find((i) => i.ref === ref)?.title ?? ref), [])
+
   const onDrop = (col: TaskStatus) => (ref: string) => {
     const it = all.find((i) => i.ref === ref)
     if (!it) return
@@ -132,7 +136,6 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                     ops={ops}
                     live={live.get(it.ref)}
                     waits={waits.has(it.ref)}
-                    onDragStart={() => bridge.dragStart(it.title ?? it.ref, it.ref)}
                   />
                 ))}
                 {merge.on || col === 'canceled' ? null : <AddTask onAdd={(title) => add(title, col)} />}
@@ -175,12 +178,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                     }
                     merge={merge.cardProps(it)}
                     ops={ops}
-                    draggable={!merge.on}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('application/x-tting-task-manager-ref', it.ref)
-                      e.dataTransfer.effectAllowed = 'move'
-                      bridge.dragStart(it.title ?? it.ref, it.ref)
-                    }}
+                    {...(merge.on ? null : cardDragProps(it.ref))}
                   />
                 ))}
               </Card>

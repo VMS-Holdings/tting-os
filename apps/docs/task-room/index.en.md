@@ -14,7 +14,7 @@ order: 1
 - **Hide chat** in the task chat head folds the chat and its input away and gives the room to the description. Each task remembers it. A reply or an approval that comes meanwhile shows next to **Show chat** and stays unread until you open it.
 - What you write in the input below goes to the AI in this room; with a Run open on the right, it goes to that Run. Click **Send to** in the input to switch to this task's chat, another room or a new task. Files attached to the task are under **Attachments** in the room head.
 - A task that came from outside, such as Linear, changes here only. The original stays as it is.
-- **Split** opens another Run or an output to the right or below. Each task remembers its arrangement. **Show only one** keeps just the pane you picked.
+- **Split** opens another Run or an output to the right or below. You can also drag a Run tab, a Run card or an output card onto the edge of a pane to open it on that side. Drag a pane by its title row onto the middle of another pane to swap them. Each task remembers its arrangement. **Show only one** keeps just the pane you picked.
 - Before the agent uses a tool it shows an **approval card** that says what it wants to do. **Show the raw request** opens what the tool received.
 
 ## What is happening now

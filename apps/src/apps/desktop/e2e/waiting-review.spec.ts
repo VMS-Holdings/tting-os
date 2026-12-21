@@ -47,7 +47,7 @@ test('tasks that wait for my approval or my review sit in In Review on every scr
   await has(column(page, 'done'), [DONE])
   // 거르기의 개수와 칸의 카드 수가 같다
   for (const [status, name] of [['in_review', /In Review/], ['todo', /Todo/], ['in_progress', /In Progress/]] as const)
-    expect(await count(page, name)).toBe(await column(page, status).locator('[role="button"][draggable="true"]').count())
+    expect(await count(page, name)).toBe(await column(page, status).locator('[role="button"][data-pane-drag]').count())
 
   await go(page, 'people')
   const stat = (label: string) => frame(page, 'people').getByText(label, { exact: true }).first().locator('..')
@@ -102,10 +102,16 @@ test('dragging a waiting card says where it will go, and Done takes it right awa
 test('the status strip of the list view answers the same way', async ({ page }) => {
   await open(page, 'tasks?key=window.list')
   const list = frame(page, 'tasks')
-  const row = list.locator('[draggable="true"]', { hasText: APPROVAL })
-  await row.evaluate((el) => el.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: new DataTransfer() })))
-  await page.locator('[data-drop-status="todo"]').dispatchEvent('drop')
+  const row = list.locator('[data-pane-drag]', { hasText: APPROVAL })
+  // 떠 있는 입력칸 뒤에 가려지지 않게 가운데로 올린다
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const from = (await row.boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 - 20, { steps: 4 })
+  const to = (await page.locator('[data-drop-status="todo"]').boundingBox())!
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+  await page.mouse.up()
   await expect(toast(page).filter({ hasText: 'Todo' })).toBeVisible()
-  await row.evaluate((el) => el.dispatchEvent(new DragEvent('dragend', { bubbles: true })))
   await expect(list.locator('section', { has: page.getByRole('heading', { name: 'In Review' }) }).getByText(APPROVAL)).toBeVisible()
 })

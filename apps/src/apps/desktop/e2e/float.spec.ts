@@ -324,7 +324,7 @@ test('other screens: N brings the same input up, Escape puts it away, sending ke
 test('the last card, the last row and the last message are not hidden behind the floating input', async ({ page }) => {
   await page.goto(`${APP}/#/tasks`)
   await page.locator('[data-tasks-bar]').getByRole('radio', { name: 'List' }).click()
-  const last = board(page).locator('[draggable="true"]').last()
+  const last = board(page).locator('[data-pane-drag]').last()
   await expect(last).toBeAttached()
   await last.scrollIntoViewIfNeeded()
   await page.mouse.move(700, 400)

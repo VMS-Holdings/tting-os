@@ -124,8 +124,8 @@ export interface Crumb {
   key: string
   label: React.ReactNode
   onClick: () => void
-  /** 끌어 온 것을 이 자리로 옮길 때 */
-  drop?: Pick<React.ComponentProps<'button'>, 'onDragOver' | 'onDragLeave' | 'onDrop'> & { over?: boolean }
+  /** 끌어 온 것을 받는 자리의 이름(`data-drop-key`)과 지금 그 위에 있는지 */
+  drop?: { key: string; over: boolean }
 }
 
 /**
@@ -149,20 +149,19 @@ export function Crumbs({ items, className, moreLabel, 'aria-label': ariaLabel }:
   }, [key])
   const step = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-ink2" />
   const crumb = (c: Crumb, current: boolean) => {
-    const { over, ...drop } = c.drop ?? {}
     return (
       <React.Fragment key={c.key}>
         {step}
         <button
           type="button"
+          data-drop-key={c.drop?.key}
           aria-current={current ? 'page' : undefined}
           onClick={c.onClick}
           className={cn(
             'min-w-0 cursor-default truncate rounded-md px-1 py-0.5 hover:bg-hover',
             current ? 'font-semibold text-ink' : 'text-ink2 hover:text-ink',
-            over && 'bg-accent-soft ring-2 ring-ring',
+            c.drop?.over && 'bg-accent-soft ring-2 ring-ring',
           )}
-          {...drop}
         >
           {c.label}
         </button>

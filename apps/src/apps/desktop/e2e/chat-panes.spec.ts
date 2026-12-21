@@ -1,5 +1,5 @@
 // 일반 대화의 칸: 옆에 열기 · 끌어 자리 바꾸기 · 하나만 보기 · 주제마다 기억하는 배치 · 만든 파일 · 끊긴 답 (TNG-5553)
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803/?seed=topics'
 const pane = (page: Page, id: string) => page.locator(`[data-pane="${id}"]`)
@@ -26,6 +26,20 @@ async function dragPane(page: Page, from: string, to: string, fx: number, fy: nu
   await page.mouse.move(a.x + 80, a.y + 30, { steps: 4 })
   await expect(page.getByTestId('pane-drop').first()).toBeVisible()
   await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy, { steps: 8 })
+  await page.mouse.up()
+}
+
+/** 끌 수 있는 것을 잡아 칸의 (fx, fy) 자리에 놓는다 */
+async function dragTo(page: Page, from: Locator, to: string, fx: number, fy: number, during?: () => Promise<void>) {
+  await from.scrollIntoViewIfNeeded()
+  const a = (await from.boundingBox())!
+  const b = await box(page, to)
+  await page.mouse.move(a.x + 40, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(a.x + 52, a.y + a.height / 2 + 10, { steps: 4 })
+  await expect(page.getByTestId('pane-drop').first()).toBeVisible()
+  await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy, { steps: 8 })
+  await during?.()
   await page.mouse.up()
 }
 
@@ -151,4 +165,63 @@ test('a new chat opened beside keeps the other panes as they are', async ({ page
   await beside(page, 'New chat')
   await expect(panes(page)).toHaveCount(3)
   await expect(pane(page, 'chat:S3003')).toHaveAttribute('data-kept', '')
+})
+
+test('a file card dragged to an edge opens the files pane there, on that file', async ({ page }) => {
+  await openChat(page, 'S3003')
+  await dragTo(page, pane(page, 'chat:S3003').getByTestId('output-card').filter({ hasText: 'report.html' }), 'chat:S3003', 0.92, 0.4)
+  await expect(panes(page)).toHaveCount(2)
+  const files = page.getByTestId('files-pane')
+  await expect(files.getByRole('tab', { name: /report\.html/ })).toHaveAttribute('aria-selected', 'true')
+  expect((await box(page, 'chat:S3003')).x).toBeLessThan((await box(page, 'files:S3003')).x)
+  // 말하던 대화는 그대로 고른 채다
+  await expect(page).toHaveURL(/session=S3003/)
+})
+
+test('a handed-off job dragged from its card opens beside the chat', async ({ page }) => {
+  await openChat(page, 'S3003')
+  await dragTo(page, page.getByTestId('delegate-card').locator('[data-pane-drag]').filter({ hasText: 'Index candidates' }), 'chat:S3003', 0.08, 0.5)
+  await expect(panes(page)).toHaveCount(2)
+  expect((await box(page, 'chat:S3010')).x).toBeLessThan((await box(page, 'chat:S3003')).x)
+})
+
+test('a chat dragged in from another topic moves to the topic on screen and opens where it is dropped', async ({ page }) => {
+  await openChat(page, 'S3003')
+  const list = page.locator('[data-tour="rooms-list"]')
+  await dragTo(page, list.getByRole('button', { name: /Refund policy wording/ }), 'chat:S3003', 0.5, 0.92, async () => {
+    await expect(page.locator('[data-zone="bottom"]')).toContainText('Place here')
+    await expect(page.locator('[data-zone="bottom"]')).toContainText('Moves to the topic “Ad DB cleanup”')
+  })
+  await expect(panes(page)).toHaveCount(2)
+  await expect(pane(page, 'chat:S3014')).toHaveAttribute('data-selected', '')
+  // 목록에서도 그 주제로 옮겨졌고, 칸은 그 주제의 배치로 남는다
+  await expect(list.locator('[data-topic="TP1"]').getByRole('button', { name: /Refund policy wording/ })).toBeVisible()
+  await expect(list.locator('[data-topic=""]')).toHaveCount(0)
+  await list.getByRole('button', { name: /Plan names/ }).click()
+  await expect(panes(page)).toHaveCount(1)
+  await list.getByRole('button', { name: /Billing SQL question/ }).click()
+  await expect(panes(page)).toHaveCount(2)
+  await expect(pane(page, 'chat:S3014')).toBeVisible()
+})
+
+test('a file card dropped on the middle of a chat pane opens the files there and keeps the other chats', async ({ page }) => {
+  await openChat(page, 'S3003')
+  await beside(page, 'Neo4j index question')
+  await expect(pane(page, 'chat:S3006')).toHaveAttribute('data-selected', '')
+  // 고른 대화의 칸 가운데에 놓는다: 그 칸이 파일 칸이 되고, 남은 대화가 골라진다
+  await dragTo(page, pane(page, 'chat:S3003').getByTestId('output-card').filter({ hasText: 'report.md' }), 'chat:S3006', 0.5, 0.5, async () => {
+    await expect(page.locator('[data-zone="center"]')).toHaveText('Open here')
+  })
+  await expect(pane(page, 'files:S3003')).toBeVisible()
+  await expect(pane(page, 'chat:S3003')).toBeVisible()
+  await expect(pane(page, 'chat:S3006')).toHaveCount(0)
+  await expect(pane(page, 'chat:S3003')).toHaveAttribute('data-selected', '')
+  await expect(page).toHaveURL(/session=S3003/)
+
+  // 대화 칸이 하나뿐이면 그 가운데에 놓아도 대화가 닫히지 않는다
+  await page.getByTestId('files-pane').getByTestId('pane-close').click()
+  await expect(panes(page)).toHaveCount(1)
+  await dragTo(page, pane(page, 'chat:S3003').getByTestId('output-card').filter({ hasText: 'report.md' }), 'chat:S3003', 0.5, 0.5)
+  await expect(panes(page)).toHaveCount(1)
+  await expect(pane(page, 'chat:S3003')).toBeVisible()
 })

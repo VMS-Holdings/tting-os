@@ -1,4 +1,5 @@
 // 내장 window 보기 칸 → 셸 postMessage 다리. 외부 플러그인과 같은 메시지만 쓴다 (b02 §6-2).
+import { watchPaneDrag } from '@tting-task-manager/ui'
 import { frameClient } from '../../parts/post-message'
 import type { SlotViews } from '../../parts/slot-views'
 
@@ -57,14 +58,21 @@ export const openTask = (ref: string) => post({ kind: 'open_task', ref })
 export const toast = (text: string, level: 'info' | 'ok' | 'warn' | 'error' = 'info') => post({ kind: 'toast', text, level })
 export const undoable = (label: string, ref: string) => post({ kind: 'undo', label, ref })
 export const turnClosed = (key: string) => post({ kind: 'turn_closed', key })
-/** 놓으면 카드가 다른 칸으로 옮겨 그려져 `dragend` 가 오지 않으므로 창에서 놓기까지 듣고 끝을 알린다 */
-export function dragStart(label: string, ref?: string): void {
-  post({ kind: 'drag_start', label, ref })
-  const end = () => {
-    for (const k of ['drop', 'dragend'] as const) window.removeEventListener(k, end, true)
-    post({ kind: 'drag_end' })
-  }
-  for (const k of ['drop', 'dragend'] as const) window.addEventListener(k, end, true)
+/** 할 일 끌기를 셸에도 알린다: 끌려 가는 카드와 칸 밖의 놓을 곳은 셸이 그린다. 자리는 칸 안의 것이다 */
+export function forwardDrag(label: (ref: string) => string): () => void {
+  let on = false
+  return watchPaneDrag((d, at) => {
+    if (d?.detail && !on) {
+      on = true
+      post({ kind: 'drag_start', label: label(d.detail), ref: d.detail })
+    }
+    if (!on) return
+    if (d) post({ kind: 'drag_move', ...at })
+    else {
+      on = false
+      post({ kind: 'drag_end', ...at })
+    }
+  })
 }
 export const go = (route: unknown) => post({ kind: 'go', route })
 export const open = (url: string) => post({ kind: 'open', url })

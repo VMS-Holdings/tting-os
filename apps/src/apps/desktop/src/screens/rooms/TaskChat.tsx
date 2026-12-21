@@ -1,5 +1,5 @@
 // 할 일의 머리와 할 일 대화(칸 아래 입력). 대화는 할 일마다 숨길 수 있다. 대화 탭의 작업대 왼쪽과 작업 현황의 오른쪽이 같이 쓴다
-import { Button, IconButton, PaneHead, ResizeHandle, Split, SplitPanel, type SplitPanelHandle } from '@tting-task-manager/ui'
+import { Button, IconButton, type PaneDragProps, PaneHead, ResizeHandle, Split, SplitPanel, type SplitPanelHandle } from '@tting-task-manager/ui'
 import { PanelBottomClose, PanelBottomOpen } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Preview, Run } from '../../api-types'
@@ -49,6 +49,7 @@ export function TaskChat({
   seen,
   compact,
   onOutput,
+  outputDrag,
   tools,
 }: {
   taskRef: string
@@ -63,6 +64,8 @@ export function TaskChat({
   seen: boolean
   compact?: boolean
   onOutput: (id: string) => void
+  /** 결과물 카드를 끌어 칸에 놓으면 거기에 열린다 */
+  outputDrag?: (p: Preview) => PaneDragProps
   tools?: React.ReactNode
 }) {
   const t = useT()
@@ -181,7 +184,7 @@ export function TaskChat({
                 highlightSeq={seq}
                 docked
                 outputs={room ? outputs.filter((p) => p.session_id === room.id) : []}
-                renderOutput={(p) => <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => onOutput(p.id)} />}
+                renderOutput={(p) => <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => onOutput(p.id)} drag={outputDrag?.(p)} />}
               />
             </div>
             <RoomComposer
