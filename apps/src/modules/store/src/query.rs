@@ -1,5 +1,7 @@
 //! 읽기 전용 조회 (memory MCP 도구 · RPC · 보강이 쓴다).
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::params;
 use serde::Serialize;
@@ -41,8 +43,7 @@ fn ranked_ids(
 
 /// SQL 이 거른 행을 색인 순위대로 세운다.
 fn rank_order(ids: &[String], rows: Vec<Item>, limit: i64) -> Vec<Item> {
-    let mut by: std::collections::HashMap<String, Item> =
-        rows.into_iter().map(|i| (i.id.clone(), i)).collect();
+    let mut by: HashMap<String, Item> = rows.into_iter().map(|i| (i.id.clone(), i)).collect();
     ids.iter()
         .filter_map(|id| by.remove(id))
         .take(limit.max(0) as usize)
@@ -339,7 +340,7 @@ pub async fn list_with_children(store: &Store, kind: &str, limit: i64) -> AppRes
 #[derive(Debug, Clone, Default)]
 pub struct Said<'a> {
     pub q: Option<&'a str>,
-    /// 방 이름
+    /// 방 이름이나 방 id
     pub room: Option<&'a str>,
     /// 보낸 사람 이름의 일부
     pub from: Option<&'a str>,
@@ -359,7 +360,7 @@ pub async fn said(store: &Store, source: &'static str, s: &Said<'_>) -> AppResul
                     "SELECT {ITEM_COLS} FROM items
                      WHERE kind = 'message' AND source = ?1 AND invalid_at IS NULL
                        AND (?2 IS NULL OR body LIKE ?2 ESCAPE '\\')
-                       AND (?3 IS NULL OR json_extract(meta, '$.channel_name') = ?3)
+                       AND (?3 IS NULL OR json_extract(meta, '$.channel_name') = ?3 OR channel_id = ?3)
                        AND (?4 IS NULL OR json_extract(meta, '$.from.name') LIKE ?4 ESCAPE '\\')
                        AND (?5 IS NULL OR created_at >= ?5)
                      ORDER BY created_at DESC, seq DESC LIMIT ?6"
@@ -368,6 +369,21 @@ pub async fn said(store: &Store, source: &'static str, s: &Said<'_>) -> AppResul
             )
         })
         .await
+}
+
+/// 메신저 글마다 저장한 판 번호(`meta.version`). 새 글과 고친 글만 다시 저장하려고 본다.
+pub async fn versions(store: &Store, source: &'static str) -> AppResult<HashMap<String, i64>> {
+    let rows = store
+        .read(move |c| {
+            all(
+                c,
+                "SELECT source_id, COALESCE(json_extract(meta, '$.version'), 0) FROM items WHERE kind = 'message' AND source = ?1",
+                [source],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .await?;
+    Ok(rows.into_iter().collect())
 }
 
 pub async fn channel_messages(

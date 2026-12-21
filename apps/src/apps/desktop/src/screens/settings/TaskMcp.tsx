@@ -11,7 +11,7 @@ import { act, useLatest } from '../../shell/data'
 import { SettingsRow, SettingsSection } from './parts'
 
 const ISSUE_URL = 'https://github.com/VMS-Holdings/tting-task-manager/issues/new?title=Task%20MCP%3A%20'
-const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello · KakaoTalk'
+const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello · KakaoTalk · Microsoft Teams'
 
 const MAIL: MsgKey = 'settings.task_mcp.rule_mail'
 /** 소스마다 할 일로 들어오는 것 */
@@ -24,6 +24,7 @@ export const TASK_RULES: Record<string, MsgKey> = {
   figma: 'settings.task_mcp.rule_figma',
   slack: 'settings.task_mcp.rule_slack',
   kakaotalk: 'settings.task_mcp.rule_kakaotalk',
+  teams: 'settings.task_mcp.rule_teams',
   imap: MAIL,
   gmail: MAIL,
   outlook: MAIL,

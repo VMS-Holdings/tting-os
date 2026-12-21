@@ -17,7 +17,7 @@ use objc2_core_graphics::{
 };
 use tting_task_manager_base::{AppError, AppResult};
 
-use super::{Node, Pane};
+use super::{Key, Node, Pane};
 
 /// 답하지 않는 앱을 기다리는 시간.
 const TIMEOUT_SECS: f32 = 3.0;
@@ -80,6 +80,33 @@ pub fn launch(bundle: &str) -> AppResult<()> {
     open(&["-b", bundle])
 }
 
+/// 링크를 맡은 앱에 넘긴다. 앞에 있는 앱은 그대로 두라고 하지만, 받은 앱이 스스로 앞으로 나올 수 있다.
+pub fn open_behind(url: &str) -> AppResult<()> {
+    open(&["-g", url])
+}
+
+/// 앞에 있는 앱의 번들 id. `NSWorkspace` 는 이벤트를 돌리지 않는 서버에서 옛 값을 준다.
+pub fn front() -> Option<String> {
+    let ask = |args: &[&str]| {
+        let out = Command::new("/usr/bin/lsappinfo")
+            .args(args)
+            .output()
+            .ok()?;
+        String::from_utf8(out.stdout).ok()
+    };
+    let app = ask(&["front"])?;
+    // `"CFBundleIdentifier"="com.apple.finder"`
+    let id = ask(&["info", "-only", "bundleid", app.trim()])?;
+    let id = id.trim().rsplit_once('=')?.1.trim_matches('"');
+    (!id.is_empty()).then(|| id.to_string())
+}
+
+/// 전체 디스크 접근 허락이 있는가. 허락 없이는 못 여는 파일을 열어 본다. 이 파일은 묻는 창을 띄우지 않는다.
+pub fn full_disk() -> bool {
+    let guarded = "Library/Application Support/com.apple.TCC/TCC.db";
+    std::fs::File::open(crate::user_home().join(guarded)).is_ok()
+}
+
 /// 이 앱에 준 허락만 지운다. ad-hoc 서명이라 업데이트 뒤에는 켜진 채로 듣지 않는 항목이 남는데, 지워야 다시 켤 수 있다.
 fn forget(pane: Pane) {
     let service = match pane {
@@ -107,13 +134,17 @@ pub fn request(pane: Pane) -> AppResult<()> {
     )])
 }
 
-/// Return 키를 그 프로세스에만 보낸다. 앞에 있는 앱에는 가지 않는다.
-pub fn press_return(pid: i32) {
-    const RETURN: u16 = 36;
+/// 키를 그 프로세스에만 보낸다. 앞에 있는 앱에는 가지 않는다.
+pub fn press(pid: i32, key: Key) {
+    // 사용자가 누르고 있는 수식 키가 섞이지 않게 늘 정해 보낸다
+    let (code, flags) = match key {
+        Key::Return => (36, CGEventFlags::empty()),
+        Key::SelectAll => (0, CGEventFlags::MaskCommand),
+        Key::Delete => (51, CGEventFlags::empty()),
+    };
     for down in [true, false] {
-        if let Some(e) = CGEvent::new_keyboard_event(None, RETURN, down) {
-            // 사용자가 누르고 있는 수식 키가 섞이지 않게 비운다
-            CGEvent::set_flags(Some(&e), CGEventFlags::empty());
+        if let Some(e) = CGEvent::new_keyboard_event(None, code, down) {
+            CGEvent::set_flags(Some(&e), flags);
             CGEvent::post_to_pid(pid, Some(&e));
         }
         std::thread::sleep(KEY_GAP);

@@ -313,8 +313,7 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
         return begin(ctx, Target::slack(id)?, a.req).await;
     }
     if setup.id == providers::LOCAL_APP {
-        let app = tting_task_manager_kakaotalk::app();
-        return local::connect(ctx, app.as_ref(), p, setup, &a.req).await;
+        return local::connect(ctx, p, setup, &a.req).await;
     }
     let args = login::LoginArgs {
         username: a.username,
@@ -808,9 +807,11 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
                 "expired"
             }
             Some(_) => "connected",
-            None if c.setup.as_deref() == Some(providers::LOCAL_APP) => local::status().await,
-            None if store::has_login(ctx.secrets.as_ref(), &owner).await? => "connected",
-            None => "missing",
+            None => match local::LocalApp::of(&c.provider) {
+                Some(app) => app.status().await.state,
+                None if store::has_login(ctx.secrets.as_ref(), &owner).await? => "connected",
+                None => "missing",
+            },
         };
         let accounts = cfg.accounts_of(key).into_iter().map(|n| {
             let a = &cfg.accounts[n];

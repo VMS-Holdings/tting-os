@@ -20,7 +20,7 @@ use tting_task_manager_config::{Config, Person};
 use crate::env::{Account, Http, Tokens};
 
 /// 메신저 · 메일은 모아 둔 글을 memory 에서 읽는다 ([`inbox`]).
-const INBOX: [&str; 5] = ["slack", "imap", "gmail", "outlook", "kakaotalk"];
+const INBOX: [&str; 6] = ["slack", "imap", "gmail", "outlook", "kakaotalk", "teams"];
 /// 나를 부른 글은 이만큼 지난 것까지 받는다.
 const CALLED_DAYS: i64 = 14;
 
@@ -333,6 +333,7 @@ mod tests {
             "gmail",
             "outlook",
             "kakaotalk",
+            "teams",
         ] {
             assert!(supports(s), "{s}");
         }

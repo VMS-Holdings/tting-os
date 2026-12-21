@@ -54,6 +54,7 @@ fn env(db: &tting_task_manager_testkit::TestStore, fake: &Arc<FakeHttp>) -> Coll
         mailbox: Arc::new(FakeMailbox::new("")),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
         kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     }
 }
 

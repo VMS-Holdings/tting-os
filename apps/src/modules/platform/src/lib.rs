@@ -17,6 +17,7 @@ mod process;
 #[cfg(feature = "pty")]
 pub mod pty;
 pub mod sandbox;
+mod teams;
 
 pub use display::prefer_x11_on_wayland;
 #[cfg(target_os = "macos")]
@@ -29,6 +30,7 @@ pub use mic::mic_allowed;
 pub use process::{
     describe_exit, kill_tree, pid_alive, prepare_command, prepare_tokio_command, shutdown_signal,
 };
+pub use teams::{TEAMS_DIR_ENV, open_teams, teams_dir, teams_dir_override};
 
 /// 앱 식별자. 키 저장소 service · 자동 시작 항목 · URL 스킴이 이 이름을 쓴다.
 pub const APP_ID: &str = "ai.tting.task-manager";

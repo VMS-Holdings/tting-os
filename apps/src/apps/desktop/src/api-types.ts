@@ -1131,8 +1131,8 @@ export interface UpdateStatus {
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
 /** my_app · api_key 는 앞선 버전에서 만든 연결에만 있다 */
 export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'my_app' | 'api_key'
-/** 뒤의 넷은 이 컴퓨터의 앱을 읽는 연결(local_app)에만 있다 */
-type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing' | 'needs_permission' | 'logged_out' | 'not_running' | 'unsupported'
+/** 뒤의 다섯은 이 컴퓨터의 앱을 읽는 연결(local_app)에만 있다 */
+type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing' | 'needs_permission' | 'logged_out' | 'not_running' | 'not_installed' | 'unsupported'
 /** 할 수 있는 일. 쓰기 쪽은 계정마다 켠다 */
 export type Cap = 'read' | 'write' | 'mail_read' | 'mail_send' | 'cal_read' | 'cal_write'
 
@@ -1166,11 +1166,16 @@ export interface AccountConnection {
   accounts: ConnectedAccount[]
 }
 
-/** `kakaotalk.status`: 이 컴퓨터의 카카오톡을 지금 읽을 수 있는가 */
-export interface KakaoTalkStatus {
-  state: 'ready' | 'unsupported' | 'no_permission' | 'not_running' | 'logged_out'
-  /** 알림 기록도 읽을 수 있다 */
-  notices: boolean
+/** 이 컴퓨터에 깔린 앱으로 읽는 메신저 */
+export type LocalApp = 'kakaotalk' | 'teams'
+/** `local_app.status`: 그 앱을 지금 쓸 수 있는가 */
+export interface LocalAppStatus {
+  state: ConnectionStatus
+  /** 손쉬운 사용 · 전체 디스크 접근 허락 */
+  accessibility: boolean
+  full_disk: boolean
+  /** 이 OS 에서 보낼 수 있는가 */
+  sends: boolean
 }
 
 /** Task MCP 로 쓸 수 있는 계정 하나 */

@@ -9,7 +9,7 @@ use tting_task_manager_testkit::TestCtx;
 async fn connect(t: &TestCtx, app: &Fake) -> tting_task_manager_base::AppResult<Outcome> {
     let p = providers::provider("kakaotalk").unwrap();
     let setup = p.setup(None).unwrap();
-    local::connect(&t.ctx, app, p, setup, &Request::default()).await
+    local::connect_kakaotalk(&t.ctx, app, p, setup, &Request::default()).await
 }
 
 #[tokio::test]
@@ -27,7 +27,7 @@ async fn connects_once_per_computer() {
     };
     assert_eq!((identity.as_str(), renewed), ("알렉스", false));
     let cfg = t.ctx.config();
-    let (name, a) = local::kakaotalk(&cfg).unwrap();
+    let (name, a) = local::account(&cfg, "kakaotalk").unwrap();
     assert_eq!(vec![name.clone()], accounts);
     assert!(
         store::writable(a) && store::is_task(a),
@@ -63,11 +63,11 @@ async fn starts_without_what_the_user_turned_off() {
         },
         ..Default::default()
     };
-    local::connect(&t.ctx, &Fake::default(), p, p.setup(None).unwrap(), &req)
+    local::connect_kakaotalk(&t.ctx, &Fake::default(), p, p.setup(None).unwrap(), &req)
         .await
         .unwrap();
     let cfg = t.ctx.config();
-    let (_, a) = local::kakaotalk(&cfg).unwrap();
+    let (_, a) = local::account(&cfg, "kakaotalk").unwrap();
     assert!(!store::writable(a) && !store::is_task(a));
 }
 

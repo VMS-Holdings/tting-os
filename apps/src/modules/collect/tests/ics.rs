@@ -38,6 +38,7 @@ async fn follows_the_feed() {
         mailbox: Arc::new(FakeMailbox::new("")),
         feeds: Arc::new(LiveFeeds::loopback()),
         kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
+        teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
     };
     let round = async |text: String| -> Vec<String> {
         *body.lock().unwrap() = text;

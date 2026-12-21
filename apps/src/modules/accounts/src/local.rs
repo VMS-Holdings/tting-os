@@ -1,23 +1,49 @@
-//! 이 컴퓨터에 깔린 앱을 읽는 연결(카카오톡). 비밀이 없고, 상태는 그때그때 앱과 OS 허락에서 읽는다.
+//! 이 컴퓨터에 깔린 앱을 읽는 연결(카카오톡 · Teams). 비밀이 없고, 상태는 그때그때 앱과 OS 허락에서 읽는다.
 
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::{AccountConfig, Config, EditOp};
-use tting_task_manager_kakaotalk::{BUNDLE_ID, KakaoTalk, OPEN_ROOMS, SOURCE, State};
+use tting_task_manager_kakaotalk::{self as kakaotalk, KakaoTalk};
 use tting_task_manager_platform::ax::{self, Pane};
 use tting_task_manager_runtime::Ctx;
-use tting_task_manager_server_kit::{NoArgs, Rpc, require_screen};
+use tting_task_manager_server_kit::{Rpc, require_screen};
+use tting_task_manager_teams::{self as teams, Teams};
 
 use crate::flow::{Outcome, Request};
 use crate::providers::{Method, Provider, Setup};
 use crate::store::{self, AccountEntry, Identity, Save};
 use crate::{collect_now, names};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalApp {
+    Kakaotalk,
+    Teams,
+}
+
+/// 앱을 지금 쓸 수 있는가. `state` 는 연결 목록의 상태이기도 하다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LocalStatus {
+    pub state: &'static str,
+    /// 손쉬운 사용 허락
+    pub accessibility: bool,
+    /// 전체 디스크 접근 허락
+    pub full_disk: bool,
+    /// 이 OS 에서 보낼 수 있는가
+    pub sends: bool,
+}
+
+#[derive(Deserialize)]
+struct AppArgs {
+    app: LocalApp,
+}
+
 #[derive(Deserialize)]
 struct PermitArgs {
+    app: LocalApp,
     pane: PaneArg,
 }
 
@@ -34,25 +60,86 @@ struct RoomsArgs {
     enabled: bool,
 }
 
+const CONNECTED: &str = "connected";
+const NEEDS_PERMISSION: &str = "needs_permission";
+const LOGGED_OUT: &str = "logged_out";
+const NOT_RUNNING: &str = "not_running";
+const UNSUPPORTED: &str = "unsupported";
+
+impl LocalApp {
+    pub fn of(source: &str) -> Option<Self> {
+        match source {
+            kakaotalk::SOURCE => Some(Self::Kakaotalk),
+            teams::SOURCE => Some(Self::Teams),
+            _ => None,
+        }
+    }
+
+    pub async fn status(self) -> LocalStatus {
+        match self {
+            Self::Kakaotalk => {
+                use kakaotalk::State;
+                let s = kakaotalk::app().status().await;
+                LocalStatus {
+                    state: match s.state {
+                        State::Ready => CONNECTED,
+                        State::NoPermission => NEEDS_PERMISSION,
+                        State::LoggedOut => LOGGED_OUT,
+                        State::NotRunning => NOT_RUNNING,
+                        State::Unsupported => UNSUPPORTED,
+                    },
+                    accessibility: !matches!(s.state, State::NoPermission | State::Unsupported),
+                    full_disk: s.notices,
+                    sends: s.state != State::Unsupported,
+                }
+            }
+            Self::Teams => {
+                use teams::State;
+                let s = teams::app().status().await;
+                LocalStatus {
+                    state: match s.state {
+                        State::Ready => CONNECTED,
+                        State::NoPermission => NEEDS_PERMISSION,
+                        State::LoggedOut => LOGGED_OUT,
+                        State::NotRunning => NOT_RUNNING,
+                        State::NotInstalled => "not_installed",
+                        State::Unsupported => UNSUPPORTED,
+                    },
+                    accessibility: s.accessibility,
+                    full_disk: !matches!(s.state, State::NoPermission | State::Unsupported),
+                    sends: s.sends,
+                }
+            }
+        }
+    }
+
+    fn launch(self) -> AppResult<()> {
+        match self {
+            Self::Kakaotalk => ax::launch(kakaotalk::BUNDLE_ID),
+            Self::Teams => teams::launch(),
+        }
+    }
+}
+
 pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
-    r.handle(ctx, "kakaotalk.status", |_, _: NoArgs| async move {
-        Ok(tting_task_manager_kakaotalk::app().status().await)
+    r.handle(ctx, "local_app.status", |_, a: AppArgs| async move {
+        Ok(a.app.status().await)
     });
-    r.handle(ctx, "kakaotalk.permit", |_, a: PermitArgs| async move {
+    r.handle(ctx, "local_app.permit", |_, a: PermitArgs| async move {
         require_screen()?;
-        let now = tting_task_manager_kakaotalk::app().status().await;
+        let now = a.app.status().await;
         let (pane, granted) = match a.pane {
-            PaneArg::Accessibility => (Pane::Accessibility, now.state != State::NoPermission),
-            PaneArg::FullDisk => (Pane::FullDisk, now.notices),
+            PaneArg::Accessibility => (Pane::Accessibility, now.accessibility),
+            PaneArg::FullDisk => (Pane::FullDisk, now.full_disk),
         };
         if !granted {
             ax::request(pane)?;
         }
         Ok(json!({"ok": true, "granted": granted}))
     });
-    r.handle(ctx, "kakaotalk.launch", |_, _: NoArgs| async move {
+    r.handle(ctx, "local_app.launch", |_, a: AppArgs| async move {
         require_screen()?;
-        ax::launch(BUNDLE_ID)?;
+        a.app.launch()?;
         Ok(json!({"ok": true}))
     });
     r.handle(
@@ -63,10 +150,10 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
 }
 
 fn set_open_rooms(ctx: &Arc<Ctx>, account: &str, on: bool) -> AppResult<Value> {
-    if store::require_account(&ctx.config(), account)?.source != SOURCE {
+    if store::require_account(&ctx.config(), account)?.source != kakaotalk::SOURCE {
         return Err(AppError::invalid(format!("{account}: not KakaoTalk")));
     }
-    let op = EditOp::set(&["accounts", account, OPEN_ROOMS], on);
+    let op = EditOp::set(&["accounts", account, kakaotalk::OPEN_ROOMS], on);
     tting_task_manager_config::edit_config_file(&ctx.paths, None, &[op])?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
@@ -74,25 +161,34 @@ fn set_open_rooms(ctx: &Arc<Ctx>, account: &str, on: bool) -> AppResult<Value> {
 }
 
 pub fn opens_rooms(a: &AccountConfig) -> bool {
-    a.extra.get(OPEN_ROOMS).and_then(serde_yaml::Value::as_bool) == Some(true)
+    let on = a.extra.get(kakaotalk::OPEN_ROOMS);
+    on.and_then(serde_yaml::Value::as_bool) == Some(true)
 }
 
-/// 카카오톡 계정. 컴퓨터에 카카오톡이 하나라 계정도 하나다.
-pub fn kakaotalk(cfg: &Config) -> Option<(&String, &AccountConfig)> {
-    cfg.accounts.iter().find(|(_, a)| a.source == SOURCE)
+/// 이 앱의 계정. 컴퓨터에 앱이 하나라 계정도 하나다.
+pub fn account<'a>(cfg: &'a Config, source: &str) -> Option<(&'a String, &'a AccountConfig)> {
+    cfg.accounts.iter().find(|(_, a)| a.source == source)
 }
 
-pub(crate) async fn status() -> &'static str {
-    match tting_task_manager_kakaotalk::app().status().await.state {
-        State::Ready => "connected",
-        State::NoPermission => "needs_permission",
-        State::LoggedOut => "logged_out",
-        State::NotRunning => "not_running",
-        State::Unsupported => "unsupported",
+pub(crate) async fn connect(
+    ctx: &Arc<Ctx>,
+    p: &Provider,
+    setup: &Setup,
+    req: &Request,
+) -> AppResult<Outcome> {
+    match LocalApp::of(p.id) {
+        Some(LocalApp::Kakaotalk) => {
+            connect_kakaotalk(ctx, kakaotalk::app().as_ref(), p, setup, req).await
+        }
+        Some(LocalApp::Teams) => connect_teams(ctx, teams::app().as_ref(), p, setup, req).await,
+        None => Err(AppError::invalid(format!(
+            "{}: not an app on this computer",
+            p.id
+        ))),
     }
 }
 
-pub async fn connect(
+pub async fn connect_kakaotalk(
     ctx: &Arc<Ctx>,
     app: &dyn KakaoTalk,
     p: &Provider,
@@ -104,14 +200,46 @@ pub async fn connect(
         AppError::unavailable("the chat with yourself is not in the KakaoTalk list")
             .with_key("server.error.kakaotalk_screen", Default::default())
     })?;
-    let cfg = ctx.config();
     let identity = Identity {
         id: me.clone(),
         label: me.clone(),
         ..Default::default()
     };
-    // 다른 사람으로 다시 로그인했어도 같은 연결을 잇는다
-    let had = kakaotalk(&cfg)
+    save(ctx, p, setup, req, identity, &me)
+}
+
+/// 앱에 로그인한 계정이 여럿이면 모두 한 연결로 읽는다.
+pub async fn connect_teams(
+    ctx: &Arc<Ctx>,
+    app: &dyn Teams,
+    p: &Provider,
+    setup: &Setup,
+    req: &Request,
+) -> AppResult<Outcome> {
+    let now = app.read().await?;
+    let list = |f: &dyn Fn(&teams::Account) -> &str| {
+        now.accounts.iter().map(f).collect::<Vec<_>>().join(", ")
+    };
+    let identity = Identity {
+        id: list(&|a| &a.id),
+        label: list(&|a| a.email.as_deref().unwrap_or(&a.name)),
+        ..Default::default()
+    };
+    save(ctx, p, setup, req, identity, &list(&|a| &a.name))
+}
+
+/// 비밀 없이 저장한다. 다른 사람으로 다시 로그인했어도 같은 연결을 잇는다.
+fn save(
+    ctx: &Arc<Ctx>,
+    p: &Provider,
+    setup: &Setup,
+    req: &Request,
+    identity: Identity,
+    default_name: &str,
+) -> AppResult<Outcome> {
+    let source = p.id;
+    let cfg = ctx.config();
+    let had = account(&cfg, source)
         .and_then(|(n, _)| cfg.connection_of(n))
         .map(|(k, _)| k.clone());
     let renewed = had.is_some();
@@ -122,7 +250,7 @@ pub async fn connect(
     };
     let note = names::check_note(req.note.as_deref().unwrap_or_default())?;
     let entry = AccountEntry {
-        source: Some(SOURCE),
+        source: Some(source),
         mcp_url: None,
         server: None,
         username: None,
@@ -138,7 +266,7 @@ pub async fn connect(
             identity: &identity,
             vault: cfg.default_vault(),
             name: name.as_deref(),
-            default_name: names::unused(&cfg, &me),
+            default_name: names::unused(&cfg, default_name),
             note: note.as_deref(),
             accounts: vec![entry],
         },
@@ -150,11 +278,11 @@ pub async fn connect(
     tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
-    tokio::spawn(collect_now(ctx.clone(), SOURCE));
+    tokio::spawn(collect_now(ctx.clone(), source));
     Ok(Outcome::Saved {
         connection: key,
         accounts,
-        identity: me,
+        identity: identity.label,
         renewed,
     })
 }

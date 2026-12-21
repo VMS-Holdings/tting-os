@@ -1,16 +1,21 @@
-// 고정 자료: 이 컴퓨터의 카카오톡. 처음에는 허락이 없고, 시스템 설정을 열면 조금 뒤 허락된 것으로 본다. `?seed=kakaotalk` 은 연결을 마친 상태다.
-import type { KakaoTalkStatus, TurnItem } from '../api-types'
+// 고정 자료: 이 컴퓨터의 카카오톡 · Teams. 처음에는 허락이 없고, 시스템 설정을 열면 조금 뒤 허락된 것으로 본다. `?seed=kakaotalk` · `?seed=teams` 는 연결을 마친 상태다.
+import type { LocalApp, LocalAppStatus, TurnItem } from '../api-types'
 import { changed } from './changed'
-import { iso, KAKAOTALK, SLACK } from './data'
+import { iso, KAKAOTALK, SLACK, TEAMS } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const GRANT_MS = 1500
 const SEND_MS = 800
 
-const STATE: { status: KakaoTalkStatus; messages: TurnItem[] } = {
-  status: { state: KAKAOTALK ? 'ready' : 'no_permission', notices: false },
+const STATE: { apps: Record<LocalApp, LocalAppStatus>; messages: TurnItem[] } = {
+  apps: {
+    kakaotalk: { state: KAKAOTALK ? 'connected' : 'needs_permission', accessibility: KAKAOTALK, full_disk: false, sends: true },
+    teams: { state: TEAMS ? 'connected' : 'needs_permission', accessibility: false, full_disk: TEAMS, sends: true },
+  },
   messages: [],
 }
+/** 읽는 데 꼭 필요한 허락 */
+const NEEDS: Record<LocalApp, 'accessibility' | 'full_disk'> = { kakaotalk: 'accessibility', teams: 'full_disk' }
 const message = (id: string, room: string, text: string, mins: number, more: Partial<TurnItem> = {}, service = 'kakaotalk'): TurnItem => ({
   kind: 'message',
   subject: `${service}:${id}`,
@@ -29,11 +34,16 @@ if (KAKAOTALK)
   )
 
 if (SLACK) STATE.messages.push(message('S1', '#ads-billing', '@Sam Carter the June totals are fixed. Please check the report again.', 6, {}, 'slack'))
+if (TEAMS)
+  STATE.messages.push(
+    message('T1', 'Mina Park', 'The draft is in the shared folder.\nCould you look at page 3 before Friday?', 4, {}, 'teams'),
+    message('T2', 'Launch crew', 'I moved the review to 4 pm.', 12, { error: { key: 'server.error.teams_send_permission', message: 'Accessibility permission is off' } }, 'teams'),
+  )
 
-export const status = (): KakaoTalkStatus => STATE.status
+export const statusOf = (app: LocalApp): LocalAppStatus => STATE.apps[app]
 /** 보내기 전에 확인받는 글 */
 export const waitingMessages = (): TurnItem[] => STATE.messages
-const later = (patch: Partial<KakaoTalkStatus>, ms: number) => setTimeout(() => (Object.assign(STATE.status, patch), changed('accounts')), ms)
+const later = (app: LocalApp, patch: Partial<LocalAppStatus>) => setTimeout(() => (Object.assign(STATE.apps[app], patch), changed('accounts')), GRANT_MS)
 
 const sent = (m: TurnItem, id: string) => m.subject.endsWith(`:${id}`)
 export const isMessage = (id: string) => STATE.messages.some((m) => sent(m, id))
@@ -50,13 +60,13 @@ export const sendMessage = (id: string) => {
 }
 
 export default {
-  'kakaotalk.status': () => STATE.status,
-  'kakaotalk.permit': ({ pane }) => {
-    later(pane === 'full_disk' ? { notices: true } : { state: 'logged_out' }, GRANT_MS)
+  'local_app.status': ({ app }) => ({ ...STATE.apps[app] }),
+  'local_app.permit': ({ app, pane }) => {
+    later(app, { [pane]: true, ...(pane === NEEDS[app] ? { state: 'logged_out' } : {}) })
     return { ok: true }
   },
-  'kakaotalk.launch': () => {
-    later({ state: 'ready' }, GRANT_MS)
+  'local_app.launch': ({ app }) => {
+    later(app, { state: 'connected' })
     return { ok: true }
   },
 } satisfies Handlers

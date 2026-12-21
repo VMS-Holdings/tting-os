@@ -17,10 +17,12 @@ mod imap;
 mod jira;
 pub mod kakaotalk;
 mod linear;
+pub mod messenger;
 mod notion;
 mod outlook;
 pub mod read;
 mod slack;
+pub mod teams;
 pub mod work;
 
 use std::sync::{Arc, LazyLock};
@@ -63,6 +65,7 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         outlook::MAIL => Box::new(outlook::OutlookMail),
         jira::SOURCE => Box::new(jira::Jira),
         kakaotalk::SOURCE => Box::new(kakaotalk::KakaoTalkRooms),
+        teams::SOURCE => Box::new(teams::TeamsChats),
         _ => return None,
     })
 }
@@ -109,6 +112,7 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
 
 fn is_auth_missing(e: &AppError) -> bool {
     tting_task_manager_kakaotalk::needs_person(e)
+        || tting_task_manager_teams::needs_person(e)
         || matches!(e, AppError::Forbidden(_))
         || e.key()
             .is_some_and(tting_task_manager_accounts::client::is_account_key)
@@ -152,6 +156,7 @@ fn live_env(ctx: &Arc<Ctx>) -> AppResult<CollectEnv> {
         mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: FEEDS.clone(),
         kakaotalk: tting_task_manager_kakaotalk::app(),
+        teams: tting_task_manager_teams::app(),
     })
 }
 

@@ -56,7 +56,7 @@ pub enum Transport {
     },
     /// 캘린더 주소 구독. 주소는 비밀이라 설정에 없다.
     Ics,
-    /// 이 컴퓨터에 깔린 앱의 화면
+    /// 이 컴퓨터에 깔린 앱
     LocalApp,
 }
 
@@ -131,6 +131,7 @@ pub fn task_source(source: &str) -> bool {
             | "trello"
             | "slack"
             | "kakaotalk"
+            | "teams"
             | "imap"
             | "gmail"
             | "outlook"
@@ -960,6 +961,21 @@ pub static PROVIDERS: &[Provider] = &[
             Auth::LocalApp,
             &[Endpoint {
                 source: Some(tting_task_manager_kakaotalk::SOURCE),
+                transport: Transport::LocalApp,
+                caps: READ_WRITE,
+            }],
+            &[],
+        )],
+    },
+    Provider {
+        id: tting_task_manager_teams::SOURCE,
+        name_key: "server.provider.teams",
+        setups: &[Setup::new(
+            LOCAL_APP,
+            Kind::Messenger,
+            Auth::LocalApp,
+            &[Endpoint {
+                source: Some(tting_task_manager_teams::SOURCE),
                 transport: Transport::LocalApp,
                 caps: READ_WRITE,
             }],
