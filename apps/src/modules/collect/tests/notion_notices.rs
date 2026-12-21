@@ -226,6 +226,20 @@ async fn a_rate_limit_waits_and_a_lost_login_is_an_error() {
     assert_eq!(run(&http, "n_busy", &[]).await.unwrap(), []);
     assert_eq!(http.calls.lock().unwrap().len(), calls);
 
+    // 문서를 보다가 걸려도 쉰다. 남은 문서가 있다고 1분마다 다시 부르지 않는다
+    let recent = json!({"results": [{"type": "page", "url": link(ROADMAP), "title": "로드맵"}]});
+    let http = mcp()
+        .route("POST", "\"source\":\"recent\"", tool(recent))
+        .route(
+            "POST",
+            "\"page_id\"",
+            json!({"__status": 429, "__body": "slow down"}),
+        );
+    assert_eq!(run(&http, "n_page", &[]).await.unwrap(), []);
+    let calls = http.calls.lock().unwrap().len();
+    assert_eq!(run(&http, "n_page", &[]).await.unwrap(), []);
+    assert_eq!(http.calls.lock().unwrap().len(), calls);
+
     let gone = json!({"__status": 401, "__body": "expired"});
     let http = mcp().route("POST", "notion-", gone);
     assert!(run(&http, "n_gone", &[]).await.is_err());

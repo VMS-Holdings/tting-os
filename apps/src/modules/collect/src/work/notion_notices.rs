@@ -17,7 +17,7 @@ use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_mcp::Session;
 
 use super::notion::page_id;
-use super::{Comment, Event, Reader, Work, called_since};
+use super::{Comment, Event, Known, Reader, Work, called_since};
 use crate::common::{parse_time, ptr_str};
 use crate::notion::pick;
 
@@ -642,14 +642,15 @@ impl Look<'_> {
     }
 
     /// 한 세션으로 차례로 본다. 한도에 걸리거나 시간이 다 되면 본 데까지만 낸다.
+    /// 뒤의 값은 한도에 걸렸는지다.
     async fn lane(
         &self,
         pages: Vec<(Page, Option<DateTime<Utc>>)>,
         until: Instant,
-    ) -> AppResult<Vec<(String, Found)>> {
+    ) -> AppResult<(Vec<(String, Found)>, bool)> {
         let mut out = Vec::new();
         if pages.is_empty() {
-            return Ok(out);
+            return Ok((out, false));
         }
         let mut s = self.r.acc.mcp(self.r.http, self.r.tokens).await?;
         for (p, read) in pages {
@@ -660,12 +661,12 @@ impl Look<'_> {
                 Ok(f) => out.push((p.id, f)),
                 Err(e) if limited(&e) => {
                     tracing::info!(error = %e, "notion notices: rest next time");
-                    break;
+                    return Ok((out, true));
                 }
                 Err(e) => return Err(e),
             }
         }
-        Ok(out)
+        Ok((out, false))
     }
 }
 
@@ -769,7 +770,9 @@ async fn find(r: &Reader<'_>, me: &str, seen: &mut Seen) -> AppResult<Found> {
         seen.named_at = Some(now);
     }
     let mut pages = pages(&mut s, &tools, seen).await?;
-    let judged = r.known.iter().filter(|k| k.judge);
+    // 오래된 할 일의 문서까지 늘 먼저 보면 다른 문서가 밀린다
+    let fresh = |k: &&Known| k.updated_at.is_none_or(|t| t >= called_since());
+    let judged = r.known.iter().filter(|k| k.judge).filter(fresh);
     let mut urgent: HashSet<String> = HashSet::new();
     for k in judged {
         let id = k.id.split('#').next().unwrap_or(&k.id).to_string();
@@ -806,20 +809,20 @@ async fn find(r: &Reader<'_>, me: &str, seen: &mut Seen) -> AppResult<Found> {
         now,
     };
     let found = join_all(lanes.into_iter().map(|l| look.lane(l, until))).await;
-    for (id, f) in found
-        .into_iter()
-        .collect::<AppResult<Vec<_>>>()?
-        .into_iter()
-        .flatten()
-    {
-        seen.read.insert(id, now);
-        out.works.extend(f.works);
-        out.replies.extend(f.replies);
+    let mut busy = false;
+    for lane in found {
+        let (read, stopped) = lane?;
+        busy |= stopped;
+        for (id, f) in read {
+            seen.read.insert(id, now);
+            out.works.extend(f.works);
+            out.replies.extend(f.replies);
+        }
     }
     let left = pages
         .iter()
         .any(|p| !p.database && !seen.read.contains_key(&p.id));
-    seen.next_at = (!left).then(|| now + Duration::minutes(EVERY_MINUTES));
+    seen.next_at = (busy || !left).then(|| now + Duration::minutes(EVERY_MINUTES));
     Ok(out)
 }
 
