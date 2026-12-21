@@ -225,6 +225,7 @@ async fn only_relative_paths_are_answered() {
         r"\\server\share\a.ts",
         "src",
         "src/\0.ts",
+        "x/C:/src/app.ts",
         &abs,
         &long,
     ];

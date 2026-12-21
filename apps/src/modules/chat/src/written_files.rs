@@ -78,7 +78,8 @@ fn nearest(worked: &[(i64, PathBuf)], seq: Option<i64>) -> impl Iterator<Item = 
         .filter(move |d| seen.insert(*d))
 }
 
-/// 폴더에 이어 붙일 수 있는 상대 경로인가 (`/…` · `~/…` · `//서버` · `C:` 는 아니다).
+/// 폴더에 이어 붙일 수 있는 상대 경로인가 (`/…` · `~/…` · `//서버` 는 아니다).
+/// `:` 는 어디에 있어도 받지 않는다: Windows 는 `x/C:/a` 를 이어 붙이다 `C:` 에서 앞을 버리고 그 드라이브로 옮긴다.
 fn relative(p: &str) -> bool {
     let parts = |c: Component| {
         matches!(
@@ -89,7 +90,7 @@ fn relative(p: &str) -> bool {
     !p.is_empty()
         && p.len() <= PATH_LEN_MAX
         && !p.starts_with(['~', '\\'])
-        && !p.contains('\0')
+        && !p.contains(['\0', ':'])
         && Path::new(p).components().all(parts)
 }
 
