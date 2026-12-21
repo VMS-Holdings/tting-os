@@ -431,5 +431,7 @@
   "connections.cap.message_send": "Envoyer des messages",
   "connections.message_send_hint": "Seuls les messages que vous confirmez dans Aujourd’hui sont envoyés",
   "connections.remove_body_local": "L’app cesse de lire et d’envoyer dans KakaoTalk. Les éléments collectés sont conservés.",
-  "task_mcp.rule_kakaotalk": "Messages directs et messages de groupe qui citent votre nom"
+  "task_mcp.rule_kakaotalk": "Messages directs et messages de groupe qui citent votre nom",
+  "general.usage": "Partager l’utilisation",
+  "general.usage_hint": "Envoie à Google Analytics les écrans et fonctions que vous utilisez. Le contenu de vos tâches, discussions et e-mails et les noms ne sont jamais envoyés."
 }

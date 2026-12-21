@@ -159,5 +159,14 @@
   "sc_folder_rename": "重命名文件夹",
   "sc_folder_archive": "归档（任务标记为完成）",
   "nav_chats": "普通聊天",
-  "quick_kept": "在这里开始的对话会保留在「{screen}」中。"
+  "quick_kept": "在这里开始的对话会保留在「{screen}」中。",
+  "usage_ask_title": "要分享使用信息吗？",
+  "usage_ask_body": "我们想了解哪些界面和功能用得多，以便改进应用。信息会发送到 Google Analytics，不会用于追踪个人。",
+  "usage_ask_sent": "会发送",
+  "usage_ask_sent_list": "打开的界面、使用的功能、选择的模型、应用版本、操作系统、应用语言，以及每次安装的随机编号",
+  "usage_ask_kept": "不会发送",
+  "usage_ask_kept_list": "任务、聊天、邮件和笔记的内容，姓名、邮箱地址、文件名和搜索内容",
+  "usage_ask_change": "可以随时在“设置 → 通用”中更改。",
+  "usage_ask_share": "分享",
+  "usage_ask_private": "不分享"
 }

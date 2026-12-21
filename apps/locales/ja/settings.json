@@ -431,5 +431,7 @@
   "connections.cap.message_send": "メッセージを送信",
   "connections.message_send_hint": "「今日」で確認したメッセージだけを送信します",
   "connections.remove_body_local": "カカオトークの読み取りと送信を停止します。収集した項目は残ります。",
-  "task_mcp.rule_kakaotalk": "1 対 1 のメッセージと、グループで自分の名前を呼んだメッセージ"
+  "task_mcp.rule_kakaotalk": "1 対 1 のメッセージと、グループで自分の名前を呼んだメッセージ",
+  "general.usage": "利用情報の共有",
+  "general.usage_hint": "どの画面や機能を使っているかを Google Analytics に送信します。タスク・チャット・メールの内容や名前は送信しません。"
 }

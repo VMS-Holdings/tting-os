@@ -96,6 +96,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(guarded);
 
     tting_task_manager_server_kit::serve(router, ctx.config().ports.app_port()).await?;
+    tting_task_manager_usage::shutdown(&ctx).await;
     tting_task_manager_plugins::shutdown(&ctx).await;
     Ok(())
 }
@@ -111,6 +112,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_task_manager_lab::rpc(ctx.clone()))
         .merge(tting_task_manager_assistant::rpc(ctx.clone()))
         .merge(tting_task_manager_remote::rpc(ctx.clone()))
+        .merge(tting_task_manager_usage::rpc(ctx.clone()))
         .merge(tting_task_manager_exchange::rpc(ctx.clone()))
         .merge(tting_task_manager_app::rpc(ctx.clone()))
         .merge(tting_task_manager_app::notices::rpc(ctx.clone()))
@@ -136,6 +138,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         let vars: tting_task_manager_i18n::Vars = vars.clone().into_iter().collect();
         catalog.t(lang, key, &vars)
     }));
+    rpc.set_observer(tting_task_manager_usage::observer(ctx.clone()));
     rpc
 }
 
@@ -204,6 +207,7 @@ fn spawn_loops(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) {
     tting_task_manager_accounts::spawn_loops(ctx.clone());
     tting_task_manager_tting::spawn_loops(ctx.clone());
     tting_task_manager_remote::spawn_loops(ctx.clone(), rpc.clone());
+    tting_task_manager_usage::spawn_loops(ctx.clone());
     tting_task_manager_market::spawn_loops(ctx.clone());
     tting_task_manager_chat::spawn_loops(ctx.clone());
     tting_task_manager_runs::spawn_loops(ctx.clone());

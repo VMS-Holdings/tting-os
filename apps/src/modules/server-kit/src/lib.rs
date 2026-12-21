@@ -19,7 +19,9 @@ pub use events::{EventBus, NoticeLevel, NoticeSink, ReceivedNotice, ServerEvent,
 pub use guard::local_only;
 pub use http::{http_client, loopback_client};
 pub use log::init_tracing;
-pub use rpc::{INTERNAL_PATH, LANG_HEADER, NoArgs, Rpc, Translator, internal_route, rpc_route};
+pub use rpc::{
+    INTERNAL_PATH, LANG_HEADER, NoArgs, Observer, Rpc, Translator, internal_route, rpc_route,
+};
 pub use screen::{
     SCREEN_ENV, SCREEN_HEADER, SCREEN_STDIN, as_screen, read_screen_token, require_screen,
 };

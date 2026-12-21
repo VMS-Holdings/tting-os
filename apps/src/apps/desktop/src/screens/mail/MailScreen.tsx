@@ -9,6 +9,7 @@ import { TaskRow } from '../../parts/task'
 import { ToTaskDialog } from '../../parts/to-task'
 import { useLatest } from '../../shell/data'
 import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { useShownTab } from '../../shell/usage'
 import { addressLine, people } from './address'
 import { Composer, type Compose } from './Composer'
 
@@ -22,6 +23,7 @@ function taskBody(m: ReceivedMail): string {
 export default function MailScreen({ route, active }: ScreenProps) {
   const t = useT()
   const [tab, setTab] = React.useState('drafts')
+  useShownTab('mail', tab)
   const [q, setQ] = React.useState('')
   const [compose, setCompose] = React.useState<Compose | null>(null)
   const [reading, setReading] = React.useState<ReceivedMail | null>(null)

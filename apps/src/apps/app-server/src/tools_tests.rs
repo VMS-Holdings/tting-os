@@ -275,6 +275,7 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
             "chat.seen",
             "folders.cell",
             "runs.seen",
+            "usage.*",
         ],
     ),
     (

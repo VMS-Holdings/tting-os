@@ -10,6 +10,7 @@ import { SettingsProvider } from '../screens/settings/useSettings'
 import { act, useLatest } from './data'
 import { chatRoute, toHash } from './nav'
 import { useTheme } from './theme'
+import { track } from './usage'
 import { followStoredWorkspace, setWorkspaces } from './workspace'
 import { handleZoomKey } from './zoom-app'
 
@@ -51,10 +52,16 @@ function Panel() {
       if (handleZoomKey(e) !== null) return
       if (e.key === 'Escape' && !e.isComposing) void quickHide()
     }
+    const onShow = () => {
+      if (document.visibilityState === 'visible') track('open_quick_chat')
+    }
     onFocus()
+    onShow()
+    document.addEventListener('visibilitychange', onShow)
     window.addEventListener('focus', onFocus)
     window.addEventListener('keydown', onKey)
     return () => {
+      document.removeEventListener('visibilitychange', onShow)
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('keydown', onKey)
     }

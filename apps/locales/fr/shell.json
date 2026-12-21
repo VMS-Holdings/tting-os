@@ -159,5 +159,14 @@
   "sc_folder_rename": "Renommer le dossier",
   "sc_folder_archive": "Archiver (la tâche est terminée)",
   "nav_chats": "Discussions générales",
-  "quick_kept": "Les discussions commencées ici restent dans {screen}."
+  "quick_kept": "Les discussions commencées ici restent dans {screen}.",
+  "usage_ask_title": "Partager votre utilisation de l’app ?",
+  "usage_ask_body": "Cela nous aide à voir quels écrans et fonctions servent le plus, pour améliorer l’app. Ces données vont à Google Analytics et ne servent pas à vous suivre personnellement.",
+  "usage_ask_sent": "Ce qui est envoyé",
+  "usage_ask_sent_list": "Écrans ouverts, fonctions utilisées, modèle choisi, version de l’app, système d’exploitation, langue de l’app et un numéro aléatoire pour cette installation",
+  "usage_ask_kept": "Ce qui n’est jamais envoyé",
+  "usage_ask_kept_list": "Le contenu de vos tâches, discussions, e-mails et notes, les noms, les adresses e-mail, les noms de fichiers et vos recherches",
+  "usage_ask_change": "Vous pouvez changer ce choix à tout moment dans Réglages → Général.",
+  "usage_ask_share": "Partager",
+  "usage_ask_private": "Ne pas partager"
 }

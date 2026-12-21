@@ -159,5 +159,14 @@
   "sc_folder_rename": "Rename the folder",
   "sc_folder_archive": "Archive (a task is finished)",
   "nav_chats": "Free chats",
-  "quick_kept": "Chats you start here stay in {screen}."
+  "quick_kept": "Chats you start here stay in {screen}.",
+  "usage_ask_title": "Share how you use the app?",
+  "usage_ask_body": "This helps us see which screens and features get used, so we can improve the app. It goes to Google Analytics and is not used to track you personally.",
+  "usage_ask_sent": "What is sent",
+  "usage_ask_sent_list": "Screens you open, features you use, the model you pick, app version, operating system, app language, and a random number for this install",
+  "usage_ask_kept": "What is never sent",
+  "usage_ask_kept_list": "The contents of your tasks, chats, mail and notes, names, email addresses, file names, or what you search for",
+  "usage_ask_change": "You can change this any time in Settings → General.",
+  "usage_ask_share": "Share",
+  "usage_ask_private": "Keep private"
 }

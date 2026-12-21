@@ -27,7 +27,7 @@ workspaces:
 /** Marketplace 상세가 읽는 「tting 에서 실행하기」 */
 export const cloudRuns = () => SETTINGS.tting.cloud_runs
 
-/** `?call=off` 는 AI 비서를 키로 부르지 않는 상태, `?desktop=off` 는 바탕화면 비서를 숨긴 상태 */
+/** `?call=off` 는 AI 비서를 키로 부르지 않는 상태, `?desktop=off` 는 바탕화면 비서를 숨긴 상태, `?usage=ask` 는 사용 정보 공개를 고르기 전 */
 const ASK = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
 
 export const SETTINGS: SettingsView = {
@@ -58,6 +58,7 @@ export const SETTINGS: SettingsView = {
   shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
   assistant: { call: { enabled: ASK.get('call') !== 'off' }, name: null, persona: null, look: null, voice: { enabled: true }, desktop: { enabled: ASK.get('desktop') !== 'off' } },
   knowledge: { skip_issues: ['atlas'] },
+  telemetry: { usage: ASK.get('usage') === 'ask' ? null : false },
   skills: { dirs: EMPTY ? [] : ['/Users/sample/Workspace/team-skills', '/Users/sample/Workspace/old-skills'] },
   version: '0.1.0',
   platform: 'macos-arm64',
@@ -169,6 +170,7 @@ export default {
     if (path === 'assistant.desktop.enabled') SETTINGS.assistant.desktop.enabled = value === true
     if (path === 'assistant.call.enabled') SETTINGS.assistant.call.enabled = value === true
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
+    if (path === 'telemetry.usage') SETTINGS.telemetry.usage = value === true
     if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)
     if (path === 'remote.enabled') {
       remoteSince = value ? Date.now() : null
@@ -187,6 +189,9 @@ export default {
     changed('settings')
     return { revision: SETTINGS.revision }
   },
+  'usage.view': () => ({ ok: true }),
+  'usage.front': () => ({ ok: true }),
+  'usage.track': () => ({ ok: true }),
   'vault.list': () => ({ items: VAULTS }),
   'doctor.run': () => ({ checks: doctor() }),
 } satisfies Handlers
