@@ -2,7 +2,7 @@
 import { inTauri, onShellEvent, shell } from '../api'
 
 export type DeskEvent =
-  /** 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름. 누른 시간(ms)은 데스크톱이 센다 */
+  /** 다른 앱을 쓰는 중의 Ctrl 누름. 누른 시간(ms)은 데스크톱이 센다 */
   | { kind: 'hold'; on: 'down' | 'up' | 'cancel'; ms: number }
   | { kind: 'shown'; shown: boolean }
   /** 비서가 나와 있는 동안 다른 앱에서 누른 Esc */

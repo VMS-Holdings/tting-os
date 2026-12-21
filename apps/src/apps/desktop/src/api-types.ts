@@ -1653,7 +1653,7 @@ export interface SettingsView {
   knowledge: { skip_issues: string[] }
   /** 사용 정보 공개. 아직 고르지 않았으면 null */
   telemetry: { usage: boolean | null }
-  /** AI 비서. `call`: ⌘ · Ctrl 을 두 번 눌러 부르기. 이름 · persona 를 비워 두면 null */
+  /** AI 비서. `call`: Ctrl 을 두 번 눌러 부르기. 이름 · persona 를 비워 두면 null */
   assistant: { call: { enabled: boolean }; name: string | null; persona: string | null; look: string | null; voice: { enabled: boolean }; desktop: { enabled: boolean } }
   /** 내 스킬을 모아 둔 디렉토리의 절대 경로 */
   skills: { dirs: string[] }

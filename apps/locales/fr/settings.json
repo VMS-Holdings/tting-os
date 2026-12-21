@@ -209,7 +209,7 @@
   "connections.step.google_ics": "Cliquez sur le bouton de copie à côté de « Adresse secrète au format iCal » et collez l’adresse ci-dessous.",
   "connections.step.microsoft_ics": "Dans Outlook, ouvrez Calendriers partagés, publiez le calendrier et copiez le lien ICS.",
   "menu.assistant": "Assistant IA",
-  "menu_desc.assistant": "L'assistant qui apparaît quand vous appuyez deux fois sur ⌘ ou Ctrl",
+  "menu_desc.assistant": "L'assistant qui apparaît quand vous appuyez deux fois sur Ctrl",
   "menu.notifications": "Notifications",
   "notifications.description": "Choisissez les notifications affichées dans l’app et sur cet ordinateur.",
   "notifications.kinds": "Par type",

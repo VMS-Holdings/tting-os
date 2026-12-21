@@ -1,9 +1,9 @@
-// AI 비서: ⌘ 만 빠르게 두 번 누르면 content 왼쪽 아래에 나와 글로 받는다. 마이크 단추는 보이스 모드다. 나눈 말은 일반 대화에 남는다.
+// AI 비서: Ctrl 만 빠르게 두 번 누르면 content 왼쪽 아래에 나와 글로 받는다. 마이크 단추는 보이스 모드다. 나눈 말은 일반 대화에 남는다.
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const open = (page: Page, hash: string) => page.goto(`${APP}/#/${hash}`)
-const twice = async (page: Page) => (await page.keyboard.press('Meta'), await page.keyboard.press('Meta'))
+const twice = async (page: Page) => (await page.keyboard.press('Control'), await page.keyboard.press('Control'))
 const row = (page: Page) => page.getByTestId('nav-assistant')
 const assistant = (page: Page) => page.getByTestId('assistant')
 const float = (page: Page) => page.locator('[data-float] [data-float-composer]')
@@ -26,7 +26,7 @@ test('the assistant and my profile are the last two rows of the side navigation'
   await expect(page.locator('[data-screen="settings"]').getByRole('heading', { name: 'AI assistant' })).toBeVisible()
 })
 
-test('pressing ⌘ twice brings the assistant out ready for writing, and holding it or a shortcut does nothing', async ({ page }) => {
+test('pressing Ctrl twice brings the assistant out ready for writing, and holding it or a shortcut does nothing', async ({ page }) => {
   await open(page, 'today')
   await expect(float(page)).toBeVisible()
   await twice(page)
@@ -44,13 +44,16 @@ test('pressing ⌘ twice brings the assistant out ready for writing, and holding
   await expect(assistant(page)).toHaveCount(0)
   await expect(float(page)).toBeVisible()
 
-  await page.keyboard.down('Meta')
+  await page.keyboard.down('Control')
   await page.waitForTimeout(3300)
-  await page.keyboard.up('Meta')
+  await page.keyboard.up('Control')
   await expect(assistant(page)).toHaveCount(0)
-  // ⌘ 와 다른 키 사이에 낀 ⌘ 는 세지 않는다
-  await page.keyboard.press('Meta')
+  // Ctrl 사이에 다른 키가 끼면 세지 않는다
+  await page.keyboard.press('Control')
   await page.keyboard.press('Shift')
+  await page.keyboard.press('Control')
+  // ⌘ 두 번은 Siri 의 것이다
+  await page.keyboard.press('Meta')
   await page.keyboard.press('Meta')
   await page.waitForTimeout(300)
   await expect(assistant(page)).toHaveCount(0)
@@ -116,7 +119,7 @@ test('the name comes from Settings, and calling by key can be turned off', async
   await row(page).click()
   const call = settings.getByRole('switch', { name: 'Press twice to call' })
   await expect(call).toBeChecked()
-  await expect(settings.getByText('Press ⌘ twice quickly on its own', { exact: false })).toBeVisible()
+  await expect(settings.getByText('Press Ctrl twice quickly on its own', { exact: false })).toBeVisible()
   await call.click()
   await expect(call).not.toBeChecked()
   await page.getByRole('button', { name: 'Back to app' }).click()

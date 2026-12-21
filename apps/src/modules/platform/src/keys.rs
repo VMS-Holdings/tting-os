@@ -1,7 +1,7 @@
 //! 다른 앱을 쓰는 중에도 지금 눌린 키를 읽는다 (바탕화면의 AI 비서). 키를 가로채지 않고 상태만 읽어서 권한이 필요 없다.
 //! macOS 는 입력 모니터링 · 손쉬운 사용 권한 없이 읽히는 것을 재 보았다 (TNG-5522).
 
-/// AI 비서를 부르는 키(macOS ⌘, 그 밖 Ctrl)가 눌린 모양
+/// AI 비서를 부르는 키(Ctrl)가 눌린 모양
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoldKeys {
     Up,
@@ -35,8 +35,9 @@ mod imp {
     use super::HoldKeys;
 
     const COMBINED_SESSION: i32 = 0;
-    const COMMAND: u64 = 0x0010_0000;
-    const OTHER_MODIFIERS: u64 = 0x0002_0000 | 0x0004_0000 | 0x0008_0000;
+    const CONTROL: u64 = 0x0004_0000;
+    /// Shift · Option · ⌘
+    const OTHER_MODIFIERS: u64 = 0x0002_0000 | 0x0008_0000 | 0x0010_0000;
     /// ⌘ · Shift · Option · Control · Caps Lock · Fn (왼쪽 · 오른쪽)
     const MODIFIER_KEYS: [u16; 10] = [0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F];
 
@@ -61,7 +62,7 @@ mod imp {
                 .any(|k| CGEventSourceKeyState(COMBINED_SESSION, k));
             let button = (0..3).any(|b| CGEventSourceButtonState(COMBINED_SESSION, b));
             HoldKeys::of(
-                flags & COMMAND != 0,
+                flags & CONTROL != 0,
                 flags & OTHER_MODIFIERS != 0 || key || button,
             )
         }

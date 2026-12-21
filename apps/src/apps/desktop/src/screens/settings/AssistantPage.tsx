@@ -31,9 +31,8 @@ export function AssistantPage() {
   const lib = useLatest('assistant.get', {}, { scopes: ['assistant'] }).data
   if (!data) return null
   const a = data.assistant
-  const key = data.platform.startsWith('macos') ? '⌘' : 'Ctrl'
   return (
-    <SettingsPage title={t('settings.menu.assistant')} description={t('assistant.page_description', { key })}>
+    <SettingsPage title={t('settings.menu.assistant')} description={t('assistant.page_description')}>
       <SettingsSection title={t('assistant.persona')}>
         <SettingsRow htmlFor="assistant-name" label={t('assistant.name')} hint={t('assistant.name_hint')}>
           <Saved value={a.name ?? ''} onSave={(v) => set('assistant.name', v)}>
@@ -77,7 +76,7 @@ export function AssistantPage() {
         </SettingsBlock>
       </SettingsSection>
       <SettingsSection title={t('assistant.calling')}>
-        <SettingsRow htmlFor="assistant-call" label={t('assistant.call')} hint={t('assistant.call_hint', { key })}>
+        <SettingsRow htmlFor="assistant-call" label={t('assistant.call')} hint={t('assistant.call_hint')}>
           <Switch id="assistant-call" checked={a.call.enabled} disabled={busy} onCheckedChange={(v) => void set('assistant.call.enabled', v)} />
         </SettingsRow>
         <SettingsRow htmlFor="assistant-desktop" label={t('assistant.desktop')} hint={t('assistant.desktop_hint')}>

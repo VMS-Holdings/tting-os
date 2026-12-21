@@ -391,7 +391,7 @@ pub struct RemoteSettings {
     pub enabled: bool,
 }
 
-/// AI 비서: ⌘ · Ctrl 을 두 번 눌러 부르는 비서.
+/// AI 비서: Ctrl 을 두 번 눌러 부르는 비서.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AssistantSettings {

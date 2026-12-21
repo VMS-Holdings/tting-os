@@ -124,7 +124,7 @@ const Named = ({ rail, name, children }: { rail: boolean; name: string; children
     children
   )
 
-/** AI 비서. 누르면 비서 설정을 연다 (부르기는 ⌘ · Ctrl 두 번) */
+/** AI 비서. 누르면 비서 설정을 연다 (부르기는 Ctrl 두 번) */
 function AssistantItem({ rail }: { rail: boolean }) {
   const t = useT()
   const { data } = useSettings()
