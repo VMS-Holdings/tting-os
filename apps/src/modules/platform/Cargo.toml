@@ -48,3 +48,7 @@ tempfile.workspace = true
 [[test]]
 name = "pty"
 required-features = ["pty"]
+
+[[test]]
+name = "pty_windows"
+required-features = ["pty"]
