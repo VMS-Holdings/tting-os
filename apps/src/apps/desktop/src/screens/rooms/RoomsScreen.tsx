@@ -4,7 +4,8 @@ import { Maximize2, MessagesSquare, Minimize2, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { Run, Session } from '../../api-types'
 import { dayTime, hhmm, localDay, shortDate, useT } from '../../i18n'
-import { type LiveKinds, useLiveKinds, withoutOpen } from '../../parts/live'
+import { type LiveKinds, useLive, withoutOpen } from '../../parts/live'
+import type { Waits } from '../../parts/shown-status'
 import { modelLabel } from '../../parts/models'
 import { setWide, useWide } from '../../parts/preview/wide'
 import { TaskScreen } from '../../parts/screen'
@@ -33,7 +34,7 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
     if (e.kind === 'run') runs.reload()
     if (e.kind === 'chat' && TURN_EVENTS.has(e.data.type)) rooms.reload()
   })
-  const kinds = useLiveKinds(active)
+  const { kinds, waits } = useLive(active)
   const live = React.useMemo(() => withoutOpen(kinds, [route.task]), [kinds, route.task])
   const none = rooms.data && !rooms.data.items.length
   const [opened, setOpened] = React.useState(false)
@@ -55,12 +56,12 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
     >
       <Split orientation="horizontal" className="flex-1" storageKey="rooms-list">
         <SplitPanel id="list" hidden={folded} defaultSize={LIST_WIDTH} minSize={LIST_MIN} maxSize={LIST_MAX} groupResizeBehavior="preserve-pixel-size">
-          <RoomList rooms={rooms.data?.items} runs={runs.data?.items} live={live} active={active} error={rooms.error} reload={rooms.reload} route={route} />
+          <RoomList rooms={rooms.data?.items} runs={runs.data?.items} live={live} waits={waits} active={active} error={rooms.error} reload={rooms.reload} route={route} />
         </SplitPanel>
         <ResizeHandle label={t('chat.resize')} hidden={folded} />
         <SplitPanel id="main" minSize={360}>
           {route.task ? (
-            <TaskBench key={route.task} taskRef={route.task} live={live.get(route.task)} runId={route.run} out={route.out} seq={route.seq} active={active} onPanes={setOpened} />
+            <TaskBench key={route.task} taskRef={route.task} live={live.get(route.task)} waits={waits.has(route.task)} runId={route.run} out={route.out} seq={route.seq} active={active} onPanes={setOpened} />
           ) : none ? (
             <div data-testid="rooms-none" className="h-full">
               <EmptyState
@@ -90,6 +91,7 @@ function RoomList({
   rooms: sessions,
   runs,
   live,
+  waits,
   active,
   error,
   reload,
@@ -98,6 +100,7 @@ function RoomList({
   rooms: Session[] | undefined
   runs: Run[] | undefined
   live: LiveKinds
+  waits: Waits
   active: boolean
   error: string | null
   reload: () => void
@@ -111,7 +114,7 @@ function RoomList({
   const [title, status] = [mine?.title ?? null, mine?.status ?? null]
   const rooms = React.useMemo(() => sessions && roomList(sessions, runs ?? [], ref ? { ref, title, status, at: openedAt } : null), [sessions, runs, ref, title, status, openedAt])
   // 상태 · 날짜 · 주 묶음 (b01 §4-1-1)
-  const groups = React.useMemo<RoomGroup[]>(() => (rooms ? roomGroups(rooms) : []), [rooms])
+  const groups = React.useMemo<RoomGroup[]>(() => (rooms ? roomGroups(rooms, new Date(), waits) : []), [rooms, waits])
   const dayLabel = (d: string) => (d === localDay() ? t('common.today') : d === localDay(-1) ? t('chat.yesterday') : shortDate(d))
   const groupTitle = (g: RoomGroup) =>
     g.kind === 'status' ? statusLabel(g.status) : g.kind === 'day' ? dayLabel(g.day) : g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} – ${shortDate(g.to)}`
@@ -171,7 +174,7 @@ function RoomList({
                   note: modelLabel(s.model),
                   onClick: () => go(routeOf(s)),
                 }
-                return <TaskRow key={s.id} size="sm" item={{ ref: s.task_ref!, title: s.title, status: s.task_status }} live={live.get(s.task_ref!)} {...row} />
+                return <TaskRow key={s.id} size="sm" item={{ ref: s.task_ref!, title: s.title, status: s.task_status }} live={live.get(s.task_ref!)} waits={waits.has(s.task_ref!)} {...row} />
               })}
             </Section>
           ))}

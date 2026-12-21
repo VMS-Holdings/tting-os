@@ -39,6 +39,7 @@
   "tidy_again": "Tidy again",
   "tidy_waiting_hint": "AI is rewriting the title and description. This title is temporary.",
   "tidy_failed_hint": "The title is still what you typed. {reason}",
+  "move_held": "This task stays in “{review}” while it waits for you. After that it goes to “{status}”.",
   "add_here": "Task",
   "add_placeholder": "Write a task and press Enter",
   "created": "Task created: {title}",

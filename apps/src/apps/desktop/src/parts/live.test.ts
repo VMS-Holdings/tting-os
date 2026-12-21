@@ -29,7 +29,7 @@ afterEach(async () => {
   root = host = null
 })
 
-const row = (ref: string, kind: LiveTask['kind']): LiveTask => ({ ref, title: null, project: null, kind, at: '', since: null, model: null, run: null, session: null, approval: null })
+const row = (ref: string, kind: LiveTask['kind']): LiveTask => ({ ref, title: null, project: null, kind, review: false, at: '', since: null, model: null, run: null, session: null, approval: null })
 
 describe('할 일 대화의 안 읽은 답 (#172)', () => {
   it('「답 옴」은 다른 표시와 같은 배지로, 내가 볼 것이라 강조해서 보인다', async () => {

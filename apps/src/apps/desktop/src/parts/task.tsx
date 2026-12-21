@@ -18,6 +18,7 @@ import {
   MenuTrigger,
   Dot,
   cn,
+  toast,
 } from '@tting-task-manager/ui'
 import { MoreHorizontal } from 'lucide-react'
 import * as React from 'react'
@@ -30,6 +31,7 @@ import { pushUndo, pushUndoRef } from '../shell/undo'
 import { isOverdue } from './due'
 import { assigneeOf, findPerson, usePeople } from './people'
 import { DueDialog, dueText, type FieldPatch, FieldMenus } from './task-fields'
+import { planMove, shownStatus } from './shown-status'
 import { belongsIn, refLabel, sourceName } from './task-source'
 
 export const statusLabel = (s: TaskStatus | null | undefined) => t(`common.status_${s ?? 'todo'}`)
@@ -198,10 +200,17 @@ export async function tidyAgain(item: Pick<Item, 'ref'>): Promise<void> {
   await act('app.tidy', { ref: item.ref })
 }
 
-export async function moveTask(item: Item, status: TaskStatus): Promise<void> {
-  if (item.status === status) return
+/** 옮긴 뒤의 말. 기다리는 할 일은 답할 때까지 「검토」에 남으니 까닭과 갈 곳을 말한다 */
+export const movedText = (status: TaskStatus, held: boolean) =>
+  held ? t('tasks.move_held', { review: statusLabel('in_review'), status: statusLabel(status) }) : t('common.moved', { status: statusLabel(status) })
+
+/** `waits`: 승인 · 결과 확인을 기다려 「검토」에 보이는 할 일 */
+export async function moveTask(item: Item, status: TaskStatus, waits = false): Promise<void> {
+  const plan = planMove(item.status, waits, status)
+  if (!plan) return
+  if (!plan.save) return void toast(movedText(status, plan.held), { level: 'info' })
   const r = await act('app.move', { ref: item.ref, status })
-  if (r) pushUndoRef(t('common.moved', { status: statusLabel(status) }), item.ref)
+  if (r) pushUndoRef(movedText(status, plan.held), item.ref)
 }
 
 async function decideTask(item: Item, action: 'tomorrow' | 'today' | 'ignore'): Promise<void> {
@@ -228,7 +237,7 @@ async function deleteTask(item: Item): Promise<void> {
 /** 할 일 동작. 플러그인 보기 칸은 셸 메시지(host · open_task)로 바꿔 끼운다 */
 export interface TaskOps {
   open: (item: Pick<Item, 'ref'>) => void
-  move: (item: Item, status: TaskStatus) => Promise<void>
+  move: (item: Item, status: TaskStatus, waits?: boolean) => Promise<void>
   decide: (item: Item, action: 'tomorrow' | 'today' | 'ignore') => Promise<void>
   update: (item: Item, patch: FieldPatch) => Promise<void>
   tidy: (item: Item) => Promise<void>
@@ -239,7 +248,7 @@ export interface TaskOps {
 export const shellTaskOps: TaskOps = { open: (i) => go(taskRoute(i.ref)), move: moveTask, decide: decideTask, update: updateTask, tidy: tidyAgain }
 
 /** ⋯ 메뉴 */
-export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskOps }) {
+export function TaskMenu({ item, waits = false, ops = shellTaskOps }: { item: Item; waits?: boolean; ops?: TaskOps }) {
   const [confirm, setConfirm] = React.useState(false)
   const [picking, setPicking] = React.useState(false)
   return (
@@ -256,9 +265,9 @@ export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskO
           <MenuSub>
             <MenuSubTrigger>{t('common.move_to')}</MenuSubTrigger>
             <MenuSubContent>
-              <MenuRadioGroup value={item.status ?? ''} onValueChange={(v) => {
+              <MenuRadioGroup value={shownStatus(item.status, waits) ?? ''} onValueChange={(v) => {
                   const to = TASK_STATUSES.find((c) => c === v)
-                  if (to) void ops.move(item, to)
+                  if (to) void ops.move(item, to, waits)
                 }}>
                 {TASK_STATUSES.map((s) => (
                   <MenuRadioItem key={s} value={s}>
@@ -305,6 +314,7 @@ const MergeCheck = ({ merge, item }: { merge: MergeCard; item: Pick<Item, 'ref' 
 export function TaskCard({
   item,
   live,
+  waits,
   merge,
   ops = shellTaskOps,
   onDragStart,
@@ -312,6 +322,7 @@ export function TaskCard({
 }: {
   item: Item
   live?: LiveKind
+  waits?: boolean
   merge?: MergeCard
   ops?: TaskOps
   onDragStart?: () => void
@@ -326,7 +337,7 @@ export function TaskCard({
       title={titleNode(item)}
       selected={merge?.keep}
       meta={<TaskMeta item={item} />}
-      menu={merge ? undefined : <TaskMenu item={item} ops={ops} />}
+      menu={merge ? undefined : <TaskMenu item={item} waits={waits} ops={ops} />}
       leading={merge ? <MergeCheck merge={merge} item={item} /> : undefined}
       onClick={() => (merge ? merge.onToggle() : ops.open(item))}
     >
@@ -342,6 +353,8 @@ export function TaskCard({
 
 type TaskRowProps = Omit<React.ComponentProps<typeof ListRow>, 'size' | 'leading' | 'title' | 'subtitle' | 'meta' | 'actions'> & {
   live?: LiveKind
+  /** 승인 · 결과 확인을 기다린다: 상태를 「검토」로 그린다 */
+  waits?: boolean
   /** 줄 오른쪽 끝에 화면마다 다른 것 (번호 · 시각) */
   trail?: React.ReactNode
   merge?: MergeCard
@@ -354,7 +367,7 @@ type TaskRowProps = Omit<React.ComponentProps<typeof ListRow>, 'size' | 'leading
  */
 export function TaskRow(props: TaskRowProps) {
   const full = props.size === 'sm' ? null : props.item
-  const { item, size, live, trail, merge, note, ops = shellTaskOps, ...p } = props
+  const { item, size, live, waits = false, trail, merge, note, ops = shellTaskOps, ...p } = props
   const brief = live || note || refLabel(item.ref)
   return (
     <ListRow
@@ -362,7 +375,7 @@ export function TaskRow(props: TaskRowProps) {
       leading={
         <span className="flex items-center gap-2.5">
           {merge ? <MergeCheck merge={merge} item={item} /> : null}
-          <StatusIcon status={item.status} />
+          <StatusIcon status={shownStatus(item.status, waits)} />
         </span>
       }
       selected={merge?.keep}
@@ -391,7 +404,7 @@ export function TaskRow(props: TaskRowProps) {
           trail
         )
       }
-      actions={full && !merge ? <TaskMenu item={full} ops={ops} /> : undefined}
+      actions={full && !merge ? <TaskMenu item={full} waits={waits} ops={ops} /> : undefined}
       onClick={() => (merge ? merge.onToggle() : ops.open(item))}
       {...p}
     />

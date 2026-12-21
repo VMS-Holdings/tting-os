@@ -1,6 +1,7 @@
 // Explorer 폴더 화면의 순수 계산: 할 일(앱 items)과 폴더 표(window_*)로 자리 · 묶음 · 보관함 · 아이콘 칸을 정한다.
 import type { FolderKind, FolderRow, FolderTree, Item, TaskStatus } from '../../api-types'
 import { TASK_STATUSES } from '../../api-types'
+import { NO_WAITS, shownOf, type Waits } from '../../parts/shown-status'
 
 /** 묶음 폴더 「진행 중」에 모으는 상태 */
 export const GROUPED: readonly TaskStatus[] = ['in_progress', 'in_review']
@@ -24,7 +25,6 @@ export type Entry =
 
 const statusOf = (t: Item): TaskStatus => t.status ?? 'todo'
 export const isOpen = (t: Item) => !CLOSED.includes(statusOf(t))
-export const isGrouped = (t: Item) => GROUPED.includes(statusOf(t))
 export const GROUP_KEY = 'group:active'
 
 /** 아이콘 자리를 저장하는 칸 이름 */
@@ -39,10 +39,20 @@ export class Model {
   constructor(
     readonly tree: FolderTree,
     readonly tasks: Item[],
+    /** 승인 · 결과 확인을 기다려 「검토」에 보이는 할 일 */
+    readonly waits: Waits = NO_WAITS,
   ) {
     this.byId = new Map(tree.folders.map((f) => [f.id, f]))
     this.link = new Map(tree.links.map((l) => [l.task_id, l.folder_id]))
     this.projectFolder = new Map(tree.folders.filter((f) => f.kind === 'project' && !f.archived_at && f.project).map((f) => [f.project as string, f.id]))
+  }
+
+  shown(t: Item): TaskStatus {
+    return shownOf(t, this.waits) ?? 'todo'
+  }
+
+  isGrouped(t: Item): boolean {
+    return GROUPED.includes(this.shown(t))
   }
 
   /** 보관한 폴더 아래의 폴더는 함께 숨는다 */
@@ -102,7 +112,7 @@ export class Model {
 
   counts(id: string): Record<TaskStatus, number> {
     const c = Object.fromEntries(TASK_STATUSES.map((s) => [s, 0])) as Record<TaskStatus, number>
-    for (const t of this.tasksUnder(id)) c[statusOf(t)]++
+    for (const t of this.tasksUnder(id)) c[this.shown(t)]++
     return c
   }
 
@@ -143,13 +153,13 @@ export class Model {
       return [...a.folders.map((f) => folderEntry(f)), ...a.tasks.map(taskEntry)]
     }
     const open = this.openTasks(l.folder)
-    const grouped = open.filter(isGrouped)
+    const grouped = open.filter((t) => this.isGrouped(t))
     if (l.view === 'active') return grouped.map(taskEntry)
     return [
       ...this.folders(l.folder).map(folderEntry),
       ...(l.folder === null ? [{ key: ARCHIVE_KEY, type: 'archive' as const }] : []),
       ...(grouped.length ? [{ key: GROUP_KEY, type: 'group' as const, tasks: grouped }] : []),
-      ...open.filter((t) => !isGrouped(t)).map(taskEntry),
+      ...open.filter((t) => !this.isGrouped(t)).map(taskEntry),
     ]
   }
 }

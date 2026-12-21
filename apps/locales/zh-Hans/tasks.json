@@ -39,6 +39,7 @@
   "tidy_again": "重新整理",
   "tidy_waiting_hint": "AI 正在重写标题和说明。当前标题是临时的。",
   "tidy_failed_hint": "标题仍是你输入的内容。{reason}",
+  "move_held": "等待你确认期间，任务会留在“{review}”。确认后会移到“{status}”。",
   "add_here": "任务",
   "add_placeholder": "写下任务后按 Enter",
   "created": "已创建任务：{title}",

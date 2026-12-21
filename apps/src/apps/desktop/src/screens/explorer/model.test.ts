@@ -53,6 +53,16 @@ describe('Explorer 폴더 화면의 자리', () => {
     expect(m.newTaskAt({ folder: null, view: 'folder' }, 'acme/api')).toEqual({ project: 'acme/api', folder: null, here: false })
   })
 
+  it('승인 · 결과 확인을 기다리는 할 일은 묶음과 검토 수에 들고, 끝난 할 일은 보관함에 그대로다', () => {
+    const w = new Model(tree, tasks, new Set(['#a', '#d', '#e', '#g']))
+    const at = (folder: string | null) => w.entries({ folder, view: 'folder' }).map((e) => e.key)
+    expect(at(null)).toEqual(['folder:web', 'folder:notes', ARCHIVE_KEY, GROUP_KEY])
+    expect(at('login')).toEqual([GROUP_KEY])
+    expect(w.counts('web')).toMatchObject({ todo: 1, backlog: 0, in_progress: 1, in_review: 3, done: 1 })
+    expect(w.archive().tasks.map((x) => x.id)).toEqual(['g', 'h'])
+    expect(tasks[0]!.status, '저장된 상태는 바꾸지 않는다').toBe('todo')
+  })
+
   it('project 폴더 안: 하위 폴더, 진행 중 · 검토 중 묶음, 그 밖의 할 일은 파일', () => {
     expect(keys('web')).toEqual(['folder:login', GROUP_KEY, 'task:d', 'task:gone'])
     expect(keys('web', 'active')).toEqual(['task:b', 'task:c'])

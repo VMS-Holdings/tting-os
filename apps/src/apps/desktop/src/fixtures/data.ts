@@ -17,6 +17,8 @@ export const FIGMA = SEED === 'figma'
 export const TOPICS_SEED = SEED === 'topics'
 /** `?seed=linked`: 일반 대화에서 할 일이 생겨 그 할 일에 붙은 대화가 있는 상태 */
 export const LINKED = SEED === 'linked'
+/** `?seed=waiting`: 예정 · 진행 중 · 끝난 할 일이 저마다 승인 · 결과 확인 · 질문을 기다리는 상태 */
+export const WAITS = SEED === 'waiting'
 
 export const NOW = Date.now()
 export const iso = (minAgo: number) => new Date(NOW - minAgo * 60000).toISOString()
@@ -194,6 +196,16 @@ export const SESSIONS: Session[] = [
   session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
   session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),
   ...(LINKED ? [{ ...session('S3007', 'app', 'T1003', 'Fill in the loan plan PDF', 'claude-opus-5-5', 3, 20), from_free: true }] : []),
+  ...(WAITS
+    ? [
+        session('S3301', 'app', 'T1003', 'Which scopes can go?', 'claude-opus-5-5', 2, 6),
+        session('S3302', 'run', 'T1014', 'Run — rotation notice', 'claude-opus-5-5', 3, 15),
+        session('S3303', 'run', 'T1005', 'Run — onboarding checklist', 'claude-opus-5-5', 3, 18),
+        session('S3304', 'run', 'T1015', 'Run A — reproduce the miscount', 'claude-opus-5-5', 3, 22),
+        session('S3305', 'run', 'T1015', 'Run B — segment size query', 'claude-sonnet-5-5', 3, 26),
+        session('S3306', 'app', 'T1012', 'Is the impressions.day index in?', 'claude-sonnet-5-5', 2, 28),
+      ]
+    : []),
   // seed=many: 대화 탭 묶음(상태 · 날짜 · 주)을 보는 방
   ...(MANY
     ? [
@@ -282,6 +294,15 @@ export const RUNS: Run[] = [
     updated_at: iso(50),
     finished_at: iso(50),
   }),
+  ...(WAITS
+    ? [
+        run('R4301', 'T1014', 'S3302', 'waiting', { kind: 'reply', waiting_for: 'draft', draft_title: 'Rotation notice', draft_body: 'Keys rotate on the first Monday of each month.', updated_at: iso(15) }),
+        run('R4302', 'T1005', 'S3303', 'waiting', { waiting_for: 'answer', questions: [{ question: 'Is the checklist for self-serve advertisers too?', why: 'The two groups need different steps.', assumed: 'Managed accounts only' }], updated_at: iso(18) }),
+        // 한 할 일에 질문을 기다리는 Run 과 결과 확인을 기다리는 Run 이 함께 있다
+        run('R4303', 'T1015', 'S3304', 'waiting', { waiting_for: 'answer', questions: [{ question: 'Which day should I compare?', why: 'The count differs by time zone.', assumed: 'UTC' }], updated_at: iso(22) }),
+        run('R4304', 'T1015', 'S3305', 'done', { pending_result: true, summary: 'The query counts the last day twice.', updated_at: iso(26), finished_at: iso(26) }),
+      ]
+    : []),
 ]
 
 if (EMPTY) for (const list of [TASKS, WAITING, MEMOS, SESSIONS, RUNS] as unknown[][]) list.length = 0
