@@ -74,10 +74,9 @@ test('the task description writes markdown too: Enter breaks the line and ⌘Ent
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Meta+Enter')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await room(page).getByRole('button', { name: 'Details' }).click()
-  const details = page.getByRole('dialog')
-  await expect(details.locator('h1', { hasText: 'Goal' })).toBeVisible()
-  await expect(details.getByText('Count the boundary hour once.')).toBeVisible()
+  const saved = room(page).getByTestId('task-desc')
+  await expect(saved.locator('h1', { hasText: 'Goal' })).toBeVisible()
+  await expect(saved.getByText('Count the boundary hour once.')).toBeVisible()
 })
 
 test('a run spec is written in markdown and ⌘Enter starts the run', async ({ page }) => {

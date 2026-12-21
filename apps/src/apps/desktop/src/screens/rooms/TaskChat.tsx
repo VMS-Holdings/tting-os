@@ -1,21 +1,26 @@
-// 할 일의 머리와 할 일 대화(칸 아래 입력). 대화 탭의 작업대 왼쪽과 작업 현황의 오른쪽이 같이 쓴다
-import { PaneHead, ResizeHandle, Split, SplitPanel } from '@tting-task-manager/ui'
+// 할 일의 머리와 할 일 대화(칸 아래 입력). 대화는 할 일마다 숨길 수 있다. 대화 탭의 작업대 왼쪽과 작업 현황의 오른쪽이 같이 쓴다
+import { Button, IconButton, PaneHead, ResizeHandle, Split, SplitPanel, type SplitPanelHandle } from '@tting-task-manager/ui'
+import { PanelBottomClose, PanelBottomOpen } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Preview, Run } from '../../api-types'
 import { useT } from '../../i18n'
 import { changesLive } from '../../parts/live'
 import { OutputCard } from '../../parts/preview/cards'
 import { kindIcon } from '../../parts/preview/OutputView'
+import { useStored } from '../../parts/stored'
+import { LiveBadge } from '../../parts/task'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { ChatPane } from './ChatPane'
 import { RoomComposer } from './RoomComposer'
 import { RoomHeadActions } from './RoomHead'
 import { TaskHead } from './TaskHead'
 import { useSeen } from './seen'
+import { chatNews, hideChat, useChatHidden } from './task-chat-hidden'
+import { CHAT_MIN, HEAD_MIN, headHeight } from './task-head-size'
 import { useSession } from './useSession'
 
-const HEAD_HEIGHT = 184
-const HEAD_MIN = 112
+/** 할 일을 읽기 전의 높이 (px) */
+const HEAD_FIRST = 184
 
 /** 할 일 방의 자료: 할 일 · Run · 결과물. Run 이 바뀌면 함께 다시 읽는다 */
 export function useTaskRoom(taskRef: string, active: boolean) {
@@ -63,7 +68,48 @@ export function TaskChat({
   const view = useSession(room?.id, active)
   /** 대화가 아직 없을 때 첫 메시지를 받을 모델 */
   const [picked, setPicked] = React.useState<string | null>(null)
-  useSeen(room?.id, seen)
+  // 메시지를 가리키는 주소로 왔으면 숨긴 대화도 보인다. 그 주소에서 다시 숨길 수 있다
+  const hidden = useChatHidden(taskRef)
+  const [passed, setPassed] = React.useState<number>()
+  const sought = seq !== undefined && seq !== passed
+  const shown = !hidden || sought
+  React.useEffect(() => {
+    if (sought) hideChat(taskRef, false)
+  }, [sought, taskRef])
+  const hide = (on: boolean) => {
+    setPassed(seq)
+    hideChat(taskRef, on)
+  }
+  useSeen(room?.id, seen && shown)
+  const news = chatNews({ approvals: view.approvals.length, busy: view.busy || view.running, unread: !!view.session?.unread })
+
+  // 할 일 칸의 높이: 글에 맞추다가, 경계를 끌면 그 크기를 지킨다
+  const box = React.useRef<HTMLDivElement>(null)
+  const head = React.useRef<SplitPanelHandle>(null)
+  const content = React.useRef(HEAD_FIRST)
+  const [chosen, setChosen] = useStored<number | null>('task-head-height', null)
+  const [first] = React.useState(chosen ?? HEAD_FIRST)
+  const fit = () => {
+    const all = box.current?.clientHeight
+    if (shown && all) head.current?.resize(headHeight({ content: content.current, room: all, chosen }))
+  }
+  const fitNow = React.useRef(fit)
+  fitNow.current = fit
+  // 크기를 재는 중에 크기를 바꾸면 브라우저가 관찰을 끊는다: 다음 프레임에 한다
+  const frame = React.useRef(0)
+  const fitSoon = () => {
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => fitNow.current())
+  }
+  React.useLayoutEffect(() => {
+    const ro = new ResizeObserver(fitSoon)
+    ro.observe(box.current!)
+    return () => {
+      ro.disconnect()
+      cancelAnimationFrame(frame.current)
+    }
+  }, [])
+  React.useLayoutEffect(() => fitNow.current(), [chosen, shown])
 
   const send = async (text: string, files: string[]) => {
     // 방 목록이 오기 전에 보내면 먼저 물어본다: 같은 할 일에 대화가 둘 생기지 않는다
@@ -79,51 +125,97 @@ export function TaskChat({
     return act('chat.send', { session: id, text, ...(files.length ? { files } : {}) })
   }
   return (
-    <Split orientation="vertical" className="h-full" storageKey="taskbench-left">
-      <SplitPanel id="head" defaultSize={HEAD_HEIGHT} minSize={HEAD_MIN} groupResizeBehavior="preserve-pixel-size">
-        <TaskHead detail={detail.data} live={live} error={detail.error} reload={detail.reload} compact={compact} outputs={outputs.length ? { n: outputs.length, open: () => onOutput(outputs[0]!.id) } : undefined} />
-      </SplitPanel>
-      <ResizeHandle label={t('chat.resize')} />
-      <SplitPanel id="chat" minSize={200}>
-        <div className="flex h-full min-h-0 flex-col">
-          <PaneHead
-            title={t('chat.task_chat')}
-            actions={
-              <>
-                {room ? <RoomHeadActions session={room} /> : null}
-                {tools}
-              </>
-            }
+    // 경계를 두 번 누르면 부품이 처음 크기로 돌리고 이벤트를 막는다: 다시 글에 맞춘다
+    <div ref={box} className="flex h-full min-h-0 flex-col" onDoubleClick={(e) => e.defaultPrevented && setChosen(null)}>
+      <Split
+        orientation="vertical"
+        className="flex-1"
+        onLayoutChanged={(_, { isUserInteraction }) => {
+          if (isUserInteraction && head.current) setChosen(Math.round(head.current.getSize().inPixels))
+        }}
+      >
+        <SplitPanel id="head" panelRef={head} defaultSize={first} minSize={HEAD_MIN} groupResizeBehavior="preserve-pixel-size">
+          <TaskHead
+            detail={detail.data}
+            live={live}
+            error={detail.error}
+            reload={detail.reload}
+            compact={compact}
+            outputs={outputs.length ? { n: outputs.length, open: () => onOutput(outputs[0]!.id) } : undefined}
+            fill={!shown}
+            onItem={(item) => {
+              detail.set((d) => (d?.item.ref === item.ref ? { ...d, item } : d))
+              detail.reload()
+            }}
+            onContent={(px) => {
+              content.current = px
+              fitSoon()
+            }}
           />
-          <div className="min-h-0 flex-1">
-            <ChatPane
-              session={room?.id ?? null}
+        </SplitPanel>
+        <ResizeHandle label={t('chat.resize')} hidden={!shown} />
+        <SplitPanel id="chat" hidden={!shown} minSize={CHAT_MIN}>
+          <div className="flex h-full min-h-0 flex-col">
+            <PaneHead
+              title={t('chat.task_chat')}
+              actions={
+                <>
+                  {room ? <RoomHeadActions session={room} /> : null}
+                  {shown ? tools : null}
+                  <IconButton size="sm" label={t('chat.chat_hide')} onClick={() => hide(true)} data-testid="chat-hide">
+                    <PanelBottomClose />
+                  </IconButton>
+                </>
+              }
+            />
+            <div className="min-h-0 flex-1">
+              <ChatPane
+                session={room?.id ?? null}
+                view={view}
+                emptyTitle={t('chat.task_chat_empty')}
+                highlightSeq={seq}
+                docked
+                outputs={room ? outputs.filter((p) => p.session_id === room.id) : []}
+                renderOutput={(p) => <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => onOutput(p.id)} />}
+              />
+            </div>
+            <RoomComposer
+              data-testid="task-composer"
+              draft={`task:${taskRef}`}
               view={view}
-              emptyTitle={t('chat.task_chat_empty')}
-              highlightSeq={seq}
-              docked
-              outputs={room ? outputs.filter((p) => p.session_id === room.id) : []}
-              renderOutput={(p) => <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => onOutput(p.id)} />}
+              active={active}
+              placeholder={t('chat.task_chat_placeholder')}
+              send={send}
+              comments={{ task: taskRef, to: 'chat' }}
+              stop={room ? () => void act('chat.stop', { session: room.id }) : undefined}
+              model={
+                room
+                  ? { value: room.model, area: 'task_chat', turns: room.turns, onChange: (m) => void act('chat.set_model', { session: room.id, model: m }).then((r) => r && rooms.reload()) }
+                  : { value: picked, area: 'task_chat', onChange: setPicked }
+              }
             />
           </div>
-          <RoomComposer
-            data-testid="task-composer"
-            draft={`task:${taskRef}`}
-            view={view}
-            active={active}
-            placeholder={t('chat.task_chat_placeholder')}
-            send={send}
-            comments={{ task: taskRef, to: 'chat' }}
-            stop={room ? () => void act('chat.stop', { session: room.id }) : undefined}
-            model={
-              room
-                ? { value: room.model, area: 'task_chat', turns: room.turns, onChange: (m) => void act('chat.set_model', { session: room.id, model: m }).then((r) => r && rooms.reload()) }
-                : { value: picked, area: 'task_chat', onChange: setPicked }
-            }
-          />
-        </div>
-      </SplitPanel>
-    </Split>
+        </SplitPanel>
+      </Split>
+      {shown ? null : (
+        <PaneHead
+          data-testid="chat-bar"
+          className="@container border-t border-b-0"
+          title={t('chat.task_chat')}
+          leading={<LiveBadge kind={news} className="order-last" />}
+          actions={
+            <>
+              {tools}
+              <Button size="sm" onClick={() => hide(false)} title={t('chat.chat_show')} data-testid="chat-show">
+                <PanelBottomOpen />
+                {/* 좁은 칸에서는 표시가 먼저다 */}
+                <span className={news ? '@max-md:sr-only' : undefined}>{t('chat.chat_show')}</span>
+              </Button>
+            </>
+          }
+        />
+      )}
+    </div>
   )
 }
 

@@ -79,7 +79,6 @@ test('a note page: selected lines can go into one task, and a page with no check
   await dialog.getByTestId('note-to-task-make').click()
   await note(page).getByTestId('note-made-tasks').click()
   await note(page).getByRole('button', { name: /^Todo Annual plan with two months free/ }).click()
-  await page.getByRole('button', { name: 'Details' }).click()
   await expect(page.getByRole('tabpanel')).toContainText('Team seats from 3')
 
   await page.goto(`${APP}/#/note?key=reading-list`)

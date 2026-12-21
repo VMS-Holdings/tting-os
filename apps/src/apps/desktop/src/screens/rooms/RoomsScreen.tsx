@@ -15,6 +15,7 @@ import { useRoomChoices } from '../../shell/float'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
 import { TURN_EVENTS } from './ChatBox'
 import { type Room, type RoomGroup, roomGroups, roomList } from './room-list'
+import { useChatHidden } from './task-chat-hidden'
 import { TaskBench } from './TaskBench'
 
 /** 「보낼 곳」 메뉴에 보일 방의 수 */
@@ -34,7 +35,9 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
     if (e.kind === 'chat' && TURN_EVENTS.has(e.data.type)) rooms.reload()
   })
   const kinds = useLiveKinds(active)
-  const live = React.useMemo(() => withoutOpen(kinds, [route.task]), [kinds, route.task])
+  // 대화를 숨긴 방의 답은 보고 있는 것이 아니다
+  const open = useChatHidden(route.task) ? undefined : route.task
+  const live = React.useMemo(() => withoutOpen(kinds, [open]), [kinds, open])
   const none = rooms.data && !rooms.data.items.length
   const [opened, setOpened] = React.useState(false)
 

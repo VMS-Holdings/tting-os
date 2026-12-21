@@ -395,19 +395,24 @@ async fn opening_a_room_tells_screens_only_when_an_answer_was_unseen() {
     let rpc = tting_task_manager_chat::rpc(t.ctx.clone());
     let mut rx = t.ctx.events.subscribe();
     let seen = serde_json::json!({ "session": id });
+    // 할 일 대화를 숨긴 화면은 `chat.room` 의 `unread` 로 새 답을 안다
+    let unread = async || rpc.call("chat.room", seen.clone()).await.unwrap()["unread"].clone();
 
+    assert_eq!(unread().await, false);
     rpc.call("chat.seen", seen.clone()).await.unwrap();
     assert!(rx.try_recv().is_err(), "읽을 답이 없었다");
 
     // 시각은 밀리초: 답이 끝난 때가 방을 연 때보다 뒤가 되게 한다
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     mark_answered(&db, &id, false).await.unwrap();
+    assert_eq!(unread().await, true);
     rpc.call("chat.seen", seen.clone()).await.unwrap();
+    assert_eq!(unread().await, false);
     let ev = rx.try_recv().expect("changed");
     assert_eq!(ev.kind, "changed");
     assert_eq!(ev.data["scope"], "chat");
 
-    rpc.call("chat.seen", seen).await.unwrap();
+    rpc.call("chat.seen", seen.clone()).await.unwrap();
     assert!(rx.try_recv().is_err(), "이미 읽었다");
 }
 

@@ -12,10 +12,12 @@ import StarterKit from '@tiptap/starter-kit'
 import { Image as ImageIcon } from 'lucide-react'
 import { Marked, type marked } from 'marked'
 import * as React from 'react'
+import { type Caret, caretPos } from '../lib/caret'
 import { cn } from '../lib/cn'
 
 export interface RichInputHandle {
-  focus: () => void
+  /** 커서를 그 글자에 둔다. 없으면 맨 끝 */
+  focus: (at?: Caret | null) => void
   blur: () => void
   /** 커서 자리에 (초점이 없으면 맨 끝에) 마크다운을 넣는다 */
   insert: (markdown: string) => void
@@ -112,7 +114,8 @@ const ComposerKeys = Extension.create<{ handlers: () => Handlers }>({
       new Plugin({
         props: {
           handleKeyDown: (_view, event) => {
-            if (event.key !== 'Escape' || !h().onEscape?.()) return false
+            // 한글을 조합하는 중의 Esc 는 입력기의 것이다
+            if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || !h().onEscape?.()) return false
             // 입력이 Esc 를 썼으면 (불러낸 입력 닫기) 화면의 Esc 는 하지 않는다
             event.stopPropagation()
             return true
@@ -212,6 +215,8 @@ export function RichInput({
   look.current = className
   /** 마지막으로 내보낸 값. 밖에서 다른 값이 오면 (보낸 뒤 비우기 · 쓰던 글 되살리기) 내용을 바꾼다 */
   const last = React.useRef(value)
+  /** 밖에서 온 글과 편집기가 그것을 다듬은 글 (목록 뒤의 빈 줄 · `* ` → `- `). 다듬기만 한 것은 바뀐 것이 아니다 */
+  const given = React.useRef<{ value: string; tidy: string }>(undefined)
 
   const editor = useEditor({
     content: value,
@@ -233,17 +238,21 @@ export function RichInput({
       }),
     },
     onUpdate: ({ editor: e }) => {
-      const md = markdownOf(e.getMarkdown())
+      const now = markdownOf(e.getMarkdown())
+      const md = now === given.current?.tidy ? given.current.value : now
       if (md === last.current) return
       last.current = md
       change.current(md)
     },
   })
 
+  given.current ??= { value, tidy: markdownOf(editor.getMarkdown()) }
+
   React.useEffect(() => {
     if (value === last.current) return
     last.current = value
     editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false })
+    given.current = { value, tidy: markdownOf(editor.getMarkdown()) }
   }, [editor, value])
 
   React.useEffect(() => editor.setEditable(!disabled, false), [editor, disabled])
@@ -254,7 +263,12 @@ export function RichInput({
   React.useImperativeHandle(
     ref,
     () => ({
-      focus: () => void editor.commands.focus(editor.isFocused ? null : 'end'),
+      focus: (at) => {
+        const end = editor.isFocused ? null : 'end'
+        // 초점을 받으면 편집기가 문서를 고칠 수 있다(목록 뒤의 빈 줄). WebKit 은 명령 도중에 초점을 받아 그 명령이 깨지므로 먼저 준다
+        editor.view.dom.focus({ preventScroll: true })
+        editor.commands.focus(at ? caretPos(editor.state.doc, at) : end)
+      },
       blur: () => void editor.commands.blur(),
       insert: (md) => {
         const { doc, selection } = editor.state
@@ -277,32 +291,38 @@ export function RichInput({
   )
 }
 
-/** 폼 안의 마크다운 글 칸 (`Textarea` 자리). Enter 는 줄바꿈, ⌘Enter 는 `onSubmit` */
+/** 마크다운 글 칸 (`Textarea` 자리). Enter 는 줄바꿈, ⌘Enter 는 `onSubmit`, Esc 는 `onEscape` */
 export function MarkdownArea({
   value,
   onChange,
   onSubmit,
+  onEscape,
   label,
   placeholder,
   disabled,
   className,
   id,
+  ref,
 }: {
   value: string
   onChange: (markdown: string) => void
   onSubmit?: () => void
+  onEscape?: () => void
   label: string
   placeholder?: string
   disabled?: boolean
   className?: string
   id?: string
+  ref?: React.Ref<RichInputHandle>
 }) {
   return (
     <RichInput
+      ref={ref}
       id={id}
       value={value}
       onChange={onChange}
       onEnter={onSubmit ? () => onSubmit() : undefined}
+      onEscape={onEscape ? () => (onEscape(), true) : undefined}
       enterBreaks
       label={label}
       placeholder={placeholder}
