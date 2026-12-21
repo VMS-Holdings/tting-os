@@ -54,11 +54,9 @@ export function StateBadge({ state }: { state: LiveItem['state'] }) {
   )
 }
 
-/** 내 차례 가운데 이번에 닫은 것은 뺀다 (오늘 화면과 같은 수) */
 export function useOpenWork(items: LiveItem[] | undefined): LiveItem[] {
   const closed = useClosedTurns()
   return React.useMemo(() => (items ?? []).filter((i) => !i.turn || openTurns([i.turn], closed).length), [items, closed])
 }
 
-/** 진행 중인 작업이 바뀌는 `changed` 범위 */
 export const WORK_SCOPES = [...TURN_SCOPES, 'jobs', 'market', 'chat', 'chat_files', 'knowledge']

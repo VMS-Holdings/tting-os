@@ -21,7 +21,6 @@ test('two Runs of one task sit side by side, each with its own input', async ({ 
 test('a task room takes as many panes as I open', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
   await expect(pane(page, 'run:R4003')).toBeVisible()
-  // 결과물은 누를 때마다 아직 안 연 것이 하나씩 열린다
   for (let n = 2; n <= 6; n++) {
     await page.locator('[data-pane="run:R4003"]').getByTestId('pane-split').click()
     await page.getByRole('menuitem').first().click()

@@ -285,7 +285,6 @@ async fn cut_off_answers_delegated_work_and_made_files() {
             .all(|c| c["topic_id"] == topic["id"] && c["role"] == "조사")
     );
     let child = children[0]["id"].as_str().unwrap().to_owned();
-    // 맡은 대화가 다시 맡긴다: 그 답까지 받아 이어서 끝낸 뒤에 위로 전한다
     let as_child = || ToolCtx {
         session_id: Some(child.clone()),
         ..Default::default()
@@ -439,7 +438,6 @@ async fn cut_off_answers_delegated_work_and_made_files() {
         .unwrap();
     assert_eq!(one["text"], "# 시장\n");
 
-    // 명령이 만든 파일: 도구 입력에 없어도 명령과 출력에 이름이 나온 것은 남는다
     let (chart, table) = (tmp.path().join("chart.png"), tmp.path().join("표 정리.csv"));
     let ran = script(
         tmp.path(),
@@ -479,7 +477,6 @@ async fn cut_off_answers_delegated_work_and_made_files() {
     .await;
     idle(&ctx, &db, &b.id).await;
 
-    // 대화를 지우면 여러 단계 아래에 맡긴 일도 함께 지운다
     rpc.call("chat.delete", json!({"session": parent.id}))
         .await
         .unwrap();

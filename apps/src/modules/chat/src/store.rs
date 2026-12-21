@@ -836,8 +836,7 @@ pub async fn set_done(db: &Store, id: &str, done: bool) -> AppResult<()> {
 }
 
 /// `?1` 과 그 아래 맡긴 일 모두 (여러 단계). 맡긴 일이 할 일이 됐으면 그 할 일의 것이라 뺀다.
-pub(crate) const TREE: &str =
-    "WITH RECURSIVE tree (id) AS (SELECT ?1 UNION SELECT s.id FROM chat_sessions s JOIN tree t ON s.parent_session_id = t.id WHERE s.task_id IS NULL)";
+pub(crate) const TREE: &str = "WITH RECURSIVE tree (id) AS (SELECT ?1 UNION SELECT s.id FROM chat_sessions s JOIN tree t ON s.parent_session_id = t.id WHERE s.task_id IS NULL)";
 
 pub(crate) async fn with_children(db: &Store, id: &str) -> AppResult<Vec<String>> {
     let id = id.to_owned();
@@ -858,7 +857,9 @@ pub async fn soft_delete(db: &Store, id: &str) -> AppResult<()> {
     db.write(move |tx| {
         exec(
             tx,
-            &format!("{TREE} UPDATE chat_sessions SET deleted_at = ?2 WHERE id IN (SELECT id FROM tree)"),
+            &format!(
+                "{TREE} UPDATE chat_sessions SET deleted_at = ?2 WHERE id IN (SELECT id FROM tree)"
+            ),
             (id, Ms::now()),
         )?;
         Ok(())

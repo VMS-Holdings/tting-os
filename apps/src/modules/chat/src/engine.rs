@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -50,7 +50,6 @@ const DRAFT_EVERY: Duration = Duration::from_secs(1);
 const MAX_RESUMES: i64 = 3;
 /// 이어 갈 때 건네는 쓰던 글의 끝부분
 const CUT_TEXT_CHARS: usize = 12_000;
-/// 뒤에서 도는 명령의 파일을 기다리는 시간
 const LEFT_FOR: Duration = Duration::from_secs(60 * 60);
 
 /// 세션을 띄울 때 더하는 것 (Run 세션은 runs 크레이트가 채운다).
@@ -112,9 +111,9 @@ struct RunState {
     acp_images: bool,
     background: usize,
     names: HashMap<String, String>,
-    /// 도는 명령과, 앞 명령이 끝난 폴더
     commands: HashMap<String, Ran>,
     command_dir: Option<PathBuf>,
+    command_ended: Option<SystemTime>,
     /// 뒤에서 도는 명령: 파일은 나중 턴이 끝날 때 다시 찾는다
     left: Vec<(String, Ran)>,
     /// `authorize` 성공 → 턴 끝에 새 `--mcp-config` 로 다시 띄운다.
@@ -151,6 +150,10 @@ impl Running {
     }
     fn touch(&self) {
         self.st.lock().expect("st lock").last = Some(Instant::now());
+    }
+    fn ran_since(&self, at: SystemTime) -> bool {
+        let st = self.st.lock().expect("st lock");
+        !st.commands.is_empty() || st.command_ended.is_some_and(|t| t >= at)
     }
     fn idle_for(&self) -> Duration {
         self.st
@@ -753,16 +756,14 @@ impl ChatEngine {
         let child = cmd
             .spawn()
             .map_err(|e| AppError::unavailable(format!("{engine:?} CLI failed to start: {e}")))?;
-        let r = self
-            .clone()
-            .start_process(
-                child,
-                &s,
-                engine,
-                model.clone(),
-                policy,
-                (PathBuf::from(&cwd), tmp),
-            );
+        let r = self.clone().start_process(
+            child,
+            &s,
+            engine,
+            model.clone(),
+            policy,
+            (PathBuf::from(&cwd), tmp),
+        );
         self.running
             .lock()
             .expect("running lock")
@@ -1164,13 +1165,17 @@ impl ChatEngine {
         if !is_error {
             made_files::record(&self.ctx, &r.session_id, &id, &name, created).await?;
         }
-        let ran = r.st.lock().expect("st lock").commands.remove(&id);
+        let ran = {
+            let mut st = r.st.lock().expect("st lock");
+            let ran = st.commands.remove(&id);
+            if ran.is_some() {
+                st.command_ended = Some(SystemTime::now());
+            }
+            ran
+        };
         match ran {
             Some(ran) if ran.background => {
-                r.st.lock()
-                    .expect("st lock")
-                    .left
-                    .push((id.clone(), ran));
+                r.st.lock().expect("st lock").left.push((id.clone(), ran));
             }
             Some(ran) => {
                 let scan = !self.shares_folder(r, &ran);
@@ -1481,21 +1486,19 @@ impl ChatEngine {
         Ok(())
     }
 
-    /// 같은 폴더에서 지금 일하는 다른 대화가 있는가.
+    /// 그 사이 같은 폴더에서 다른 대화도 명령을 돌렸으면 누가 만든 파일인지 알 수 없다.
     fn shares_folder(&self, r: &Arc<Running>, ran: &Ran) -> bool {
         let all = self.running.lock().expect("running lock");
-        all.values()
-            .any(|o| o.kind == "app" && !Arc::ptr_eq(o, r) && o.busy() && ran.shares(&o.cwd))
+        all.values().any(|o| {
+            o.kind == "app" && !Arc::ptr_eq(o, r) && ran.shares(&o.cwd) && o.ran_since(ran.since())
+        })
     }
 
-    /// 명령이 만든 파일을 뒤에서 찾는다.
     fn find_files(&self, r: &Arc<Running>, tool_id: &str, ran: Ran, output: &str, scan: bool) {
         let (ctx, session, id) = (self.ctx.clone(), r.session_id.clone(), tool_id.to_owned());
         let output = output.to_owned();
         tokio::spawn(async move {
-            if let Err(e) =
-                made_files::record_ran(&ctx, &session, &id, ran, output, scan).await
-            {
+            if let Err(e) = made_files::record_ran(&ctx, &session, &id, ran, output, scan).await {
                 tracing::warn!(session = %session, error = %e, "files of a command not recorded");
             }
         });

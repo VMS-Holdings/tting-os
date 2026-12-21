@@ -1,4 +1,3 @@
-// 「내 차례」: 내가 답해야 하는 것을 한 목록으로
 import { Button, Card, Dot, EmptyState, ListRow, Section, SkeletonList } from '@tting-task-manager/ui'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import * as React from 'react'

@@ -303,7 +303,7 @@ pub(crate) async fn record(
     Ok(())
 }
 
-/// 끝난 명령이 만들거나 고친 파일을 찾아 넣는다. 다른 도구로 이미 넣은 파일은 그대로 둔다.
+/// 끝난 명령이 만들거나 고친 파일을 찾아 넣는다. 이미 넣은 파일과, 그 사이 다른 대화가 쓴 파일은 뺀다.
 pub(crate) async fn record_ran(
     ctx: &Arc<Ctx>,
     session: &str,
@@ -312,6 +312,7 @@ pub(crate) async fn record_ran(
     output: String,
     scan: bool,
 ) -> AppResult<()> {
+    let since = Ms(DateTime::<Utc>::from(ran.since()));
     let found = tokio::task::spawn_blocking(move || ran.files(&output, scan))
         .await
         .map_err(AppError::internal)?;
@@ -331,8 +332,8 @@ pub(crate) async fn record_ran(
             )?;
             let known: Vec<String> = all(
                 tx,
-                "SELECT path FROM chat_files WHERE session_id = ?1",
-                [&session],
+                "SELECT path FROM chat_files WHERE session_id = ?1 OR created_at >= ?2",
+                params![session, since],
                 |r| r.get(0),
             )?;
             let mut known: HashSet<PathBuf> = known.iter().map(|p| real(Path::new(p))).collect();

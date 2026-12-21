@@ -65,7 +65,6 @@ fn group_of(kind: LiveKind) -> Group {
 
 struct Row {
     group: Group,
-    /// 「내 차례」 안의 순서 (오늘 화면과 같다)
     turn: Option<TurnKind>,
     v: Value,
 }
@@ -141,7 +140,6 @@ fn ended_item(e: &Ended, d: LiveDetail) -> Row {
     }
 }
 
-/// Run · 대화가 아닌 줄.
 fn plain(kind: Value, state: &str, group: Group, title: Value, at: Value, route: Value) -> Row {
     let v = json!({
         "kind": kind, "state": state, "group": group, "title": title, "model": null, "at": at,
@@ -183,7 +181,6 @@ fn turn_item(t: &Turn) -> Row {
     row
 }
 
-/// 확인할 지식은 오늘 화면처럼 모두 합쳐 한 줄이다.
 fn knowledge_item(pending: &Value) -> Option<Row> {
     let n = |k: &str| pending[k].as_array().map_or(0, Vec::len);
     let (candidates, conflicts) = (n("candidates"), n("conflicts").min(CONFLICTS_ASKED));
@@ -445,9 +442,13 @@ mod tests {
     #[test]
     fn knowledge_to_check_is_one_row_that_counts_two_conflicts_at_most() {
         assert!(knowledge_item(&json!({"candidates": [], "conflicts": []})).is_none());
-        let row = knowledge_item(&json!({"candidates": [1, 2, 3], "conflicts": [1, 2, 3]})).unwrap();
+        let row =
+            knowledge_item(&json!({"candidates": [1, 2, 3], "conflicts": [1, 2, 3]})).unwrap();
         assert_eq!(row.v["knowledge"], json!({"candidates": 3, "conflicts": 2}));
-        let mut items = vec![row, run_item(&live_of(LiveKind::Result, None), LiveDetail::default())];
+        let mut items = vec![
+            row,
+            run_item(&live_of(LiveKind::Result, None), LiveDetail::default()),
+        ];
         urgent_first(&mut items);
         assert_eq!(items[1].v["kind"], "knowledge");
     }

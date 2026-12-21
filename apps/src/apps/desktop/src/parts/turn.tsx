@@ -12,7 +12,6 @@ import { closeTurn, turnKey } from './closed-turns'
 import { DecideButtons, ReceivedDialog } from './received'
 import { sourceName } from './task'
 
-/** 「내 차례」가 바뀌는 `changed` 범위 */
 export const TURN_SCOPES = ['tasks', 'runs', 'outputs', 'accounts', 'notices']
 
 /** 승인 · 질문 · 결과 확인은 다른 화면과 같은 표시(LiveBadge)를 붙이고, 나머지는 무엇인지 글로 적는다 */
@@ -40,13 +39,11 @@ const UNTITLED: Record<TurnKind, MsgKey> = {
 
 const receivedId = (i: TurnItem) => i.subject.slice('intake:'.length)
 
-/** 메신저 메시지가 나갈 곳: `kakaotalk` · `slack` · `teams` */
 export const messengerOf = (i: TurnItem): string => i.subject.split(':')[0]!
 const serviceOf = (i: TurnItem) => (i.kind === 'message' ? { service: tKey(`server.provider.${messengerOf(i)}`) } : undefined)
 
 export const turnTitle = (i: TurnItem): string => i.title ?? t(UNTITLED[i.kind], serviceOf(i))
 
-/** 무엇인지 · 덧붙는 한마디 · 얼마나 됐는지 */
 export function turnDetail(i: TurnItem): string {
   const parts: (string | null)[] = isLive(i.kind) ? [] : [t(KIND[i.kind], serviceOf(i))]
   // 설명이 없으면 도구 이름만 온다. 이름 그대로 보이지 않고 무엇을 묻는지로 바꾼다
@@ -68,7 +65,6 @@ export function turnDetail(i: TurnItem): string {
   return parts.filter(Boolean).join(' · ')
 }
 
-/** 줄을 눌렀을 때 할 일과, 그때 뜨는 창 */
 export function useOpenTurn(onDecided: () => void): { open: (i: TurnItem) => void; dialog: React.ReactNode } {
   const [asked, setAsked] = React.useState<string | null>(null)
   const done = () => (setAsked(null), onDecided())

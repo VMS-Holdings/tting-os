@@ -37,10 +37,8 @@ export function roomList(sessions: Session[], runs: Run[], open: { ref: string; 
 
 export interface ChatNode {
   room: Room
-  /** 이 대화가 맡긴 일. 맡은 대화도 다시 맡길 수 있다 */
   children: ChatNode[]
 }
-/** 그 아래 맡긴 일 모두 */
 export const below = (n: ChatNode): Room[] => n.children.flatMap((c) => [c.room, ...below(c)])
 export type ChatGroupBy = 'topic' | 'day'
 export type ChatGroup = { key: string; rows: ChatNode[] } & ({ kind: 'day'; day: string } | { kind: 'topic'; topic: Topic | null })

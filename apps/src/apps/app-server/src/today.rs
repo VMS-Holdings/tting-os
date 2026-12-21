@@ -650,11 +650,19 @@ mod tests {
         let (ctx, _t) = seeded().await;
         let mine = my_turn(&ctx, None).await.unwrap();
         let heading = crate::live::live(&ctx, None, None).await.unwrap();
-        // heading 과 작업 현황의 「내 차례」는 오늘 화면과 같은 줄을 같은 순서로 보인다
         let rows = heading["items"].as_array().unwrap().iter();
         let waiting: Vec<(&Value, &Value)> = rows
             .filter(|i| i["group"] == "mine")
-            .map(|i| (if i["state"] == "asked" { &i["kind"] } else { &i["state"] }, &i["route"]))
+            .map(|i| {
+                (
+                    if i["state"] == "asked" {
+                        &i["kind"]
+                    } else {
+                        &i["state"]
+                    },
+                    &i["route"],
+                )
+            })
             .collect();
         let today: Vec<(&Value, &Value)> = mine["items"]
             .as_array()
@@ -664,8 +672,8 @@ mod tests {
             .collect();
         assert_eq!(today.len(), 5);
         assert_eq!(waiting, today);
-        let mail = heading["items"].as_array().unwrap().iter();
-        let mail = mail.filter(|i| i["kind"] == "mail").next_back().unwrap();
+        let rows = heading["items"].as_array().unwrap();
+        let mail = rows.iter().find(|i| i["kind"] == "mail").unwrap();
         assert_eq!(mail["turn"], mine["items"][3]);
 
         for (subject, key) in [

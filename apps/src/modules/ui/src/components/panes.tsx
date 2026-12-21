@@ -44,7 +44,6 @@ export function PaneGrid({
   selected: string
   onSelect: (open: string) => void
   only?: string | null
-  /** 칸 하나의 가장 작은 크기. 안에 든 화면이 다 보일 만큼 */
   min?: PaneSize
   /** 목록에서 끌어온 것을 받을지 */
   accepts?: (open: string) => boolean

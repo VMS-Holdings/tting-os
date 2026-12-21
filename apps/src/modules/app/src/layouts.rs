@@ -14,13 +14,7 @@ pub(crate) fn read(c: &Connection, task: &str) -> AppResult<Option<Value>> {
     )
 }
 
-/// `replace` 가 아니면 이미 있는 배치를 둔다.
-pub(crate) fn put(
-    tx: &Transaction<'_>,
-    task: &str,
-    value: &Value,
-    replace: bool,
-) -> AppResult<()> {
+pub(crate) fn put(tx: &Transaction<'_>, task: &str, value: &Value, replace: bool) -> AppResult<()> {
     layout::check(value)?;
     exec(
         tx,
@@ -35,7 +29,6 @@ pub(crate) async fn get(db: &Store, task: String) -> AppResult<Option<Value>> {
     db.read(move |c| read(c, &task)).await
 }
 
-/// `value` 가 없으면 처음 모양으로 돌아간 것이라 지운다.
 pub(crate) async fn set(db: &Store, task: String, value: Option<Value>) -> AppResult<()> {
     db.write(move |tx| {
         let Some(v) = value else {

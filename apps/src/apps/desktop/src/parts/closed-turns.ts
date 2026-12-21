@@ -5,14 +5,12 @@ import type { TurnItem } from '../api-types'
 /** 같은 할 일이라도 다시 물으면 다른 줄이다 */
 export const turnKey = (i: TurnItem) => `${i.subject}@${i.at ?? ''}`
 
-/** 이번에 닫은 것은 빼고 */
 export const openTurns = (items: TurnItem[] | undefined, closed: readonly string[]): TurnItem[] => (items ?? []).filter((i) => !closed.includes(turnKey(i)))
 
 let closed: readonly string[] = []
 const subs = new Set<() => void>()
 let shell: ((key: string) => void) | null = null
 
-/** 보기 칸 안: 닫은 것을 셸에도 알린다 */
 export function closeTurnsViaShell(sink: (key: string) => void): void {
   shell = sink
 }

@@ -60,11 +60,7 @@ pub(crate) fn named(
     Ok(id)
 }
 
-fn find_or_create(
-    tx: &Transaction<'_>,
-    title: &str,
-    workspace: Option<&str>,
-) -> AppResult<String> {
+fn find_or_create(tx: &Transaction<'_>, title: &str, workspace: Option<&str>) -> AppResult<String> {
     let title = clip(title, TITLE_CHARS);
     let have = first(
         tx,

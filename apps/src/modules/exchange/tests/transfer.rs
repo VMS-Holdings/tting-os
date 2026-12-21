@@ -773,7 +773,6 @@ async fn topics_and_delegated_chats_keep_their_place() {
     let of = |v: &[Value], title: &str| v.iter().find(|c| c["title"] == title).unwrap().clone();
     assert_eq!(of(&out, "Prices")["parent"], of(&out, "Event")["id"]);
 
-    // 나눠 둔 칸의 배치도 함께 옮긴다: 주제의 것은 거기 열린 대화에, 할 일 방의 것은 할 일에 실린다
     a.put(json!([{"record": "task", "id": "gpt:t", "title": "Venue"}]))
         .await;
     let task = a.one("tasks", "task", "Venue").await["id"].clone();

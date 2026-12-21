@@ -10,7 +10,6 @@ use serde_json::Value;
 
 use crate::made_files::{kind_of, skipped};
 
-/// 명령을 돌리는 도구와, 명령이 든 입력의 이름 (Claude · agy)
 const TOOLS: [(&str, &str); 3] = [
     ("Bash", "command"),
     ("PowerShell", "command"),
@@ -56,11 +55,14 @@ impl Ran {
         })
     }
 
+    pub(crate) fn since(&self) -> SystemTime {
+        self.since
+    }
+
     pub(crate) fn age(&self) -> Duration {
         self.since.elapsed().unwrap_or_default()
     }
 
-    /// 두 대화가 한 폴더에서 같이 일하면 누가 만든 파일인지 알 수 없다.
     pub(crate) fn shares(&self, other: &Path) -> bool {
         self.dirs
             .iter()
@@ -118,7 +120,6 @@ fn moves(command: &str) -> Vec<String> {
         .collect()
 }
 
-/// `~` 와 상대 경로를 풀고 `.` · `..` 를 없앤다.
 fn place(name: &str, dir: &Path) -> PathBuf {
     let p = match name.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
@@ -174,12 +175,13 @@ fn to_extension(s: &str) -> Option<&str> {
     })
 }
 
-/// `since` 뒤에 생겼거나 바뀐 파일이면, 새로 생긴 것인지.
 fn touched(p: &Path, since: SystemTime) -> Option<bool> {
     if kind_of(p).is_none() || skipped(p) {
         return None;
     }
-    let meta = std::fs::metadata(p).ok().filter(std::fs::Metadata::is_file)?;
+    let meta = std::fs::metadata(p)
+        .ok()
+        .filter(std::fs::Metadata::is_file)?;
     let created = meta.created().is_ok_and(|t| t >= since);
     (created || meta.modified().is_ok_and(|t| t >= since)).then_some(created)
 }
@@ -202,8 +204,7 @@ fn walk(dir: &Path, since: SystemTime) -> Vec<(PathBuf, bool)> {
         .into_iter()
         .filter_entry(|e| {
             let hidden = e.file_name().to_string_lossy().starts_with('.');
-            e.depth() == 0
-                || !(hidden || e.file_type().is_dir() && e.path().join(".git").exists())
+            e.depth() == 0 || !(hidden || e.file_type().is_dir() && e.path().join(".git").exists())
         })
         .take(SCAN_ENTRIES)
         .flatten()
@@ -263,7 +264,10 @@ mod tests {
         std::fs::write(dir.join("sub/chart.png"), "x").unwrap();
         std::fs::write(dir.join("quiet.csv"), "x").unwrap();
         assert_eq!(found(&r, "", dir), ["sub/chart.png"]);
-        assert_eq!(found(&r, "wrote quiet.csv", dir), ["quiet.csv", "sub/chart.png"]);
+        assert_eq!(
+            found(&r, "wrote quiet.csv", dir),
+            ["quiet.csv", "sub/chart.png"]
+        );
     }
 
     #[test]
@@ -271,9 +275,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::create_dir(tmp.path().join("sub")).unwrap();
         let mut at = tmp.path().to_path_buf();
-        let mut next = |c: &str| {
-            Ran::start("Bash", &json!({"command": c}), tmp.path(), &mut at).unwrap()
-        };
+        let mut next =
+            |c: &str| Ran::start("Bash", &json!({"command": c}), tmp.path(), &mut at).unwrap();
         next("cd sub");
         let r = next("./draw.sh");
         assert_eq!(r.dirs, [tmp.path().to_path_buf(), tmp.path().join("sub")]);
@@ -302,9 +305,15 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, "x").unwrap();
         }
-        let mut got: Vec<_> = walk(tmp.path(), since).into_iter().map(|(p, _)| p).collect();
+        let mut got: Vec<_> = walk(tmp.path(), since)
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect();
         got.sort();
-        assert_eq!(got, [tmp.path().join("a.png"), tmp.path().join("charts/b.png")]);
+        assert_eq!(
+            got,
+            [tmp.path().join("a.png"), tmp.path().join("charts/b.png")]
+        );
         assert!(!scannable(tmp.path()), "임시 폴더는 훑지 않는다");
         assert!(!scannable(Path::new("/")));
     }

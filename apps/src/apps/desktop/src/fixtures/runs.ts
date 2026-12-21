@@ -151,7 +151,6 @@ function endedWork(workspace: string | undefined, since: string): LiveItem[] {
   return out
 }
 
-/** 오늘 화면의 「내 차례」 가운데 Run · 승인이 아닌 것과 확인할 지식 */
 function asked(workspace: string | undefined): LiveItem[] {
   const base = { state: 'asked' as const, group: 'mine' as const, model: null, run: null, session: null, job: null, parent: null, now: null, output: null, finished_at: null }
   const out: LiveItem[] = myTurn(workspace)
@@ -172,7 +171,6 @@ function liveWork(workspace: string | undefined, since: string | undefined): Liv
   }
   if (since) items.push(...endedWork(workspace, since))
   items.push(...asked(workspace))
-  // 확인할 지식은 순서에 없어 맨 끝이다
   const turn = (i: LiveItem) => (i.group === 'mine' ? (TURN_ORDER.indexOf((i.turn?.kind ?? i.state) as TurnKind) + 1 || TURN_ORDER.length + 1) : 0)
   return items.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || turn(a) - turn(b) || (b.at ?? '').localeCompare(a.at ?? ''))
 }

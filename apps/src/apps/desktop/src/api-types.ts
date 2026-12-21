@@ -810,9 +810,7 @@ export interface LiveItem {
   output: string | null
   finished_at: string | null
   route: RouteTarget
-  /** 오늘 화면의 「내 차례」 그 줄 */
   turn?: TurnItem
-  /** 확인할 지식 모두 */
   knowledge?: { candidates: number; conflicts: number }
 }
 

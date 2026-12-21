@@ -22,7 +22,6 @@ test('chats sit under their topic, and handed-over chats under the chat that ask
   await expect(handed.getByRole('button', { name: /Index candidates|Query cost/ })).toHaveCount(2)
   await expect(topic(page, '')).toContainText('Refund policy wording')
 
-  // 맡은 대화가 다시 맡긴 일은 그 아래에
   const deeper = handed.getByTestId('delegated')
   await expect(deeper).toHaveCount(1)
   await deeper.getByRole('button').first().click()

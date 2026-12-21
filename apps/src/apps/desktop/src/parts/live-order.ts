@@ -1,4 +1,3 @@
-// 할 일 · 대화에 붙는 표시의 급한 순서
 import type { LiveKind } from '../api-types'
 
 export const LIVE_ORDER: readonly LiveKind[] = ['approval', 'question', 'result', 'interrupted', 'answered', 'working']

@@ -5,7 +5,6 @@ import { call } from '../../api'
 import { paneStore } from './pane-store'
 
 export const LIST = 'list'
-/** 이 컴퓨터의 화면에만 두던 배치 */
 const LOCAL = 'tting-task-manager.task-panes'
 
 export const runPane = (id: string) => `run:${id}`
@@ -43,7 +42,6 @@ const moveLocal = (): Promise<void> =>
     } catch {
       return
     }
-    // 그사이 지운 할 일의 것은 넣지 못한다
     await Promise.all(localLayouts(raw).map(([ref, layout]) => call('app.set_layout', { ref, layout }).catch(() => undefined)))
   })())
 
