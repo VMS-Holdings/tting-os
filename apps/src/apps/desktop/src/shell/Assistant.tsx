@@ -1,4 +1,4 @@
-// AI 비서: content 왼쪽 아래에 나오는 캐릭터와 말풍선. ⌘ · Ctrl 을 두 번 누르면 앱 전체에 시킬 말을 글로 받고, 마이크 단추로 말로 듣는다(보이스 모드).
+// AI 비서: content 왼쪽 아래에 나오는 캐릭터와 말풍선. Ctrl 을 두 번 누르면 앱 전체에 시킬 말을 글로 받고, 마이크 단추로 말로 듣는다(보이스 모드).
 // 여기서 나눈 말도 일반 대화 하나다. 다른 것은 이름과 persona 가 붙는 것뿐이다.
 // 바탕화면의 AI 비서 창(`desk`)은 같은 말풍선을 캐릭터 왼쪽에 연다. 캐릭터와 자리는 그 창이 정한다.
 import { Button, cn, ErrorLine, FloatComposer, IconButton, Kbd, type RichInputHandle, ScrollArea } from '@tting-task-manager/ui'

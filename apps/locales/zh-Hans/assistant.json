@@ -19,7 +19,7 @@
   "desk_open_app": "打开 tting-task-manager",
   "desk_settings": "AI 助理设置",
   "desk_hide": "从桌面隐藏",
-  "page_description": "按两次 {key},助理就会出来。在这里设定它的 persona 和呼出方式。",
+  "page_description": "按两次 Ctrl,助理就会出来。在这里设定它的 persona 和呼出方式。",
   "persona": "persona",
   "name": "名字",
   "name_hint": "显示在气泡和 side navigation 中。",
@@ -51,7 +51,7 @@
   "mood_default": "默认",
   "calling": "呼出",
   "call": "按两次呼出",
-  "call_hint": "单独快速按两次 {key},马上打开输入框。在用其他应用时也可以。",
+  "call_hint": "单独快速按两次 Ctrl,马上打开输入框。在用其他应用时也可以。",
   "desktop": "放在桌面上",
   "desktop_hint": "把助理放在 tting-task-manager 窗口之外、桌面的右下角。关闭后平时隐藏，只在呼出时出现。",
   "voice_enabled_hint": "点输入框里的麦克风按钮,就可以用语音吩咐。",
@@ -63,6 +63,5 @@
   "try": "呼出试试",
   "try_hint": "用现在的设置看看助理出来的样子。",
   "try_button": "呼出",
-  "sc_hold": "长按呼出 AI 助理",
-  "sc_hold_voice": "继续长按开启语音模式"
+  "sc_call": "呼出 AI 助理"
 }

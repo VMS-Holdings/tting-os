@@ -1,5 +1,7 @@
-// ⌘(macOS) · Ctrl(그 밖)만 짧게 두 번 누르면 AI 비서가 글 입력으로 나온다 (설정 `assistant.call.enabled`).
+// Ctrl 만 짧게 두 번 누르면 AI 비서가 글 입력으로 나온다 (설정 `assistant.call.enabled`).
 
+/** 부르는 키. macOS 도 같다 (⌘ 두 번은 Siri 가 쓴다) */
+const HOLD_KEY = 'Control'
 /** 이보다 길게 누르면 한 번 누름으로 치지 않는다 */
 export const TAP_MS = 350
 /** 첫 누름을 뗀 뒤 이 안에 다시 눌러야 두 번이다 */
@@ -33,13 +35,11 @@ export function doubleTap() {
 
 type Press = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'repeat'>
 
-export function isHoldKey(e: Press, mac: boolean): boolean {
-  if (e.repeat || e.altKey || e.shiftKey) return false
-  return mac ? e.key === 'Meta' && !e.ctrlKey : e.key === 'Control' && !e.metaKey
+export function isHoldKey(e: Press): boolean {
+  return e.key === HOLD_KEY && !e.repeat && !e.altKey && !e.shiftKey && !e.metaKey
 }
 
 export interface HoldSink {
-  mac: () => boolean
   on: () => boolean
   twice: () => void
 }
@@ -71,17 +71,17 @@ export function holdCancel(): void {
 export function holdFromFrame(on: unknown, key: unknown): void {
   if (on === 'up') holdUp()
   else if (on !== 'down') holdCancel()
-  else if (sink && key === (sink.mac() ? 'Meta' : 'Control')) holdDown()
+  else if (key === HOLD_KEY) holdDown()
 }
 
 export function watchHold(to: HoldSink): () => void {
   sink = to
   const down = (e: KeyboardEvent) => {
-    if (isHoldKey(e, to.mac())) holdDown()
+    if (isHoldKey(e)) holdDown()
     else if (!e.repeat) holdCancel()
   }
   const up = (e: KeyboardEvent) => {
-    if (e.key === 'Meta' || e.key === 'Control') holdUp()
+    if (e.key === HOLD_KEY) holdUp()
   }
   const hidden = () => document.hidden && holdCancel()
   window.addEventListener('keydown', down, true)

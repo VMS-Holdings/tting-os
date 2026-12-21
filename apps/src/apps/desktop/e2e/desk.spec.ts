@@ -1,4 +1,4 @@
-// 바탕화면의 AI 비서 창(#/desk): 투명한 창 오른쪽 아래에 캐릭터가 서 있고, 다른 앱을 쓰는 중에 ⌘ · Ctrl 을 두 번 누르면(데스크톱이 누름을 알림)
+// 바탕화면의 AI 비서 창(#/desk): 투명한 창 오른쪽 아래에 캐릭터가 서 있고, 다른 앱을 쓰는 중에 Ctrl 을 두 번 누르면(데스크톱이 누름을 알림)
 // 바로 floating form 이 열린다. 캐릭터를 누르면 floating form, 오른쪽 단추는 메뉴. 「바탕화면에 두기」를 끄면 부를 때만 나온다. tting-task-manager 창이 앞이면 숨는다.
 import { expect, test, type Page } from '@playwright/test'
 
@@ -49,7 +49,7 @@ test('pressing the key twice in another app opens the form at once, and a long o
   await page.waitForTimeout(300)
   await expect(assistant(page)).toHaveCount(0)
 
-  // ⌘C 처럼 다른 키와 함께 누르면 처음부터
+  // Ctrl+C 처럼 다른 키와 함께 누르면 처음부터
   await page.waitForTimeout(500)
   await tap(page)
   await press(page)
