@@ -72,7 +72,8 @@ main() {
   if [ "$was_running" = 1 ]; then
     open -g -a "$dest"
   else
-    echo "open it from Applications, or run: open -a tting-task-manager"
+    # 이름으로 여는 것(open -a)은 갓 옮긴 앱이 macOS 의 앱 목록에 오르기 전이라 못 찾는다
+    echo "open it from Applications, or run: open $dest"
   fi
 }
 
