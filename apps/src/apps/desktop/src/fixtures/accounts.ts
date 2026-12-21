@@ -18,6 +18,7 @@ interface Setup extends ConnectionSetup {
   endpoints: Endpoint[]
 }
 
+const TASK_SOURCES = ['linear', 'jira', 'github', 'trello', 'notion', 'figma', 'slack', 'imap', 'gmail', 'outlook']
 const step = (key: string, url: string | null = null): SetupStep => ({ text_key: `settings.connections.step.${key}`, url })
 const serverOf = (endpoints: Endpoint[], transport: Endpoint[1]) => endpoints.find((e) => e[1] === transport)?.[3] ?? null
 const setup = (kind: ConnectionSetup['kind'], auth: ConnectionSetup['auth'], name: string, endpoints: Endpoint[], more: Partial<Setup> = {}): Setup => ({
@@ -32,6 +33,7 @@ const setup = (kind: ConnectionSetup['kind'], auth: ConnectionSetup['auth'], nam
   asks_send_server: endpoints.some((e) => e[1] === 'smtp' && e[3] === null),
   domains: [],
   caps: endpoints.flatMap((e) => e[2]),
+  task_source: endpoints.map((e) => e[0]).find((s) => TASK_SOURCES.includes(s)) ?? null,
   steps: [],
   blocked: [],
   endpoints,
@@ -150,7 +152,6 @@ const STATE = {
 STATE.connections[1]!.accounts[1]!.write = true
 if (EMPTY) STATE.connections.length = 0
 
-const TASK_SOURCES = ['linear', 'jira', 'github', 'trello', 'notion', 'figma', 'slack', 'imap', 'gmail', 'outlook']
 const TASKS = new Map<string, Partial<TaskMcp>>([['default_imap', { enabled: true, open: 2, last: { at: new Date(Date.now() - 4 * 60_000).toISOString(), error: null } }]])
 const taskRows = (): TaskMcp[] =>
   STATE.connections
@@ -238,7 +239,7 @@ export default {
     changed('accounts')
     return { canceled: at >= 0 }
   },
-  'accounts.connect': ({ provider: id, setup: setupId, username, secret, server, connection: key, name, note }) => {
+  'accounts.connect': ({ provider: id, setup: setupId, username, secret, server, connection: key, name, note, task = true, write = true }) => {
     const p = PROVIDERS.find((x) => x.id === id)
     const s = p?.setups.find((x) => x.id === setupId)
     if (!p || !s) throw new FixtureError('invalid', `unknown provider: ${id} ${setupId}`)
@@ -262,7 +263,8 @@ export default {
       const c = connection(id, s.auth, name ? freeName(name) : unused(tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
       c.key = `${c.key}_${STATE.connections.length}`
       c.setup = s.id
-      c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}`, write: a.caps.some((x) => WRITES.includes(x)) }))
+      c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}`, write: write && a.caps.some((x) => WRITES.includes(x)) }))
+      for (const a of c.accounts) if (task && a.source === s.task_source) TASKS.set(a.name, { enabled: true })
       STATE.connections.push(c)
     }
     if (s.auth === 'gh') {
@@ -273,11 +275,11 @@ export default {
     if (browser) return { kind: 'browser', url: 'https://example.com/authorize', method: 'cimd' }
     return { kind: 'saved', connection: key ?? same?.key ?? STATE.connections.at(-1)!.key, accounts: [], identity, renewed: !key && !!same }
   },
-  'accounts.add_custom_mcp': ({ url, name, note }) => {
+  'accounts.add_custom_mcp': ({ url, name, note, write = true }) => {
     if (!/^https:\/\//.test(url)) throw new FixtureError('invalid', `invalid MCP url: ${url}`)
     const host = new URL(url).hostname
     const base = connection('notion', 'browser', name ? freeName(name) : unused(host), host, { key: `custom_${STATE.connections.length}`, provider: 'custom', note: note || null })
-    base.accounts = [{ ...base.accounts[0]!, name: `mcp_${host.split('.')[0]}`, source: null, mcp_url: url, write: true }]
+    base.accounts = [{ ...base.accounts[0]!, name: `mcp_${host.split('.')[0]}`, source: null, mcp_url: url, write }]
     STATE.connections.push(base)
     changed('accounts')
     return { kind: 'browser', url: `https://${host}/authorize`, method: 'dcr' }

@@ -21,6 +21,43 @@ test('a service is connected by signing in with the browser, with no keys to pas
   await expect(wiki.getByRole('switch')).toBeChecked()
 })
 
+test('a new connection starts as a Task MCP with writing on, unless a box is cleared', async ({ page }) => {
+  const dialog = await open(page, 'linear', 'Connect Linear')
+  const task = dialog.getByRole('checkbox', { name: 'Show as tasks' })
+  const write = dialog.getByRole('checkbox', { name: 'Allow writing' })
+  await expect(task).toBeChecked()
+  await expect(write).toBeChecked()
+  await dialog.getByLabel('Connection name').fill('Both on')
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  const both = page.locator('[data-connection]', { hasText: 'Both on' })
+  await expect(both).toContainText('Task MCP')
+  await expect(both.getByRole('switch')).toBeChecked()
+
+  await service(page, 'linear').getByRole('button').click()
+  await task.click()
+  await write.click()
+  await dialog.getByLabel('Connection name').fill('Both off')
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  const none = page.locator('[data-connection]', { hasText: 'Both off' })
+  await expect(none).toBeVisible()
+  await expect(none).not.toContainText('Task MCP')
+  await expect(none.getByRole('switch')).not.toBeChecked()
+})
+
+test('a service that needs a link starts on and says what is missing, and a calendar has no task box', async ({ page }) => {
+  const dialog = await open(page, 'notion', 'Connect Notion')
+  await dialog.getByLabel('Connection name').fill('Design wiki')
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  const wiki = page.locator('[data-task-mcp]', { hasText: 'Design wiki' })
+  await expect(wiki.getByRole('switch')).toBeChecked()
+  await expect(wiki).toContainText('Add a link to start reading.')
+
+  await service(page, 'naver.calendar').getByRole('button').click()
+  const calendar = page.getByRole('dialog', { name: 'Connect Naver Calendar' })
+  await expect(calendar.getByRole('checkbox')).toHaveCount(1)
+  await expect(calendar.getByRole('checkbox', { name: 'Edit calendar' })).toBeChecked()
+})
+
 test('GitHub shows a code to enter in the browser and closes it when the sign-in is done', async ({ page }) => {
   const dialog = await open(page, 'github', 'Connect GitHub')
   await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
@@ -104,6 +141,7 @@ test('changing a mail password keeps the address and servers', async ({ page }) 
   await expect(dialog.getByLabel('Email address')).toHaveValue('alex')
   await expect(dialog.getByLabel('Incoming server (IMAP)')).toHaveValue('imap.naver.com:993')
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
 })
 
 test('the MCP servers of each CLI are listed, folded at first, and open in detail', async ({ page }) => {

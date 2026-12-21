@@ -50,6 +50,8 @@ test('a service that is not supported points to a GitHub issue', async ({ page }
   await page.getByRole('button', { name: 'Add MCP server' }).click()
   const dialog = page.getByRole('dialog', { name: 'Add MCP server' })
   await dialog.getByLabel('MCP server address').fill('https://mcp.acme.test/mcp')
+  await expect(dialog.getByRole('checkbox', { name: 'Show as tasks' })).toBeDisabled()
+  await expect(dialog.getByRole('checkbox', { name: 'Allow writing' })).toBeChecked()
   await dialog.getByRole('button', { name: 'Connect' }).click()
   await expect(page.getByText('This server cannot be used as a Task MCP yet.')).toBeVisible()
   await expect(page.getByRole('switch', { name: /mcp\.acme\.test/ })).toBeDisabled()

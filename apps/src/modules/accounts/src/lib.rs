@@ -308,14 +308,13 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
         connection: a.req.connection,
         name: a.req.name,
         note: a.req.note,
+        start: a.req.start,
     };
     let saved = login::save(&env(ctx), p, setup, args).await?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
     tracing::info!(provider = p.id, connection = %saved.connection, "login saved");
-    for src in saved.sources {
-        tokio::spawn(collect_now(ctx.clone(), src));
-    }
+    first_read(ctx, &saved.sources, &saved.accounts);
     Ok(Outcome::Saved {
         connection: saved.connection,
         accounts: saved.accounts,
@@ -521,9 +520,7 @@ fn connected(ctx: &Arc<Ctx>, provider: &str, res: AppResult<Connected>) {
                 Some(settings_route(provider)),
             );
             tracing::info!(provider = %c.provider, connection = %c.connection, "account connected");
-            for src in c.sources {
-                tokio::spawn(collect_now(ctx.clone(), src));
-            }
+            first_read(ctx, &c.sources, &c.accounts);
         }
         Err(e) => {
             tracing::warn!(error = %tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300), "account connect failed");
@@ -555,6 +552,31 @@ fn settings_route(provider: &str) -> Value {
 }
 
 /// 새 계정을 바로 한 번 모은다. 못 하면 다음 회차에 모은다.
+/// 방금 연결한 계정을 바로 읽는다. 메일은 모은 글에서 할 일을 찾으므로 수집이 끝난 뒤에 할 일을 읽는다.
+fn first_read(ctx: &Arc<Ctx>, sources: &[&'static str], accounts: &[String]) {
+    let cfg = ctx.config();
+    for src in sources.iter().copied() {
+        let tasks: Vec<String> = accounts
+            .iter()
+            .filter(|n| {
+                let a = cfg.accounts.get(*n);
+                a.is_some_and(|a| a.source == src && store::is_task(a))
+            })
+            .cloned()
+            .collect();
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            collect_now(ctx.clone(), src).await;
+            for account in tasks {
+                let args = json!({"account": account});
+                if let Err(e) = ctx.call_rpc("task_mcp.sync", args).await {
+                    tracing::debug!(error = %e, %account, "first task read failed");
+                }
+            }
+        });
+    }
+}
+
 pub async fn collect_now(ctx: Arc<Ctx>, source: &'static str) {
     if let Err(e) = ctx
         .call_rpc("memory.collect_now", json!({"source": source}))
@@ -672,6 +694,7 @@ struct SetupRow {
     asks_send_server: bool,
     domains: &'static [&'static str],
     caps: Vec<Cap>,
+    task_source: Option<&'static str>,
     steps: &'static [Step],
     blocked: &'static [Blocked],
 }
@@ -710,6 +733,11 @@ fn catalog() -> Value {
                 .iter()
                 .flat_map(|e| e.caps.iter().map(|(c, _)| *c))
                 .collect(),
+            task_source: s
+                .endpoints
+                .iter()
+                .filter_map(|e| e.source)
+                .find(|s| providers::task_source(s)),
             steps: s.steps,
             blocked: s.blocked,
         }
@@ -870,7 +898,7 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
         let req = Request {
             vault: a.vault.clone(),
             connection: Some(key.clone()),
-            write: Some(account.to_string()),
+            consent: Some(account.to_string()),
             ..Default::default()
         };
         return Ok(serde_json::to_value(begin(ctx, target, req).await?)?);

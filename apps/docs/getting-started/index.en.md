@@ -78,7 +78,7 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 
 ## Connections
 
-In **Settings → Connections**, press **Add account** next to a service. Each service takes as many accounts as you need.
+In **Settings → Connections**, press **Add account** next to a service. Each service takes as many accounts as you need. A new account starts with **Show as tasks** and **Allow writing** checked. Clear a box before you connect if you do not want it.
 
 - **Notion, Linear, Atlassian, Trello**: sign in with your browser. There is nothing to paste.
 - **GitHub**: sign in with your browser too. The app shows a code to enter on the GitHub page. This uses GitHub's own tool `gh`; if it is not installed, the window shows where to get it.
@@ -93,7 +93,7 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 - **Work assigned to you** becomes a task at once: issues, cards, review requests and Notion items.
 - For **messages and comments that call you, and mail you receive**, AI decides whether each one is a task. When it is unclear, choose **Make it a task** or **Not a task** in My turn on Today.
 - **Received** shows why AI decided so, and you can change it. AI follows your choice next time.
-- In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks. For Notion, add links to the databases to read.
+- In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks. For Notion, add links to the databases to start reading.
 - When the status, title, due date or comments change in the original, the task changes too. Nothing is written to the original.
 
 ## Explorer

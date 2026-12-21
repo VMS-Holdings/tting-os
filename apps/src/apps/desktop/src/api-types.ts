@@ -1208,6 +1208,8 @@ export interface ConnectionSetup {
   asks_send_server: boolean
   domains: string[]
   caps: Cap[]
+  /** Task MCP 로 쓸 수 있는 소스 */
+  task_source: string | null
   steps: SetupStep[]
   /** 이 길로 되지 않는 일과 이유 */
   blocked: { cap: Cap; reason_key: string }[]
@@ -1236,6 +1238,10 @@ export interface ConnectArgs {
   connection?: string
   name?: string
   note?: string
+  /** 새 계정을 Task MCP 로 켠 채 시작한다. 없으면 켠다 */
+  task?: boolean
+  /** 새 계정의 쓰기를 켠 채 시작한다. 없으면 켠다 */
+  write?: boolean
 }
 
 export type ConnectOutcome =
