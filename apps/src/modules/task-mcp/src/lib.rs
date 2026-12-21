@@ -104,11 +104,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         set(&c, a).await
     });
     r.handle(&ctx, "task_mcp.sync", |c, a: AccountArgs| async move {
-        account_of(&c.config(), &a.account)?;
-        Ok(json!(run(&c, &a.account).await?))
+        let account = key_of(&c.config(), &a.account)?;
+        account_of(&c.config(), &account)?;
+        Ok(json!(run(&c, &account).await?))
     });
     r.handle(&ctx, "task_mcp.received", |c, a: ReceivedArgs| async move {
-        let rows = c.app_sqlite()?.read(move |db| match (a.id, a.account) {
+        let account = a.account.map(|n| key_of(&c.config(), &n)).transpose()?;
+        let rows = c.app_sqlite()?.read(move |db| match (a.id, account) {
             (Some(id), _) => Ok(vec![intake::one(db, &id)?]),
             (None, Some(account)) => intake::list(db, &account),
             (None, None) => Err(AppError::invalid("account or id is required")),
@@ -148,6 +150,16 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
             Ok(())
         }
     });
+}
+
+/// 화면은 계정 키를, AI 는 도구 결과에서 본 연결 이름을 준다.
+fn key_of(cfg: &Config, name: &str) -> AppResult<String> {
+    if cfg.accounts.contains_key(name) {
+        return Ok(name.to_string());
+    }
+    let (key, _) =
+        tting_task_manager_accounts::names::pick(cfg, name, |_, a| work::supports(&a.source))?;
+    Ok(key.clone())
 }
 
 fn account_of<'a>(cfg: &'a Config, name: &str) -> AppResult<&'a AccountConfig> {

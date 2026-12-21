@@ -8,10 +8,16 @@
       "$ref": "#/$defs/task"
     },
     {
+      "$ref": "#/$defs/folder"
+    },
+    {
       "$ref": "#/$defs/chat"
     },
     {
       "$ref": "#/$defs/run"
+    },
+    {
+      "$ref": "#/$defs/preview_comment"
     },
     {
       "$ref": "#/$defs/file"
@@ -301,6 +307,86 @@
         }
       ]
     },
+    "folder": {
+      "description": "A folder of tasks on the Explorer screen, with the tasks in it.",
+      "x-section": "tasks",
+      "type": "object",
+      "required": [
+        "record",
+        "id",
+        "name"
+      ],
+      "properties": {
+        "record": {
+          "const": "folder"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-task-manager exports use their own ids."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name."
+        },
+        "kind": {
+          "type": "string",
+          "description": "`folder` (default), `epic`, `story`, `sprint`, `milestone`, `project` (the folder of a project, needs `project`), or the name of a kind of your own, which is made when it is not there."
+        },
+        "kind_emoji": {
+          "type": "string",
+          "description": "Emoji of a kind of your own."
+        },
+        "emoji": {
+          "type": "string",
+          "description": "Emoji of this folder, when it differs from its kind."
+        },
+        "parent": {
+          "type": "string",
+          "description": "Id of the folder it is in. Leave it out for the top."
+        },
+        "workspace": {
+          "type": "string",
+          "description": "Workspace name. Default `default`."
+        },
+        "project": {
+          "type": "string",
+          "description": "Project it belongs to, `<workspace>/<project>`."
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ids of the tasks in it. A task is in one folder."
+        },
+        "archived_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Put away (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Made (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last changed. The newer of two copies wins (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "folder",
+          "id": "jira:epic-3",
+          "name": "Certificates",
+          "kind": "epic",
+          "tasks": [
+            "jira:OPS-12"
+          ]
+        }
+      ]
+    },
     "chat": {
       "description": "A chat and its messages. A long chat may come as several records with the same `id`; then give every message its `seq`.",
       "x-section": "chats",
@@ -573,6 +659,132 @@
           "summary": "Renewed until March.",
           "started_at": "2026-12-16T09:05:00Z",
           "finished_at": "2026-12-16T09:20:00Z"
+        }
+      ]
+    },
+    "preview_comment": {
+      "description": "A comment on an output (document, HTML, PDF or image) that a Run or a chat made for a task. The output itself is not in the data, only its path.",
+      "x-section": "tasks",
+      "type": "object",
+      "required": [
+        "record",
+        "id",
+        "task",
+        "body"
+      ],
+      "properties": {
+        "record": {
+          "const": "preview_comment"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-task-manager exports use their own ids."
+        },
+        "task": {
+          "type": "string",
+          "description": "Id of the task."
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of the comment within the task. The next free one when it is taken."
+        },
+        "body": {
+          "type": "string",
+          "description": "Text."
+        },
+        "file": {
+          "type": "string",
+          "description": "Path of the output on the computer it was made on."
+        },
+        "file_kind": {
+          "type": "string",
+          "enum": [
+            "doc",
+            "html",
+            "pdf",
+            "image",
+            "other"
+          ],
+          "description": "Kind of the output."
+        },
+        "run": {
+          "type": "string",
+          "description": "Id of the Run that made it."
+        },
+        "chat": {
+          "type": "string",
+          "description": "Id of the chat that made it."
+        },
+        "quote": {
+          "type": "string",
+          "description": "Words it is about."
+        },
+        "anchor": {
+          "type": "string",
+          "description": "Place in the output: a line (`L12`) or a CSS selector."
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page of a PDF."
+        },
+        "rect": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Region `[x, y, w, h]`, each 0 to 1."
+        },
+        "mark": {
+          "type": "string",
+          "enum": [
+            "pin",
+            "rect",
+            "text"
+          ],
+          "description": "Shape of the mark on an image."
+        },
+        "sent_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Sent to the agent (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "sent_to": {
+          "type": "string",
+          "description": "Who it was sent to: `chat` or `run:<Run id>`."
+        },
+        "answer_state": {
+          "type": "string",
+          "enum": [
+            "addressed",
+            "declined"
+          ],
+          "description": "What the agent did about it."
+        },
+        "answer": {
+          "type": "string",
+          "description": "What the agent answered."
+        },
+        "answered_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Answered (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Written (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "preview_comment",
+          "id": "review:c1",
+          "task": "jira:OPS-12",
+          "body": "Add the renewal date",
+          "file": "/tmp/report.md",
+          "quote": "expires soon"
         }
       ]
     },

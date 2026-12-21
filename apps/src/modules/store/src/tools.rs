@@ -220,10 +220,16 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         |c, a, _| async move {
             let store = c.memory_sqlite()?;
             let rows = query::list_kind(store, "person", str_arg(&a, "q"), list_limit(&a)).await?;
+            let roster = c.config().people;
             let mut out = Vec::new();
             for p in &rows {
                 let ids = items::identities_of(store, &p.id).await?;
-                out.push(json!({"id": p.id, "name": p.title, "handle": p.meta.get("handle"), "me": p.meta.get("me"), "identities": ids}));
+                let handle = p.meta.get("handle").and_then(Value::as_str);
+                let group = roster
+                    .iter()
+                    .find(|x| Some(x.handle.as_str()) == handle)
+                    .and_then(|x| x.group.as_deref());
+                out.push(json!({"id": p.id, "name": p.title, "handle": handle, "group": group, "me": p.meta.get("me"), "identities": ids}));
             }
             Ok(ToolOutput::new(
                 format!("{} people", out.len()),

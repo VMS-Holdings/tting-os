@@ -52,6 +52,8 @@ The day the record was made: the first field below that has a time.
 | `task` | `created_at`, else `updated_at` | tasks |
 | `chat` | the first message's `at`, else `started_at` | chats |
 | `run` | `started_at`, else `updated_at` | runs |
+| `folder` | `created_at` | tasks |
+| `preview_comment` | `created_at` | tasks |
 | `file` | `created_at` | files |
 | `memory` | `created_at`, else `updated_at` | memory |
 | `memory_activity` | `occurred_at` | memory |
@@ -73,6 +75,8 @@ A record in the wrong day folder is still imported, with a warning that names th
 
 - `task`: `id`, `title` required. Also `kind` (`task`, `note`, `comment`), `body` (Markdown), `status`, `due` (`YYYY-MM-DD`), `tags`, `assignee`, `source` + `source_id` (where it came from), `url`, `parent` (the task a comment belongs to), `created_at`, `updated_at`, `done_at`.
 - `chat`: `id` required. `title`, `task`, `messages` (`seq`, `role` `user` or `assistant`, `text`, `at`), `started_at`, `last_at`.
+- `folder`: a folder of tasks: `id`, `name` required. `parent` (the folder it is in), `kind` (`folder`, `epic`, `story`, `sprint`, `milestone`, `project` or a name of your own), `tasks` (ids of the tasks in it), `workspace`, `project`.
+- `preview_comment`: a comment on a document a Run or chat made for a task: `id`, `task`, `body` required. `file` (its path), `quote`, `answer_state`, `answer`.
 - `memory`: a message, mail, document or person collected from a service: `kind`, `source`, `source_id` required.
 - `vault_doc`: a Markdown file of a vault, front matter included: `vault`, `path`, `text` required.
 - `note`: a Note page: `path`, `title` required.
@@ -156,4 +160,4 @@ print(f"task: {count}")
 
 Settings → Import & export → Export, or `export_data` through MCP. Pick the sections and, if you like, a range of days (`from`, `until`, both included); records are picked by the day they were made, and `undated/` records come only with a full export. tting-task-manager makes a new folder `tting-task-manager-<YYYYMMDD-HHMMSS>` (local time) with this guide, `schema.json`, `manifest.json` (`exported_at`), `records/` and `files/`.
 
-Not in exports: sign-ins, tokens and passwords, settings, plugins and their data, automations, the send queue, notifications, search history, and what only means something on this computer (session ids, working folders, indexes and caches).
+Not in exports: sign-ins, tokens and passwords, settings, plugins and their data, automations, the send queue, notifications, search history, and what only means something on this computer (session ids, working folders, icon positions, indexes and caches).

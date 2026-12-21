@@ -102,6 +102,12 @@ fn foreign() -> Value {
          "created_at": "2026-12-14T00:00:00Z", "updated_at": "2026-12-15T00:00:00Z"},
         {"record": "task", "kind": "comment", "id": "jira:c1", "title": "Started", "parent": "jira:OPS-12", "updated_at": "2026-12-15T00:00:00Z"},
         {"record": "chat", "id": "gpt:1", "title": "Renewal", "task": "jira:OPS-12", "started_at": "2026-12-15T01:00:00Z", "messages": long},
+        {"record": "folder", "id": "jira:s1", "name": "Week 51", "kind": "Iteration", "kind_emoji": "🗓", "parent": "jira:e1", "workspace": "acme",
+         "tasks": ["jira:OPS-12", "jira:gone"], "created_at": "2026-12-14T00:00:00Z", "updated_at": "2026-12-15T00:00:00Z"},
+        {"record": "folder", "id": "jira:e1", "name": "Certificates", "kind": "epic", "workspace": "acme", "created_at": "2026-12-14T00:00:00Z", "updated_at": "2026-12-14T00:00:00Z"},
+        {"record": "preview_comment", "id": "review:c1", "task": "jira:OPS-12", "n": 1, "body": "Add the renewal date", "file": "/tmp/report.md", "run": "agent:1",
+         "quote": "expires soon", "sent_at": "2026-12-15T03:00:00Z", "sent_to": "run:agent:1", "answer_state": "addressed", "answer": "Added", "answered_at": "2026-12-15T04:00:00Z",
+         "created_at": "2026-12-15T02:30:00Z"},
         {"record": "file", "id": "jira:f1", "name": "notes.txt", "mime": "text/plain", "task": "jira:OPS-12", "base64": "aGVsbG8="},
         {"record": "memory", "kind": "person", "source": "roster", "source_id": "kim", "title": "Kim",
          "identities": [{"source": "slack", "account_id": "U1", "handle": "kim"}]},
@@ -158,6 +164,23 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
     assert_eq!(
         (&run["state"], &run["task"]),
         (&json!("stopped"), &task["id"])
+    );
+    let tasks = a.all(&["tasks"]).await;
+    let of =
+        |record: &str| -> Vec<&Value> { tasks.iter().filter(|r| r["record"] == record).collect() };
+    let folders = of("folder");
+    assert_eq!(folders[0]["name"], "Certificates", "부모가 먼저 나온다");
+    assert_eq!(folders[1]["parent"], folders[0]["id"]);
+    assert_eq!(folders[1]["kind"], "Iteration");
+    assert_eq!(folders[1]["tasks"], json!([task["id"]]));
+    let note = of("preview_comment")[0];
+    assert_eq!(
+        (&note["task"], &note["run"], &note["file"]),
+        (&task["id"], &run["id"], &json!("/tmp/report.md"))
+    );
+    assert_eq!(
+        note["sent_to"],
+        format!("run:{}", run["id"].as_str().unwrap())
     );
     let comment = a.one("tasks", "task", "Started").await;
     assert_eq!(comment["parent"], task["id"]);
@@ -237,7 +260,7 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
     let read = |rel: &str| std::fs::read_to_string(folder.join(rel)).unwrap_or_default();
     assert!(read("README.md").starts_with("# tting-task-manager data folder"));
     let schema: Value = serde_json::from_str(&read("schema.json")).unwrap();
-    assert_eq!(schema["$defs"].as_object().unwrap().len(), 14);
+    assert_eq!(schema["$defs"].as_object().unwrap().len(), 16);
     let m: Value = serde_json::from_str(&read("manifest.json")).unwrap();
     assert_eq!(
         (
@@ -531,7 +554,7 @@ async fn bad_records_and_bundles_are_refused_one_by_one() {
     );
 
     let s = a.call("get_data_schema", json!({})).await;
-    assert_eq!(s["records"].as_array().unwrap().len(), 14);
+    assert_eq!(s["records"].as_array().unwrap().len(), 16);
     let s = a.call("get_data_schema", json!({"record": "chat"})).await;
     assert_eq!(s["required"], json!(["record", "id"]));
 }
@@ -679,4 +702,41 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     ] {
         assert!(rpc.call(m, args).await.is_err(), "{m}");
     }
+}
+
+/// 이미 있는 폴더는 이름과 자리로 알아보고, 할 일은 여기서 넣어 둔 폴더에 남는다.
+#[tokio::test(flavor = "multi_thread")]
+async fn folders_meet_the_ones_already_here() {
+    let a = Home::new().await;
+    let at = "2026-12-14T00:00:00Z";
+    a.put(json!([
+        {"record": "task", "id": "x:1", "title": "One", "updated_at": at},
+        {"record": "task", "id": "x:2", "title": "Two", "updated_at": at},
+        {"record": "folder", "id": "x:f", "name": "Release", "tasks": ["x:1"], "updated_at": at},
+        {"record": "folder", "id": "x:g", "name": "Later", "updated_at": at},
+    ]))
+    .await;
+    let again = json!([
+        {"record": "folder", "id": "y:f", "name": "Release", "tasks": ["x:2"], "updated_at": at},
+        {"record": "folder", "id": "y:g", "name": "Later", "tasks": ["x:1"], "updated_at": at},
+    ]);
+    let t = a.put(again.clone()).await;
+    assert_eq!(counts(&t, "folder"), [0, 1, 1, 0, 0], "{t}");
+    let names = |v: Vec<Value>| -> Vec<(String, usize)> {
+        let folder = |r: &&Value| r["record"] == "folder";
+        let one = |r: &Value| {
+            let n = r["tasks"].as_array().map_or(0, Vec::len);
+            (r["name"].as_str().unwrap().to_string(), n)
+        };
+        let mut l: Vec<_> = v.iter().filter(folder).map(one).collect();
+        l.sort();
+        l
+    };
+    let kept = [("Later".to_string(), 0), ("Release".to_string(), 2)];
+    assert_eq!(names(a.all(&["tasks"]).await), kept);
+
+    let over = json!({"records": again, "mode": "overwrite"});
+    a.call("import_data", over).await;
+    let moved = [("Later".to_string(), 1), ("Release".to_string(), 1)];
+    assert_eq!(names(a.all(&["tasks"]).await), moved);
 }

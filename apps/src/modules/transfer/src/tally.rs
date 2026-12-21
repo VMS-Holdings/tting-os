@@ -166,18 +166,38 @@ pub fn import_rows(
     tally: &mut Tally,
     mut f: impl FnMut(&Value) -> AppResult<Outcome>,
 ) -> AppResult<()> {
+    batch.each(kind, |v| import_one(tx, kind, &v, tally, &mut f))
+}
+
+/// [`import_rows`] 와 같다. 넣는 순서를 정해야 하는 종류에 쓴다.
+pub fn import_list(
+    tx: &Transaction<'_>,
+    list: &[Value],
+    kind: Kind,
+    tally: &mut Tally,
+    mut f: impl FnMut(&Value) -> AppResult<Outcome>,
+) -> AppResult<()> {
+    list.iter()
+        .try_for_each(|v| import_one(tx, kind, v, tally, &mut f))
+}
+
+fn import_one(
+    tx: &Transaction<'_>,
+    kind: Kind,
+    v: &Value,
+    tally: &mut Tally,
+    f: &mut impl FnMut(&Value) -> AppResult<Outcome>,
+) -> AppResult<()> {
     let sql = |s: &str| tx.execute_batch(s).map_err(db_err);
-    batch.each(kind, |v| {
-        sql("SAVEPOINT import_one")?;
-        let r = f(&v);
-        match r {
-            Err(e @ AppError::Unavailable(_)) => return Err(e),
-            Err(_) => sql("ROLLBACK TO import_one; RELEASE import_one")?,
-            Ok(_) => sql("RELEASE import_one")?,
-        }
-        tally.add(kind, &record_id(&v), r);
-        Ok(())
-    })
+    sql("SAVEPOINT import_one")?;
+    let r = f(v);
+    match r {
+        Err(e @ AppError::Unavailable(_)) => return Err(e),
+        Err(_) => sql("ROLLBACK TO import_one; RELEASE import_one")?,
+        Ok(_) => sql("RELEASE import_one")?,
+    }
+    tally.add(kind, &record_id(v), r);
+    Ok(())
 }
 
 /// 결과에 적을 이름.

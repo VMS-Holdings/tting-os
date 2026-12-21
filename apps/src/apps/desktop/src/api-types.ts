@@ -1836,7 +1836,7 @@ export interface HubSetup {
 
 /** 설정 → 가져오기 · 내보내기 (`data.*`). 형식은 `skills/agents/tting-task-manager/DATA.md` */
 export type DataSection = 'tasks' | 'chats' | 'runs' | 'files' | 'memory' | 'knowledge' | 'graph' | 'vault' | 'notes'
-export type DataKind = 'task' | 'chat' | 'run' | 'file' | 'memory' | 'memory_link' | 'memory_activity' | 'vault_doc' | 'graph_node' | 'graph_edge' | 'knowledge' | 'knowledge_judgment' | 'knowledge_conflict' | 'note'
+export type DataKind = 'task' | 'folder' | 'chat' | 'run' | 'preview_comment' | 'file' | 'memory' | 'memory_link' | 'memory_activity' | 'vault_doc' | 'graph_node' | 'graph_edge' | 'knowledge' | 'knowledge_judgment' | 'knowledge_conflict' | 'note'
 export type DataMode = 'merge' | 'add_only' | 'overwrite'
 
 export interface DataInfo {

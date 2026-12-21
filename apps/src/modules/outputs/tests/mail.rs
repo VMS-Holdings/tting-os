@@ -177,6 +177,41 @@ async fn only_a_person_on_screen_sends() {
 }
 
 #[tokio::test]
+async fn an_agent_changes_a_draft_but_does_not_send_it() {
+    let rig = Rig::new(SmtpMode::Accept).await;
+    let skills = ["app-sessions/app-mcp-tools-outputs"];
+    let mut reg = tting_task_manager_mcp::ToolRegistry::new("t", &skills);
+    tting_task_manager_outputs::tools(rig.ctx().clone(), &mut reg).unwrap();
+    let edit = async |a: Value| {
+        let out = reg.call("edit_output", a, Default::default()).await;
+        out.map(|o| o.result)
+    };
+    let row = rig.draft().await;
+    let id = row["id"].clone();
+    let new = edit(json!({"action": "update_mail", "id": id, "subject": "Later"}))
+        .await
+        .unwrap();
+    assert_eq!(new["subject"], "Later");
+    for k in ["to", "cc", "bcc", "body", "account"] {
+        assert_eq!(new[k], row[k], "{k} was not given, so it stays");
+    }
+    let key = format!("{}_{}", "ghp", "a1".repeat(18));
+    let leak = json!({"action": "update_mail", "id": id, "body": key});
+    assert!(edit(leak).await.is_err());
+
+    let own = rig.t.paths().home.join("notes.txt");
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "x").unwrap();
+    let attach = json!({"action": "attach", "id": id, "path": own});
+    assert!(edit(attach).await.is_err(), "the app's own data stays here");
+
+    edit(json!({"action": "cancel", "id": id})).await.unwrap();
+    let left = rig.call("mail.list", json!({})).await.unwrap();
+    assert_eq!(left["items"], json!([]));
+    assert_eq!(rig.smtp.log(), "", "nothing was sent");
+}
+
+#[tokio::test]
 async fn sends_once_with_files_and_records() {
     let rig = Rig::new(SmtpMode::Accept).await;
     let row = rig.draft().await;

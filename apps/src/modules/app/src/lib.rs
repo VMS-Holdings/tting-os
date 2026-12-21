@@ -49,7 +49,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         today(&c, a.workspace).await
     });
     r.handle(&ctx, "app.tasks", |c, mut f: ListFilter| async move {
-        f.workspace = Some(workspace_or_default(&c, f.workspace.take()));
+        let ws = workspace_or_default(&c, f.workspace.take());
+        f.project = f.project.take().map(|p| project_ref(&c, &ws, p));
+        f.workspace = Some(ws);
         let pool = c.app_sqlite()?;
         let found = if f.requests == Some(true) {
             pool.read(move |c| board::requests(c, f.workspace.as_deref(), today_kst()))
@@ -77,6 +79,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             a.patch.assignee = Some(assignee_handle(&c, &h)?);
         }
         let before = tasks::get(pool, &id).await?;
+        if let Some(p) = a.patch.project.take() {
+            a.patch.project = Some(project_ref(&c, &before.workspace, p));
+        }
         let it = tasks::update(pool, &id, &a.patch).await?;
         let fields = a.patch.fields();
         let moved = changes(&before, &it);

@@ -62,6 +62,16 @@ pub(crate) fn workspace_or_default(ctx: &Ctx, w: Option<String>) -> String {
         .unwrap_or_else(|| ctx.config().default_workspace().to_string())
 }
 
+/// 할 일의 project 는 `<workspace>/<project>` 다. 이름만 주면 그 workspace 에서 찾아 붙인다.
+pub(crate) fn project_ref(ctx: &Ctx, workspace: &str, project: String) -> String {
+    let full = format!("{workspace}/{project}");
+    if ctx.config().project(&full).is_some() {
+        full
+    } else {
+        project
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct UpdateArgs {
     #[serde(rename = "ref")]
@@ -254,6 +264,8 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
         .filter(|s| !s.is_empty())
         .map(parse_day)
         .transpose()?;
+    let project = a.project.filter(|p| !p.is_empty());
+    let project = project.map(|p| project_ref(ctx, &workspace, p));
     let it = tasks::create(
         pool,
         NewTask {
@@ -264,7 +276,7 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
             priority: a.priority.filter(|p| !p.is_empty()),
             priority_level: a.priority_level.filter(|p| !p.is_empty()),
             workspace: Some(workspace),
-            project: a.project.filter(|p| !p.is_empty()),
+            project,
             due,
             tags: a.tags.unwrap_or_default(),
             meta: Some(meta),

@@ -85,7 +85,7 @@ Whether to allow (`approve`, default true).
 Maximum count (`list`).
 
 ## work_chat_control
-Chat control: `rooms` · `processes` · `create` · `room_of_task` · `send` · `stop` · `approve` · `set_model` · `set_done`.
+Chat control: `rooms` · `processes` · `create` · `room_of_task` · `send` · `stop` · `approve` · `set_model` · `set_done` · `delete`. `approve` and `delete` show a user approval card.
 
 ## work_chat_control.args.action
 Action to perform.
@@ -121,7 +121,7 @@ Maximum count (`rooms`).
 The whole Tasks board (per column: backlog · todo · in_progress · in_review).
 
 ## work_call
-Escape hatch: calls one app server RPC (e.g. `app.item`, `knowledge.search`).
+Escape hatch: calls one app server RPC (e.g. `app.item`, `knowledge.search`). Use it only when no other tool does the job. Anything but reading shows a user approval card.
 
 ## work_call.args.method
 RPC name (`group.method`).

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_runtime::Ctx;
-use tting_task_manager_transfer::{Batch, Kind, Mode, Tally, import_rows, trying};
+use tting_task_manager_transfer::{Batch, Kind, Mode, Tally, import_list, import_rows, trying};
 
 use crate::bundle;
 
@@ -133,7 +133,7 @@ pub(crate) async fn run(ctx: &Arc<Ctx>, req: Req) -> AppResult<Tally> {
     Ok(tally)
 }
 
-/// 할 일 · 대화 · Run · 첨부를 한 트랜잭션에 넣는다.
+/// 할 일 · 폴더 · 대화 · Run · 결과물 코멘트 · 첨부를 한 트랜잭션에 넣는다.
 async fn work(
     ctx: &Arc<Ctx>,
     dir: &std::path::Path,
@@ -157,12 +157,25 @@ async fn work(
                     used.extend(v["workspace"].as_str().map(str::to_string));
                     tting_task_manager_app::transfer::import(tx, v, mode, &workspace)
                 })?;
+                let mut folders = Vec::new();
+                b.each(Kind::Folder, |v| {
+                    folders.push(v);
+                    Ok(())
+                })?;
+                let folders = tting_task_manager_app::folders::transfer::parents_first(folders);
+                import_list(tx, &folders, Kind::Folder, &mut t, |v| {
+                    used.extend(v["workspace"].as_str().map(str::to_string));
+                    tting_task_manager_app::folders::transfer::import(tx, v, mode, &workspace)
+                })?;
                 import_rows(tx, &b, Kind::Chat, &mut t, |v| {
                     used.extend(v["workspace"].as_str().map(str::to_string));
                     tting_task_manager_chat::transfer::import(tx, v, mode)
                 })?;
                 import_rows(tx, &b, Kind::Run, &mut t, |v| {
                     tting_task_manager_runs::transfer::import(tx, v, mode)
+                })?;
+                import_rows(tx, &b, Kind::PreviewComment, &mut t, |v| {
+                    tting_task_manager_runs::transfer::import_comment(tx, v, mode)
                 })?;
                 import_rows(tx, &b, Kind::File, &mut t, |v| {
                     tting_task_manager_chat::transfer::import_file(&c, tx, &files, v, dry_run)
@@ -176,7 +189,9 @@ async fn work(
     }
     let used: Vec<String> = used.into_iter().collect();
     tting_task_manager_runs::ensure_workspaces(ctx, &used)?;
-    for s in ["tasks", "memos", "chat", "runs", "files", "folders"] {
+    for s in [
+        "tasks", "memos", "chat", "runs", "previews", "files", "folders",
+    ] {
         ctx.events.changed(s);
     }
     Ok(tally)

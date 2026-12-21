@@ -29,7 +29,7 @@ const RUN_ACTIONS: [&str; 10] = [
     "accept",
     "discard",
 ];
-const CHAT_ACTIONS: [&str; 9] = [
+const CHAT_ACTIONS: [&str; 10] = [
     "rooms",
     "processes",
     "create",
@@ -39,6 +39,7 @@ const CHAT_ACTIONS: [&str; 9] = [
     "approve",
     "set_model",
     "set_done",
+    "delete",
 ];
 
 async fn messages(ctx: &Arc<Ctx>, session: &str, limit: i64) -> AppResult<Value> {
@@ -297,6 +298,10 @@ async fn chat_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
                 a.get("done").and_then(Value::as_bool).unwrap_or(true),
             )
             .await?;
+            json!({"ok": true})
+        }
+        "delete" => {
+            tting_task_manager_chat::delete_room(ctx, session()?).await?;
             json!({"ok": true})
         }
         x => {
