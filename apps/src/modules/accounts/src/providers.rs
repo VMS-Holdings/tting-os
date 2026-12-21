@@ -648,10 +648,13 @@ pub static PROVIDERS: &[Provider] = &[
             )
             .named("server.provider.gmail")
             .domains(&["gmail.com", "googlemail.com"]),
-            calendar_address(&[step(
-                "settings.connections.step.google_ics",
-                Some("https://calendar.google.com/calendar/u/0/r/settings"),
-            )])
+            calendar_address(&[
+                step(
+                    "settings.connections.step.google_ics_open",
+                    Some("https://calendar.google.com/calendar/u/0/r/settings"),
+                ),
+                step("settings.connections.step.google_ics", None),
+            ])
             .named("server.provider.google_calendar"),
             browser(
                 &whoami(&[]),

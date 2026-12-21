@@ -102,12 +102,13 @@ function useTalk(session: string | null) {
 }
 
 function Talk({ session, talk }: { session: string | null; talk: ReturnType<typeof useTalk> }) {
+  const { data: settings } = useSettings()
   if (!session) return null
   const { view } = talk
   return (
     <ScrollArea className="max-h-60" viewportRef={talk.scroll}>
       <div className="px-1.5">
-        <Transcript session={session} messages={view.messages} live={view.live} busy={view.busy} running={talk.working} approvals={view.approvals} failure={view.failure} onAnswered={view.reload} />
+        <Transcript session={session} answerer={assistantName(settings)} messages={view.messages} live={view.live} busy={view.busy} running={talk.working} approvals={view.approvals} failure={view.failure} onAnswered={view.reload} />
       </div>
     </ScrollArea>
   )

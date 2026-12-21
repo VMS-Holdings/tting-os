@@ -10,6 +10,7 @@ import type { SessionView } from './useSession'
 export function ChatPane({
   session,
   view,
+  answerer,
   live = false,
   highlightSeq,
   emptyTitle,
@@ -20,6 +21,8 @@ export function ChatPane({
 }: {
   session: string | null
   view: SessionView
+  /** 답한 쪽의 이름. 비우면 앱 이름 */
+  answerer?: string
   /** Run 이 살아 있다 */
   live?: boolean
   highlightSeq?: number
@@ -73,7 +76,7 @@ export function ChatPane({
         {view.loading ? (
           <SkeletonList rows={3} />
         ) : session && (view.messages.length || view.live || view.busy || view.approvals.length) ? (
-          <Transcript session={session} messages={view.messages} live={view.live} busy={view.busy} running={view.busy || view.running || live} approvals={view.approvals} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} outputs={outputs} renderOutput={renderOutput} />
+          <Transcript session={session} answerer={answerer} messages={view.messages} live={view.live} busy={view.busy} running={view.busy || view.running || live} approvals={view.approvals} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} outputs={outputs} renderOutput={renderOutput} />
         ) : after ? null : (
           <EmptyState compact icon={<MessagesSquare />} title={emptyTitle ?? t('chat.empty_chat')} description={t('chat.empty_chat_hint')} />
         )}

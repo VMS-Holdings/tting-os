@@ -33,6 +33,7 @@ const setup = (kind: ConnectionSetup['kind'], auth: ConnectionSetup['auth'], nam
   asks_server: endpoints.some((e) => ['imap', 'cal_dav'].includes(e[1]) && e[3] === null),
   asks_send_server: endpoints.some((e) => e[1] === 'smtp' && e[3] === null),
   domains: [],
+  address_domain: null,
   caps: endpoints.flatMap((e) => e[2]),
   task_source: endpoints.map((e) => e[0]).find((s) => TASK_SOURCES.includes(s)) ?? null,
   steps: [],
@@ -40,7 +41,10 @@ const setup = (kind: ConnectionSetup['kind'], auth: ConnectionSetup['auth'], nam
   endpoints,
   ...more,
 })
-const provider = (id: string, setups: Setup[]) => ({ id, name_key: `server.provider.${id}`, setups })
+const provider = (id: string, setups: Setup[]) => {
+  const domain = setups.find((s) => s.domains.length)?.domains[0] ?? null
+  return { id, name_key: `server.provider.${id}`, setups: setups.map((s) => ({ ...s, address_domain: s.auth === 'app_password' ? domain : null })) }
+}
 
 const NAVER_SECURITY = 'https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity'
 const RW: Cap[] = ['read', 'write']
@@ -62,7 +66,7 @@ const PROVIDERS = [
   provider('microsoft', []),
   provider('google', [
     mail('gmail', ['gmail.com'], 'imap.gmail.com:993', 'smtp.gmail.com:465', [step('two_step', 'https://myaccount.google.com/signinoptions/two-step-verification'), step('app_password', 'https://myaccount.google.com/apppasswords')]),
-    address('google_calendar', [step('google_ics', 'https://calendar.google.com/calendar/u/0/r/settings')]),
+    address('google_calendar', [step('google_ics_open', 'https://calendar.google.com/calendar/u/0/r/settings'), step('google_ics')]),
   ]),
   provider('naver', [
     mail('naver_email', ['naver.com'], 'imap.naver.com:993', 'smtp.naver.com:465', [step('imap_on', 'https://mail.naver.com/'), step('app_password', NAVER_SECURITY)]),

@@ -177,6 +177,38 @@ async fn a_task_room_is_never_marked_free() {
     assert!(ids(&db, "free").await.is_empty());
 }
 
+/// 비서가 연 대화만 표시가 붙는다. 화면은 이것으로 답한 쪽의 이름을 비서 이름으로 보인다.
+#[tokio::test]
+async fn only_a_chat_the_assistant_opened_is_marked() {
+    let (_t, db) = db().await;
+    let free = || NewSession {
+        kind: "app".into(),
+        ..Default::default()
+    };
+    let called = create(&db, free()).await.unwrap().id;
+    let other = create(&db, free()).await.unwrap().id;
+    let id = called.clone();
+    db.write(move |tx| {
+        exec(
+            tx,
+            "INSERT INTO assistant_sessions (session_id, at) VALUES (?1, 0)",
+            [&id],
+        )
+    })
+    .await
+    .unwrap();
+    assert!(get(&db, &called).await.unwrap().assistant);
+    assert!(!get(&db, &other).await.unwrap().assistant);
+    let marked: Vec<_> = list(&db, &filter("free"))
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|s| s.assistant)
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(marked, [called]);
+}
+
 fn migrations_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../db/sqlite/app")
 }

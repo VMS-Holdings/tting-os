@@ -83,6 +83,7 @@ function StepLine({ m, kids, session, live }: { m: Message; kids: Map<string, Me
 
 export function Transcript({
   session,
+  answerer,
   messages,
   live,
   busy,
@@ -94,6 +95,8 @@ export function Transcript({
   outputs,
   renderOutput,
 }: {
+  /** 답한 쪽의 이름. 비우면 앱 이름 */
+  answerer?: string
   /** 이 세션의 엔진이 지금 돌고 있나 (결과가 없는 단계를 도는 중으로 보일지) */
   running?: boolean
   approvals?: Approval[]
@@ -108,6 +111,7 @@ export function Transcript({
   renderOutput?: (p: Preview) => React.ReactNode
 }) {
   const t = useT()
+  const answeredBy = answerer ?? t('common.app.name')
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
   const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, Preview[]>()), [blocks, outputs, renderOutput])
@@ -163,7 +167,7 @@ export function Transcript({
           <div key={m.seq} ref={hl ? hlRef : undefined}>
             <ChatMessage
               role={m.role === 'user' ? 'user' : 'assistant'}
-              author={m.role === 'user' ? t('chat.me') : t('common.app.name')}
+              author={m.role === 'user' ? t('chat.me') : answeredBy}
               time={hhmm(m.at)}
               highlighted={hl}
             >
@@ -211,7 +215,7 @@ export function Transcript({
       })}
       {failure ? <ErrorLine className="px-1">{failure}</ErrorLine> : null}
       {live ? (
-        <ChatMessage role="assistant" author={t('common.app.name')}>
+        <ChatMessage role="assistant" author={answeredBy}>
           <Markdown compact>{live}</Markdown>
         </ChatMessage>
       ) : busy ? (

@@ -4,7 +4,7 @@ import { Button, Checkbox, cn, Dialog, DialogContent, Field, Input, Select, toas
 import { ExternalLink } from 'lucide-react'
 import { openUrl } from '../../api'
 import type { AccountConnection, Cap, ConnectArgs, ConnectionProvider, ConnectionSetup, ConnectOutcome, SetupStep } from '../../api-types'
-import { tKey, useT } from '../../i18n'
+import { getLang, tKey, useT } from '../../i18n'
 import { LoginStarting } from '../../parts/login-wait'
 import { act } from '../../shell/data'
 import { TASK_RULES } from './TaskMcp'
@@ -15,6 +15,9 @@ const SEND_EXAMPLE = 'smtp.example.com:465'
 const OTHER_MAIL = 'imap'
 const GH_INSTALL: SetupStep = { text_key: 'settings.connections.step.gh_install', url: 'https://cli.github.com' }
 const NAME_MAX = 20
+// 단계 문구가 말하는 서비스 화면. 파일 이름은 `<단계>.<언어>.png` 이고 2배로 찍었다
+const SHOTS = import.meta.glob('./shots/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>
+const SHOT_WIDTH = 410
 const NOTE_MAX = 200
 export const WRITE_CAPS: readonly Cap[] = ['write', 'mail_send', 'cal_write']
 
@@ -49,6 +52,7 @@ export function ConnectDialog({
   const service = tKey(setup.name_key)
   const many = ways.length > 1
   const mail = setup.kind === 'mail'
+  const address = mail || !!setup.address_domain
   const browser = setup.auth === 'browser' || setup.auth === 'gh'
   const serverOf = (kind: string) => connection?.accounts.find((a) => a.transport?.kind === kind)?.server
   const [username, setUsername] = React.useState(connection?.username ?? '')
@@ -130,14 +134,14 @@ export function ConnectDialog({
           ))}
           {setup.missing ? <Steps steps={[GH_INSTALL]} service={service} /> : null}
           {setup.auth === 'app_password' ? (
-            <Field label={t(mail ? 'settings.connections.address' : 'settings.connections.username')} htmlFor="connect-username">
+            <Field label={t(address ? 'settings.connections.address' : 'settings.connections.username')} htmlFor="connect-username">
               <Input
                 id="connect-username"
                 autoComplete="off"
                 value={username}
                 onChange={(e) => typeAddress(e.target.value)}
                 onBlur={leaveAddress}
-                placeholder={mail ? t('settings.connections.address_example') : undefined}
+                placeholder={setup.address_domain ? `name@${setup.address_domain}` : address ? t('settings.connections.address_example') : undefined}
               />
             </Field>
           ) : null}
@@ -184,6 +188,8 @@ const SECRET_LABEL = {
   secret_url: 'settings.connections.setup_url',
 } as const
 
+const shotOf = (s: SetupStep): string | undefined => SHOTS[`./shots/${s.text_key.split('.').at(-1)}.${getLang()}.png`]
+
 function Steps({ steps, service }: { steps: SetupStep[]; service: string }) {
   const t = useT()
   if (steps.length === 0) return null
@@ -192,7 +198,10 @@ function Steps({ steps, service }: { steps: SetupStep[]; service: string }) {
       {steps.map((s, i) => (
         <li key={s.text_key} className="flex items-start gap-2.5">
           <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-selected text-meta font-medium text-ink">{i + 1}</span>
-          <p className="min-w-0 flex-1 text-sub text-ink">{tKey(s.text_key, { service })}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-sub text-ink">{tKey(s.text_key, { service })}</p>
+            {shotOf(s) ? <img src={shotOf(s)} width={SHOT_WIDTH} alt={tKey(s.text_key, { service })} className="mt-2 h-auto max-w-full rounded-md border border-line" /> : null}
+          </div>
           {s.url ? (
             <Button size="sm" onClick={() => void openUrl(s.url!)}>
               <ExternalLink />

@@ -103,6 +103,28 @@ test('mail and calendar are listed by service and product, and each one takes mo
   await expect(page.locator('[data-connection]', { hasText: 'Naver Email' })).toHaveCount(3)
 })
 
+test('Naver mail and calendar ask for the email address, and another CalDAV server asks for a username', async ({ page }) => {
+  for (const [id, name] of [
+    ['naver.mail', 'Connect Naver Email'],
+    ['naver.calendar', 'Connect Naver Calendar'],
+  ] as const) {
+    const dialog = await open(page, id, name)
+    await expect(dialog.getByLabel('Email address')).toHaveAttribute('placeholder', 'name@naver.com')
+    await page.keyboard.press('Escape')
+  }
+  const other = await open(page, 'caldav.calendar', 'Connect Other CalDAV server')
+  await expect(other.getByLabel('Username')).toBeVisible()
+  await expect(other.getByLabel('Email address')).toHaveCount(0)
+})
+
+test('Google Calendar shows where its secret address is', async ({ page }) => {
+  const dialog = await open(page, 'google.calendar', 'Connect Google Calendar')
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  const shot = dialog.getByRole('img', { name: /Secret address in iCal format/ })
+  await expect(shot).toBeVisible()
+  expect(await shot.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+})
+
 test('mail fills in the servers from the address', async ({ page }) => {
   const dialog = await open(page, 'mail', 'Connect Email')
   const incoming = dialog.getByLabel('Incoming server (IMAP)')

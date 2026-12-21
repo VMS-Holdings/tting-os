@@ -701,6 +701,8 @@ struct SetupRow {
     asks_server: bool,
     asks_send_server: bool,
     domains: &'static [&'static str],
+    /// 아이디가 이메일 주소인 서비스의 도메인
+    address_domain: Option<&'static str>,
     caps: Vec<Cap>,
     task_source: Option<&'static str>,
     steps: &'static [Step],
@@ -737,6 +739,9 @@ fn catalog() -> Value {
             asks_server: s.asks_server(),
             asks_send_server: s.asks_send_server(),
             domains: s.domains,
+            address_domain: matches!(s.auth, Auth::AppPassword)
+                .then(|| providers::mail_domains(p.id).first().copied())
+                .flatten(),
             caps: s
                 .endpoints
                 .iter()

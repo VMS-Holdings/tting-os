@@ -391,6 +391,8 @@ export interface Session {
   cwd?: string | null
   /** 일반 대화로 시작했다가 그 대화에서 할 일이 생겨 할 일에 붙은 대화: 일반 대화 목록에도 남는다 */
   from_free?: boolean
+  /** AI 비서가 연 대화: 답한 쪽의 이름은 비서 이름이다 */
+  assistant?: boolean
 }
 
 export interface Approval {
@@ -1231,6 +1233,8 @@ export interface ConnectionSetup {
   /** 보내는 서버를 따로 묻는다 (비워도 된다) */
   asks_send_server: boolean
   domains: string[]
+  /** 아이디가 이메일 주소인 서비스의 도메인 */
+  address_domain: string | null
   caps: Cap[]
   /** Task MCP 로 쓸 수 있는 소스 */
   task_source: string | null
