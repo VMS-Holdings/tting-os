@@ -59,6 +59,37 @@ test('pressing Ctrl twice brings the assistant out ready for writing, and holdin
   await expect(assistant(page)).toHaveCount(0)
 })
 
+test('pressing twice while the app is in front but its window is not focused brings the same assistant out, and presses meant for the widget do not', async ({ page }) => {
+  await open(page, 'today')
+  await expect(float(page)).toBeVisible()
+  /** 브라우저에는 데스크톱이 없어 데스크톱이 보낼 것을 넣어 준다 */
+  const tap = (kind: 'hold' | 'app_hold') =>
+    page.evaluate((kind) => {
+      for (const on of ['down', 'up']) window.dispatchEvent(new CustomEvent('tting-task-manager-desk', { detail: { kind, on, ms: on === 'up' ? 90 : 0 } }))
+    }, kind)
+  await tap('hold')
+  await tap('hold')
+  await page.waitForTimeout(500)
+  await expect(assistant(page)).toHaveCount(0)
+  await tap('app_hold')
+  await tap('app_hold')
+  await expect(assistant(page)).toHaveCount(1)
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
+})
+
+test('the assistant leaves the app when the one on the desktop comes out', async ({ page }) => {
+  await open(page, 'today')
+  await expect(float(page)).toBeVisible()
+  await twice(page)
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('tting-task-manager-desk', { detail: { kind: 'widget_out' } })))
+  await expect(assistant(page)).toHaveCount(0)
+  await expect(float(page)).toBeVisible()
+  // 다시 부르면 나온다
+  await twice(page)
+  await expect(assistant(page)).toHaveCount(1)
+})
+
 test('pressing twice works while the focus is inside a view', async ({ page }) => {
   await open(page, 'today')
   await today(page).getByRole('heading', { name: 'My turn' }).click()
