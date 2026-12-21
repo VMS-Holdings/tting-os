@@ -122,7 +122,7 @@ export default {
       return file ? [{ seq, path, file }] : []
     }),
   }),
-  'chat.room': ({ session: id }) => ({ ...session(id), ...taskOf(session(id).task_id), approvals: APPROVALS.get(id) ?? [] }),
+  'chat.room': ({ session: id }) => ({ ...session(id), ...taskOf(session(id).task_id), approvals: APPROVALS.get(id) ?? [], unread: UNSEEN.has(id) }),
   'chat.create': ({ task, model, title, topic }) => {
     const id = newId('S')
     const tid = task ? task.replace(/^#/, '') : null

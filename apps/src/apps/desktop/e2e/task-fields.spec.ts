@@ -23,13 +23,11 @@ test('the task room head changes the assignee, due date and project in place', a
   await page.getByRole('menuitemradio', { name: 'web' }).click()
   await expect(head.getByTestId('task-project')).toHaveText('web')
 
-  await page.getByRole('button', { name: 'Details' }).click()
   await page.getByRole('tab', { name: /Activity/ }).click()
   const log = page.getByRole('tabpanel')
   await expect(log.getByText('Assigned to Sam Carter')).toBeVisible()
   await expect(log.getByText(/^Due date set to/)).toBeVisible()
   await expect(log.getByText('Moved to project web')).toBeVisible()
-  await page.keyboard.press('Escape')
 
   await head.getByTestId('task-due').click()
   await page.getByTestId('task-due-clear').click()

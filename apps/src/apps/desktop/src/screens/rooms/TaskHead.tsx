@@ -1,4 +1,5 @@
-// 할 일 작업대 왼쪽 위: 제목 · 지금 표시, 붙은 정보(TaskMeta 와 같은 차례, 여기서는 고칠 수 있다), 끝낼지 묻는 배너, 늘 보이는 동작 줄
+// 할 일 작업대 왼쪽 위: 제목 · 지금 표시, 붙은 정보(TaskMeta 와 같은 차례, 여기서는 고칠 수 있다), 설명과 그 밖의 탭, 끝낼지 묻는 배너, 동작 줄.
+// 제목 · 배너 · 동작 줄은 늘 보이고 그 사이만 스크롤한다
 import {
   AlertDialog,
   Banner,
@@ -11,16 +12,12 @@ import {
   Input,
   KeyValue,
   ListRow,
-  Markdown,
   MarkdownArea,
   Menu,
   MenuContent,
   MenuItem,
   MenuLabel,
   MenuTrigger,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   Skeleton,
   Status,
   Tabs,
@@ -29,10 +26,10 @@ import {
   TabsTrigger,
   cn,
 } from '@tting-task-manager/ui'
-import { ArrowRightLeft, ExternalLink, FileStack, Info, Mail, NotebookPen, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, ExternalLink, FileStack, Mail, NotebookPen, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import { type ItemDetail, type LiveKind, TASK_STATUSES, type TaskOrigin, type TaskStatus } from '../../api-types'
+import { type Item, type ItemDetail, type LiveKind, TASK_STATUSES, type TaskOrigin, type TaskStatus } from '../../api-types'
 import { ago, type MsgKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
@@ -45,6 +42,8 @@ import { LiveBadge, moveTask, PriorityName, statusLabel, StatusIcon, StatusName,
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
 import { isLocalSource, projectOf, sourceName, topicOf } from '../../parts/task-source'
 import { WorkPlaceLine } from '../../parts/work-place'
+import { useDescDraft } from './task-desc'
+import { DescActions, TaskDescription } from './TaskDescription'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
 
@@ -56,6 +55,9 @@ export function TaskHead({
   reload,
   compact,
   outputs,
+  fill,
+  onItem,
+  onContent,
 }: {
   detail?: ItemDetail
   live?: LiveKind
@@ -66,10 +68,40 @@ export function TaskHead({
   compact?: boolean
   /** 이 할 일의 결과물 수와 여는 곳 */
   outputs?: { n: number; open: () => void }
+  /** 대화를 숨겼다: 설명이 남은 높이를 다 쓴다 */
+  fill?: boolean
+  /** 설명을 저장했다: 다시 읽기 전에도 새 글을 보인다 */
+  onItem: (item: Item) => void
+  /** 스크롤 없이 다 보이는 데 드는 높이 (px) */
+  onContent: (px: number) => void
 }) {
   const t = useT()
+  const root = React.useRef<HTMLDivElement>(null)
+  const scroller = React.useRef<HTMLDivElement>(null)
+  const about = React.useRef<HTMLDivElement>(null)
+  const [tab, setTab] = React.useState('desc')
+  const writing = !!useDescDraft(detail?.item.ref ?? '') && tab === 'desc'
   const [editing, setEditing] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
+  const finishAsk = !!detail?.item.meta.finish_ask && detail.item.status !== 'done'
+
+  const measured = React.useRef(onContent)
+  measured.current = onContent
+  React.useLayoutEffect(() => {
+    const [el, scroll] = [root.current, scroller.current]
+    const content = scroll?.firstElementChild
+    if (!el || !content) return
+    const parts = [content, ...[...el.children].filter((c) => c !== scroll)]
+    const ro = new ResizeObserver(() => measured.current(parts.reduce((sum, c) => sum + c.getBoundingClientRect().height, 0)))
+    parts.forEach((c) => ro.observe(c))
+    return () => ro.disconnect()
+  }, [!detail, finishAsk])
+  // 길게 내려 읽다가 다른 탭을 고르면 그 탭의 처음을 보인다
+  React.useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && about.current) el.scrollTop = Math.min(el.scrollTop, about.current.offsetHeight)
+  }, [tab])
+
   if (error && !detail) return <ErrorLine className="p-4" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine>
   if (!detail)
     return (
@@ -82,41 +114,53 @@ export function TaskHead({
   const ref = item.ref
   // 소속은 프로젝트, 없으면 주제 (task-source 의 belongsIn)
   const topic = projectOf(item) ? null : topicOf(item)
-  const finishAsk = !!item.meta.finish_ask && item.status !== 'done'
 
   const shown = shownStatus(item.status, waits)
   const move = (status: TaskStatus) => void moveTask(item, status, waits).then(reload)
   const save = (patch: FieldPatch) => void updateTask(item, patch).then(reload)
 
   return (
-    <div data-task-head className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-1">
-        <div className="flex items-start gap-2">
-          <h1 className={cn('min-w-0 flex-1 font-semibold text-ink', compact ? 'line-clamp-2 text-sub' : 'text-body')}>{item.title}</h1>
-          <TidyBadge item={item} />
-          <LiveBadge kind={live} />
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink2">
-          <StatusName status={shown} />
-          <PriorityName priority={item.priority_level} />
-          <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
-            <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
-            <DueField value={item.due} status={item.status} source={item.source} onChange={(due) => save({ due })} />
-            <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
-          </span>
-          {topic ? <span>{topic}</span> : null}
-          {detail.origin ? <OriginLink origin={detail.origin} /> : null}
-          {item.url ? (
-            <button type="button" className="inline-flex cursor-default items-center gap-1 hover:text-ink" onClick={() => void openUrl(item.url!)}>
-              <ExternalLink className="size-3" />
-              {isLocalSource(item.source) ? t('tasks.open_web') : sourceName(item.source)}
-            </button>
-          ) : null}
-          <TaskRef value={ref} />
-        </div>
-        <WorkPlaceLine task={ref} className="mt-1" />
-        {item.body && !compact ? <p className="mt-1.5 line-clamp-2 text-meta text-ink2">{item.body.replace(/[*`]/g, '').replace(/^\s*[#>-]+\s*/gm, '').replace(/\s+/g, ' ').trim()}</p> : null}
+    <div ref={root} data-task-head className="@container flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-start gap-2 px-4 pt-3 pb-1">
+        <h1 className={cn('min-w-0 flex-1 font-semibold text-ink', compact ? 'line-clamp-2 text-sub' : 'text-body')}>{item.title}</h1>
+        <TidyBadge item={item} />
+        <LiveBadge kind={live} />
       </div>
+      <Tabs ref={scroller} value={tab} onValueChange={setTab} data-testid="task-head-scroll" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <div className={cn('flex flex-col', fill && 'min-h-full')}>
+          <div ref={about} className="px-4 pb-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink2">
+              <StatusName status={shown} />
+              <PriorityName priority={item.priority_level} />
+              <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
+                <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
+                <DueField value={item.due} status={item.status} source={item.source} onChange={(due) => save({ due })} />
+                <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
+              </span>
+              {topic ? <span>{topic}</span> : null}
+              {detail.origin ? <OriginLink origin={detail.origin} /> : null}
+              {item.url ? (
+                <button type="button" className="inline-flex cursor-default items-center gap-1 hover:text-ink" onClick={() => void openUrl(item.url!)}>
+                  <ExternalLink className="size-3" />
+                  {isLocalSource(item.source) ? t('tasks.open_web') : sourceName(item.source)}
+                </button>
+              ) : null}
+              <TaskRef value={ref} />
+            </div>
+            <WorkPlaceLine task={ref} className="mt-1" />
+          </div>
+          <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-bg px-4">
+            <DetailTabs detail={detail} />
+            {writing ? <DescActions task={ref} onSaved={onItem} /> : null}
+          </div>
+          <div className="flex flex-1 flex-col px-4 py-2">
+            <TabsContent value="desc" className="flex flex-1 flex-col">
+              <TaskDescription item={item} onSaved={onItem} />
+            </TabsContent>
+            <OtherTabs detail={detail} />
+          </div>
+        </div>
+      </Tabs>
       {finishAsk ? (
         <div className="shrink-0 px-4 py-1">
           <Banner
@@ -166,7 +210,6 @@ export function TaskHead({
             {t('chat.gather_now')}
           </Button>
         ) : null}
-        <Details detail={detail} />
         {outputs ? (
           <Button size="sm" variant="ghost" onClick={outputs.open} data-testid="task-outputs">
             <FileStack />
@@ -215,84 +258,78 @@ function OriginLink({ origin }: { origin: TaskOrigin }) {
   )
 }
 
-function Details({ detail }: { detail: ItemDetail }) {
+const TABS = ['desc', 'merged', 'watch', 'refs', 'comments', 'activity'] as const
+const TAB_NAMES: Record<(typeof TABS)[number], MsgKey> = {
+  desc: 'chat.tab_description',
+  merged: 'chat.tab_merged',
+  watch: 'chat.tab_watch',
+  refs: 'chat.tab_refs',
+  comments: 'chat.tab_comments',
+  activity: 'chat.tab_activity',
+}
+
+/** 좁은 칸에서는 옆으로 넘긴다. 걸친 탭을 누르면 가운데로 와서 다음 탭이 보인다 */
+function DetailTabs({ detail }: { detail: ItemDetail }) {
   const t = useT()
-  const { item } = detail
+  const counts: Partial<Record<(typeof TABS)[number], number>> = { merged: detail.merged_from.length, refs: detail.refs.length, comments: detail.comments.length, activity: detail.activity.length }
+  return (
+    <TabsList className="-mb-px min-w-0 flex-1 no-scrollbar overflow-x-auto overflow-y-hidden border-b-0 pb-px">
+      {TABS.map((v) => (
+        <TabsTrigger key={v} value={v} count={counts[v]} className="shrink-0" onClick={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' })}>
+          {t(TAB_NAMES[v])}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  )
+}
+
+/** 설명 말고 다른 탭의 내용 */
+function OtherTabs({ detail }: { detail: ItemDetail }) {
+  const t = useT()
   const plugins = useLatest('plugins.list', {}, { scopes: ['plugins'] }).data?.items ?? []
   const pluginName = (id: string) => plugins.find((p) => p.id === id)?.name ?? id
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost">
-          <Info />
-          {t('chat.details')}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-popover p-0">
-        <Tabs defaultValue="desc">
-          <TabsList className="px-3">
-            <TabsTrigger value="desc">{t('chat.tab_description')}</TabsTrigger>
-            <TabsTrigger value="merged" count={detail.merged_from.length}>
-              {t('chat.tab_merged')}
-            </TabsTrigger>
-            <TabsTrigger value="watch">{t('chat.tab_watch')}</TabsTrigger>
-            <TabsTrigger value="refs" count={detail.refs.length}>
-              {t('chat.tab_refs')}
-            </TabsTrigger>
-            <TabsTrigger value="comments" count={detail.comments.length}>
-              {t('chat.tab_comments')}
-            </TabsTrigger>
-            <TabsTrigger value="activity" count={detail.activity.length}>
-              {t('chat.tab_activity')}
-            </TabsTrigger>
-          </TabsList>
-          <div className="max-h-scroll overflow-y-auto p-3">
-            <TabsContent value="desc">
-              {item.body ? <Markdown compact htmlAsText>{item.body}</Markdown> : <Empty />}
-            </TabsContent>
-            <TabsContent value="merged">
-              {detail.merged_from.length ? (
-                detail.merged_from.map((m) => (
-                  <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'done' : 'warn'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
-                ))
-              ) : (
-                <Empty />
-              )}
-            </TabsContent>
-            <TabsContent value="watch">
-              {detail.watch ? (
-                <KeyValue
-                  rows={[
-                    { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'ink' : 'idle'} label={WATCH_STATES[detail.watch.state] ? t(WATCH_STATES[detail.watch.state]!) : detail.watch.state} /> },
-                    { k: t('chat.watch_schedule'), v: detail.watch.schedule },
-                    { k: t('chat.watch_last'), v: ago(detail.watch.last_checked) || '—' },
-                  ]}
-                />
-              ) : (
-                <Empty />
-              )}
-            </TabsContent>
-            <TabsContent value="refs">
-              {detail.refs.length ? (
-                detail.refs.map((r) => (
-                  <ListRow key={r.url} title={r.title ?? r.url} subtitle={r.kind} onClick={() => void openUrl(r.url)} leading={<ExternalLink className="size-4 text-ink2" />} />
-                ))
-              ) : (
-                <Empty />
-              )}
-            </TabsContent>
-            <TabsContent value="comments">
-              {detail.comments.length ? (
-                detail.comments.map((c) => <ListRow key={c.id} title={c.title ?? c.body ?? ''} subtitle={ago(c.created_at)} interactive={false} />)
-              ) : (
-                <Empty />
-              )}
-            </TabsContent>
-            <TabsContent value="activity">{detail.activity.length ? <ActivityList items={detail.activity} pluginName={pluginName} /> : <Empty />}</TabsContent>
-          </div>
-        </Tabs>
-      </PopoverContent>
-    </Popover>
+    <>
+      <TabsContent value="merged">
+        {detail.merged_from.length ? (
+          detail.merged_from.map((m) => (
+            <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'done' : 'warn'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
+          ))
+        ) : (
+          <Empty />
+        )}
+      </TabsContent>
+      <TabsContent value="watch">
+        {detail.watch ? (
+          <KeyValue
+            rows={[
+              { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'ink' : 'idle'} label={WATCH_STATES[detail.watch.state] ? t(WATCH_STATES[detail.watch.state]!) : detail.watch.state} /> },
+              { k: t('chat.watch_schedule'), v: detail.watch.schedule },
+              { k: t('chat.watch_last'), v: ago(detail.watch.last_checked) || '—' },
+            ]}
+          />
+        ) : (
+          <Empty />
+        )}
+      </TabsContent>
+      <TabsContent value="refs">
+        {detail.refs.length ? (
+          detail.refs.map((r) => (
+            <ListRow key={r.url} title={r.title ?? r.url} subtitle={r.kind} onClick={() => void openUrl(r.url)} leading={<ExternalLink className="size-4 text-ink2" />} />
+          ))
+        ) : (
+          <Empty />
+        )}
+      </TabsContent>
+      <TabsContent value="comments">
+        {detail.comments.length ? (
+          detail.comments.map((c) => <ListRow key={c.id} title={c.title ?? c.body ?? ''} subtitle={ago(c.created_at)} interactive={false} />)
+        ) : (
+          <Empty />
+        )}
+      </TabsContent>
+      <TabsContent value="activity">{detail.activity.length ? <ActivityList items={detail.activity} pluginName={pluginName} /> : <Empty />}</TabsContent>
+    </>
   )
 }
 

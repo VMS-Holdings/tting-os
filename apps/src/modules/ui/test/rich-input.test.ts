@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/core'
-import { afterEach, describe, expect, it } from 'vitest'
-import { ComposingEnter, markdownExtensions, markdownOf } from '../src/components/rich-input'
+import * as React from 'react'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ComposingEnter, MarkdownArea, markdownExtensions, markdownOf, type RichInputHandle } from '../src/components/rich-input'
+
+// jsdom 에 없는 것: 편집기가 커서를 화면 안에 둘 때 쓴다
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList
+Range.prototype.getBoundingClientRect ??= () => new DOMRect()
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const made: Editor[] = []
 const editor = (content = '') => {
@@ -56,5 +64,60 @@ describe('마크다운 입력칸', () => {
     expect(e.getJSON().content).toHaveLength(1)
     enter(false)
     expect(e.getJSON().content).toHaveLength(2)
+  })
+})
+
+describe('마크다운 글 칸 (MarkdownArea)', () => {
+  /** 편집기가 다듬는 글: `* ` 목록은 `- ` 로, 목록 뒤에는 빈 줄이 붙는다 */
+  const RAW = '* a\n* b'
+  async function area(value: string) {
+    const [onChange, onEscape, ref] = [vi.fn(), vi.fn(), React.createRef<RichInputHandle>()]
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const show = (v: string) => act(async () => root.render(React.createElement(MarkdownArea, { ref, value: v, onChange, onEscape, label: 'Text' })))
+    await show(value)
+    const dom = host.querySelector<HTMLElement & { editor: Editor }>('[data-rich-input]')!
+    const done = async () => {
+      await act(async () => root.unmount())
+      host.remove()
+    }
+    return { onChange, onEscape, ref, dom, editor: dom.editor, show, done }
+  }
+
+  it('WebKit 에서 목록으로 끝나는 글에 초점을 주어도 깨지지 않고, 열기만 한 것은 바뀐 것이 아니다', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15')
+    const a = await area(RAW)
+    await act(async () => a.ref.current!.focus({ after: 1, next: false }))
+    expect(document.activeElement).toBe(a.dom)
+    expect(a.editor.state.selection.$from.parent.textContent).toBe('a')
+    expect(a.onChange).not.toHaveBeenCalled()
+    agent.mockRestore()
+    await a.done()
+  })
+
+  it('고쳤다가 되돌리면 처음 받은 글 그대로를 돌려준다', async () => {
+    const a = await area(RAW)
+    const at = 3
+    await act(async () => a.editor.view.dispatch(a.editor.state.tr.insertText('x', at)))
+    expect(a.onChange).toHaveBeenLastCalledWith('- xa\n- b')
+    await act(async () => a.editor.view.dispatch(a.editor.state.tr.delete(at, at + 1)))
+    expect(a.onChange).toHaveBeenLastCalledWith(RAW)
+    // 밖에서 다른 글이 오면 그 글이 기준이다
+    await a.show('* c')
+    await act(async () => a.editor.view.dispatch(a.editor.state.tr.insertText('x', at)))
+    await act(async () => a.editor.view.dispatch(a.editor.state.tr.delete(at, at + 1)))
+    expect(a.onChange).toHaveBeenLastCalledWith('* c')
+    await a.done()
+  })
+
+  it('조합하는 중의 Esc 는 입력기의 것이다', async () => {
+    const a = await area('글')
+    const esc = (more: KeyboardEventInit) => act(async () => void a.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...more })))
+    await esc({ isComposing: true })
+    await esc({ keyCode: 229 })
+    expect(a.onEscape).not.toHaveBeenCalled()
+    await esc({})
+    expect(a.onEscape).toHaveBeenCalledTimes(1)
+    await a.done()
   })
 })

@@ -46,12 +46,15 @@ pub struct Session {
     pub role: Option<String>,
     /// 앱이 꺼져 답이 끊긴 때. 다시 답하거나 그대로 두면 빈다
     pub interrupted_at: Option<DateTime<Utc>>,
+    /// 안 읽은 답이 있다 (`UNSEEN`). 할 일 대화를 숨긴 화면이 새 답을 알린다
+    pub unread: bool,
 }
 
 const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent, from_free, topic_id, parent_session_id, role, interrupted_at,
  EXISTS (SELECT 1 FROM assistant_sessions a WHERE a.session_id = chat_sessions.id) AS assistant,
  (SELECT i.title FROM items i WHERE i.id = chat_sessions.task_id) AS task_title,
- (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status";
+ (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status,
+ (answered_at IS NOT NULL AND (seen_at IS NULL OR seen_at < answered_at)) AS unread";
 
 impl Session {
     fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
@@ -84,6 +87,7 @@ impl Session {
             parent_session_id: r.get("parent_session_id")?,
             role: r.get("role")?,
             interrupted_at: r.time_opt("interrupted_at")?,
+            unread: r.get("unread")?,
         })
     }
 

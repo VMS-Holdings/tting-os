@@ -413,6 +413,8 @@ export interface Session {
   role?: string | null
   /** 답을 쓰다 앱이 꺼져 끊겼다. 다시 받거나 그대로 두면 없어진다 */
   interrupted_at?: string | null
+  /** 안 읽은 답이 있다 */
+  unread?: boolean
 }
 
 /** 일반 대화를 묶는 주제. `layout` 은 화면이 저장한 패인 배치 */

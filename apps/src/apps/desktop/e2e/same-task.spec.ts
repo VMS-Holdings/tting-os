@@ -110,7 +110,7 @@ test('every pane head has one height, and the room actions stay in view next to 
   await open(page, 'rooms?task=%23T1001&run=R4002')
   const actions = page.locator('[data-screen="rooms"] [data-task-actions]')
   const chat = page.locator('[data-screen="rooms"] [data-pane-head]').filter({ hasText: 'Task chat' })
-  await expect(actions.getByRole('button', { name: 'Details' })).toBeVisible()
+  await expect(actions.getByRole('button', { name: 'Edit' })).toBeVisible()
   const bottom = async (l: Locator) => ((b) => (b ? b.y + b.height : NaN))(await l.boundingBox())
   await expect.poll(async () => (await bottom(actions)) <= (await bottom(chat)) - 40).toBe(true)
 })

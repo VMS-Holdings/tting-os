@@ -21,7 +21,6 @@ test('the floating input: the card says it is being tidied, then shows the new t
 
   await after.click()
   await expect(room(page).getByRole('heading', { name: 'Tidied title' })).toBeVisible()
-  await room(page).getByRole('button', { name: 'Details' }).click()
   const details = page.getByRole('tabpanel')
   await expect(details.getByRole('heading', { name: 'Goal' })).toBeVisible()
   await expect(details.getByRole('heading', { name: 'What I wrote' })).toBeVisible()
@@ -62,7 +61,6 @@ test('the task room shows it too, and a title written meanwhile stays', async ({
   await expect(dialog.locator('#task-title')).toHaveValue('My own title')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(room(page).getByRole('heading', { name: 'My own title' })).toBeVisible()
-  await room(page).getByRole('button', { name: 'Details' }).click()
   // 제목만 고쳤으므로 정리된 본문은 남는다
   await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Goal' })).toBeVisible()
 })
