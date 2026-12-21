@@ -17,7 +17,7 @@ impl Element {
     pub fn text(&self, _name: &'static str) -> Option<String> {
         None
     }
-    pub fn enabled(&self) -> bool {
+    pub fn flag(&self, _name: &'static str) -> bool {
         false
     }
     pub fn list(&self, _name: &'static str) -> Vec<Element> {

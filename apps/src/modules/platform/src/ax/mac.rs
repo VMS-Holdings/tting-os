@@ -151,8 +151,9 @@ impl Element {
         self.copy(name).as_deref().and_then(string)
     }
 
-    pub fn enabled(&self) -> bool {
-        self.copy("AXEnabled").as_deref().is_some_and(is_true)
+    /// 참 · 거짓 값 (`AXEnabled` · `AXFrontmost`).
+    pub fn flag(&self, name: &'static str) -> bool {
+        self.copy(name).as_deref().is_some_and(is_true)
     }
 
     /// 요소 목록 (`AXWindows` · `AXRows` · `AXChildren`).

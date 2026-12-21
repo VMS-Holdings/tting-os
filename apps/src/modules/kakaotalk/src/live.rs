@@ -116,8 +116,8 @@ impl App {
             })
     }
 
-    /// 채팅 탭의 줄들. 다른 탭이 보이면 채팅 탭을 누른다.
-    fn rows(&self, main: &Element) -> AppResult<Vec<Element>> {
+    /// 채팅 탭의 줄들. 다른 탭이 보이면 채팅 탭을 누른다. `asked` 가 아니면 사용자가 카카오톡을 쓰는 동안에는 누르지 않는다.
+    fn rows(&self, main: &Element, asked: bool) -> AppResult<Vec<Element>> {
         let now = Local::now();
         let read = || {
             let rows = Self::table(main)?.list("AXRows");
@@ -129,6 +129,9 @@ impl App {
         };
         if let Some(rows) = read() {
             return Ok(rows);
+        }
+        if !asked && self.root.flag("AXFrontmost") {
+            return Ok(vec![]);
         }
         let tab = main
             .list("AXChildren")
@@ -152,7 +155,7 @@ impl App {
         let main = self.ready(true)?.ok_or_else(|| changed("no main window"))?;
         let now = Local::now();
         let mut found = Vec::new();
-        for row in self.rows(&main)? {
+        for row in self.rows(&main, true)? {
             let title = row_name(&row);
             if title.is_some_and(|t| t == name || t.ends_with(&format!(", {name}"))) {
                 let room = parse::room(&row.tree(ROW_DEPTH), now);
@@ -306,7 +309,7 @@ impl RoomWindow {
         field.put("AXSelectedText", text)?;
         let flat = |s: &str| s.replace("\r\n", "\n").replace('\r', "\n");
         let ready = wait(SEND_WAIT, || {
-            (flat(&typed()) == flat(text) && button.enabled()).then_some(())
+            (flat(&typed()) == flat(text) && button.flag("AXEnabled")).then_some(())
         });
         if ready.is_none() {
             let _ = field.put("AXValue", "");
@@ -342,7 +345,7 @@ fn rooms(reach: Reach, show: bool) -> AppResult<Vec<Room>> {
     let now = Local::now();
     let mut out: Vec<Room> = Vec::new();
     let mut old = 0;
-    for row in app.rows(&main)? {
+    for row in app.rows(&main, show)? {
         let Some(room) = parse::room(&row.tree(ROW_DEPTH), now) else {
             continue;
         };
@@ -392,7 +395,7 @@ fn me() -> AppResult<Option<String>> {
         return Ok(None);
     };
     let now = Local::now();
-    let rows = app.rows(&main)?;
+    let rows = app.rows(&main, true)?;
     let mut rooms = rows
         .iter()
         .filter_map(|r| parse::room(&r.tree(ROW_DEPTH), now));
