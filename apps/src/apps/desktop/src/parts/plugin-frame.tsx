@@ -2,7 +2,7 @@
 import { AlertDialog, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-task-manager/ui'
 import { FileUp } from 'lucide-react'
 import * as React from 'react'
-import { call, CallError, dropFile, errorText, liveBrowser, openUrl } from '../api'
+import { call, CallError, dropFile, errorText, liveBrowser, openUrl, pluginErrorText } from '../api'
 import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
@@ -192,7 +192,7 @@ export function PluginFrame({
           // 플러그인이 다른 id 를 넣어도 자기 id 로만 보낸다.
           call('plugins.call', { id: info.id, method: String(m.method ?? ''), args: m.args ?? {} }).then(
             (value) => post({ kind: 'result', seq: m.seq, ok: true, value }),
-            (e: unknown) => post({ kind: 'result', seq: m.seq, ok: false, error: { code: 'error', message: errorText(e) } }),
+            (e: unknown) => post({ kind: 'result', seq: m.seq, ok: false, error: { code: 'error', message: pluginErrorText(e) } }),
           )
           break
         case 'host': {

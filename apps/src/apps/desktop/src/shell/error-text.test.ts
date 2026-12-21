@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CallError, errorText, setErrorTranslator } from '../api'
+import { CallError, errorText, pluginErrorText, setErrorTranslator } from '../api'
 import { refLabel } from '../parts/task-source'
 
 const MESSAGES: Record<string, string> = {
@@ -26,6 +26,14 @@ describe('오류 글', () => {
     setErrorTranslator(translate)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(errorText(new CallError({ code: 'invalid', message: 'unknown status: later' }))).toBe('Check what you entered. (unknown status: later)')
+  })
+
+  it('플러그인이 낸 오류는 감싸지 않고, 앱이 낸 오류는 앱의 말로 바꾼다', () => {
+    setErrorTranslator(translate)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(pluginErrorText(new CallError({ code: 'invalid', message: 'data.error.no_file' }))).toBe('data.error.no_file')
+    expect(pluginErrorText(new CallError({ code: 'not_found', key: 'server.error.unknown_method', vars: { method: 'x' }, message: 'not found: x' }))).toBe('This version of the app doesn’t have that feature (x).')
+    expect(pluginErrorText(new CallError({ code: 'timeout', message: '25s' }))).toBe('It took too long.')
   })
 
   it('모르는 코드와 다른 오류는 그 글 그대로', () => {
