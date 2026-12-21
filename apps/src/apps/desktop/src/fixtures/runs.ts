@@ -5,7 +5,7 @@ import { ANSWERING, APPROVALS, MESSAGES, push, simulateReply, UNSEEN } from './c
 import { HISTORY, JOBS, SEEN_JOBS } from './jobs'
 import { madeBy } from './topics'
 import { connections, toConfirm } from './accounts'
-import { requestsIn } from './app'
+import { CANDIDATES, CONFLICTS, requestsIn } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { waitingMails } from './mail'
@@ -151,6 +151,17 @@ function endedWork(workspace: string | undefined, since: string): LiveItem[] {
   return out
 }
 
+/** 오늘 화면의 「내 차례」 가운데 Run · 승인이 아닌 것과 확인할 지식 */
+function asked(workspace: string | undefined): LiveItem[] {
+  const base = { state: 'asked' as const, group: 'mine' as const, model: null, run: null, session: null, job: null, parent: null, now: null, output: null, finished_at: null }
+  const out: LiveItem[] = myTurn(workspace)
+    .filter((i) => !['approval', 'question', 'result'].includes(i.kind))
+    .map((i) => ({ ...base, kind: i.kind, title: i.title, at: i.at, route: i.route, turn: i }))
+  const [candidates, conflicts] = [CANDIDATES.length, Math.min(CONFLICTS.length, 2)]
+  if (candidates + conflicts) out.push({ ...base, kind: 'knowledge', title: null, at: null, route: { screen: 'today' }, knowledge: { candidates, conflicts } })
+  return out
+}
+
 /** 서버 `app.live`: 급한 순. Run · 승인 · 대화마다 한 줄 + 앱 전체의 수집 · 예약 실행. `since` 를 주면 끝난 일도 */
 function liveWork(workspace: string | undefined, since: string | undefined): LiveItem[] {
   const items = [...liveRows(workspace).map((l) => lineOf('run', l)), ...chatting(workspace).map((l) => lineOf('chat', l)), ...interrupted(workspace).map((l) => lineOf('chat', l))]
@@ -160,7 +171,10 @@ function liveWork(workspace: string | undefined, since: string | undefined): Liv
     items.push(lineOf('job', wide('Morning summary', 'claude-haiku-5-5', iso(1)), { route: { screen: 'trigger', tab: 'scheduler' } }))
   }
   if (since) items.push(...endedWork(workspace, since))
-  return items.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || b.at.localeCompare(a.at))
+  items.push(...asked(workspace))
+  // 확인할 지식은 순서에 없어 맨 끝이다
+  const turn = (i: LiveItem) => (i.group === 'mine' ? (TURN_ORDER.indexOf((i.turn?.kind ?? i.state) as TurnKind) + 1 || TURN_ORDER.length + 1) : 0)
+  return items.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || turn(a) - turn(b) || (b.at ?? '').localeCompare(a.at ?? ''))
 }
 
 const TURN_ORDER: TurnKind[] = ['approval', 'question', 'result', 'finish', 'mail', 'message', 'reauth', 'request', 'intake']

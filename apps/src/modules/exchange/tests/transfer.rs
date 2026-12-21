@@ -69,6 +69,22 @@ impl Home {
         }
     }
 
+    async fn lay_out(&self, topic: &Value, task: &Value, room: &Value) {
+        let (topic, room) = (topic.to_string(), room.to_string());
+        let task = task.as_str().unwrap().to_owned();
+        let db = self.t.ctx.app_sqlite().unwrap();
+        db.write(move |tx| {
+            tting_task_manager_db::exec(tx, "UPDATE chat_topics SET layout = ?1", [topic])?;
+            tting_task_manager_db::exec(
+                tx,
+                "INSERT INTO task_layouts (task_id, layout, updated_at) VALUES (?1, ?2, 1)",
+                [task, room],
+            )
+        })
+        .await
+        .unwrap();
+    }
+
     async fn one(&self, section: &str, record: &str, title: &str) -> Value {
         self.all(&[section])
             .await
@@ -757,9 +773,23 @@ async fn topics_and_delegated_chats_keep_their_place() {
     let of = |v: &[Value], title: &str| v.iter().find(|c| c["title"] == title).unwrap().clone();
     assert_eq!(of(&out, "Prices")["parent"], of(&out, "Event")["id"]);
 
+    // 나눠 둔 칸의 배치도 함께 옮긴다: 주제의 것은 거기 열린 대화에, 할 일 방의 것은 할 일에 실린다
+    a.put(json!([{"record": "task", "id": "gpt:t", "title": "Venue"}]))
+        .await;
+    let task = a.one("tasks", "task", "Venue").await["id"].clone();
+    let pane = |id: &Value| json!({"open": format!("chat:{}", id.as_str().unwrap())});
+    let (chats, room) = (pane(&of(&out, "Event")["id"]), json!({"open": "run:R1"}));
+    a.lay_out(&chats, &task, &room).await;
+    let out = a.all(&["tasks", "chats"]).await;
+    assert_eq!(of(&out, "Event")["topic_layout"], chats);
+    assert!(of(&out, "Prices")["topic_layout"].is_null());
+    assert_eq!(of(&out, "Venue")["layout"], room);
+
     let b = Home::new().await;
     b.put(json!(out)).await;
-    let moved = b.all(&["chats"]).await;
+    let moved = b.all(&["tasks", "chats"]).await;
+    assert_eq!(of(&moved, "Event")["topic_layout"], chats);
+    assert_eq!(of(&moved, "Venue")["layout"], room);
     let child = of(&moved, "Prices");
     assert_eq!(child["topic"], "Autumn event");
     assert_eq!(child["role"], "research");

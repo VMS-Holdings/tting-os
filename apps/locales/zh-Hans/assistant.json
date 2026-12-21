@@ -53,7 +53,7 @@
   "call": "按两次呼出",
   "call_hint": "单独快速按两次 {key},马上打开输入框。在用其他应用时也可以。",
   "desktop": "放在桌面上",
-  "desktop_hint": "把助理放在 tting-task-manager 窗口之外、桌面的右下角。关闭后平时隐藏,只在呼出时出现。",
+  "desktop_hint": "把助理放在 tting-task-manager 窗口之外、桌面的右下角。关闭后平时隐藏，只在呼出时出现。",
   "voice_enabled_hint": "点输入框里的麦克风按钮,就可以用语音吩咐。",
   "voice_model": "语音识别模型",
   "voice_model_needed": "语音模式需要它({size})。只需下载一次,保存在这台电脑上。",

@@ -56,6 +56,7 @@ export const host = <T>(method: string, args: Record<string, unknown> = {}) => a
 export const openTask = (ref: string) => post({ kind: 'open_task', ref })
 export const toast = (text: string, level: 'info' | 'ok' | 'warn' | 'error' = 'info') => post({ kind: 'toast', text, level })
 export const undoable = (label: string, ref: string) => post({ kind: 'undo', label, ref })
+export const turnClosed = (key: string) => post({ kind: 'turn_closed', key })
 /** 놓으면 카드가 다른 칸으로 옮겨 그려져 `dragend` 가 오지 않으므로 창에서 놓기까지 듣고 끝을 알린다 */
 export function dragStart(label: string, ref?: string): void {
   post({ kind: 'drag_start', label, ref })

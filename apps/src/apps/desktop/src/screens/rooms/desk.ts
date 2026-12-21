@@ -1,9 +1,8 @@
 // 일반 대화의 패인 배치. 주제마다 하나이고 서버에 저장한다. 주제가 없는 대화의 배치는 그 대화들을 보는 동안만 있다.
 import { closePane, hasPane, isLeaf, paneLeaf, paneLeaves, type PaneNode, parsePanes, prunePanes, replacePane } from '@tting-task-manager/ui'
 import * as React from 'react'
-import { call } from '../../api'
 import type { Session, Topic } from '../../api-types'
-import { debounce } from '../../shell/debounce'
+import { paneStore } from './pane-store'
 
 export const chatPane = (session: string) => `chat:${session}`
 export const filesPane = (session: string) => `files:${session}`
@@ -12,36 +11,8 @@ export const sessionOf = (open: string) => open.slice(open.indexOf(':') + 1)
 
 /** 주제가 없는 대화들의 자리 */
 const NONE = ''
-const SAVE_DELAY_MS = 400
 
-let trees: ReadonlyMap<string, PaneNode> = new Map()
-const subs = new Set<() => void>()
-const savers = new Map<string, () => void>()
-
-function put(key: string, tree: PaneNode | null): void {
-  const next = new Map(trees)
-  if (tree) next.set(key, tree)
-  else next.delete(key)
-  trees = next
-  subs.forEach((f) => f())
-}
-
-function save(topic: string): void {
-  const later = savers.get(topic) ?? debounce(() => void call('chat.set_layout', { id: topic, layout: trees.get(topic) ?? null }).catch((e: unknown) => console.warn('[layout]', e)), SAVE_DELAY_MS)
-  savers.set(topic, later)
-  later()
-}
-
-const useTrees = () =>
-  React.useSyncExternalStore(
-    (f) => {
-      subs.add(f)
-      return () => {
-        subs.delete(f)
-      }
-    },
-    () => trees,
-  )
+const { use: useTrees, put, save } = paneStore('chat.set_layout', (id, layout) => ({ id, layout }))
 
 /** 고른 대화가 든 배치: 배치에 없으면 마지막에 고른 칸에서 연다 */
 export function resolve(base: PaneNode | null, session: string, last: string | undefined, keep: (open: string) => boolean): PaneNode {

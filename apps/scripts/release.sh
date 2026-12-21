@@ -98,7 +98,7 @@ fi
 git tag "$tag" HEAD
 git push -q origin "$tag"
 gh release create "$tag" "$out"/* --title "tting-task-manager $ver" --latest \
-  --notes "tting-task-manager $ver — macOS (Apple Silicon). Not notarized yet: on first launch macOS blocks it; open System Settings → Privacy & Security and click \"Open Anyway\"."
+  --notes "tting-task-manager $ver — macOS (Apple Silicon). Not notarized yet: on first launch macOS blocks it; open System Settings → Privacy & Security and click \"Open Anyway\". To install without the block, run: curl -fsSL https://task-manager.tting.ai/install.sh | bash"
 echo "released $tag"
 
 # Windows · Linux 판은 GitHub Actions 가 빌드해 이 릴리스에 올리고 latest.json 에 합친다. 실패해도 맥 릴리스는 그대로 둔다.

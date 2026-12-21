@@ -793,13 +793,14 @@ export type LiveGroup = 'mine' | 'broken' | 'done' | 'working' | 'seen'
 /** `app.live` 한 줄: 지금 돌고 있거나 내 답을 기다리는 것. `since` 를 주면 끝난 일도 */
 export interface LiveItem {
   /** `chat`: 답하고 있는 방의 대화 (새 할 일의 첫 메시지도) */
-  kind: 'run' | 'chat' | 'collect' | 'job' | 'market'
-  state: LiveKind | 'finished' | 'failed'
+  kind: 'run' | 'chat' | 'collect' | 'job' | 'market' | TurnKind | 'knowledge'
+  /** `asked`: Run · 대화 밖에서 나를 기다린다 (`turn` · `knowledge`) */
+  state: LiveKind | 'finished' | 'failed' | 'asked'
   group: LiveGroup
   title: string | null
   model: string | null
   /** 도는 것은 시작한 때, 기다리는 것은 기다리기 시작한 때 */
-  at: string
+  at: string | null
   run: string | null
   session: string | null
   job: string | null
@@ -809,6 +810,10 @@ export interface LiveItem {
   output: string | null
   finished_at: string | null
   route: RouteTarget
+  /** 오늘 화면의 「내 차례」 그 줄 */
+  turn?: TurnItem
+  /** 확인할 지식 모두 */
+  knowledge?: { candidates: number; conflicts: number }
 }
 
 export interface LiveWork {

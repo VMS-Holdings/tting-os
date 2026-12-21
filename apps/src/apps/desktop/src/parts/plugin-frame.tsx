@@ -7,6 +7,7 @@ import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
 import { holdFromFrame } from '../shell/hold'
+import { closeTurn } from './closed-turns'
 import { setPluginDrag, useFileDrag } from './plugin-drag'
 import type { SlotViewsApi } from './slot-views'
 import { FrameLink } from './post-message'
@@ -236,6 +237,9 @@ export function PluginFrame({
             const target = m.ref
             pushUndo(clip(m.label), () => hostCallOnce('app.undo', { ref: target }))
           }
+          break
+        case 'turn_closed':
+          if (info.builtin && typeof m.key === 'string') closeTurn(m.key)
           break
         case 'key':
           if (isShellKey(m))

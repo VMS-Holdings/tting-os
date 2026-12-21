@@ -25,14 +25,15 @@ import { ChevronDown, ChevronRight, MessageSquare, MoreHorizontal, PanelLeftClos
 import * as React from 'react'
 import type { LiveKind, Session, Topic } from '../../api-types'
 import { hhmm, localDay, shortDate, useT } from '../../i18n'
-import { type LiveKinds, urgent } from '../../parts/live'
+import type { LiveKinds } from '../../parts/live'
+import { urgent } from '../../parts/live-order'
 import { modelLabel } from '../../parts/models'
 import { LiveBadge } from '../../parts/task'
 import { act } from '../../shell/data'
 import { useRoomChoices } from '../../shell/float'
 import { chatRoute, go } from '../../shell/nav'
 import { chatPane, isChatPane, sessionOf } from './desk'
-import { type ChatGroup, type ChatGroupBy, chatGroups, type ChatNode, type Room, roomList, topicFor } from './room-list'
+import { below, type ChatGroup, type ChatGroupBy, chatGroups, type ChatNode, type Room, roomList, topicFor } from './room-list'
 import { useStored } from '../../parts/stored'
 
 const CHOICES = 8
@@ -116,9 +117,9 @@ export function ChatList({
     return (
       <React.Fragment key={n.room.id}>
         <Drop on={!!dragged && dragged.id !== n.room.id} onDrop={() => drop(n.room)}>
-          <ChatRow room={n.room} title={title(n.room)} topic={topic} live={urgent([live.get(n.room.id), ...n.children.map((c) => live.get(c.id))])?.kind} selected={session === n.room.id} onClick={() => pick(n.room.id)} />
+          <ChatRow room={n.room} title={title(n.room)} topic={topic} live={urgent([live.get(n.room.id), ...below(n).map((c) => live.get(c.id))])?.kind} selected={session === n.room.id} onClick={() => pick(n.room.id)} />
         </Drop>
-        {n.children.length ? <Delegated rooms={n.children} live={live} session={session} title={title} onPick={pick} /> : null}
+        {n.children.length ? <Delegated nodes={n.children} live={live} session={session} title={title} onPick={pick} /> : null}
         {like ? (
           <div className="flex items-center gap-1.5 pl-8 text-min text-ink2" data-testid="topic-suggest">
             <span className="min-w-0 truncate">{t('chat.topic_same_folder', { name: like.title })}</span>
@@ -185,7 +186,7 @@ export function ChatList({
                     count={g.rows.length}
                     folded={folded.has(g.key)}
                     onToggle={() => toggle(g.key)}
-                    state={folded.has(g.key) ? urgent(g.rows.flatMap((n) => [n.room, ...n.children]).map((r) => live.get(r.id))) : null}
+                    state={folded.has(g.key) ? urgent(g.rows.flatMap((n) => [n.room, ...below(n)]).map((r) => live.get(r.id))) : null}
                     panes={g.topic && open.topic === g.topic.id && open.n > 1 ? open.n : 0}
                     naming={!!g.topic && naming === g.topic.id}
                     onNaming={(on) => setNaming(on ? (g.topic?.id ?? null) : null)}
@@ -206,7 +207,7 @@ export function ChatList({
 }
 
 /** 주제를 누르면 여는 대화: 이미 그 주제의 대화를 보고 있으면 그대로, 아니면 가장 최근 것 */
-const lastIn = (rows: ChatNode[], session: string | undefined) => (rows.some((n) => n.room.id === session || n.children.some((c) => c.id === session)) ? session! : rows[0]!.room.id)
+const lastIn = (rows: ChatNode[], session: string | undefined) => (rows.some((n) => n.room.id === session || below(n).some((c) => c.id === session)) ? session! : rows[0]!.room.id)
 
 function Drop({ on, onDrop, children }: { on: boolean; onDrop: () => void; children: React.ReactNode }) {
   const [over, setOver] = React.useState(false)
@@ -343,9 +344,10 @@ function ChatRow({ room, title, topic, live, ...p }: { room: Room; title: string
   )
 }
 
-/** 맡긴 일: 한 줄로 접혀 상태마다 개수를 보이고, 누르면 펼친다 */
-function Delegated({ rooms, live, session, title, onPick }: { rooms: Room[]; live: LiveKinds; session: string | undefined; title: (r: Room) => string; onPick: (id: string) => void }) {
+/** 맡긴 일: 한 줄로 접혀 상태마다 개수를 보이고, 누르면 펼친다. 다시 맡긴 일은 그 아래에 같은 모양으로 들어간다 */
+function Delegated({ nodes, live, session, title, onPick, deep }: { nodes: ChatNode[]; deep?: boolean; live: LiveKinds; session: string | undefined; title: (r: Room) => string; onPick: (id: string) => void }) {
   const t = useT()
+  const rooms = nodes.flatMap((n) => [n.room, ...below(n)])
   const has = rooms.some((r) => r.id === session)
   const [open, setOpen] = React.useState(has)
   React.useEffect(() => {
@@ -354,13 +356,20 @@ function Delegated({ rooms, live, session, title, onPick }: { rooms: Room[]; liv
   const kinds = rooms.map((r) => live.get(r.id))
   const states = [...new Set(kinds.filter((k): k is LiveKind => !!k))]
   return (
-    <div className="flex flex-col gap-px pl-6" data-testid="delegated">
+    <div className={cn('flex flex-col gap-px', deep ? 'pl-3' : 'pl-6')} data-testid="delegated">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-7 min-w-0 cursor-default items-center gap-1.5 rounded-md px-1.5 text-left text-meta text-ink2 hover:bg-hover hover:text-ink [&>svg]:size-3 [&>svg]:shrink-0">
         {open ? <ChevronDown /> : <ChevronRight />}
         <span className="truncate">{t('chat.delegated_n', { n: rooms.length })}</span>
         {open ? null : states.map((k) => <LiveBadge key={k} kind={k} n={kinds.filter((x) => x === k).length} />)}
       </button>
-      {open ? rooms.map((r) => <ChatRow key={r.id} room={r} title={title(r)} live={live.get(r.id)} selected={session === r.id} onClick={() => onPick(r.id)} />) : null}
+      {open
+        ? nodes.map((n) => (
+            <React.Fragment key={n.room.id}>
+              <ChatRow room={n.room} title={title(n.room)} live={live.get(n.room.id)} selected={session === n.room.id} onClick={() => onPick(n.room.id)} />
+              {n.children.length ? <Delegated deep nodes={n.children} live={live} session={session} title={title} onPick={onPick} /> : null}
+            </React.Fragment>
+          ))
+        : null}
     </div>
   )
 }

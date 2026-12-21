@@ -2,7 +2,7 @@
 import * as React from 'react'
 import { cn } from '../lib/cn'
 import { endPaneDrag, paneDragProps, usePaneDragging } from '../lib/pane-drag'
-import { dropZone, hasPane, isLeaf, movePane, type PaneEdge, paneLeaves, paneMinSize, type PaneNode, type PaneRect, type PaneSide, placePanes, replacePane, resizePanes, splitPane, swapPanes } from '../lib/pane-tree'
+import { dropZone, hasPane, isLeaf, movePane, PANE_MIN, type PaneEdge, paneLeaves, paneMinSize, type PaneNode, type PaneRect, type PaneSide, type PaneSize, placePanes, replacePane, resizePanes, splitPane, swapPanes } from '../lib/pane-tree'
 
 /** 키보드로 경계를 한 번 옮기는 거리 (px) */
 const STEP = 24
@@ -33,6 +33,7 @@ export function PaneGrid({
   selected,
   onSelect,
   only,
+  min = PANE_MIN,
   accepts,
   labels,
   children,
@@ -43,6 +44,8 @@ export function PaneGrid({
   selected: string
   onSelect: (open: string) => void
   only?: string | null
+  /** 칸 하나의 가장 작은 크기. 안에 든 화면이 다 보일 만큼 */
+  min?: PaneSize
   /** 목록에서 끌어온 것을 받을지 */
   accepts?: (open: string) => boolean
   labels: PaneLabels
@@ -77,11 +80,11 @@ export function PaneGrid({
   const dragging = usePaneDragging()
   const taken = dragging && (hasPane(tree, dragging) || accepts?.(dragging)) ? dragging : null
   const solo = only && hasPane(tree, only) ? only : null
-  const least = paneMinSize(tree)
+  const least = paneMinSize(tree, min)
   const full: PaneRect = { x: 0, y: 0, w: size.w, h: size.h }
   // 가장 작은 크기로도 다 들어가지 않으면 옆 · 아래로 넘겨 본다
   const area: PaneRect = solo ? full : { ...full, w: Math.max(size.w, least.w), h: Math.max(size.h, least.h) }
-  const { panes, edges } = placePanes(tree, area)
+  const { panes, edges } = placePanes(tree, area, min)
   const many = !isLeaf(tree)
   const drop = (target: string, zone: PaneSide | 'center') => {
     const o = taken
@@ -121,7 +124,7 @@ export function PaneGrid({
             </section>
           )
         })}
-        {solo ? null : edges.map((e) => <Handle key={`${e.path.join('.')}:${e.at}`} edge={e} label={labels.resize} onMove={(from, d) => onTree(resizePanes(from, e, d, area))} tree={tree} />)}
+        {solo ? null : edges.map((e) => <Handle key={`${e.path.join('.')}:${e.at}`} edge={e} label={labels.resize} onMove={(from, d) => onTree(resizePanes(from, e, d, area, min))} tree={tree} />)}
       </div>
     </div>
   )

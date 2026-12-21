@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RUNS, SESSIONS } from '../../fixtures/data'
-import { chatGroups, chatNodes, continueCommand, type Room, roomGroups, roomList, topicFor } from './room-list'
+import { below, chatGroups, chatNodes, continueCommand, liveUnder, type Room, roomGroups, roomList, topicFor } from './room-list'
 
 const sessions = SESSIONS.filter((s) => s.kind !== 'run')
 const run = { ...RUNS[0]!, task_id: 'T9', task_ref: '#T9', task_title: 'New task', task_status: 'in_review' as const, state: 'done' as const }
@@ -93,12 +93,21 @@ describe('일반 대화 묶음', () => {
   ]
   const rooms = [room('x', { topic_id: 'a' }), room('xx', { topic_id: 'a', parent_session_id: 'x' }), room('xxx', { project: 'acme/web' }), room('xxxx', { topic_id: 'gone', date: '2026-12-20' })]
   it('맡긴 일은 맡긴 대화 아래에 있고, 그 대화가 없으면 보통 대화다', () => {
-    expect(chatNodes(rooms).map((n) => [n.room.id, n.children.map((c) => c.id)])).toEqual([
+    expect(chatNodes(rooms).map((n) => [n.room.id, n.children.map((c) => c.room.id)])).toEqual([
       ['xxxx', []],
       ['xxx', []],
       ['x', ['xx']],
     ])
     expect(chatNodes([rooms[1]!])[0]!.room.id).toBe('xx')
+  })
+  it('다시 맡긴 일은 맡은 대화 아래에 들어가고, 접힌 줄에는 그 아래까지 급한 것이 뜬다', () => {
+    const deep = [...rooms, room('xxxxx', { parent_session_id: 'xx' })]
+    const top = chatNodes(deep).find((n) => n.room.id === 'x')!
+    expect(top.children[0]!.children.map((c) => c.room.id)).toEqual(['xxxxx'])
+    expect(below(top).map((r) => r.id)).toEqual(['xx', 'xxxxx'])
+    const live = new Map([['xx', 'answered' as const], ['xxxxx', 'question' as const]])
+    expect(liveUnder(deep, live, 'xx')).toBe('question')
+    expect(liveUnder(deep, live, 'xxx')).toBeUndefined()
   })
   it('주제는 만든 순서대로, 주제가 없거나 지운 주제의 대화는 맨 끝에 모인다', () => {
     expect(chatGroups(rooms, topics, 'topic').map((g) => [g.key, g.rows.length])).toEqual([

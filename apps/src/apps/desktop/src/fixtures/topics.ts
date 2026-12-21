@@ -75,6 +75,7 @@ if (TOPICS_SEED) {
   SESSIONS.push(
     { ...session('S3010', 'app', null, 'Index candidates', 'claude-sonnet-5-5', 0, 12), ...child, role: 'Research' },
     { ...session('S3011', 'app', null, 'Query cost', 'claude-sonnet-5-5', 0, 11), ...child, role: 'Analysis' },
+    { ...session('S3015', 'app', null, 'Index size', 'claude-haiku-5-5', 0, 11), topic_id: 'TP1', parent_session_id: 'S3010', role: 'Research' },
     { ...session('S3012', 'app', null, 'Plan names', 'claude-opus-5-5', 0, 50), topic_id: 'TP2' },
     { ...session('S3013', 'app', null, 'Refund rules by plan', 'claude-sonnet-5-5', 0, 70), topic_id: 'TP2' },
     session('S3014', 'app', null, 'Refund policy wording', 'claude-sonnet-5-5', 0, 90),
@@ -102,6 +103,10 @@ if (TOPICS_SEED) {
   FILES.push({ id: 'CF5', session: 'S3010', path: `${DIR}/index-candidates.md`, created: true, seq: note.seq, size: 420, minAgo: 13, text: '# Index candidates\n\n1. `(day, advertiser_id)`\n2. `(advertiser_id, user_key, creative_id)`\n' })
   push('S3010', 'assistant', 'Two candidates. Details are in `index-candidates.md`.', {}, 12)
   UNSEEN.add('S3010')
+
+  step('S3010', 'dg3', 'mcp__tting-task-manager__delegate', 'Index size', 12, { title: 'Index size', message: '…', role: 'Research' })
+  push('S3015', 'user', 'How large would the two indexes be?', { auto: 'delegate' }, 12)
+  push('S3015', 'assistant', 'About 1.9 GB and 2.4 GB.', {}, 11)
 
   push('S3011', 'user', 'Measure the cost of the DISTINCT ON query on last week’s impressions', { auto: 'delegate' }, 29)
   step('S3011', 'qc1', 'Bash', 'EXPLAIN ANALYZE on a 7-day sample', 11, {}, false)
@@ -170,7 +175,9 @@ export default {
   },
   'chat.set_topic': ({ session: id, topic: to }) => {
     if (to) topic(to)
-    for (const s of SESSIONS) if (s === room(id) || s.parent_session_id === id) s.topic_id = to
+    const under = (x: string): string[] => [x, ...SESSIONS.filter((s) => s.parent_session_id === x).flatMap((s) => under(s.id))]
+    const all = under(room(id).id)
+    for (const s of SESSIONS) if (all.includes(s.id)) s.topic_id = to
     changed('chat')
     return { ok: true }
   },

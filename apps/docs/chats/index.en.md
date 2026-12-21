@@ -10,8 +10,8 @@ order: 2
 - **Free chats** sits under Task in the side navigation. It lists chats that aren’t tied to a task and terminal sessions, by topic, or by day until you make one. **New chat** starts one.
 - **Topics**: make one with **New topic** and drag chats onto it. Drop a chat on another chat to group the two in a new topic. Deleting a topic keeps its chats.
 - **Split** opens another chat of the same topic, or the files this chat made, beside it or below. Drag a pane by its title row to move it, and drag a border to resize it. Each topic remembers its arrangement. A chat without a topic does not.
-- **Files**: documents, code, HTML, PDFs and pictures the chat wrote show as cards under the answer. **Preview** opens one in the next pane.
-- **Delegated**: for a big request, the AI may hand parts of it to other chats. They sit under the original chat in the list and are for reading only. Keep talking in the original chat.
+- **Files**: documents, code, HTML, PDFs and pictures the chat wrote or made with a command show as cards under the answer. **Preview** opens one in the next pane.
+- **Delegated**: for a big request, the AI may hand parts of it to other chats, and those chats can hand parts on again. They sit under the original chat in the list and are for reading only. Keep talking in the original chat.
 - If the app closes in the middle of an answer, the answer continues the next time you open it. If it still can’t finish after a few tries, **Get the answer again** appears under what was written.
 
 ## Quick chat

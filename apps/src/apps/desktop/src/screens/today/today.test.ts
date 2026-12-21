@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, StartState, TurnItem } from '../../api-types'
 import { handleShellActions } from '../../shell/actions'
 import { peekRoute } from '../../shell/nav'
-import { agendaDetail, CHECK_SHOWN, isPast, openSetupStep, openTurns, page, setupProgress, toCheck } from './today'
+import { openTurns } from '../../parts/closed-turns'
+import { agendaDetail, CHECK_SHOWN, isPast, openSetupStep, page, setupProgress, toCheck } from './today'
 
 const candidate = (id: string) => ({ id, title: id }) as KnowledgeCandidate
 const conflict = (id: string) => ({ id, title: id }) as KnowledgeConflict
@@ -30,7 +31,7 @@ describe('today', () => {
 
   it('drops the finish questions closed in this visit', () => {
     const turn = (subject: string) => ({ subject }) as TurnItem
-    expect(openTurns([turn('task:T1:finish'), turn('mail:O1')], ['task:T1:finish']).map((t) => t.subject)).toEqual(['mail:O1'])
+    expect(openTurns([turn('task:T1:finish'), turn('mail:O1')], ['task:T1:finish@']).map((t) => t.subject)).toEqual(['mail:O1'])
     expect(openTurns(undefined, [])).toEqual([])
   })
 

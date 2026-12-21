@@ -29,6 +29,12 @@ Download the latest build from [task-manager.tting.ai](https://task-manager.ttin
 | Windows 10/11, x64 | `tting-task-manager_<version>_x64-setup.exe` | More info → Run anyway |
 | Linux, x64 | `.AppImage` · `.deb` · `.rpm` | |
 
+On macOS you can also install from Terminal. macOS does not block an app installed this way:
+
+```bash
+curl -fsSL https://task-manager.tting.ai/install.sh | bash
+```
+
 After that, the app updates itself.
 
 ## Develop

@@ -795,6 +795,27 @@ fn catalog() -> Value {
 }
 
 /// 연결한 것. tting 로그인은 넣지 않는다.
+/// 다시 로그인해야 하는 연결: `(key, provider, 이름)`. 이 컴퓨터 앱의 상태는 묻지 않아 가볍다.
+pub async fn signed_out(ctx: &Arc<Ctx>) -> AppResult<Vec<(String, String, String)>> {
+    let cfg = ctx.config();
+    let mut out = Vec::new();
+    for (key, c) in &cfg.connections {
+        let bundle = store::load_bundle(ctx.secrets.as_ref(), &Owner::connection(key)).await?;
+        if bundle.as_ref().and_then(signed_out_state).is_some() {
+            out.push((key.clone(), c.provider.clone(), c.name.clone()));
+        }
+    }
+    Ok(out)
+}
+
+fn signed_out_state(b: &oauth::TokenBundle) -> Option<&'static str> {
+    if b.needs_reauth {
+        return Some("needs_reauth");
+    }
+    let expired = b.refresh_token.is_none() && b.expiring_within(chrono::Duration::zero());
+    expired.then_some("expired")
+}
+
 pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
     let cfg = ctx.config();
     let mut out = Vec::new();
@@ -802,11 +823,7 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
         let owner = Owner::connection(key);
         let bundle = store::load_bundle(ctx.secrets.as_ref(), &owner).await?;
         let status = match &bundle {
-            Some(b) if b.needs_reauth => "needs_reauth",
-            Some(b) if b.refresh_token.is_none() && b.expiring_within(chrono::Duration::zero()) => {
-                "expired"
-            }
-            Some(_) => "connected",
+            Some(b) => signed_out_state(b).unwrap_or("connected"),
             None => match local::LocalApp::of(&c.provider) {
                 Some(app) => app.status().await.state,
                 None if store::has_login(ctx.secrets.as_ref(), &owner).await? => "connected",

@@ -6,6 +6,7 @@ mod approvals;
 mod authorize;
 mod claude;
 mod cli_accounts;
+mod command_files;
 mod delegate;
 mod design;
 mod engine;

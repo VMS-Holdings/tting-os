@@ -18,6 +18,7 @@ import { forgetChat } from '../../shell/views'
 import { useSettings } from '../settings/useSettings'
 import { ChatPane } from './ChatPane'
 import { DelegateCard, delegatedBy, useNow } from './DelegateCard'
+import { liveUnder } from './room-list'
 import { RoomComposer } from './RoomComposer'
 import { RoomHeadActions } from './RoomHead'
 import { useSeen } from './seen'
@@ -166,7 +167,7 @@ export function ChatBox({
           renderOutput={(f) => <MadeCard file={f} icon={kindIcon(f.kind)} onOpen={() => onFile(f.id, 'right')} />}
           afterSteps={(steps) => {
             const made = steps.flatMap((m) => handed.get(m.seq) ?? [])
-            return made.length ? <DelegateCard items={made} live={(x) => live.get(x)} now={now} isOpen={isOpen} onOpen={(x) => onOpen(x, side)} /> : null
+            return made.length ? <DelegateCard items={made} live={(x) => liveUnder(rooms ?? [], live, x)} now={now} isOpen={isOpen} onOpen={(x) => onOpen(x, side)} /> : null
           }}
         />
       </div>

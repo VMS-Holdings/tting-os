@@ -1,4 +1,5 @@
 //! `app.live` — 진행 중인 작업(heading)과 작업 현황: 내 답을 기다리는 것 · 끊긴 것 · 끝난 일 · 돌고 있는 것을 급한 순으로 한 목록에.
+//! 내 차례는 오늘 화면의 「내 차례」와 같은 것을 센다: Run · 승인에 끝낼지 묻는 할 일 · 초안 · 받은 요청 · 확인할 지식까지.
 //! Run · 승인 · 답하고 있는 대화(고른 workspace) + 수집 · 예약 프롬프트 작업 · Marketplace 실행(앱 전체), 그리고 다음 예약.
 
 use std::collections::HashSet;
@@ -12,6 +13,8 @@ use tting_task_manager_base::AppResult;
 use tting_task_manager_runs::{Ended, Live, LiveDetail, LiveKind};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::Rpc;
+
+use crate::today::{Turn, TurnKind, asked};
 
 const MEMORY_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -37,6 +40,8 @@ pub(crate) fn room_of(l: &Live) -> Value {
 
 /// 보지 않은 끝난 일을 작업 현황에 남겨 두는 기간
 const UNSEEN_KEPT: chrono::Duration = chrono::Duration::days(7);
+/// 오늘 화면이 한 번에 묻는 지식 충돌 수 (`toCheck`)
+const CONFLICTS_ASKED: usize = 2;
 
 /// 급한 순서의 묶음. 앞일수록 급하다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -58,7 +63,21 @@ fn group_of(kind: LiveKind) -> Group {
     }
 }
 
-type Row = (Group, Value);
+struct Row {
+    group: Group,
+    /// 「내 차례」 안의 순서 (오늘 화면과 같다)
+    turn: Option<TurnKind>,
+    v: Value,
+}
+
+fn turn_of(kind: LiveKind) -> Option<TurnKind> {
+    match kind {
+        LiveKind::Approval => Some(TurnKind::Approval),
+        LiveKind::Question => Some(TurnKind::Question),
+        LiveKind::Result => Some(TurnKind::Result),
+        LiveKind::Interrupted | LiveKind::Answered | LiveKind::Working => None,
+    }
+}
 
 fn item(kind: &str, state: Value, group: Group, l: &Live, d: LiveDetail) -> Row {
     let working = l.kind == LiveKind::Working && kind == "run";
@@ -78,7 +97,11 @@ fn item(kind: &str, state: Value, group: Group, l: &Live, d: LiveDetail) -> Row 
         "finished_at": null,
         "route": room_of(l),
     });
-    (group, v)
+    Row {
+        group,
+        turn: turn_of(l.kind),
+        v,
+    }
 }
 
 fn run_item(l: &Live, d: LiveDetail) -> Row {
@@ -102,7 +125,7 @@ fn ended_item(e: &Ended, d: LiveDetail) -> Row {
         (false, false) => Group::Done,
     };
     let state = if e.failed { "failed" } else { "finished" };
-    let (_, mut v) = item(kind, json!(state), group, &e.live, d);
+    let Row { mut v, .. } = item(kind, json!(state), group, &e.live, d);
     v["finished_at"] = json!(e.live.at);
     v["job"] = json!(e.job);
     if e.failed {
@@ -111,16 +134,72 @@ fn ended_item(e: &Ended, d: LiveDetail) -> Row {
     if e.job.is_some() {
         v["route"] = json!({"screen": "trigger", "tab": "scheduler"});
     }
-    (group, v)
+    Row {
+        group,
+        turn: None,
+        v,
+    }
 }
 
-fn job_item(kind: &str, title: &Value, v: &Value, route: Value) -> Row {
-    let row = json!({
-        "kind": kind, "state": "working", "group": Group::Working, "title": title, "model": v["model"], "at": v["at"],
+/// Run · 대화가 아닌 줄.
+fn plain(kind: Value, state: &str, group: Group, title: Value, at: Value, route: Value) -> Row {
+    let v = json!({
+        "kind": kind, "state": state, "group": group, "title": title, "model": null, "at": at,
         "run": null, "session": null, "job": null, "parent": null, "now": null, "output": null, "finished_at": null,
         "route": route,
     });
-    (Group::Working, row)
+    Row {
+        group,
+        turn: None,
+        v,
+    }
+}
+
+fn job_item(kind: &str, title: &Value, v: &Value, route: Value) -> Row {
+    let mut row = plain(
+        json!(kind),
+        "working",
+        Group::Working,
+        title.clone(),
+        v["at"].clone(),
+        route,
+    );
+    row.v["model"] = v["model"].clone();
+    row
+}
+
+/// 오늘 화면의 「내 차례」 한 줄. 화면이 같은 글을 만들도록 그 줄을 `turn` 에 싣는다.
+fn turn_item(t: &Turn) -> Row {
+    let mut row = plain(
+        json!(t.kind),
+        "asked",
+        Group::Mine,
+        json!(t.title),
+        json!(t.at),
+        t.route.clone(),
+    );
+    row.turn = Some(t.kind);
+    row.v["turn"] = json!(t);
+    row
+}
+
+/// 확인할 지식은 오늘 화면처럼 모두 합쳐 한 줄이다.
+fn knowledge_item(pending: &Value) -> Option<Row> {
+    let n = |k: &str| pending[k].as_array().map_or(0, Vec::len);
+    let (candidates, conflicts) = (n("candidates"), n("conflicts").min(CONFLICTS_ASKED));
+    if candidates + conflicts == 0 {
+        return None;
+    }
+    let mut row = plain(
+        json!("knowledge"),
+        "asked",
+        Group::Mine,
+        Value::Null,
+        Value::Null,
+        json!({"screen": "today"}),
+    );
+    row.v["knowledge"] = json!({"candidates": candidates, "conflicts": conflicts});
+    Some(row)
 }
 
 /// 기억을 못 읽으면 수집은 없는 것으로 본다.
@@ -151,11 +230,13 @@ fn one_line_per_ask(mut entries: Vec<Live>) -> Vec<Live> {
     entries
 }
 
-/// 급한 묶음부터, 묶음 안에서는 새것부터.
+/// 급한 묶음부터. 내 차례는 오늘 화면의 순서(확인할 지식은 맨 끝), 그 안과 나머지 묶음은 새것부터.
 fn urgent_first(items: &mut [Row]) {
-    items.sort_by(|(ga, a), (gb, b)| {
-        ga.cmp(gb)
-            .then_with(|| b["at"].as_str().cmp(&a["at"].as_str()))
+    items.sort_by(|a, b| {
+        let turn = |r: &Row| (r.turn.is_none(), r.turn);
+        (a.group, turn(a))
+            .cmp(&(b.group, turn(b)))
+            .then_with(|| b.v["at"].as_str().cmp(&a.v["at"].as_str()))
     });
 }
 
@@ -167,6 +248,7 @@ pub(crate) async fn live(
 ) -> AppResult<Value> {
     let entries =
         one_line_per_ask(tting_task_manager_runs::live_entries(ctx, workspace.clone()).await?);
+    let in_workspace = workspace.clone();
     let mut chats = tting_task_manager_runs::live_chats(ctx, workspace.clone()).await?;
     chats.extend(tting_task_manager_runs::live_interrupted(ctx, workspace.clone()).await?);
     let ended = match since {
@@ -222,8 +304,11 @@ pub(crate) async fn live(
             json!({"screen": "market", "tab": "mine"}),
         ));
     }
+    items.extend(asked(ctx, in_workspace).await?.iter().map(turn_item));
+    let pending = tting_task_manager_knowledge::memory::pending(ctx.app_sqlite()?).await?;
+    items.extend(knowledge_item(&pending));
     urgent_first(&mut items);
-    let items: Vec<Value> = items.into_iter().map(|(_, v)| v).collect();
+    let items: Vec<Value> = items.into_iter().map(|r| r.v).collect();
     Ok(json!({"items": items, "next": tting_task_manager_runs::next_scheduled(ctx).await?}))
 }
 
@@ -280,7 +365,7 @@ mod tests {
             &live_of(LiveKind::Working, Some("#T1")),
             LiveDetail::default(),
         )
-        .1;
+        .v;
         assert_eq!(v["state"], "working");
         assert_eq!(v["at"], json!(at(0)));
         assert_eq!(
@@ -295,9 +380,9 @@ mod tests {
             &live_of(LiveKind::Result, Some("#T1")),
             LiveDetail::default(),
         )
-        .1;
+        .v;
         assert_eq!(v["at"], json!(at(30)));
-        let free = run_item(&live_of(LiveKind::Approval, None), LiveDetail::default()).1;
+        let free = run_item(&live_of(LiveKind::Approval, None), LiveDetail::default()).v;
         assert_eq!(free["route"], json!({"screen": "chats", "session": "S1"}));
     }
 
@@ -305,14 +390,14 @@ mod tests {
     fn a_chat_that_is_answering_is_a_working_row_that_opens_its_room() {
         let mut l = live_of(LiveKind::Working, Some("#T1"));
         l.run = None;
-        let v = chat_item(&l, LiveDetail::default()).1;
+        let v = chat_item(&l, LiveDetail::default()).v;
         assert_eq!(v["kind"], "chat");
         assert_eq!(v["state"], "working");
         assert!(v["run"].is_null());
         assert_eq!(v["route"], json!({"screen": "rooms", "task": "#T1"}));
         l.task_ref = None;
         assert_eq!(
-            chat_item(&l, LiveDetail::default()).1["route"],
+            chat_item(&l, LiveDetail::default()).v["route"],
             json!({"screen": "chats", "session": "S1"})
         );
     }
@@ -330,12 +415,12 @@ mod tests {
         urgent_first(&mut items);
         let groups: Vec<_> = items
             .iter()
-            .map(|(_, v)| v["group"].as_str().unwrap())
+            .map(|r| r.v["group"].as_str().unwrap())
             .collect();
         assert_eq!(groups, ["mine", "broken", "working", "working"]);
-        assert_eq!(items[2].1["kind"], "collect");
-        assert_eq!(items[2].1["title"], "notion");
-        assert!(items[2].1["run"].is_null());
+        assert_eq!(items[2].v["kind"], "collect");
+        assert_eq!(items[2].v["title"], "notion");
+        assert!(items[2].v["run"].is_null());
     }
 
     #[test]
@@ -348,12 +433,22 @@ mod tests {
             error: failed.then(|| "worktree conflict".into()),
         };
         let row = |failed, seen| ended_item(&ended(failed, seen), LiveDetail::default());
-        let (group, v) = row(true, false);
+        let Row { group, v, .. } = row(true, false);
         assert_eq!(group, Group::Broken);
         assert_eq!(v["state"], "failed");
         assert_eq!(v["now"], "worktree conflict");
         assert_eq!(v["finished_at"], json!(at(30)));
-        assert_eq!(row(false, false).0, Group::Done);
-        assert_eq!(row(false, true).0, Group::Seen);
+        assert_eq!(row(false, false).group, Group::Done);
+        assert_eq!(row(false, true).group, Group::Seen);
+    }
+
+    #[test]
+    fn knowledge_to_check_is_one_row_that_counts_two_conflicts_at_most() {
+        assert!(knowledge_item(&json!({"candidates": [], "conflicts": []})).is_none());
+        let row = knowledge_item(&json!({"candidates": [1, 2, 3], "conflicts": [1, 2, 3]})).unwrap();
+        assert_eq!(row.v["knowledge"], json!({"candidates": 3, "conflicts": 2}));
+        let mut items = vec![row, run_item(&live_of(LiveKind::Result, None), LiveDetail::default())];
+        urgent_first(&mut items);
+        assert_eq!(items[1].v["kind"], "knowledge");
     }
 }

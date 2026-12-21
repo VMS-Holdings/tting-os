@@ -590,6 +590,7 @@ pub(crate) struct Child {
     pub id: String,
     pub title: Option<String>,
     pub role: Option<String>,
+    /// 답을 쓰고 있거나, 다시 맡긴 일의 답을 기다린다
     pub working: bool,
     pub interrupted: bool,
 }
@@ -599,8 +600,11 @@ pub(crate) async fn open_children(db: &Store, parent: &str) -> AppResult<Vec<Chi
     db.read(move |c| {
         all(
             c,
-            "SELECT id, title, role, turn_started_at IS NOT NULL AS working, interrupted_at IS NOT NULL AS interrupted
-             FROM chat_sessions
+            "SELECT id, title, role, interrupted_at IS NOT NULL AS interrupted,
+               turn_started_at IS NOT NULL OR EXISTS (
+                 SELECT 1 FROM chat_sessions g WHERE g.parent_session_id = s.id
+                   AND g.reported_at IS NULL AND g.interrupted_at IS NULL AND g.deleted_at IS NULL) AS working
+             FROM chat_sessions s
              WHERE parent_session_id = ?1 AND reported_at IS NULL AND deleted_at IS NULL ORDER BY started_at, id",
             [&parent],
             |r| {
@@ -632,11 +636,13 @@ pub(crate) async fn unreported(db: &Store) -> AppResult<Vec<String>> {
     .await
 }
 
-pub(crate) async fn mark_reported(db: &Store, ids: &[String]) -> AppResult<()> {
+/// 맡긴 일의 답을 `parent` 에 전했다. `parent` 도 맡은 일이면 이 답으로 다시 쓸 자기 답을 위로 새로 전해야 한다.
+pub(crate) async fn mark_reported(db: &Store, parent: &str, ids: &[String]) -> AppResult<()> {
     update(
         db,
-        "UPDATE chat_sessions SET reported_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))",
-        (Json(ids.to_vec()), Ms::now()),
+        "UPDATE chat_sessions SET reported_at = CASE WHEN id <> ?3 THEN ?2 END
+         WHERE id = ?3 OR id IN (SELECT value FROM json_each(?1))",
+        (Json(ids.to_vec()), Ms::now(), parent.to_owned()),
     )
     .await?;
     Ok(())
@@ -829,13 +835,16 @@ pub async fn set_done(db: &Store, id: &str, done: bool) -> AppResult<()> {
     Ok(())
 }
 
-/// 대화와 그 대화가 맡긴 일의 id. 맡긴 일이 할 일이 됐으면 그 할 일의 것이라 뺀다.
+/// `?1` 과 그 아래 맡긴 일 모두 (여러 단계). 맡긴 일이 할 일이 됐으면 그 할 일의 것이라 뺀다.
+pub(crate) const TREE: &str =
+    "WITH RECURSIVE tree (id) AS (SELECT ?1 UNION SELECT s.id FROM chat_sessions s JOIN tree t ON s.parent_session_id = t.id WHERE s.task_id IS NULL)";
+
 pub(crate) async fn with_children(db: &Store, id: &str) -> AppResult<Vec<String>> {
     let id = id.to_owned();
     db.read(move |c| {
         all(
             c,
-            "SELECT id FROM chat_sessions WHERE (id = ?1 OR (parent_session_id = ?1 AND task_id IS NULL)) AND deleted_at IS NULL",
+            &format!("{TREE} SELECT id FROM chat_sessions WHERE id IN (SELECT id FROM tree) AND deleted_at IS NULL"),
             [&id],
             |r| r.get(0),
         )
@@ -845,13 +854,16 @@ pub(crate) async fn with_children(db: &Store, id: &str) -> AppResult<Vec<String>
 
 /// 맡긴 일도 함께 지운다 (`with_children` 과 같은 범위).
 pub async fn soft_delete(db: &Store, id: &str) -> AppResult<()> {
-    update(
-        db,
-        "UPDATE chat_sessions SET deleted_at = ?2 WHERE id = ?1 OR (parent_session_id = ?1 AND task_id IS NULL)",
-        (id.to_owned(), Ms::now()),
-    )
-    .await?;
-    Ok(())
+    let id = id.to_owned();
+    db.write(move |tx| {
+        exec(
+            tx,
+            &format!("{TREE} UPDATE chat_sessions SET deleted_at = ?2 WHERE id IN (SELECT id FROM tree)"),
+            (id, Ms::now()),
+        )?;
+        Ok(())
+    })
+    .await
 }
 
 /// 자유 대화에서 할 일이 생기면 그 할 일에 귀속시킨다. `from_free` 를 세워 일반 대화 목록에도 남긴다.

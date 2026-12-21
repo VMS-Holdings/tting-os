@@ -48,7 +48,7 @@
   "error.oauth_state_invalid": "Ce lien de connexion a expiré ou a déjà été utilisé. Recommencez depuis tting-task-manager.",
   "error.oauth_denied": "Connexion refusée : {reason}",
   "error.oauth_canceled": "Connexion annulée.",
-  "error.oauth_failed_code": "Impossible de terminer la connexion. (Code d'erreur : {code})",
+  "error.oauth_failed_code": "Impossible de terminer la connexion. (Code d’erreur : {code})",
   "error.oauth_token_failed": "Impossible de terminer la connexion à {provider}.",
   "error.identity_unavailable": "Impossible de savoir qui s’est connecté à {provider}.",
   "error.invalid_mcp_url": "Adresse de serveur MCP non valide : {url}",

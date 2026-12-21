@@ -5,7 +5,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LiveTask } from '../api-types'
 import { t } from '../i18n'
-import { liveKinds, urgent, withoutOpen } from './live'
+import { liveKinds, withoutOpen } from './live'
+import { urgent } from './live-order'
 import { LiveBadge, TaskRow } from './task'
 
 // jsdom 에 없는 것: 화면 코드가 불러올 때 바로 쓴다 (shell/theme.ts)

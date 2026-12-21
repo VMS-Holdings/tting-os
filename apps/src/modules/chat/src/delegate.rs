@@ -1,4 +1,5 @@
 //! 일반 대화가 일을 맡긴다: 하위 대화를 만들어 첫 말을 보내고, 맡긴 일이 모두 끝나면 답을 모아 부모 대화에 한 번에 전한다.
+//! 맡은 대화도 다시 맡길 수 있다. 그 답을 받아 이어서 끝낸 뒤에야 자기 답을 위로 전한다.
 
 use std::sync::Arc;
 
@@ -12,8 +13,6 @@ use tting_task_manager_runtime::Ctx;
 use crate::engine::engine;
 use crate::store::{self, NewSession};
 
-/// 대화 하나가 한꺼번에 돌릴 수 있는 맡긴 일
-const MAX_ACTIVE: usize = 3;
 const TITLE_CHARS: usize = 60;
 const ROLE_CHARS: usize = 24;
 /// 부모에게 전하는 답 하나의 길이. 나머지는 그 대화에 있다.
@@ -34,11 +33,6 @@ pub(crate) async fn tool(ctx: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<Tool
             "this conversation belongs to a task; hand the work to a Run with run_request",
         ));
     }
-    if parent.parent_session_id.is_some() {
-        return Err(AppError::forbidden(
-            "delegated work cannot be delegated again; do it in this conversation",
-        ));
-    }
     let title = clip(require_str(&a, "title")?.trim(), TITLE_CHARS);
     let message = require_str(&a, "message")?;
     let model = match str_arg(&a, "model") {
@@ -51,12 +45,6 @@ pub(crate) async fn tool(ctx: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<Tool
         }
         None => parent.model.clone(),
     };
-    let active = store::open_children(pool, caller).await?;
-    if active.iter().filter(|c| c.working).count() >= MAX_ACTIVE {
-        return Err(AppError::conflict(format!(
-            "{MAX_ACTIVE} delegated conversations are already working; wait for their answers"
-        )));
-    }
     let child = store::create(
         pool,
         NewSession {
@@ -134,14 +122,19 @@ async fn report(ctx: &Arc<Ctx>, child: &str) -> AppResult<()> {
         "results",
         &tting_task_manager_skills::slots! {"results" => results.join("\n\n")},
     )?;
-    store::mark_reported(pool, &ids).await?;
-    engine(ctx)
+    store::mark_reported(pool, &parent, &ids).await?;
+    let sent = engine(ctx)
         .send(
             &parent,
             &message,
             json!({"auto": "delegated", "children": ids}),
         )
-        .await
+        .await;
+    if sent.is_err() {
+        // 시작하지 못한 턴은 끝났다는 알림이 없다: 부모도 맡은 일이면 그 위가 기다린다
+        on_turn_end(ctx, &parent);
+    }
+    sent
 }
 
 /// 줄바꿈을 지키며 자른다.

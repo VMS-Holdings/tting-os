@@ -10,6 +10,7 @@ use tting_task_manager_transfer::{
     Kind, Mode, Outcome, Page, PageBuilder, newer, resolve, set_alias,
 };
 
+use crate::layouts;
 use crate::tasks::{self, ITEM_COLUMNS, Item};
 
 const ROWS: i64 = 200;
@@ -90,6 +91,9 @@ fn record(c: &Connection, t: Item) -> AppResult<Value> {
             ("decision".to_string(), json!(decision)),
             ("activity".to_string(), json!(activity)),
         ]));
+        if let Some(layout) = layouts::read(c, &t.id)? {
+            m.insert("layout".into(), layout);
+        }
     }
     Ok(v)
 }
@@ -120,6 +124,7 @@ struct In {
     decision: Option<Decision>,
     #[serde(default)]
     activity: Vec<Activity>,
+    layout: Option<Value>,
     created_at: Option<DateTime<Utc>>,
     updated_at: Option<DateTime<Utc>>,
     done_at: Option<DateTime<Utc>>,
@@ -278,6 +283,9 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode, workspace: &str) -> A
             ],
         )?;
         added += if write { 0 } else { n };
+    }
+    if let Some(l) = &t.layout {
+        layouts::put(tx, &id, l, write)?;
     }
     Ok(match outcome {
         Outcome::Unchanged if added > 0 && mode != Mode::AddOnly => Outcome::Updated,

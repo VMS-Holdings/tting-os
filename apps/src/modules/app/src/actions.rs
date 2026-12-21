@@ -29,6 +29,13 @@ pub(crate) struct RefArgs {
     pub(crate) via: crate::activity::Via,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct LayoutArgs {
+    #[serde(rename = "ref")]
+    pub(crate) r: String,
+    pub(crate) layout: Option<Value>,
+}
+
 #[derive(Deserialize, Default)]
 pub(crate) struct CaptureArgs {
     pub(crate) kind: Option<String>,

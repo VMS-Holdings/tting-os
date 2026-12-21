@@ -33,6 +33,8 @@ interface Methods {
   'app.today': [Ws, T.TodayResult]
   'app.tasks': [Ws & { status?: string; topic?: string; q?: string; limit?: number; requests?: boolean }, { items: T.Item[] }]
   'app.item': [{ ref: string }, T.ItemDetail]
+  'app.layout': [{ ref: string }, { layout: unknown }]
+  'app.set_layout': [{ ref: string; layout: unknown }, Ok]
   'app.capture': [
     Ws & {
       kind: 'task' | 'note'

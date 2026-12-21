@@ -26,6 +26,17 @@ test('My turn lists the same waiting work the heading does, plus mail, sign-in a
   await expect(page.getByTestId('live-work-list').locator('[data-live]:not([data-live="working"])')).toHaveCount(3)
 })
 
+test('the heading counts what Today counts, and closing the finish question lowers both', async ({ page }) => {
+  await open(page, 'today')
+  const section = today(page).getByRole('heading', { name: 'My turn' }).locator('..')
+  const mine = page.getByTestId('live-mine')
+  await expect(section).toContainText('10')
+  await expect(mine).toHaveText('My turn 10')
+  await today(page).locator('[data-turn="finish"]').getByRole('button', { name: 'Close' }).click()
+  await expect(section).toContainText('9')
+  await expect(mine).toHaveText('My turn 9')
+})
+
 test('an approval is not answered on Today: the row only opens its room', async ({ page }) => {
   await open(page, 'today')
   const row = today(page).locator('[data-turn="approval"]')

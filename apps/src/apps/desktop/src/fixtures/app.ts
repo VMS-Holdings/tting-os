@@ -58,7 +58,7 @@ const hidden = (t: Item) => {
 
 // 지식 대기열
 
-const CANDIDATES: KnowledgeCandidate[] = [
+export const CANDIDATES: KnowledgeCandidate[] = [
   {
     id: 'K5001',
     type: 'policy',
@@ -95,7 +95,7 @@ const STALE: KnowledgeCandidate[] = MANY
   ? [1, 2, 3].map((n) => ({ ...CANDIDATES[n % 2]!, id: `K4${String(n).padStart(3, '0')}`, title: `Fact ${n} still unconfirmed after a week`, created_at: iso(60 * 24 * (11 - n)) }))
   : []
 
-const CONFLICTS: KnowledgeConflict[] = [
+export const CONFLICTS: KnowledgeConflict[] = [
   {
     id: 'C6001',
     fact_key: 'logs.impressions.retention',
@@ -272,6 +272,12 @@ const handlers = {
     return { items: limit ? items.slice(0, limit) : items }
   },
 
+  // 다시 읽어도 남아야 화면이 배치를 되찾는지 볼 수 있다
+  'app.layout': ({ ref }) => ({ layout: JSON.parse(sessionStorage.getItem(`layout:${ref}`) ?? 'null') as unknown }),
+  'app.set_layout': ({ ref, layout }) => {
+    sessionStorage.setItem(`layout:${ref}`, JSON.stringify(layout))
+    return { ok: true }
+  },
   'app.item': ({ ref }) => {
     const item = findTask(ref) ?? MEMOS.find((m) => m.ref === ref)
     if (!item) throw new FixtureError('not_found', `task ${ref} not found`)

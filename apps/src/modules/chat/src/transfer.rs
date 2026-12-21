@@ -14,7 +14,7 @@ use tting_task_manager_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer,
 
 use crate::files::{self, File};
 use crate::store::{self, Message, Session};
-use crate::topics;
+use crate::topics::{self, Topic};
 
 const CHATS: i64 = 50;
 const MESSAGES: i64 = 200;
@@ -46,7 +46,7 @@ pub fn page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Pag
                 let (messages, last) = messages(c, &id, seq, out.room())?;
                 let more = last.is_some();
                 let topic = match &s.topic_id {
-                    Some(t) => topics::title(c, t)?,
+                    Some(t) => topics::get(c, t)?,
                     None => None,
                 };
                 let go_on = out.push(record(s, topic, messages));
@@ -94,11 +94,13 @@ fn messages(
     }
 }
 
-/// 엔진 세션 id · 폴더 · 기록 파일은 이 컴퓨터의 것이라 내지 않는다. 주제는 이름으로 낸다.
-fn record(s: Session, topic: Option<String>, messages: Vec<Value>) -> Value {
+/// 엔진 세션 id · 폴더 · 기록 파일은 이 컴퓨터의 것이라 내지 않는다. 주제는 이름으로, 그 배치는 칸에 열려 있던 대화에 실어 낸다.
+fn record(s: Session, topic: Option<Topic>, messages: Vec<Value>) -> Value {
+    let (topic, layout) = topic.map_or((None, None), |t| (Some(t.title), t.layout));
+    let layout = layout.filter(|l| l.to_string().contains(&s.id));
     json!({
         "id": s.id, "kind": s.kind, "title": s.title, "task": s.task_id, "workspace": s.workspace,
-        "project": s.project, "topic": topic, "parent": s.parent_session_id, "role": s.role, "model": s.model, "turns": s.turns, "cost_usd": s.cost_usd,
+        "project": s.project, "topic": topic, "topic_layout": layout, "parent": s.parent_session_id, "role": s.role, "model": s.model, "turns": s.turns, "cost_usd": s.cost_usd,
         "started_at": s.started_at, "last_at": s.last_at, "done_at": s.done_at, "messages": messages,
     })
 }
@@ -112,6 +114,7 @@ struct In {
     workspace: Option<String>,
     project: Option<String>,
     topic: Option<String>,
+    topic_layout: Option<Value>,
     parent: Option<String>,
     role: Option<String>,
     model: Option<String>,
@@ -171,7 +174,12 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
     let last = s.last_at.or(last_at).unwrap_or(started);
     if ours.is_none() {
         let topic = match s.topic.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-            Some(t) => Some(topics::named(tx, t, s.workspace.as_deref())?),
+            Some(t) => Some(topics::named(
+                tx,
+                t,
+                s.workspace.as_deref(),
+                s.topic_layout.as_ref(),
+            )?),
             None => None,
         };
         let parent = match &s.parent {

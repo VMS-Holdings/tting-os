@@ -5,7 +5,7 @@ const APP = 'http://127.0.0.1:4803'
 test('the heading counts my turn and work, lists the five most urgent, and opens the room of a row', async ({ page }) => {
   await page.goto(`${APP}/#/note`)
   const button = page.getByTestId('live-work')
-  await expect(button).toHaveText('My turn 3Work 3')
+  await expect(button).toHaveText('My turn 10Work 3')
   await button.click()
   const list = page.getByTestId('live-work-list')
   await expect(list.locator('[data-live]')).toHaveCount(5)
