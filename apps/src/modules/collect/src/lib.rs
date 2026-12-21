@@ -15,6 +15,7 @@ pub mod handoff;
 mod ics;
 mod imap;
 mod jira;
+pub mod kakaotalk;
 mod linear;
 mod notion;
 mod outlook;
@@ -61,6 +62,7 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         outlook::CALENDAR => Box::new(outlook::OutlookCalendar),
         outlook::MAIL => Box::new(outlook::OutlookMail),
         jira::SOURCE => Box::new(jira::Jira),
+        kakaotalk::SOURCE => Box::new(kakaotalk::KakaoTalkRooms),
         _ => return None,
     })
 }
@@ -106,7 +108,8 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
 }
 
 fn is_auth_missing(e: &AppError) -> bool {
-    matches!(e, AppError::Forbidden(_))
+    tting_task_manager_kakaotalk::needs_person(e)
+        || matches!(e, AppError::Forbidden(_))
         || e.key()
             .is_some_and(tting_task_manager_accounts::client::is_account_key)
 }
@@ -148,6 +151,7 @@ fn live_env(ctx: &Arc<Ctx>) -> AppResult<CollectEnv> {
         tokens: Arc::new(tting_task_manager_accounts::CtxTokens(ctx.clone())),
         mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: FEEDS.clone(),
+        kakaotalk: tting_task_manager_kakaotalk::app(),
     })
 }
 

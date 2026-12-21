@@ -2,6 +2,7 @@
 import type { MailAddr, MailRow, ReceivedMail } from '../api-types'
 import { mailSenders } from './accounts'
 import { EMPTY } from './data'
+import { isMessage, sendMessage, takeMessage } from './kakaotalk'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
@@ -139,7 +140,16 @@ export default {
     changed('outputs')
     return null
   },
+  'outputs.cancel': ({ id }) => {
+    if (!isMessage(id)) throw new FixtureError('not_found', `output ${id}`)
+    takeMessage(id)
+    return null
+  },
   'outputs.release': ({ id, revision }) => {
+    if (isMessage(id)) {
+      sendMessage(id)
+      return { ok: true }
+    }
     const r = find(id)
     if (revision !== r.revision) throw new FixtureError('conflict', 'the draft changed after it was shown')
     r.state = 'sending'

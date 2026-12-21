@@ -74,5 +74,10 @@
   "setup_folder": "Escolha uma pasta de trabalho",
   "setup_folder_desc": "A pasta que a IA usa quando trabalha com arquivos ou código. Ela vira um projeto.",
   "setup_folder_go": "Escolher pasta",
-  "turn_intake": "É uma tarefa?"
+  "turn_intake": "É uma tarefa?",
+  "turn_message": "Mensagem do KakaoTalk",
+  "turn_message_title": "Enviar pelo KakaoTalk?",
+  "turn_message_to": "Conversa: {room}",
+  "turn_message_failed": "não enviada",
+  "turn_message_uncertain": "Não foi possível saber se a mensagem foi enviada. Confira a conversa no KakaoTalk e depois exclua aqui."
 }

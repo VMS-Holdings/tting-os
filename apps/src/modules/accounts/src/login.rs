@@ -69,7 +69,7 @@ fn slot(setup: &Setup) -> Option<(&'static str, Method)> {
     match setup.auth {
         Auth::AppPassword => Some((store::PASSWORD, Method::AppPassword)),
         Auth::SecretUrl => Some((store::URL, Method::SecretUrl)),
-        Auth::Browser(_) | Auth::Gh(_) => None,
+        Auth::Browser(_) | Auth::Gh(_) | Auth::LocalApp => None,
     }
 }
 
@@ -297,7 +297,10 @@ async fn probe(
                 Transport::CalDav { .. } => probe_caldav(env.http.as_ref(), server, &c).await,
                 Transport::Ics => probe_ics(env.feeds.as_ref(), &c).await,
                 Transport::Imap { .. } => probe_imap(env.mailbox.as_ref(), server, &c).await,
-                Transport::Smtp { .. } | Transport::Rest { .. } | Transport::Mcp { .. } => break,
+                Transport::Smtp { .. }
+                | Transport::Rest { .. }
+                | Transport::Mcp { .. }
+                | Transport::LocalApp => break,
             };
             match id {
                 Ok(id) => {

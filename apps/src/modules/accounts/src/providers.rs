@@ -13,6 +13,7 @@ pub enum Method {
     Gh,
     AppPassword,
     SecretUrl,
+    LocalApp,
     MyApp,
     ApiKey,
 }
@@ -25,6 +26,7 @@ impl Method {
             Method::Gh => "gh",
             Method::AppPassword => "app_password",
             Method::SecretUrl => "secret_url",
+            Method::LocalApp => "local_app",
             Method::MyApp => "my_app",
             Method::ApiKey => "api_key",
         }
@@ -52,6 +54,8 @@ pub enum Transport {
     },
     /// 캘린더 주소 구독. 주소는 비밀이라 설정에 없다.
     Ics,
+    /// 이 컴퓨터에 깔린 앱의 화면
+    LocalApp,
 }
 
 impl Transport {
@@ -61,7 +65,10 @@ impl Transport {
             Transport::Imap { server }
             | Transport::Smtp { server }
             | Transport::CalDav { server } => server,
-            Transport::Mcp { .. } | Transport::Rest { .. } | Transport::Ics => None,
+            Transport::Mcp { .. }
+            | Transport::Rest { .. }
+            | Transport::Ics
+            | Transport::LocalApp => None,
         }
     }
 
@@ -121,6 +128,7 @@ pub fn task_source(source: &str) -> bool {
             | "figma"
             | "trello"
             | "slack"
+            | "kakaotalk"
             | "imap"
             | "gmail"
             | "outlook"
@@ -169,6 +177,8 @@ pub enum Auth {
     AppPassword,
     /// 주소 자체가 비밀
     SecretUrl,
+    /// 비밀이 없다. 이 컴퓨터에 깔린 앱의 로그인과 OS 허락으로 읽는다
+    LocalApp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -177,6 +187,7 @@ pub enum Kind {
     Tool,
     Mail,
     Calendar,
+    Messenger,
 }
 
 /// 안내 한 단계: 문구 키와 그 일을 하는 곳.
@@ -342,6 +353,7 @@ pub const APP_PASSWORD: &str = "app_password";
 /// 메일과 비밀번호를 따로 받는 캘린더의 길.
 pub const CALENDAR: &str = "calendar";
 pub const SECRET_URL: &str = "secret_url";
+pub const LOCAL_APP: &str = "local_app";
 
 /// 보내기만 하는 계정의 소스. 수집하지 않는다.
 pub const SMTP: &str = "smtp";
@@ -925,6 +937,21 @@ pub static PROVIDERS: &[Provider] = &[
             "settings.connections.step.microsoft_ics",
             Some("https://outlook.live.com/calendar/0/options/calendar/SharedCalendars"),
         )])],
+    },
+    Provider {
+        id: tting_task_manager_kakaotalk::SOURCE,
+        name_key: "server.provider.kakaotalk",
+        setups: &[Setup::new(
+            LOCAL_APP,
+            Kind::Messenger,
+            Auth::LocalApp,
+            &[Endpoint {
+                source: Some(tting_task_manager_kakaotalk::SOURCE),
+                transport: Transport::LocalApp,
+                caps: READ_WRITE,
+            }],
+            &[],
+        )],
     },
 ];
 

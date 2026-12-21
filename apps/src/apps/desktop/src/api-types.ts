@@ -119,7 +119,7 @@ export interface TodayResult {
   scrum: { morning: string | null; evening: string | null }
 }
 
-export type TurnKind = 'approval' | 'question' | 'result' | 'finish' | 'mail' | 'reauth' | 'request' | 'intake'
+export type TurnKind = 'approval' | 'question' | 'result' | 'finish' | 'mail' | 'message' | 'reauth' | 'request' | 'intake'
 
 /** `app.my_turn` 한 줄: 내가 답해야 하는 것 */
 export interface TurnItem {
@@ -128,13 +128,15 @@ export interface TurnItem {
   subject: string
   title: string | null
   task: string | null
-  /** 승인할 도구 · 받는 사람 · 요청이 온 곳 */
+  /** 승인할 도구 · 받는 사람 · 보낼 방 · 요청이 온 곳 */
   detail: string | null
   /** 메일을 쓴 쪽: `app`(사람) · `agent` · `plugin:<id>` */
   author?: string
   /** 할 일인지 정할 글을 보낸 사람 */
   from?: string
   uncertain?: boolean
+  /** 지난번에 보내지 못한 이유 */
+  error?: SendError | null
   at: string | null
   route: RouteTarget
 }
@@ -1075,20 +1077,23 @@ export interface UpdateStatus {
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
 /** my_app · api_key 는 앞선 버전에서 만든 연결에만 있다 */
-export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'my_app' | 'api_key'
-type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
+export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'my_app' | 'api_key'
+/** 뒤의 넷은 이 컴퓨터의 앱을 읽는 연결(local_app)에만 있다 */
+type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing' | 'needs_permission' | 'logged_out' | 'not_running' | 'unsupported'
 /** 할 수 있는 일. 쓰기 쪽은 계정마다 켠다 */
 export type Cap = 'read' | 'write' | 'mail_read' | 'mail_send' | 'cal_read' | 'cal_write'
 
 export interface ConnectedAccount {
   name: string
   source: string | null
-  transport: { kind: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'rest' } | null
+  transport: { kind: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'rest' | 'local_app' } | null
   vault: string | null
   server: string | null
   mcp_url: string | null
   caps: Cap[]
   write: boolean
+  /** 방을 열어 대화까지 읽는다 (카카오톡) */
+  open_rooms: boolean
 }
 
 /** 로그인 하나. key 는 바뀌지 않고 name 은 사용자가 정한다 */
@@ -1104,6 +1109,13 @@ export interface AccountConnection {
   status: ConnectionStatus
   expires_at: string | null
   accounts: ConnectedAccount[]
+}
+
+/** `kakaotalk.status`: 이 컴퓨터의 카카오톡을 지금 읽을 수 있는가 */
+export interface KakaoTalkStatus {
+  state: 'ready' | 'unsupported' | 'no_permission' | 'not_running' | 'logged_out'
+  /** 알림 기록도 읽을 수 있다 */
+  notices: boolean
 }
 
 /** Task MCP 로 쓸 수 있는 계정 하나 */
@@ -1159,6 +1171,13 @@ export interface MailAccount {
   write: boolean
 }
 
+/** 밖으로 보내지 못한 이유. `key` 가 있으면 화면이 자기 말로 적는다 */
+export interface SendError {
+  key: string | null
+  vars?: Record<string, string | number>
+  message: string
+}
+
 /** 초안 · 보낸 메일 하나 */
 export interface MailRow {
   id: string
@@ -1177,7 +1196,7 @@ export interface MailRow {
   author: string
   revision: string
   uncertain: boolean
-  error: { key: string | null; vars?: Record<string, string | number>; message: string } | null
+  error: SendError | null
   task_id: string | null
   created_at: string
   sent_at: string | null
@@ -1203,9 +1222,9 @@ export interface SetupStep {
 /** 제공자에 붙는 길 하나 */
 export interface ConnectionSetup {
   id: string
-  kind: 'tool' | 'mail' | 'calendar'
+  kind: 'tool' | 'mail' | 'calendar' | 'messenger'
   name_key: string
-  auth: 'browser' | 'gh' | 'app_password' | 'secret_url'
+  auth: 'browser' | 'gh' | 'app_password' | 'secret_url' | 'local_app'
   /** 먼저 설치해야 하는 프로그램 */
   missing: 'gh' | null
   server: string | null

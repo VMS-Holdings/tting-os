@@ -228,6 +228,7 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
             "assistant.media_read",
             "assistant.source_delete",
             "assistant.source_put",
+            "kakaotalk.*",
             "remote.*",
             "settings.*",
             "skills.*",

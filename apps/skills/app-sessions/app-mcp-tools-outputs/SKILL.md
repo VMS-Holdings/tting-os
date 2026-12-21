@@ -4,7 +4,7 @@ description: External output tool descriptions for the app MCP (queue_output · 
 ---
 # External output tools
 
-The only path for writing externally (Linear · Slack) is the outputs queue. Allowed: creating Linear issues · comments · review/done state, and Slack DMs to myself only. Channel writes · DMs to others · Notion writes · GitHub comments are rejected. Mail is never sent by a tool: `draft_mail` saves a draft and a person sends it on the Mail screen.
+The only path for writing externally (Linear · Slack) is the outputs queue. Allowed: creating Linear issues · comments · review/done state, and Slack DMs to myself only. Channel writes · DMs to others · Notion writes · GitHub comments are rejected. Mail is never sent by a tool: `draft_mail` saves a draft and a person sends it on the Mail screen. KakaoTalk is the same: `send_kakaotalk_message` prepares a message and a person sends it on Today.
 
 ## queue_output
 Puts one external output into the send queue (a user approval card appears first). A 5-second loop sends it after checking the allowlist · rate limits (20 per minute, 5 per issue) · rechecking the target issue's state. If the target issue is already closed, it does not send, cancels, and notifies me by DM. If config `outputs.enabled` is false, it only queues.

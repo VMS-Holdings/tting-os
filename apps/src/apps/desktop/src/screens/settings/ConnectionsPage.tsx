@@ -30,6 +30,7 @@ import { loginOf, LoginStarting, LoginWaiting, useStarting, useWaiting } from '.
 import { act, useLatest } from '../../shell/data'
 import { CliMcpSection } from './CliMcp'
 import { ConnectDialog, NameFields, StartCheck, type Way, waysOf, WRITE_CAPS } from './ConnectDialog'
+import { isLocalApp, KakaoTalkService, LocalFix, localHint, LocalLines } from './KakaoTalk'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { AccountLabel, TaskMcpSection } from './TaskMcp'
 
@@ -63,6 +64,7 @@ export function ConnectionsPage() {
   const mails = ways.filter((w) => w.setup.kind === 'mail')
   const tools = ways.filter((w) => w.setup.kind === 'tool')
   const calendars = ways.filter((w) => w.setup.kind === 'calendar')
+  const messengers = ways.filter((w) => w.setup.kind === 'messenger')
   const closed = providers.filter((p) => p.setups.length === 0)
   const wayOf = (c: AccountConnection) => ways.find((w) => w.provider === c.provider && w.setup.id === c.setup)
   const service = (c: AccountConnection) => {
@@ -102,6 +104,7 @@ export function ConnectionsPage() {
 
   /** 이 연결을 다시 잇는 법. 앞선 버전에서 키로 만든 연결도 브라우저로 잇는다. 길이 닫힌 서비스면 없다 */
   const again = (c: AccountConnection): (() => Promise<boolean> | void) | undefined => {
+    if (isLocalApp(c)) return undefined
     const url = c.accounts[0]?.mcp_url
     if (c.provider === CUSTOM) return url ? async () => handle(await act('accounts.add_custom_mcp', { url, connection: c.key })) : undefined
     const login = ways.find((w) => w.provider === c.provider && w.setup.id === (c.setup === 'api_key' ? 'oauth' : c.setup))
@@ -174,6 +177,7 @@ export function ConnectionsPage() {
             onRename={() => setRename(c)}
             isTask={c.accounts.some((a) => tasks.data?.items.some((r) => r.account === a.name && r.enabled))}
             onWrite={(a, on) => void setWrite(a, on)}
+            onChanged={list.reload}
             onRemove={() => setDel(c)}
           />
         ))}
@@ -224,6 +228,13 @@ export function ConnectionsPage() {
         </SettingsSection>
       ) : null}
       {calendars.length > 0 ? <SettingsSection title={t('settings.connections.calendar')}>{calendars.map(row)}</SettingsSection> : null}
+      {messengers.length > 0 ? (
+        <SettingsSection title={t('settings.connections.messenger')}>
+          {messengers.map((w) => (
+            <KakaoTalkService key={w.provider} way={w} connection={usedBy(w)[0]} onConnected={list.reload} />
+          ))}
+        </SettingsSection>
+      ) : null}
 
       <CliMcpSection />
 
@@ -245,7 +256,7 @@ export function ConnectionsPage() {
         open={!!del}
         onOpenChange={(o) => !o && setDel(null)}
         title={t('settings.connections.remove_title', { name: del?.name ?? '' })}
-        description={t('settings.connections.remove_body')}
+        description={t(del && isLocalApp(del) ? 'settings.connections.remove_body_local' : 'settings.connections.remove_body')}
         confirmLabel={t('settings.connections.remove')}
         cancelLabel={t('common.cancel')}
         danger
@@ -270,6 +281,7 @@ function ConnectionRow({
   onReconnect,
   onRename,
   onWrite,
+  onChanged,
   onRemove,
 }: {
   connection: AccountConnection
@@ -283,10 +295,13 @@ function ConnectionRow({
   onReconnect: (() => Promise<boolean> | void) | undefined
   onRename: () => void
   onWrite: (a: ConnectedAccount, on: boolean) => void
+  onChanged: () => void
   onRemove: () => void
 }) {
   const t = useT()
   const stale = c.status !== 'connected'
+  const local = isLocalApp(c)
+  const fix = localHint(c)
   const again = password ? t('settings.connections.change_login') : t('settings.connections.reconnect')
   // 브라우저 로그인은 주소를 받아 오는 동안 한 번만 눌린다. 창을 여는 길(비밀번호 · 주소)은 기다릴 것이 없다
   const [starting, start] = useStarting(login)
@@ -305,16 +320,22 @@ function ConnectionRow({
           {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${c.status}`)}</Badge> : null}
         </AccountLabel>
       }
-      hint={c.note ?? (stale && !onReconnect ? t('settings.connections.no_browser_login') : null)}
+      hint={fix ? t(fix) : (c.note ?? (stale && !local && !onReconnect ? t('settings.connections.no_browser_login') : null))}
       below={
         <div className="flex flex-col gap-1.5 pl-5">
-          {c.accounts.map((a) => (
-            <AccountLine key={a.name} account={a} disabled={stale} onWrite={(on) => onWrite(a, on)} />
-          ))}
+          {c.accounts.map((a) =>
+            local ? (
+              <LocalLines key={a.name} connection={c} account={a} onWrite={(on) => onWrite(a, on)} onChanged={onChanged} />
+            ) : (
+              <AccountLine key={a.name} account={a} disabled={stale} onWrite={(on) => onWrite(a, on)} />
+            ),
+          )}
         </div>
       }
     >
-      {login ? (
+      {local ? (
+        <LocalFix status={c.status} />
+      ) : login ? (
         <LoginWaiting login={login} />
       ) : (stale || starting) && onReconnect ? (
         <Button size="sm" variant="accent" disabled={starting} onClick={reconnect}>

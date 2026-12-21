@@ -50,6 +50,7 @@ async fn events_link_roster_people() {
         tokens: Arc::new(FakeTokens::default().with("work_caldav", "app-password")),
         mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
     };
     let reps = collect_all(&env, Some("caldav")).await.unwrap();
     assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);

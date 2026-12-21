@@ -42,6 +42,7 @@ async fn mails_link_sender_to_roster() {
         tokens: Arc::new(FakeTokens::default().with("work_imap", "app-password")),
         mailbox: mailbox.clone(),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
     };
     let reps = collect_all(&env, Some("imap")).await.unwrap();
     assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);
@@ -114,6 +115,7 @@ async fn wrong_password_is_reported() {
         tokens: Arc::new(FakeTokens::default().with("work_imap", "old")),
         mailbox: Arc::new(FakeMailbox::new("new")),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
     };
     let reps = collect_all(&env, Some("imap")).await.unwrap();
     assert_ne!(reps[0].status, "ok");

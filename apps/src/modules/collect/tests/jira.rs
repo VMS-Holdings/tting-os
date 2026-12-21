@@ -53,6 +53,7 @@ fn env(db: &tting_task_manager_testkit::TestStore, fake: &Arc<FakeHttp>) -> Coll
         tokens: Arc::new(FakeTokens::default().with("work_jira", "atl-token")),
         mailbox: Arc::new(FakeMailbox::new("")),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
     }
 }
 

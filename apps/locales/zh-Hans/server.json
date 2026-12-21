@@ -253,5 +253,20 @@
   "scrum.blockers": "阻塞",
   "scrum.done_today": "今天完成",
   "scrum.in_progress": "进行中",
-  "scrum.tomorrow": "明天计划"
+  "scrum.tomorrow": "明天计划",
+  "provider.kakaotalk": "KakaoTalk",
+  "error.kakaotalk_permission": "读取 KakaoTalk 需要“辅助功能”权限。请在 设置 → 连接 中授权。",
+  "error.kakaotalk_not_running": "此电脑上没有打开 KakaoTalk。请打开后重试。",
+  "error.kakaotalk_logged_out": "此电脑上的 KakaoTalk 已退出登录。请登录后重试。",
+  "error.kakaotalk_unsupported": "目前只能在 Mac 上读取 KakaoTalk。",
+  "error.kakaotalk_screen": "无法读取 KakaoTalk 窗口。可能是 KakaoTalk 更新后界面有变化。请更新 tting-task-manager 后重试。",
+  "error.kakaotalk_no_room": "KakaoTalk 中没有名为“{room}”的聊天。",
+  "error.kakaotalk_same_name": "KakaoTalk 中有多个名为“{room}”的聊天，无法确定是哪一个。请在 KakaoTalk 中修改名称。",
+  "error.kakaotalk_busy": "KakaoTalk 中有菜单处于打开状态。请关闭后重试。",
+  "error.kakaotalk_draft": "该聊天中有尚未发送的文字。请在 KakaoTalk 中发送或清除后重试。",
+  "error.kakaotalk_write_off": "KakaoTalk 发送已关闭。请在 设置 → 连接 中打开“发送消息”。",
+  "error.kakaotalk_has_secret": "消息包含密码或密钥，因此未准备发送。",
+  "notice.kakaotalk_waiting": "AI 写好了发送到 {room} 的 KakaoTalk 消息。请在“今天”中确认后发送。",
+  "notice.kakaotalk_not_sent": "未能将 KakaoTalk 消息发送到 {room}。消息已放回“今天”。",
+  "notice.kakaotalk_uncertain": "无法确定发送到 {room} 的 KakaoTalk 消息是否已发出。请在 KakaoTalk 中查看。"
 }

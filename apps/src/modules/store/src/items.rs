@@ -382,6 +382,9 @@ fn set_status_in(tx: &Transaction<'_>, id: &str, status: &str) -> AppResult<()> 
     outbox(tx, ITEMS_TABLE, id, Op::Upsert)
 }
 
+/// 원문을 모델에 보내 요약하지 않는 소스. 사적인 대화라 할 일 판정(Task MCP)을 켠 때만 모델이 읽는다.
+const NOT_ENRICHED: &str = "kakaotalk";
+
 /// 보강 대기 원문 (meta.summary 없음).
 pub async fn pending_enrich(store: &Store, kinds: &[&str], limit: i64) -> AppResult<Vec<Item>> {
     let kinds = Json(kinds.iter().map(|s| s.to_string()).collect::<Vec<_>>());
@@ -391,9 +394,10 @@ pub async fn pending_enrich(store: &Store, kinds: &[&str], limit: i64) -> AppRes
                 c,
                 &format!(
                     "SELECT {ITEM_COLS} FROM items WHERE kind IN (SELECT value FROM json_each(?1))
-                       AND json_type(meta, '$.summary') IS NULL AND invalid_at IS NULL ORDER BY seq LIMIT ?2"
+                       AND json_type(meta, '$.summary') IS NULL AND invalid_at IS NULL AND source <> ?3
+                     ORDER BY seq LIMIT ?2"
                 ),
-                params![kinds, limit],
+                params![kinds, limit, NOT_ENRICHED],
             )
         })
         .await

@@ -4,6 +4,7 @@
 mod allow;
 mod deliver;
 mod feedback;
+mod kakaotalk;
 mod mail;
 mod rate;
 mod send;
@@ -13,6 +14,7 @@ mod send;
 pub mod testing {
     pub use crate::allow::check;
     pub use crate::deliver::{Job, Route, deliver};
+    pub use crate::kakaotalk::{queue, release};
 }
 
 use std::sync::Arc;
@@ -32,8 +34,16 @@ use tting_task_manager_mcp::{
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoticeLevel, Rpc, require_screen};
 
+pub use kakaotalk::{
+    WaitingMessage, route as message_route, tools as kakaotalk_tools, waiting_messages,
+};
 use mail::ReleaseArgs;
-pub use mail::{WaitingMail, boot, waiting_mails};
+pub use mail::{WaitingMail, waiting_mails};
+
+/// 앱이 뜰 때 한 번: 보내던 중에 꺼진 것은 나갔는지 모른다고 표시한다.
+pub async fn boot(ctx: &Ctx) {
+    mail::boot(ctx).await;
+}
 
 /// 받은 메일 하나 (「할 일로」가 원문을 확인한다).
 pub async fn received_mail(ctx: &Ctx, id: &str) -> AppResult<serde_json::Value> {
@@ -43,9 +53,9 @@ use rate::RateLimiter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewOutput {
-    /// `linear` | `slack` | `mail`
+    /// `linear` | `slack` | `mail` | `kakaotalk`
     pub target: String,
-    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `mail_send`
+    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `mail_send` · `kakaotalk_send`
     pub kind: String,
     pub task_id: Option<String>,
     pub run_id: Option<String>,
@@ -292,7 +302,7 @@ impl Outbox {
                 all(
                     c,
                     &format!(
-                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target <> 'mail' ORDER BY created_at LIMIT ?1"
+                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target NOT IN ('mail', 'kakaotalk') ORDER BY created_at LIMIT ?1"
                     ),
                     [TICK_BATCH],
                     OutputRow::from_row,
@@ -524,11 +534,16 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "outputs.release", |c, a: ReleaseArgs| async move {
         require_screen()?;
         let db = c.app_sqlite()?;
-        if get(db, &a.id).await?.target == mail::TARGET {
-            mail::release(&c, &a).await?;
-        } else {
-            release(db, &a.id).await?;
-            c.events.changed("outputs");
+        match get(db, &a.id).await?.target.as_str() {
+            mail::TARGET => mail::release(&c, &a).await?,
+            kakaotalk::TARGET => {
+                let app = tting_task_manager_kakaotalk::app();
+                kakaotalk::release(&c, app, &a.id, a._via.is_some()).await?;
+            }
+            _ => {
+                release(db, &a.id).await?;
+                c.events.changed("outputs");
+            }
         }
         Ok(json!({"ok": true}))
     });

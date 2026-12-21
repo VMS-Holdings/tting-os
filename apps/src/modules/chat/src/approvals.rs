@@ -40,7 +40,7 @@ const IMPORT: &str = "import_data";
 const CALL: &str = "work_call";
 
 /// `work_call` 로 불러도 카드를 띄우지 않는 RPC: 읽기만 한다. 여기 없는 것은 모두 띄운다.
-pub const CALL_READS: [&str; 93] = [
+pub const CALL_READS: [&str; 94] = [
     "accounts.catalog",
     "accounts.list",
     "agents.overview",
@@ -77,6 +77,7 @@ pub const CALL_READS: [&str; 93] = [
     "folders.tree",
     "jobs.history",
     "jobs.list",
+    "kakaotalk.status",
     "knowledge.check_duplicate",
     "knowledge.graph",
     "knowledge.health",

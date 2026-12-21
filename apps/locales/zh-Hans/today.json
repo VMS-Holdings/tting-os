@@ -74,5 +74,10 @@
   "setup_folder": "选择工作文件夹",
   "setup_folder_desc": "AI 处理文件或代码时使用的文件夹。会创建一个项目。",
   "setup_folder_go": "选择文件夹",
-  "turn_intake": "确认是否为任务"
+  "turn_intake": "确认是否为任务",
+  "turn_message": "KakaoTalk 消息",
+  "turn_message_title": "要通过 KakaoTalk 发送吗？",
+  "turn_message_to": "发送到：{room}",
+  "turn_message_failed": "未发送",
+  "turn_message_uncertain": "无法确定消息是否已发出。请在 KakaoTalk 中查看该聊天，然后在此删除。"
 }

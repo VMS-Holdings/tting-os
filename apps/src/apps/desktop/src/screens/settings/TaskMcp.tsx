@@ -11,7 +11,7 @@ import { act, useLatest } from '../../shell/data'
 import { SettingsRow, SettingsSection } from './parts'
 
 const ISSUE_URL = 'https://github.com/VMS-Holdings/tting-task-manager/issues/new?title=Task%20MCP%3A%20'
-const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello'
+const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello · KakaoTalk'
 
 const MAIL: MsgKey = 'settings.task_mcp.rule_mail'
 /** 소스마다 할 일로 들어오는 것 */
@@ -23,6 +23,7 @@ export const TASK_RULES: Record<string, MsgKey> = {
   notion: 'settings.task_mcp.rule_notion',
   figma: 'settings.task_mcp.rule_figma',
   slack: 'settings.task_mcp.rule_slack',
+  kakaotalk: 'settings.task_mcp.rule_kakaotalk',
   imap: MAIL,
   gmail: MAIL,
   outlook: MAIL,
@@ -30,12 +31,14 @@ export const TASK_RULES: Record<string, MsgKey> = {
 
 /** 연결한 계정 하나를 부르는 말: 서비스 · 워크스페이스와 사람 · 사용자가 지은 이름 */
 export function AccountLabel({ connection: c, service, children }: { connection: AccountConnection; service: string; children?: React.ReactNode }) {
+  const t = useT()
+  const who = c.identity ?? c.name
   // 앱이 지은 이름(「Linear」 · 「Linear Acme」)은 앞의 둘과 같은 말이라 적지 않는다
-  const own = !(c.identity ?? c.name).includes(c.name.replace(service, '').trim())
+  const own = !who.includes(c.name.replace(service, '').trim())
   return (
     <span className="flex min-w-0 items-center gap-2">
       <Badge tone="outline">{service}</Badge>
-      <span className="truncate font-medium">{c.identity ?? c.name}</span>
+      <span className="truncate font-medium">{c.method === 'local_app' ? t('settings.connections.on_this_computer', { name: who }) : who}</span>
       {own ? <span className="shrink-0 text-meta text-ink2">{c.name}</span> : null}
       {children}
     </span>

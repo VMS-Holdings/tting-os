@@ -334,6 +334,41 @@ pub async fn list_with_children(store: &Store, kind: &str, limit: i64) -> AppRes
         .await
 }
 
+/// [`said`] 의 거르개.
+#[derive(Debug, Clone, Default)]
+pub struct Said<'a> {
+    pub q: Option<&'a str>,
+    /// 방 이름
+    pub room: Option<&'a str>,
+    /// 보낸 사람 이름의 일부
+    pub from: Option<&'a str>,
+    pub since: Option<DateTime<Utc>>,
+    pub limit: i64,
+}
+
+/// 메신저 한 곳의 글. 최근 것부터.
+pub async fn said(store: &Store, source: &'static str, s: &Said<'_>) -> AppResult<Vec<Item>> {
+    let (q, from) = (s.q.map(like_pattern), s.from.map(like_pattern));
+    let (room, since, limit) = (s.room.map(str::to_string), s.since.map(Ms), s.limit);
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items
+                     WHERE kind = 'message' AND source = ?1 AND invalid_at IS NULL
+                       AND (?2 IS NULL OR body LIKE ?2 ESCAPE '\\')
+                       AND (?3 IS NULL OR json_extract(meta, '$.channel_name') = ?3)
+                       AND (?4 IS NULL OR json_extract(meta, '$.from.name') LIKE ?4 ESCAPE '\\')
+                       AND (?5 IS NULL OR created_at >= ?5)
+                     ORDER BY created_at DESC, seq DESC LIMIT ?6"
+                ),
+                params![source, q, room, from, since, limit],
+            )
+        })
+        .await
+}
+
 pub async fn channel_messages(
     store: &Store,
     text: Option<&TextIndex>,

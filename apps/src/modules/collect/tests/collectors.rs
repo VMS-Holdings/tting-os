@@ -180,6 +180,7 @@ async fn all_collectors_against_fixtures() {
         tokens: tokens.clone(),
         mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
     };
 
     let reps = collect_all(&env, None).await.unwrap();
@@ -479,6 +480,7 @@ async fn missing_token_skips_cleanly() {
         tokens: Arc::new(FakeTokens::default()),
         mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
     };
     let reps = collect_all(&env, None).await.unwrap();
     assert_eq!(reps.len(), 3);
@@ -564,6 +566,7 @@ async fn slack_robot_reaction_handoff_pushed_once() {
         tokens: Arc::new(FakeTokens::default().with("w_slack", "xoxb-1")),
         mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
+        kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
     };
     // 1회차: 이미 달린 반응은 baseline
     let env = mk(reactions(json!([msg("1797043204.000001", "옛 맡기기")])));

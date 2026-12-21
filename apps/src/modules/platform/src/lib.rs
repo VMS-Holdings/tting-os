@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use tting_task_manager_base::{AppError, AppResult};
 
+#[cfg(feature = "ax")]
+pub mod ax;
 mod display;
 mod focus;
 mod keys;

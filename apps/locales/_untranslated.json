@@ -27,6 +27,7 @@
     "server.provider.github",
     "server.provider.slack",
     "server.provider.google",
+    "server.provider.kakaotalk",
     "plugins.kind_mcp",
     "plugins.client.claude",
     "plugins.client.codex",

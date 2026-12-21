@@ -253,5 +253,20 @@
   "scrum.blockers": "ブロッカー",
   "scrum.done_today": "今日やったこと",
   "scrum.in_progress": "進行中",
-  "scrum.tomorrow": "明日やること"
+  "scrum.tomorrow": "明日やること",
+  "provider.kakaotalk": "カカオトーク",
+  "error.kakaotalk_permission": "カカオトークを読み取るにはアクセシビリティの許可が必要です。設定 → 接続で許可してください。",
+  "error.kakaotalk_not_running": "このコンピューターでカカオトークが起動していません。開いてからもう一度お試しください。",
+  "error.kakaotalk_logged_out": "このコンピューターのカカオトークはログアウトされています。ログインしてからもう一度お試しください。",
+  "error.kakaotalk_unsupported": "カカオトークの読み取りは現在 Mac のみ対応しています。",
+  "error.kakaotalk_screen": "カカオトークの画面を読み取れませんでした。カカオトークの更新で画面が変わった可能性があります。tting-task-manager を更新してもう一度お試しください。",
+  "error.kakaotalk_no_room": "カカオトークに「{room}」というトークはありません。",
+  "error.kakaotalk_same_name": "カカオトークに「{room}」というトークが複数あり、どれか判断できません。カカオトークでトーク名を変更してください。",
+  "error.kakaotalk_busy": "カカオトークのメニューが開いています。閉じてからもう一度お試しください。",
+  "error.kakaotalk_draft": "そのトークには書きかけの文章があります。カカオトークで送信するか消してから、もう一度お試しください。",
+  "error.kakaotalk_write_off": "カカオトークの送信はオフです。設定 → 接続で「メッセージを送信」をオンにしてください。",
+  "error.kakaotalk_has_secret": "メッセージにパスワードやキーが含まれるため、用意しませんでした。",
+  "notice.kakaotalk_waiting": "AI が {room} 宛てのカカオトークのメッセージを作成しました。「今日」で確認して送信してください。",
+  "notice.kakaotalk_not_sent": "{room} 宛てのカカオトークのメッセージを送信できませんでした。「今日」に戻しました。",
+  "notice.kakaotalk_uncertain": "{room} 宛てのカカオトークのメッセージが送信されたか確認できません。カカオトークで確認してください。"
 }

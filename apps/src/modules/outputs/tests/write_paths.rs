@@ -14,6 +14,7 @@ fn rules() -> Vec<(&'static str, Regex, &'static [&'static str])> {
         ("GitHub 코멘트", Regex::new(r#"/(issues|pulls)/[^"]*/comments[^"]*"[^;]{0,120}\.post|\.post\([^)]*/(issues|pulls)/[^)]*comments"#).unwrap(), &["runs"]),
         ("메일 보내기", Regex::new(r#"/sendMail\b|"(send_message|create_draft|update_draft)"|\bSendError\b"#).unwrap(), &["mail"]),
         ("GitHub 이슈 만들기", Regex::new(r#"/issues"[^;]{0,120}\.post|\.post\([^)]*/issues"|\b(createIssue|addComment)\b"#).unwrap(), &[]),
+        ("카카오톡 보내기", Regex::new(r"\bpress_return\b|\bSent::(Delivered|Uncertain)\b").unwrap(), &["platform", "kakaotalk"]),
     ]
 }
 
@@ -86,6 +87,7 @@ fn rules_catch_samples() {
         0,
         r#"client.get("https://slack.com/api/conversations.history")"#
     ));
+    assert!(hit(6, "ax::press_return(pid)") && hit(6, "Ok(Sent::Delivered)"));
     // 앱 RPC 이름(chat.delete)은 Slack 호출이 아니다.
     assert!(!hit(0, r#"r.typed("chat.delete", f)"#));
     assert!(hit(0, r#"format!("{base}/chat.update")"#));
