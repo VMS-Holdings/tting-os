@@ -42,7 +42,11 @@ export function Assistant({ desk = false }: { desk?: boolean }) {
   const session = useAssistantSession()
   const mood = useAssistantMood()
   const out = mode !== 'idle'
-  React.useEffect(() => deskOut(out), [out])
+  React.useEffect(() => {
+    deskOut(out)
+    // 위젯이 숨으면 이 칸이 통째로 내려간다
+    if (out) return () => deskOut(false)
+  }, [out])
   React.useEffect(() => {
     if (mode === 'idle') return
     // 비서가 나와 있으면 Esc 는 비서만 닫는다 (설정에서 나가기 같은 화면의 Esc 까지 가지 않게 먼저 받는다)

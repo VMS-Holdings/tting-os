@@ -507,17 +507,18 @@ pub(crate) fn desk_state(desk: tauri::State<'_, Desk>) -> Value {
 /// (앱 창이 앞으로 오면 위젯의 비서가 들어가는 것과 짝이다). 숨기거나 최소화한 앱 창의 비서는 그대로 둔다.
 #[tauri::command]
 pub(crate) fn desk_out<R: Runtime>(w: WebviewWindow<R>, desk: tauri::State<'_, Desk>, out: bool) {
-    match w.label() {
-        MAIN => desk.app_out.store(out, Ordering::SeqCst),
-        LABEL => {
-            desk.widget_out.store(out, Ordering::SeqCst);
-            if out && w.get_webview_window(MAIN).is_some_and(|m| is_up(&m)) {
-                let _ = w.emit_to(MAIN, EVENT, json!({ "kind": "widget_out" }));
-            }
-        }
+    let was = match w.label() {
+        MAIN => &desk.app_out,
+        LABEL => &desk.widget_out,
         _ => return,
+    };
+    if was.swap(out, Ordering::SeqCst) == out {
+        return;
     }
     tracing::info!(window = w.label(), out, "desk: assistant");
+    if out && w.label() == LABEL && w.get_webview_window(MAIN).is_some_and(|m| is_up(&m)) {
+        let _ = w.emit_to(MAIN, EVENT, json!({ "kind": "widget_out" }));
+    }
 }
 
 /// 말풍선이 글을 받을 때만 위젯이 키 입력을 받는다. 닫으면 쓰던 앱으로 돌아간다(`stay` 면 그대로).
@@ -923,6 +924,9 @@ mod tests {
                 serde_json::from_str::<Value>(&told).unwrap(),
                 json!({ "kind": "widget_out" })
             );
+            // 같은 것을 다시 알려도 한 번만 보낸다
+            tell(&app, LABEL, true);
+            assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
         }
     }
 
