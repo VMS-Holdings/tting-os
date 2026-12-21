@@ -1,4 +1,4 @@
-// 설정 → 작업 설계: 영역(일반 대화 · 할 일 대화방 · Run)마다 기본 모델 · 추론 강도 · 승인/막을 도구 · 지침, 그리고 Run 역할
+// 설정 → 작업 설계: 영역(일반 대화 · 할 일 대화방 · Run)마다 기본 모델 · 노력 · 승인/막을 도구 · 지침, 그리고 Run 역할
 import {
   AlertDialog,
   Badge,
@@ -10,17 +10,16 @@ import {
   FilterChip,
   IconButton,
   Input,
-  ModelPicker,
-  Select,
   SkeletonList,
   Textarea,
   toast,
 } from '@tting-task-manager/ui'
 import { Plus, Trash2 } from 'lucide-react'
 import * as React from 'react'
-import type { Effort, RoleSetting, WorkArea, WorkDesign } from '../../api-types'
+import type { RoleSetting, WorkArea, WorkDesign } from '../../api-types'
 import { type MsgKey, t, useT } from '../../i18n'
-import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { effortLabel, fromFields, modelLabel, type ModelEffort, toFields } from '../../parts/models'
 import { BUILTIN_ROLES, roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { SkillEditor } from './SkillEditor'
@@ -29,8 +28,6 @@ import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 const ROLE_EXAMPLE = 'reviewer'
 
 const AREAS: WorkArea[] = ['chat', 'task_chat', 'run']
-/** Radix Select 은 빈 값을 못 가져서 '' 대신 쓰는 표식 */
-const DEFAULT = '__default'
 const ROLE_NAME = /^[a-z][a-z0-9-]{1,30}$/
 
 const SKILL_NAMES: Record<string, MsgKey> = {
@@ -39,10 +36,6 @@ const SKILL_NAMES: Record<string, MsgKey> = {
   'delegated-runs/run-rules': 'work.skill_run_rules',
   'delegated-runs/run-start-message': 'work.skill_run_start',
 }
-
-const effortLabel = (e: Effort) => (e ? t(`work.effort_${e}`) : t('work.effort_default'))
-const effortOptions = (efforts: WorkDesign['efforts']) => [{ value: DEFAULT, label: t('work.effort_default') }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]
-const toEffort = (v: string, efforts: WorkDesign['efforts']): Effort => efforts.find((e) => e === v) ?? ''
 
 /** mcp__tting-task-manager__queue_output → tting-task-manager:queue_output · mcp__tting-task-manager(서버 전체) → tting-task-manager:* */
 const toolLabel = (name: string) => (name.startsWith('mcp__') && !name.slice(5).includes('__') ? `${name.slice(5)}:*` : name.replace(/^mcp__(.+?)__/, '$1:'))
@@ -86,7 +79,7 @@ export function WorkPage() {
 function AreaSection({ area, d, onSaved, onEditSkill }: { area: WorkArea; d: WorkDesign; onSaved: (next: WorkDesign | undefined) => void; onEditSkill: (id: string) => void }) {
   const t = useT()
   const s = d.areas[area]
-  const set = async (p: { model?: string; effort?: Effort; ask?: string[]; deny?: string[] }) => onSaved(await act('agents.set_area', { area, ...p }))
+  const set = async (p: Partial<ModelEffort> & { ask?: string[]; deny?: string[] }) => onSaved(await act('agents.set_area', { area, ...p }))
   const toggle = (list: 'ask' | 'deny', tool: string) => {
     const cur = s[list]
     void set({ [list]: cur.includes(tool) ? cur.filter((x) => x !== tool) : [...cur, tool] })
@@ -95,23 +88,13 @@ function AreaSection({ area, d, onSaved, onEditSkill }: { area: WorkArea; d: Wor
   return (
     <SettingsSection title={t(`work.area_${area}`)} description={t(`work.area_desc_${area}`)}>
       <SettingsRow data-area={area} label={t('work.model')} hint={t(`work.model_hint_${area}`)}>
-        <ModelPicker
-          className="w-60"
-          value={follows ? DEFAULT : s.model}
-          onChange={(m) => void set({ model: m === DEFAULT ? '' : m })}
-          models={modelOptions(withCurrent(d.chat_models, follows ? null : s.model))}
-          special={area === 'task_chat' ? [{ id: DEFAULT, label: t('work.follows') }] : undefined}
-          labels={pickerLabels(t('common.model'))}
-          aria-label={t('work.model')}
-        />
-      </SettingsRow>
-      <SettingsRow label={t('work.effort')} hint={t('work.effort_hint')}>
-        <Select
-          className="w-40"
-          aria-label={t('work.effort')}
-          value={s.effort || DEFAULT}
-          onValueChange={(v) => void set({ effort: toEffort(v, d.efforts) })}
-          options={effortOptions(d.efforts)}
+        <ModelEffortPicker
+          className="w-48"
+          effortClassName="w-36"
+          value={fromFields(follows ? '' : s.model, s.effort)}
+          onChange={(v) => void set(toFields(v))}
+          catalog={d}
+          follow={area === 'task_chat' ? { label: t('work.follows'), model: s.model } : undefined}
         />
       </SettingsRow>
       {(['ask', 'deny'] as const).map((list) => (
@@ -188,7 +171,7 @@ function RolesSection({ d, onSaved, onEditSkill }: { d: WorkDesign; onSaved: (ne
               <Badge tone={r.builtin ? 'outline' : 'accent'}>{r.builtin ? t('work.role_builtin') : t('work.role_custom')}</Badge>
             </span>
           }
-          hint={[r.name, r.model ? modelLabel(r.model) : t('work.role_model_default'), `${t('work.effort')} ${effortLabel(r.effort)}`].join(' · ')}
+          hint={[r.name, roleModel(r)].join(' · ')}
         >
           <Button size="sm" onClick={() => onEditSkill(r.skill)}>
             {t('work.instructions')}
@@ -222,13 +205,17 @@ function RolesSection({ d, onSaved, onEditSkill }: { d: WorkDesign; onSaved: (ne
   )
 }
 
+function roleModel(r: RoleSetting): string {
+  const { model, effort } = fromFields(r.model, r.effort)
+  return `${model ? modelLabel(model) : t('work.role_model_default')} · ${t('work.effort')} ${effortLabel(effort)}`
+}
+
 function RoleDialog({ d, role, onClose, onSaved }: { d: WorkDesign; role: RoleSetting | null; onClose: () => void; onSaved: (next: WorkDesign | undefined, msg: string) => void }) {
   const t = useT()
   const isNew = !role
   const [name, setName] = React.useState(role?.name ?? '')
   const [title, setTitle] = React.useState(role?.title ?? '')
-  const [model, setModel] = React.useState(role?.model ?? '')
-  const [effort, setEffort] = React.useState<Effort>(role?.effort ?? '')
+  const [model, setModel] = React.useState(() => fromFields(role?.model ?? '', role?.effort ?? ''))
   const [rules, setRules] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const nameErr =
@@ -245,8 +232,7 @@ function RoleDialog({ d, role, onClose, onSaved }: { d: WorkDesign; role: RoleSe
     const next = await act('agents.save_role', {
       name: isNew ? name : role.name,
       ...(role?.builtin ? {} : { title: title.trim() }),
-      model,
-      effort,
+      ...toFields(model),
       ...(isNew ? { rules: rules.trim() } : {}),
     })
     setBusy(false)
@@ -286,21 +272,15 @@ function RoleDialog({ d, role, onClose, onSaved }: { d: WorkDesign; role: RoleSe
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t('common.model')}>
-              <ModelPicker
-                size="md"
-                className="w-full"
-                value={model || DEFAULT}
-                onChange={(m) => setModel(m === DEFAULT ? '' : m)}
-                models={modelOptions(withCurrent(d.chat_models, model || null))}
-                special={[{ id: DEFAULT, label: t('work.role_model_default') }]}
-                labels={pickerLabels(t('common.model'))}
-                aria-label={t('common.model')}
-              />
-            </Field>
-            <Field label={t('work.effort')}>
-              <Select aria-label={t('work.effort')} value={effort || DEFAULT} onValueChange={(v) => setEffort(toEffort(v, d.efforts))} options={effortOptions(d.efforts)} />
-            </Field>
+            <ModelEffortPicker
+              layout="fields"
+              size="md"
+              value={model}
+              onChange={setModel}
+              catalog={d}
+              standing={d.areas.run.effort}
+              follow={{ label: t('work.role_model_default'), model: d.areas.run.model }}
+            />
           </div>
           {isNew ? (
             <Field label={t('work.role_rules')} hint={t('work.role_rules_hint')} htmlFor="role-rules">

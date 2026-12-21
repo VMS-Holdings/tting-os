@@ -487,12 +487,16 @@ export interface AgentsOverview {
   providers: Provider[]
   system_models: { conversation: string; run: string; judge: string; batch: string }
   chat_models: string[]
+  /** Claude 모델마다 받는 노력. 없는 모델은 CLI 가 아직 알려 주지 않은 것이다 */
+  model_efforts: Record<string, Effort[]>
+  areas: Record<WorkArea, { model: string; effort: Effort }>
 }
 export type SystemModelRole = keyof AgentsOverview['system_models']
 
 /** 작업 설계: 영역 = 일반 대화 · 할 일 대화방 · Run */
 export type WorkArea = 'chat' | 'task_chat' | 'run'
-export type Effort = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+/** `none` 은 Antigravity 모델에만 있다 */
+export type Effort = '' | 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export interface AreaSetting {
   /** 지금 쓰는 기본 모델 (chat = models.conversation, run = models.run 이 비면 conversation, task_chat = 비면 chat 을 따름) */
   model: string
@@ -519,10 +523,10 @@ export interface RoleSetting {
 export interface WorkDesign {
   areas: Record<WorkArea, AreaSetting>
   roles: RoleSetting[]
-  efforts: Exclude<Effort, ''>[]
   /** 승인·막기 칩으로 고를 수 있는 도구 이름 */
   tools: string[]
   chat_models: string[]
+  model_efforts: Record<string, Effort[]>
 }
 
 interface SkillSection {
@@ -575,6 +579,7 @@ export interface LabCell {
 }
 export interface LabBench extends LabSubject {
   judge: string
+  effort: Effort
   models: string[]
   candidates: LabCandidate[]
   cases: LabCase[]

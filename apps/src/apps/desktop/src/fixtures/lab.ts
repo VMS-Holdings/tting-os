@@ -139,6 +139,7 @@ function view(s: Saved): LabBench {
     best: best ? { candidate: best.candidate, name: nameOf(best.candidate).name, model: best.model, score: best.score! } : null,
     run_at: cells.length ? s.run_at : null,
     judge: JUDGE,
+    effort: s.subject.id === 'area:run' || s.subject.id === 'role:pm' ? 'high' : '',
     models: s.models,
     candidates: candidates(s),
     cases: s.cases,

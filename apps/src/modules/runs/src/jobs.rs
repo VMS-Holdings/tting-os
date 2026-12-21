@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
-use tting_task_manager_base::chat_models::{Engine, engine_of_model};
+use tting_task_manager_base::chat_models::{Engine, engine_of_model, split_effort};
 use tting_task_manager_base::{AppError, AppResult, ids::new_id, text::clip};
 use tting_task_manager_db::rusqlite::{Row, params};
 use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
@@ -549,8 +549,6 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         "-p".into(),
         "--output-format".into(),
         "json".into(),
-        "--model".into(),
-        model,
         "--system-prompt".into(),
         system,
         "--strict-mcp-config".into(),
@@ -559,9 +557,10 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         "--permission-prompts".into(),
         "none".into(),
     ];
-    if let Some(e) = job.effort.as_ref().filter(|e| !e.is_empty()) {
-        args.extend(["--effort".into(), e.clone()]);
-    }
+    let (id, own) = split_effort(&model);
+    let effort = job.effort.as_deref().or(own).unwrap_or_default();
+    let model = tting_task_manager_model::claude_model_args(id, effort);
+    args.extend(model.into_iter().map(String::from));
     if job.tools == "read" {
         let mcp = dir.path().join("mcp.json");
         let ports = ctx.config().ports;

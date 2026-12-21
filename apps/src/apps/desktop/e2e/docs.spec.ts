@@ -10,9 +10,9 @@ const SIZE = { width: 1280, height: 800 }
 const MAX_BYTES = 500_000
 
 const LABELS = {
-  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Combine tasks', input: 'Task and chat input', attach: 'Attach files', model: 'Model', send: 'Send', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you', composer: 'Write a task', turn: 'My turn', todo: "Today's tasks", agenda: 'Schedule', path: 'Path', view: 'Icons or list', project: 'New project', folder: 'Project folder', archive: 'Archive', place: 'Where the work happens', run: 'New run', fields: 'Assignee · due date · project', approval: 'Approval card', toTask: 'Make a task', made: 'Tasks made from this page' },
-  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기', input: '할 일 · 대화 입력', attach: '파일 붙이기', model: '모델', send: '보내기', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림', composer: '할 일 적기', turn: '내 차례', todo: '오늘 할 일', agenda: '일정', path: '경로', view: '아이콘 | 목록', project: '새 프로젝트', folder: '프로젝트 폴더', archive: '보관함', place: '일할 곳', run: '새 Run', fields: '담당자 · 기한 · 프로젝트', approval: '승인 카드', toTask: '할 일로', made: '이 페이지에서 만든 할 일' },
-  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合', input: 'タスクと会話の入力', attach: 'ファイルを添付', model: 'モデル', send: '送信', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち', composer: 'タスクを書く', turn: '自分の番', todo: '今日のタスク', agenda: '予定', path: 'パス', view: 'アイコン | リスト', project: '新規プロジェクト', folder: 'プロジェクトのフォルダ', archive: 'アーカイブ', place: '作業場所', run: '新しい Run', fields: '担当者 · 期限 · プロジェクト', approval: '承認カード', toTask: 'タスクにする', made: 'このページから作ったタスク' },
+  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Combine tasks', input: 'Task and chat input', attach: 'Attach files', model: 'Model · effort', send: 'Send', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you', composer: 'Write a task', turn: 'My turn', todo: "Today's tasks", agenda: 'Schedule', path: 'Path', view: 'Icons or list', project: 'New project', folder: 'Project folder', archive: 'Archive', place: 'Where the work happens', run: 'New run', fields: 'Assignee · due date · project', approval: 'Approval card', toTask: 'Make a task', made: 'Tasks made from this page' },
+  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기', input: '할 일 · 대화 입력', attach: '파일 붙이기', model: '모델 · 노력', send: '보내기', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림', composer: '할 일 적기', turn: '내 차례', todo: '오늘 할 일', agenda: '일정', path: '경로', view: '아이콘 | 목록', project: '새 프로젝트', folder: '프로젝트 폴더', archive: '보관함', place: '일할 곳', run: '새 Run', fields: '담당자 · 기한 · 프로젝트', approval: '승인 카드', toTask: '할 일로', made: '이 페이지에서 만든 할 일' },
+  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合', input: 'タスクと会話の入力', attach: 'ファイルを添付', model: 'モデル · 推論の強さ', send: '送信', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち', composer: 'タスクを書く', turn: '自分の番', todo: '今日のタスク', agenda: '予定', path: 'パス', view: 'アイコン | リスト', project: '新規プロジェクト', folder: 'プロジェクトのフォルダ', archive: 'アーカイブ', place: '作業場所', run: '新しい Run', fields: '担当者 · 期限 · プロジェクト', approval: '承認カード', toTask: 'タスクにする', made: 'このページから作ったタスク' },
 } as const
 type Lang = keyof typeof LABELS
 type Label = keyof (typeof LABELS)['en']
@@ -57,7 +57,7 @@ const SHOTS: { name: string; hash: string; before?: (page: Page) => Promise<void
     loaded: (p) => [float(p).locator('[data-file-chip] img'), float(p).getByText('q1-rates.xlsx'), board(p).getByText('Conversion pixel fires twice'), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => float(p).getByTestId('float-attach'), kind: 'look', label: 'attach' },
-      { at: (p) => float(p).getByRole('combobox').first(), kind: 'look', label: 'model' },
+      { at: (p) => float(p).locator('[data-model-effort]'), kind: 'look', label: 'model' },
       { at: (p) => float(p).locator('[data-task-fields]'), kind: 'look', label: 'fields' },
       { at: (p) => float(p).locator('button').last(), kind: 'press', label: 'send' },
     ],

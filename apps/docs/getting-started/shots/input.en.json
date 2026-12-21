@@ -16,17 +16,17 @@
       "box": [
         511,
         750,
-        131,
+        271,
         25
       ],
       "kind": "look",
-      "label": "Model"
+      "label": "Model · effort"
     },
     {
       "box": [
-        643,
+        784,
         750,
-        258,
+        167,
         25
       ],
       "kind": "look",

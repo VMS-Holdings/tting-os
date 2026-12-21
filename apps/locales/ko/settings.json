@@ -101,7 +101,7 @@
   "menu.tools": "명령줄 도구",
   "menu.diagnostics": "진단",
   "menu_desc.models": "역할별 시스템 모델과 대화에서 고를 수 있는 모델.",
-  "menu_desc.work": "영역마다 모델 · 강도 · 도구 승인, 그리고 내 역할.",
+  "menu_desc.work": "영역마다 모델 · 노력 · 도구 승인, 그리고 내 역할.",
   "menu_desc.tools": "tting-task-manager 명령과 터미널을 여기서 쓰고, Claude Code 같은 다른 에이전트에 tting-task-manager 를 연결해요.",
   "menu_desc.diagnostics": "상태 검사와 지식 그래프 저장소.",
   "vault_open": "파일 관리자에서 보기",

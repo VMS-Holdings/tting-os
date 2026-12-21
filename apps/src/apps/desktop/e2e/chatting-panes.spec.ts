@@ -28,6 +28,7 @@ test('in a task room the floating input is gone; the task chat and the open Run 
     await expect(box.locator('[data-rich-input]')).toBeVisible()
     await expect(box.getByTestId('float-attach')).toBeVisible()
     await expect(box.getByRole('combobox', { name: 'Model' })).toBeVisible()
+    await expect(box.getByRole('combobox', { name: 'Effort' })).toBeVisible()
   }
   await expect(runInput(page).getByRole('combobox', { name: 'Model' })).toContainText('Sonnet 5.5')
   // 할 일 대화 입력은 할 일 대화 칸 안, Run 입력은 Run 칸 안에 있다
@@ -80,14 +81,41 @@ test('the Run model is changed from its input, to any engine', async ({ page }) 
   await page.goto(`${APP}/#/rooms?task=%23T1001&run=R4002`)
   const picker = runInput(page).getByRole('combobox', { name: 'Model' })
   await picker.click()
-  const other = page.getByRole('option', { name: /Gemini 4 Neon \(High\)/ })
+  const other = page.getByRole('option', { name: 'Gemini 4 Neon' })
   await expect(other).toBeEnabled()
   await other.click()
   await expect(page.getByText('Run model changed to Gemini 4 Neon (High)')).toBeVisible()
-  await expect(picker).toContainText('Gemini 4 Neon (High)')
+  await expect(picker).toHaveText('Gemini 4 Neon')
+  await expect(runInput(page).getByRole('combobox', { name: 'Effort' })).toHaveText('High')
   await expect(rooms(page).getByText('Gemini 4 Neon (High)').first()).toBeVisible()
   await rooms(page).getByRole('tab', { name: 'Run A' }).click()
   await expect(picker).toContainText('Opus 5.5')
+})
+
+test('effort is picked next to the model, from what that model takes', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1001&run=R4002`)
+  const model = runInput(page).getByRole('combobox', { name: 'Model' })
+  const effort = runInput(page).getByRole('combobox', { name: 'Effort' })
+  const pick = async (box: Locator, name: string) => {
+    await box.click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  // 정하지 않으면 Run 의 역할 · 영역에 정해 둔 노력이다
+  await expect(effort).toHaveText('Default (High)')
+  await pick(effort, 'Extra high')
+  await expect(page.getByText('Run model changed to Claude Sonnet 5.5 (Extra high)')).toBeVisible()
+  await expect(model).toHaveText('Claude Sonnet 5.5')
+  await expect(effort).toHaveText('Extra high')
+  // 모델을 바꿔도 그 모델에 있는 노력이면 그대로, 없으면 기본으로
+  await pick(model, 'Claude Opus 5.5')
+  await expect(effort).toHaveText('Extra high')
+  await pick(model, 'Claude Haiku 5.5')
+  await expect(effort).toHaveText('Default (High)')
+  await pick(model, 'Claude Opus 5')
+  await expect(effort).toHaveText('Default')
+  await expect(effort).toBeDisabled()
+  // 할 일 대화의 것은 그대로다
+  await expect(taskInput(page).getByRole('combobox', { name: 'Effort' })).toHaveText('Default (Medium)')
 })
 
 test('while a preview is shown the Run input still sends to that Run', async ({ page }) => {

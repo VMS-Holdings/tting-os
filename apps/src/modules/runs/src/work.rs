@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tting_task_manager_app::tasks;
 use tting_task_manager_base::{AppError, AppResult, refs::to_ref};
+use tting_task_manager_config::WorkArea;
 use tting_task_manager_mcp::{
     Arg, ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, object, req, require_str,
     str_arg, string,
@@ -118,15 +119,18 @@ async fn inspect(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
 }
 
 fn engine_cmd(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
+    let effort = || ctx.config().effort_for(WorkArea::Run, None);
     match str_arg(a, "action").unwrap_or("get") {
         "get" => {
             let m = ctx.config().models;
-            Ok(json!({"run": m.run_model(), "configured": m.run, "conversation": m.conversation}))
+            Ok(
+                json!({"run": m.run_model(), "configured": m.run, "conversation": m.conversation, "effort": effort()}),
+            )
         }
         "set" => {
             let model = str_arg(a, "model").unwrap_or("");
-            tting_task_manager_chat::set_system_model(ctx, "run", model)?;
-            Ok(json!({"run": ctx.config().models.run_model()}))
+            tting_task_manager_chat::set_system_model(ctx, "run", model, None)?;
+            Ok(json!({"run": ctx.config().models.run_model(), "effort": effort()}))
         }
         x => Err(AppError::invalid(format!("unknown action: {x}"))),
     }
