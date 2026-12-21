@@ -1,8 +1,8 @@
 // 나눠 놓은 패인들. 배치(pane-tree.ts)에서 자리를 계산해 한 층에 놓는다: 나누거나 옮겨도 패인이 새로 만들어지지 않아 스크롤과 쓰던 글이 남는다.
 import * as React from 'react'
 import { cn } from '../lib/cn'
-import { endPaneDrag, paneDragProps, usePaneDragging } from '../lib/pane-drag'
-import { dropZone, hasPane, isLeaf, movePane, PANE_MIN, type PaneEdge, paneLeaves, paneMinSize, type PaneNode, type PaneRect, type PaneSide, type PaneSize, placePanes, replacePane, resizePanes, splitPane, swapPanes } from '../lib/pane-tree'
+import { type DropZone, type PaneDrag, paneDragProps, usePaneDrag, usePaneDrop } from '../lib/pane-drag'
+import { hasPane, isLeaf, movePane, PANE_MIN, type PaneEdge, paneLeaves, paneMinSize, type PaneNode, type PaneRect, type PaneSide, type PaneSize, placePanes, replacePane, resizePanes, splitPane, swapPanes } from '../lib/pane-tree'
 
 /** 키보드로 경계를 한 번 옮기는 거리 (px) */
 const STEP = 24
@@ -14,7 +14,7 @@ export interface PaneControl {
   /** 화면에 보인다 (하나만 볼 때 나머지는 감춘다) */
   shown: boolean
   /** 제목 줄에 붙인다: 끌어서 옮긴다 */
-  grip: Partial<ReturnType<typeof paneDragProps>>
+  grip: (info?: Omit<PaneDrag, 'open'>) => Partial<ReturnType<typeof paneDragProps>>
 }
 
 export interface PaneLabels {
@@ -23,6 +23,8 @@ export interface PaneLabels {
   insert: string
   swap: string
   open: string
+  /** 칸 제목 줄을 끄는 동안 끌려 가는 카드에 적는 한 줄 */
+  moving?: string
 }
 
 const SIDES: Record<PaneSide, string> = { left: 'inset-y-0 left-0 w-1/2', right: 'inset-y-0 right-0 w-1/2', top: 'inset-x-0 top-0 h-1/2', bottom: 'inset-x-0 bottom-0 h-1/2' }
@@ -35,18 +37,22 @@ export function PaneGrid({
   only,
   min = PANE_MIN,
   accepts,
+  note,
   labels,
   children,
   className,
 }: {
   tree: PaneNode
-  onTree: (next: PaneNode, opened?: string) => void
+  /** `opened` 는 끌어 놓아 연 것, `detail` 은 끌기 시작한 곳이 실은 값 */
+  onTree: (next: PaneNode, opened?: string, detail?: string) => void
   selected: string
   onSelect: (open: string) => void
   only?: string | null
   min?: PaneSize
   /** 목록에서 끌어온 것을 받을지 */
   accepts?: (open: string) => boolean
+  /** 놓을 자리에 덧붙일 한 줄 (놓으면 함께 바뀌는 것) */
+  note?: (open: string) => string | null | undefined
   labels: PaneLabels
   children: (open: string, pane: PaneControl) => React.ReactNode
   className?: string
@@ -76,8 +82,10 @@ export function PaneGrid({
       window.removeEventListener('pointercancel', up)
     }
   }, [])
-  const dragging = usePaneDragging()
+  const drag = usePaneDrag()
+  const dragging = drag?.open ?? null
   const taken = dragging && (hasPane(tree, dragging) || accepts?.(dragging)) ? dragging : null
+  const extra = taken ? note?.(taken) : null
   const solo = only && hasPane(tree, only) ? only : null
   const least = paneMinSize(tree, min)
   const full: PaneRect = { x: 0, y: 0, w: size.w, h: size.h }
@@ -85,12 +93,10 @@ export function PaneGrid({
   const area: PaneRect = solo ? full : { ...full, w: Math.max(size.w, least.w), h: Math.max(size.h, least.h) }
   const { panes, edges } = placePanes(tree, area, min)
   const many = !isLeaf(tree)
-  const drop = (target: string, zone: PaneSide | 'center') => {
-    const o = taken
-    endPaneDrag()
-    if (!o || o === target) return
-    if (hasPane(tree, o)) return onTree(zone === 'center' ? swapPanes(tree, o, target) : movePane(tree, o, target, zone), o)
-    onTree(zone === 'center' ? replacePane(tree, target, o) : splitPane(tree, target, o, zone), o)
+  const drop = (target: string, zone: DropZone, { open: o, detail }: PaneDrag) => {
+    if (o === target) return
+    if (hasPane(tree, o)) return onTree(zone === 'center' ? swapPanes(tree, o, target) : movePane(tree, o, target, zone), o, detail)
+    onTree(zone === 'center' ? replacePane(tree, target, o) : splitPane(tree, target, o, zone), o, detail)
   }
   return (
     <div ref={box} data-panes={paneLeaves(tree).length} className={cn('relative size-full', solo ? 'overflow-hidden' : 'overflow-auto', className)}>
@@ -117,9 +123,11 @@ export function PaneGrid({
               }}
               onFocusCapture={() => !on && !pressing.current && onSelect(open)}
             >
-              {children(open, { rect, many, selected: on, shown, grip: many && !solo ? paneDragProps(open) : {} })}
+              {children(open, { rect, many, selected: on, shown, grip: (info) => (many && !solo ? paneDragProps(open, info && { hint: labels.moving, ...info }) : {}) })}
               {many && on && !solo ? <div aria-hidden className="pointer-events-none absolute inset-0 z-20 border-2 border-ink" /> : null}
-              {taken && taken !== open ? <DropTarget insert={labels.insert} center={hasPane(tree, taken) ? labels.swap : labels.open} onDrop={(z) => drop(open, z)} /> : null}
+              {/* 떠난 자리는 흐려진다. 안의 iframe 이 끌기를 가로채지 않게 덮는다 */}
+              {taken === open ? <div aria-hidden data-testid="pane-leaving" className="absolute inset-0 z-30 bg-bg/60" /> : null}
+              {taken && taken !== open ? <DropTarget insert={labels.insert} center={hasPane(tree, taken) ? labels.swap : labels.open} note={extra} onDrop={(z, d) => drop(open, z, d)} /> : null}
             </section>
           )
         })}
@@ -129,30 +137,14 @@ export function PaneGrid({
   )
 }
 
-function DropTarget({ insert, center, onDrop }: { insert: string; center: string; onDrop: (zone: PaneSide | 'center') => void }) {
-  const [zone, setZone] = React.useState<PaneSide | 'center' | null>(null)
-  const at = (e: React.DragEvent) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    return dropZone(e.clientX - r.left, e.clientY - r.top, { w: r.width, h: r.height })
-  }
+function DropTarget({ insert, center, note, onDrop }: { insert: string; center: string; note?: string | null; onDrop: (zone: DropZone, drag: PaneDrag) => void }) {
+  const { ref, zone } = usePaneDrop<HTMLDivElement>(true, onDrop, true)
   return (
-    <div
-      data-testid="pane-drop"
-      className="absolute inset-0 z-30"
-      onDragOver={(e) => {
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'move'
-        setZone(at(e))
-      }}
-      onDragLeave={() => setZone(null)}
-      onDrop={(e) => {
-        e.preventDefault()
-        onDrop(at(e))
-      }}
-    >
+    <div ref={ref} data-testid="pane-drop" className="absolute inset-0 z-30">
       {zone ? (
-        <div className={cn('pointer-events-none absolute flex items-center justify-center border-2 border-dashed border-accent bg-accent-soft/60', zone === 'center' ? 'inset-0' : SIDES[zone])}>
-          <span className="rounded-md bg-ink px-2 py-1 text-meta text-bg">{zone === 'center' ? center : insert}</span>
+        <div data-zone={zone} className={cn('pointer-events-none absolute flex flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-accent bg-accent-soft/60 p-2', zone === 'center' ? 'inset-0' : SIDES[zone])}>
+          <span className="max-w-full truncate rounded-md bg-ink px-2 py-1 text-meta text-bg">{zone === 'center' ? center : insert}</span>
+          {note ? <span className="max-w-full truncate rounded-md bg-bg px-2 py-0.5 text-min text-ink2">{note}</span> : null}
         </div>
       ) : null}
     </div>
@@ -193,7 +185,7 @@ function Handle({ edge, label, tree, onMove }: { edge: PaneEdge; label: string; 
       <span aria-hidden className={cn('absolute', row ? '-inset-x-1.5 inset-y-0 cursor-col-resize' : 'inset-x-0 -inset-y-1.5 cursor-row-resize')} />
       <span
         aria-hidden
-        className={cn('pointer-events-none absolute rounded-full bg-ring opacity-0 transition-opacity group-hover:opacity-100', row ? 'top-1/2 -left-px h-9 w-[3px] -translate-y-1/2' : '-top-px left-1/2 h-[3px] w-9 -translate-x-1/2')}
+        className={cn('pointer-events-none absolute rounded-full bg-ring opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100', row ? 'top-1/2 -left-px h-9 w-[3px] -translate-y-1/2' : '-top-px left-1/2 h-[3px] w-9 -translate-x-1/2')}
       />
     </div>
   )

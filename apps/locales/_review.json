@@ -854,7 +854,11 @@
       "tasks.received_event_assigned",
       "tasks.received_event_mentioned",
       "tasks.received_event_commented",
-      "tasks.received_event_edited"
+      "tasks.received_event_edited",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1707,7 +1711,11 @@
       "tasks.received_event_assigned",
       "tasks.received_event_mentioned",
       "tasks.received_event_commented",
-      "tasks.received_event_edited"
+      "tasks.received_event_edited",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2551,7 +2559,11 @@
       "tasks.received_event_assigned",
       "tasks.received_event_mentioned",
       "tasks.received_event_commented",
-      "tasks.received_event_edited"
+      "tasks.received_event_edited",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3396,7 +3408,11 @@
       "tasks.received_event_assigned",
       "tasks.received_event_mentioned",
       "tasks.received_event_commented",
-      "tasks.received_event_edited"
+      "tasks.received_event_edited",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4241,7 +4257,11 @@
       "tasks.received_event_assigned",
       "tasks.received_event_mentioned",
       "tasks.received_event_commented",
-      "tasks.received_event_edited"
+      "tasks.received_event_edited",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ]
   }
 }

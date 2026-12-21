@@ -2,6 +2,7 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs'
 import * as React from 'react'
 import { cn } from '../lib/cn'
+import type { PaneDragProps } from '../lib/pane-drag'
 
 export const Tabs = TabsPrimitive.Root
 
@@ -47,6 +48,62 @@ export function TabsTrigger({ className, count, children, ...p }: React.Componen
       {children}
       {count !== undefined ? <span className="text-meta tabular-nums text-ink2">{count}</span> : null}
     </TabsPrimitive.Trigger>
+  )
+}
+
+/**
+ * 끌어서 옆 칸으로 떼어 낼 수 있는 세그먼트 탭. 모양은 `TabsList variant="segment"` 와 같다.
+ * 누르는 순간이 아니라 눌렀다 뗄 때 바뀐다: 끌기 시작이 탭을 바꾸면 떼어 내려던 것이 이 칸에 열린다.
+ */
+export function DragTabs({
+  value,
+  onChange,
+  tabs,
+  className,
+  'aria-label': ariaLabel,
+}: {
+  value: string
+  onChange: (v: string) => void
+  tabs: { value: string; label: React.ReactNode; title?: string; testid?: string; drag?: PaneDragProps }[]
+  className?: string
+  'aria-label'?: string
+}) {
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    const at = tabs.findIndex((x) => x.value === value)
+    if (!step || at < 0) return
+    e.preventDefault()
+    const next = tabs[(at + step + tabs.length) % tabs.length]!
+    onChange(next.value)
+    e.currentTarget.querySelector<HTMLElement>(`[data-tab="${CSS.escape(next.value)}"]`)?.focus()
+  }
+  return (
+    <div role="tablist" aria-label={ariaLabel} onKeyDown={move} className={cn('inline-flex items-center gap-0.5 rounded-md border border-line bg-panel p-0.5', className)}>
+      {tabs.map((x) => {
+        const on = x.value === value
+        return (
+          <button
+            key={x.value}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            data-state={on ? 'active' : 'inactive'}
+            data-tab={x.value}
+            data-testid={x.testid}
+            title={x.title}
+            tabIndex={on ? 0 : -1}
+            onClick={() => on || onChange(x.value)}
+            className={cn(
+              'tap-target inline-flex h-6 cursor-default items-center gap-1.5 rounded-sm px-2.5 text-meta font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2 [&_svg]:size-4',
+              on ? 'bg-selected text-ink' : 'text-ink2 hover:text-ink',
+            )}
+            {...x.drag}
+          >
+            {x.label}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

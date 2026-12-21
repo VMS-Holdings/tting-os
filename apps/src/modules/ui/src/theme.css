@@ -280,3 +280,11 @@
 ::highlight(preview-done) {
   background-color: color-mix(in srgb, var(--ok) 20%, transparent);
 }
+
+/* 칸으로 끌어 옮기는 동안 (lib/pane-drag.ts): 글이 골라지지 않고, 어디서나 잡은 손 모양이다 */
+[data-pane-dragging],
+[data-pane-dragging] * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}

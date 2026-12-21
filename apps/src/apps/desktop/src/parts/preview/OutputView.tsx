@@ -3,6 +3,7 @@ import {
   Button,
   CommentItem,
   CountBadge,
+  DragTabs,
   EmptyState,
   Menu,
   MenuContent,
@@ -10,15 +11,13 @@ import {
   MenuLabel,
   MenuSeparator,
   MenuTrigger,
+  type PaneDragProps,
   PaneHead,
   ResizeHandle,
   ScrollArea,
   Segmented,
   Split,
   SplitPanel,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   Textarea,
   toast,
 } from '@tting-task-manager/ui'
@@ -53,6 +52,7 @@ export function OutputView({
   onSent,
   showMaker,
   widens = true,
+  dragOf,
 }: {
   task: string
   items: Preview[]
@@ -65,6 +65,8 @@ export function OutputView({
   showMaker?: boolean
   /** 「크게」를 둔다 (할 일 방에서만 접을 것이 있다) */
   widens?: boolean
+  /** 탭을 끌어 칸에 놓으면 거기에 열린다 (할 일 전체의 결과물 칸) */
+  dragOf?: (p: Preview) => PaneDragProps
 }) {
   const t = useT()
   const wide = useWide()
@@ -82,21 +84,25 @@ export function OutputView({
       <PaneHead
         leading={
           <div className="no-scrollbar min-w-0 overflow-x-auto">
-            <Tabs value={current.id} onValueChange={onChange}>
-              <TabsList variant="segment" aria-label={t('chat.outputs')}>
-                {list.map((p) => {
-                  const n = unsentOf(all.filter((c) => c.preview_id === p.id)).length
-                  return (
-                    <TabsTrigger key={p.id} value={p.id} title={`${p.path} · ${who(p)}`} data-testid="output-tab">
-                      {kindIcon(p.kind)}
-                      <span className="max-w-48 truncate">{p.name}</span>
-                      {byMaker ? <span className="text-min font-normal text-ink2">{who(p)}</span> : null}
-                      <CountBadge n={n} tone="accent" />
-                    </TabsTrigger>
-                  )
-                })}
-              </TabsList>
-            </Tabs>
+            <DragTabs
+              aria-label={t('chat.outputs')}
+              value={current.id}
+              onChange={onChange}
+              tabs={list.map((p) => ({
+                value: p.id,
+                title: `${p.path} · ${who(p)}`,
+                testid: 'output-tab',
+                drag: dragOf?.(p),
+                label: (
+                  <>
+                    {kindIcon(p.kind)}
+                    <span className="max-w-48 truncate">{p.name}</span>
+                    {byMaker ? <span className="text-min font-normal text-ink2">{who(p)}</span> : null}
+                    <CountBadge n={unsentOf(all.filter((c) => c.preview_id === p.id)).length} tone="accent" />
+                  </>
+                ),
+              }))}
+            />
           </div>
         }
         actions={
