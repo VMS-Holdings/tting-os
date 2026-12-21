@@ -1,5 +1,5 @@
 // 고정 자료: 플러그인 (레지스트리 registry-v5 모양 · hello 설치됨 · daily_article 미설치)
-import type { PluginCatalog, PluginGrantState, PluginItem, PluginPermissions, PluginView } from '../api-types'
+import type { PluginAbout, PluginCatalog, PluginGrantState, PluginItem, PluginPermissions, PluginView } from '../api-types'
 import { getLang, t, type MsgKey } from '../i18n'
 import { ACTION_SCOPES, openMethods } from '../screens/plugins/model'
 import WINDOW_MANIFEST from '../../../../plugins/window/plugin.json'
@@ -82,6 +82,7 @@ const CATALOG: PluginCatalog = {
       publisher: 'tting official',
       channel: 'stable',
       latest: '0.1.1',
+      about: true,
       size: 3653749,
       available: true,
       platforms: PLATFORMS,
@@ -95,6 +96,7 @@ const CATALOG: PluginCatalog = {
       publisher: 'tting official',
       channel: 'stable',
       latest: '0.1.1',
+      about: true,
       size: 211423,
       available: true,
       platforms: PLATFORMS,
@@ -105,6 +107,43 @@ const CATALOG: PluginCatalog = {
   registry: { repo: 'VMS-Holdings/tting-task-manager-plugin', serial: 5, generated_at: '2026-12-13T18:38:27Z', fetched_at: '2026-12-14T00:00:00Z', platform: 'macos-arm64', stale: null },
 }
 
+/** 소개 그림 자리: 이름과 밝기를 적은 그림 */
+export const samplePicture = (label: string, hue: number): string =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600"><rect width="960" height="600" fill="hsl(${hue} 45% 62%)"/><text x="480" y="320" font-family="sans-serif" font-size="56" fill="white" text-anchor="middle">${label}</text></svg>`)}`
+
+const ABOUT: Record<string, PluginAbout> = {
+  hello: {
+    icon: 'hand',
+    screens: [{ image: 'greet', title: 'Greeting', body: 'Type a name and it says hello.' }],
+    good: [],
+    steps: [{ image: 'step-greet', title: 'Type a name', body: 'Press Greet to see the greeting.' }],
+    flow: null,
+  },
+  daily_article: {
+    icon: 'newspaper',
+    screens: [
+      { image: 'list', title: 'List', body: 'New posts pile up as short videos.' },
+      { image: 'read', title: 'Read', body: 'A summary and a short read.' },
+      { image: 'video', title: 'Video', body: 'The key points as scenes.' },
+    ],
+    good: [
+      { image: 'good-read', title: 'Read it in your language', body: 'Posts in other languages too.' },
+      { image: 'good-video', title: 'Or watch it', body: 'About a minute each.' },
+      { image: 'good-auto', title: 'Every morning', body: 'It checks the blogs for you.' },
+    ],
+    steps: [
+      { image: 'step-add', title: 'Add a blog', body: 'Paste its address.' },
+      { image: 'step-list', title: 'Pick a post', body: 'New ones arrive every morning.' },
+      { image: 'step-save', title: 'Keep what matters', body: 'Save it to your vault.' },
+    ],
+    flow: {
+      from: [{ title: 'Blog address', body: 'With an RSS feed' }],
+      work: [{ title: 'Checks for new posts' }, { title: 'Rewrites them in short', ai: true }, { title: 'Makes a video' }],
+      to: [{ title: 'Short read' }, { title: 'One-minute video', body: 'MP4' }],
+    },
+  },
+}
+
 const consentOf = (id: string) => `consent-${id}`
 
 export default {
@@ -113,6 +152,8 @@ export default {
     ...CATALOG,
     items: CATALOG.items.map((i) => ({ ...i, installed: installed.get(i.id)?.version ?? null })),
   }),
+  'plugins.about': ({ id }) => ABOUT[id] ?? null,
+  'plugins.about_image': ({ id, name }) => ({ url: samplePicture(`${id} · ${name}`, name.endsWith('dark') ? 260 : 20) }),
   'plugins.install': ({ id, consent }) => {
     const c = CATALOG.items.find((i) => i.id === id)
     if (!c) throw new FixtureError('not_found', `plugin ${id} is not in the registry`)

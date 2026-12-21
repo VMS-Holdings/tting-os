@@ -10,14 +10,14 @@ fake = []
 
 [dependencies]
 tting-task-manager-base.workspace = true
-tting-task-manager-db.workspace = true
+tting-task-manager-chats.workspace = true
 tting-task-manager-platform = { workspace = true, features = ["ax"] }
 async-trait.workspace = true
 chrono.workspace = true
-plist = "1"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+tting-task-manager-chats = { workspace = true, features = ["fake"] }
 tempfile.workspace = true

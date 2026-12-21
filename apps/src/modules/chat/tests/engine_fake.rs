@@ -419,4 +419,86 @@ async fn engine_with_fake_claude() {
     rpc.call("chat.seen", seen).await.unwrap();
     assert!(!unseen().await);
     eng.stop(&room.id);
+
+    // 8. 앱 안의 결과 반영은 대화에서도 카드 없이 이어서 끝난다
+    let app = |t: &str| format!("mcp__tting-task-manager__{t}");
+    let calls = [
+        (
+            "review_knowledge",
+            json!({"id": "k1", "verdict": "confirm"}),
+        ),
+        ("review_knowledge", json!({"id": "k2", "verdict": "reject"})),
+        (
+            "resolve_conflict",
+            json!({"id": "c1", "resolution": "keep_a"}),
+        ),
+        (
+            "report",
+            json!({"ref": "#T1", "kind": "done", "text": "끝"}),
+        ),
+        ("decide", json!({"ref": "#T1", "action": "done"})),
+    ];
+    let mut lines = vec![json!({"type":"system","subtype":"init","session_id":"z"})];
+    for (i, (tool, input)) in calls.iter().enumerate() {
+        let id = format!("n{i}");
+        lines.push(json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":id,"name":app(tool),"input":input}]},"parent_tool_use_id":null}));
+        lines.push(json!({"type":"control_request","request_id":format!("req-{id}"),"request":{"subtype":"can_use_tool","tool_name":app(tool),"input":input,"tool_use_id":id}}));
+    }
+    lines.push(json!({"type":"result","subtype":"success","is_error":false,"result":"끝","total_cost_usd":0.0}));
+    let apply = write_fixture(tmp.path(), "apply.jsonl", &lines);
+    set_env("FAKE_FIXTURE", apply.to_str().unwrap());
+    let new_room = |task: Option<&'static str>| {
+        let ctx = ctx.clone();
+        async move {
+            tting_task_manager_chat::create_room(&ctx, task, Some("claude-haiku-5-5"), None, None)
+                .await
+                .unwrap()
+                .id
+        }
+    };
+    for task in [None, Some("#T1")] {
+        let id = new_room(task).await;
+        let mut rx = ctx.events.subscribe();
+        eng.send(&id, "반영해줘", json!({})).await.unwrap();
+        let seen = collect_until(&mut rx, &id, "done", 15).await;
+        assert_eq!(seen.last().map(String::as_str), Some("done"), "{seen:?}");
+        assert!(!seen.contains(&"approval".to_string()), "{seen:?}");
+        let msgs = store::messages(&pool, &id, None, 50).await.unwrap();
+        let ok = msgs.iter().filter(|m| m.meta["tool"]["isError"] == false);
+        assert_eq!(ok.count(), calls.len());
+        let args = runs().pop().unwrap();
+        let at = args.iter().position(|a| a == "--settings").unwrap();
+        for (tool, _) in &calls {
+            assert!(!args[at + 1].contains(&app(tool)), "{tool}: {args:?}");
+        }
+        eng.stop(&id);
+    }
+
+    // 사용자가 설정에서 더한 승인 도구는 카드가 뜨고, 막은 도구는 카드 없이 거절된다
+    for (rule, card) in [("ask", true), ("deny", false)] {
+        let yml = format!(
+            "work:\n  chat:\n    {rule}: [{}]\n",
+            app("review_knowledge")
+        );
+        std::fs::write(ctx.paths.config_file(), yml).unwrap();
+        ctx.reload_config().unwrap();
+        let id = new_room(None).await;
+        let mut rx = ctx.events.subscribe();
+        eng.send(&id, "반영해줘", json!({})).await.unwrap();
+        if card {
+            for _ in 0..2 {
+                let ap = next_chat(&mut rx, &id, "approval", 15).await.expect(rule);
+                assert_eq!(ap["tool"], app("review_knowledge"));
+                eng.approve(&id, ap["requestId"].as_str().unwrap(), true)
+                    .unwrap();
+            }
+        }
+        let seen = collect_until(&mut rx, &id, "done", 15).await;
+        assert_eq!(seen.last().map(String::as_str), Some("done"), "{seen:?}");
+        assert!(!seen.contains(&"approval".to_string()), "{seen:?}");
+        let msgs = store::messages(&pool, &id, None, 50).await.unwrap();
+        let denied = msgs.iter().filter(|m| m.meta["tool"]["isError"] == true);
+        assert_eq!(denied.count(), if card { 0 } else { 2 }, "{rule}");
+        eng.stop(&id);
+    }
 }

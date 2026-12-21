@@ -56,6 +56,10 @@ pub fn pid_of(_bundle: &str) -> Option<i32> {
     None
 }
 
+pub fn installed(_bundle: &str) -> bool {
+    false
+}
+
 pub fn launch(_bundle: &str) -> AppResult<()> {
     Err(unsupported())
 }

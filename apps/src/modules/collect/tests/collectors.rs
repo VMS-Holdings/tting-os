@@ -182,6 +182,7 @@ async fn all_collectors_against_fixtures() {
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
         kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
         teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
+        chats: Arc::new(tting_task_manager_chats::fake::Fake::default()),
     };
 
     let reps = collect_all(&env, None).await.unwrap();
@@ -483,6 +484,7 @@ async fn missing_token_skips_cleanly() {
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
         kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
         teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
+        chats: Arc::new(tting_task_manager_chats::fake::Fake::default()),
     };
     let reps = collect_all(&env, None).await.unwrap();
     assert_eq!(reps.len(), 3);
@@ -570,6 +572,7 @@ async fn slack_robot_reaction_handoff_pushed_once() {
         feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
         kakaotalk: Arc::new(tting_task_manager_kakaotalk::fake::Fake::default()),
         teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
+        chats: Arc::new(tting_task_manager_chats::fake::Fake::default()),
     };
     // 1회차: 이미 달린 반응은 baseline
     let env = mk(reactions(json!([msg("1797043204.000001", "옛 맡기기")])));

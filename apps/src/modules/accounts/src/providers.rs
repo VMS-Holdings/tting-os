@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_chats::App;
 
 use crate::{figma, slack};
 
@@ -382,6 +383,7 @@ pub static TTING_OAUTH: OAuth = OAuth {
     ..whoami(&[("whoami", "{}")])
 };
 
+const READ: &[CapScopes] = &[(Cap::Read, &[])];
 const READ_WRITE: &[CapScopes] = &[(Cap::Read, &[]), (Cap::Write, &[])];
 pub static CUSTOM_CAPS: &[CapScopes] = READ_WRITE;
 const CAL_READ_WRITE: &[CapScopes] = &[(Cap::CalRead, &[]), (Cap::CalWrite, &[])];
@@ -422,6 +424,19 @@ const fn mcp(source: &'static str, url: &'static str, caps: &'static [CapScopes]
         transport: Transport::Mcp { url },
         caps,
     }
+}
+
+/// 이 컴퓨터에 깔린 앱.
+const fn local(source: &'static str, caps: &'static [CapScopes]) -> Endpoint {
+    Endpoint {
+        source: Some(source),
+        transport: Transport::LocalApp,
+        caps,
+    }
+}
+
+const fn messenger(endpoints: &'static [Endpoint]) -> Setup {
+    Setup::new(LOCAL_APP, Kind::Messenger, Auth::LocalApp, endpoints, &[])
 }
 
 const fn graph(source: &'static str, caps: &'static [CapScopes]) -> Endpoint {
@@ -961,32 +976,33 @@ pub static PROVIDERS: &[Provider] = &[
     Provider {
         id: tting_task_manager_kakaotalk::SOURCE,
         name_key: "server.provider.kakaotalk",
-        setups: &[Setup::new(
-            LOCAL_APP,
-            Kind::Messenger,
-            Auth::LocalApp,
-            &[Endpoint {
-                source: Some(tting_task_manager_kakaotalk::SOURCE),
-                transport: Transport::LocalApp,
-                caps: READ_WRITE,
-            }],
-            &[],
-        )],
+        setups: &[messenger(&[local(
+            tting_task_manager_kakaotalk::SOURCE,
+            READ_WRITE,
+        )])],
     },
     Provider {
         id: tting_task_manager_teams::SOURCE,
         name_key: "server.provider.teams",
-        setups: &[Setup::new(
-            LOCAL_APP,
-            Kind::Messenger,
-            Auth::LocalApp,
-            &[Endpoint {
-                source: Some(tting_task_manager_teams::SOURCE),
-                transport: Transport::LocalApp,
-                caps: READ_WRITE,
-            }],
-            &[],
-        )],
+        setups: &[messenger(&[local(
+            tting_task_manager_teams::SOURCE,
+            READ_WRITE,
+        )])],
+    },
+    Provider {
+        id: App::Line.source(),
+        name_key: "server.provider.line",
+        setups: &[messenger(&[local(App::Line.source(), READ)])],
+    },
+    Provider {
+        id: App::Whatsapp.source(),
+        name_key: "server.provider.whatsapp",
+        setups: &[messenger(&[local(App::Whatsapp.source(), READ)])],
+    },
+    Provider {
+        id: App::AppleMessages.source(),
+        name_key: "server.provider.apple_messages",
+        setups: &[messenger(&[local(App::AppleMessages.source(), READ)])],
     },
 ];
 

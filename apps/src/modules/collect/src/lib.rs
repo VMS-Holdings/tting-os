@@ -4,6 +4,7 @@
 //! `skipped` 로 깔끔히 건너뛰고 sync_state 에 이유를 남긴다.
 
 mod caldav;
+pub mod chats;
 mod common;
 pub mod env;
 #[cfg(any(test, feature = "fake"))]
@@ -16,6 +17,7 @@ mod ics;
 mod imap;
 mod jira;
 pub mod kakaotalk;
+pub mod line;
 mod linear;
 pub mod messenger;
 mod notion;
@@ -66,6 +68,7 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         jira::SOURCE => Box::new(jira::Jira),
         kakaotalk::SOURCE => Box::new(kakaotalk::KakaoTalkRooms),
         teams::SOURCE => Box::new(teams::TeamsChats),
+        line::SOURCE => Box::new(line::LineNotices),
         _ => return None,
     })
 }
@@ -118,11 +121,13 @@ fn is_auth_missing(e: &AppError) -> bool {
             .is_some_and(tting_task_manager_accounts::client::is_account_key)
 }
 
-/// 원문을 모으지 않는 소스: 보내기만 하는 계정과 할 일로만 읽는 계정([`work`]).
-const NOT_COLLECTED: [&str; 3] = [
+/// 원문을 모으지 않는 소스: 보내기만 하는 계정, 할 일로만 읽는 계정([`work`]), 물어볼 때 읽는 앱([`chats`]).
+const NOT_COLLECTED: [&str; 5] = [
     tting_task_manager_accounts::providers::SMTP,
     "figma",
     "trello",
+    tting_task_manager_chats::App::Whatsapp.source(),
+    tting_task_manager_chats::App::AppleMessages.source(),
 ];
 
 /// 설정의 모든 계정 (소스 필터).
@@ -157,6 +162,7 @@ fn live_env(ctx: &Arc<Ctx>) -> AppResult<CollectEnv> {
         feeds: FEEDS.clone(),
         kakaotalk: tting_task_manager_kakaotalk::app(),
         teams: tting_task_manager_teams::app(),
+        chats: tting_task_manager_chats::here(),
     })
 }
 

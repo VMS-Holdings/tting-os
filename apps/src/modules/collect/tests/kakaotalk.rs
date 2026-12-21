@@ -81,6 +81,7 @@ impl Rig {
             feeds: Arc::new(LiveFeeds::loopback()),
             kakaotalk: self.app.clone(),
             teams: Arc::new(tting_task_manager_teams::fake::Fake::default()),
+            chats: Arc::new(tting_task_manager_chats::fake::Fake::default()),
         }
     }
 

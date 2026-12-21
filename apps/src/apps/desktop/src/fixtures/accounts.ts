@@ -85,6 +85,7 @@ const PROVIDERS = [
   provider('ics', [address('ics', [step('microsoft_ics', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars')])]),
   provider('kakaotalk', [setup('messenger', 'local_app', 'kakaotalk', [['kakaotalk', 'local_app', RW, null]])]),
   provider('teams', [setup('messenger', 'local_app', 'teams', [['teams', 'local_app', RW, null]])]),
+  ...['line', 'whatsapp', 'apple_messages'].map((id) => provider(id, [setup('messenger', 'local_app', id, [[id, 'local_app', ['read'], null]])])),
 ]
 
 const WRITES: readonly Cap[] = ['write', 'mail_send', 'cal_write']
@@ -163,6 +164,7 @@ const STATE = {
 STATE.connections[1]!.accounts[1]!.write = true
 if (EMPTY) STATE.connections.length = 0
 const ME = 'Alex Morgan'
+const LOCAL_IDENTITY: Record<string, string> = { teams: 'alex@acme.test', apple_messages: 'alex@acme.test', line: 'LINE', whatsapp: 'WhatsApp' }
 if (KAKAOTALK) {
   const c = connection('kakaotalk', 'local_app', ME, ME)
   c.accounts[0]!.write = true
@@ -289,7 +291,7 @@ export default {
     if (s.auth === 'own_app' && !key && !client_id) throw new FixtureError('invalid', 'not a Slack client id')
     if (local && statusOf(id as LocalApp).state !== 'connected') throw new FixtureError('unavailable', `${id} is not ready`)
     if (!browser && !local && !secret?.trim()) throw new FixtureError('invalid', 'secret required')
-    const identity = local ? (id === 'teams' ? 'alex@acme.test' : ME) : username?.trim() || 'alex@acme.test'
+    const identity = local ? (LOCAL_IDENTITY[id] ?? ME) : username?.trim() || 'alex@acme.test'
     const same = browser ? undefined : STATE.connections.find((c) => c.provider === id && c.setup === s.id && c.identity === identity)
     if (key && same && same.key !== key) throw new FixtureError('conflict', `${identity} is already connected as ${same.name}`)
     if (key && (s.auth === 'browser' || s.auth === 'own_app')) {
