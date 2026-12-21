@@ -228,6 +228,7 @@ async fn refresh(d: &Deps<'_>, b: &TokenBundle) -> AppResult<Outcome> {
         form.push(("resource".into(), b.resource.clone()));
     }
     if b.method == Method::MyApp.as_str()
+        && b.provider != crate::slack::PROVIDER
         && let Some(s) = d
             .secrets
             .get(&store::client_secret_key(&b.provider)?)
@@ -259,7 +260,17 @@ async fn refresh(d: &Deps<'_>, b: &TokenBundle) -> AppResult<Outcome> {
         next.apply(g);
         return Ok(Outcome::Renewed(Box::new(next)));
     }
-    if v.get("error").and_then(Value::as_str) == Some("invalid_grant") {
+    // Slack 은 RFC 6749 와 다른 이름으로 답한다: https://docs.slack.dev/reference/methods/oauth.v2.access
+    let refused = [
+        "invalid_grant",
+        "invalid_refresh_token",
+        "token_revoked",
+        "invalid_client_id",
+    ];
+    if v.get("error")
+        .and_then(Value::as_str)
+        .is_some_and(|e| refused.contains(&e))
+    {
         return Ok(Outcome::Rejected);
     }
     Ok(Outcome::Failed(format!(

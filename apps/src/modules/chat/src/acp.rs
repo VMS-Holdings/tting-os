@@ -15,6 +15,7 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
+use crate::claude::Server;
 use crate::files::Image;
 
 pub(crate) fn request(id: u64, method: &str, params: Value) -> String {
@@ -34,15 +35,16 @@ pub(crate) fn initialize_params() -> Value {
 }
 
 /// MCP 서버 목록: http 만 (sse 제외). 헤더는 `[{name, value}]` 로 stdin 에만 싣는다.
-pub(crate) fn mcp_servers(app_url: &str, memory_mcp: &str, headers: &[(String, String)]) -> Value {
-    let h: Vec<Value> = headers
-        .iter()
-        .map(|(k, v)| json!({"name": k, "value": v}))
-        .collect();
-    json!([
-        {"type": "http", "name": crate::claude::APP_SERVER, "url": format!("{app_url}/mcp"), "headers": h},
-        {"type": "http", "name": crate::claude::MEMORY_SERVER, "url": memory_mcp, "headers": []},
-    ])
+pub(crate) fn mcp_servers(servers: &[Server]) -> Value {
+    let of = |s: &Server| {
+        let h: Vec<Value> = s
+            .headers
+            .iter()
+            .map(|(k, v)| json!({"name": k, "value": v}))
+            .collect();
+        json!({"type": "http", "name": s.name, "url": s.url, "headers": h})
+    };
+    servers.iter().map(of).collect()
 }
 
 pub(crate) fn session_params(
@@ -363,12 +365,15 @@ mod tests {
         let p = session_params("/w", &json!([]), Some("R"), Some("abc"));
         assert_eq!(p["_meta"]["antigravity"]["systemPrompt"]["append"], "R");
         assert_eq!(p["sessionId"], "abc");
-        let m = mcp_servers(
-            "http://a",
-            "http://a/mcp/memory",
-            &[("x-tting-task-manager-session".into(), "S".into())],
-        );
+        let m = mcp_servers(&[Server {
+            name: "app",
+            url: "http://a/mcp".into(),
+            headers: vec![("x-tting-task-manager-session".into(), "S".into())],
+        }]);
         assert_eq!(m[0]["headers"][0]["value"], "S");
-        assert_eq!(m[0]["url"], "http://a/mcp");
+        assert_eq!(
+            (&m[0]["name"], &m[0]["url"]),
+            (&json!("app"), &json!("http://a/mcp"))
+        );
     }
 }

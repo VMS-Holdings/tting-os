@@ -265,8 +265,15 @@
   "error.kakaotalk_busy": "Un menu est ouvert dans KakaoTalk. Fermez-le et réessayez.",
   "error.kakaotalk_draft": "Cette discussion contient déjà un texte en cours de rédaction. Envoyez-le ou effacez-le dans KakaoTalk, puis réessayez.",
   "error.kakaotalk_write_off": "L’envoi sur KakaoTalk est désactivé. Activez « Envoyer des messages » dans Réglages → Connexions.",
-  "error.kakaotalk_has_secret": "Le message contient un mot de passe ou une clé ; il n’a pas été préparé.",
+  "error.message_has_secret": "Le message contient un mot de passe ou une clé ; il n’a pas été préparé.",
   "notice.kakaotalk_waiting": "L’IA a rédigé un message KakaoTalk pour {room}. Vérifiez-le dans Aujourd’hui et envoyez-le vous-même.",
   "notice.kakaotalk_not_sent": "Le message KakaoTalk n’a pas été envoyé à {room}. Il est de retour dans Aujourd’hui.",
-  "notice.kakaotalk_uncertain": "Impossible de savoir si le message KakaoTalk pour {room} est parti. Vérifiez dans KakaoTalk."
+  "notice.kakaotalk_uncertain": "Impossible de savoir si le message KakaoTalk pour {room} est parti. Vérifiez dans KakaoTalk.",
+  "error.slack_client_id": "Ce n’est pas un Client ID Slack. Copiez le Client ID, composé de chiffres et d’un point, depuis Basic Information dans votre app Slack.",
+  "error.slack_scope": "Il manque une autorisation à l’app Slack. Reconnectez-la dans Réglages → Connexions.",
+  "error.slack_busy": "Slack limite les requêtes pour le moment. Réessayez dans {seconds} secondes.",
+  "error.slack_write_off": "L’envoi sur Slack est désactivé. Activez « Envoyer des messages » dans Réglages → Connexions.",
+  "notice.slack_waiting": "L’IA a rédigé un message Slack pour {room}. Vérifiez-le dans Aujourd’hui et envoyez-le vous-même.",
+  "notice.slack_not_sent": "Le message Slack n’a pas été envoyé à {room}. Il est de retour dans Aujourd’hui.",
+  "notice.slack_uncertain": "Impossible de savoir si le message Slack pour {room} est parti. Vérifiez dans Slack."
 }

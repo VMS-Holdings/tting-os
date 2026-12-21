@@ -430,6 +430,16 @@
   "connections.open_rooms_hint": "The other person sees the messages as read",
   "connections.cap.message_send": "Send messages",
   "connections.message_send_hint": "Each message is sent only after you check it on Today",
+  "connections.desc.slack": "Reads channels and direct messages, and sends the messages you check in your name",
+  "connections.slack_intro": "Slack connects only through an app made in your own workspace. All the settings are filled in for you. If a teammate in the same workspace already made one, ask for its Client ID and start at step 3.",
+  "connections.slack_new_app": "Create Slack app",
+  "connections.step.slack_create": "On the page that opens, choose your workspace, then click “Next”, “Create and Install”, and “Allow”.",
+  "connections.step.slack_copy": "Click “Go to App Settings” and copy the “Client ID”. The Client Secret is not used.",
+  "connections.step.slack_paste": "Enter the Client ID you copied, then sign in with your browser.",
+  "connections.client_id": "Client ID",
+  "connections.client_id_hint": "It is not a secret. You can share it with teammates in the same workspace.",
+  "connections.see_pictures": "See pictures",
+  "connections.hide_pictures": "Hide pictures",
   "connections.remove_body_local": "The app stops reading and sending in KakaoTalk. Collected items stay.",
   "task_mcp.rule_kakaotalk": "Direct messages, and group messages that call your name"
 }

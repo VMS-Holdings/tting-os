@@ -41,7 +41,7 @@ enum TurnKind {
     Result,
     Finish,
     Mail,
-    /// 카카오톡으로 보낼 글
+    /// 메신저로 보낼 글
     Message,
     Reauth,
     Request,
@@ -180,7 +180,7 @@ fn message_turn(m: WaitingMessage) -> Turn {
         at: Some(m.created_at),
         ..Turn::new(
             TurnKind::Message,
-            format!("kakaotalk:{}", m.id),
+            format!("{}:{}", m.service, m.id),
             Some(m.text),
             tting_task_manager_outputs::message_route(&m.id),
         )
@@ -516,6 +516,7 @@ mod tests {
     fn a_kakaotalk_message_shows_the_room_and_the_text() {
         let t = message_turn(WaitingMessage {
             id: "O2".into(),
+            service: "kakaotalk".into(),
             room: "민지".into(),
             text: "내일 3시에 봐".into(),
             task_id: None,

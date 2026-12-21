@@ -1108,6 +1108,8 @@ export interface AccountConnection {
   identity: string | null
   status: ConnectionStatus
   expires_at: string | null
+  /** 사용자가 만든 앱의 Client ID (own_app) */
+  client_id: string | null
   accounts: ConnectedAccount[]
 }
 
@@ -1224,7 +1226,9 @@ export interface ConnectionSetup {
   id: string
   kind: 'tool' | 'mail' | 'calendar' | 'messenger'
   name_key: string
-  auth: 'browser' | 'gh' | 'app_password' | 'secret_url' | 'local_app'
+  auth: 'browser' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'own_app'
+  /** 설정이 채워진 「앱 만들기」 페이지 (own_app) */
+  new_app_url: string | null
   /** 먼저 설치해야 하는 프로그램 */
   missing: 'gh' | null
   server: string | null
@@ -1263,6 +1267,8 @@ export interface ConnectArgs {
   secret?: string
   server?: string
   send_server?: string
+  /** 사용자가 만든 앱의 Client ID (own_app). 다시 이을 때 없으면 쓰던 것 */
+  client_id?: string
   connection?: string
   name?: string
   note?: string

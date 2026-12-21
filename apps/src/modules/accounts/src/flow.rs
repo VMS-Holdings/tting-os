@@ -22,6 +22,7 @@ use crate::providers::{
     self, Auth, CUSTOM, CUSTOM_CAPS, CUSTOM_NAME_KEY, CUSTOM_OAUTH, CapScopes, Method, OAuth,
     PROVIDERS, Provider, TTING, TTING_NAME_KEY, TTING_OAUTH,
 };
+use crate::slack;
 use crate::store::{self, AccountEntry, Identity, Owner, Save, Start};
 
 pub const CALLBACK_PATH: &str = "/oauth/callback";
@@ -81,8 +82,12 @@ pub struct TargetEndpoint {
 pub struct Target {
     pub provider: String,
     pub name_key: &'static str,
+    /// 설정 `connections.<키>.setup`
+    pub setup: &'static str,
     pub oauth: &'static OAuth,
     pub gh: bool,
+    /// 사용자가 등록한 앱의 Client ID
+    pub own_app: Option<String>,
     pub endpoints: Vec<TargetEndpoint>,
 }
 
@@ -95,7 +100,9 @@ impl Target {
             oauth: setup
                 .oauth()
                 .ok_or_else(|| providers::no_browser_login(p.id))?,
+            setup: setup.id,
             gh: matches!(setup.auth, Auth::Gh(_)),
+            own_app: None,
             endpoints: setup
                 .endpoints
                 .iter()
@@ -112,14 +119,41 @@ impl Target {
         Self {
             provider: provider.into(),
             name_key,
+            setup: providers::OAUTH,
             oauth,
             gh: false,
+            own_app: None,
             endpoints: vec![TargetEndpoint {
                 source: None,
                 mcp_url: Some(url.trim().to_string()),
                 caps: CUSTOM_CAPS,
             }],
         }
+    }
+
+    /// 사용자가 만든 Slack 앱. `client_id` 는 [`slack::client_id`] 로 확인한 것.
+    pub fn slack(client_id: String) -> AppResult<Self> {
+        static OAUTH: OAuth = OAuth {
+            base_scopes: &[],
+            whoami: &[],
+            workspace: None,
+        };
+        let p = providers::provider(slack::PROVIDER)?;
+        let setup = p.setup(Some(providers::OWN_APP))?;
+        let endpoints = setup.endpoints.iter().map(|e| TargetEndpoint {
+            source: e.source,
+            mcp_url: None,
+            caps: e.caps,
+        });
+        Ok(Self {
+            provider: p.id.into(),
+            name_key: p.name_key,
+            setup: setup.id,
+            oauth: &OAUTH,
+            gh: false,
+            own_app: Some(client_id),
+            endpoints: endpoints.collect(),
+        })
     }
 
     pub fn tting(mcp_url: &str) -> Self {
@@ -381,6 +415,8 @@ impl Flows {
                 resource: canonical_resource(target.mcp_url()),
                 ..Default::default()
             }
+        } else if target.own_app.is_some() {
+            slack::auth_server()
         } else {
             discover::discover(env.http.as_ref(), target.mcp_url()).await?
         };
@@ -401,17 +437,18 @@ impl Flows {
             let (o, w) = gh::start(env, who).await?;
             return Ok((o, Some(w)));
         }
-        (who.method, who.client_id) =
-            if who.auth.cimd_supported && cimd_hosted(env.http.as_ref(), &env.cimd_url).await {
-                (Method::Cimd, env.cimd_url.clone())
-            } else if !providers::dcr_allowed(&who.target.provider, who.target.mcp_url()) {
-                return Err(AppError::unavailable("tting: client metadata not accepted")
-                    .with_key("server.error.tting_unavailable", Default::default()));
-            } else if let Some(ep) = who.auth.registration_endpoint.clone() {
-                (Method::Dcr, self.dcr_client(env, &who, &ep).await?)
-            } else {
-                return Err(providers::no_browser_login(who.target.mcp_url()));
-            };
+        (who.method, who.client_id) = if let Some(id) = who.target.own_app.clone() {
+            (Method::MyApp, id)
+        } else if who.auth.cimd_supported && cimd_hosted(env.http.as_ref(), &env.cimd_url).await {
+            (Method::Cimd, env.cimd_url.clone())
+        } else if !providers::dcr_allowed(&who.target.provider, who.target.mcp_url()) {
+            return Err(AppError::unavailable("tting: client metadata not accepted")
+                .with_key("server.error.tting_unavailable", Default::default()));
+        } else if let Some(ep) = who.auth.registration_endpoint.clone() {
+            (Method::Dcr, self.dcr_client(env, &who, &ep).await?)
+        } else {
+            return Err(providers::no_browser_login(who.target.mcp_url()));
+        };
         Ok((self.browser(env, who)?, None))
     }
 
@@ -443,9 +480,13 @@ impl Flows {
             ("state", state.clone()),
             ("code_challenge", pkce_challenge(&verifier)),
             ("code_challenge_method", "S256".into()),
-            ("resource", who.auth.resource.clone()),
         ];
-        if !who.scope.is_empty() {
+        if !who.auth.resource.is_empty() {
+            params.push(("resource", who.auth.resource.clone()));
+        }
+        if who.target.own_app.is_some() {
+            params.push(("user_scope", who.scope.replace(' ', ",")));
+        } else if !who.scope.is_empty() {
             params.push(("scope", who.scope.clone()));
         }
         let mut url = url::Url::parse(&who.auth.authorization_endpoint).map_err(|e| {
@@ -553,8 +594,10 @@ impl Flows {
             ("redirect_uri".into(), p.redirect_uri.clone()),
             ("client_id".into(), p.who.client_id.clone()),
             ("code_verifier".into(), p.verifier.clone()),
-            ("resource".into(), p.who.auth.resource.clone()),
         ];
+        if !p.who.auth.resource.is_empty() {
+            form.push(("resource".into(), p.who.auth.resource.clone()));
+        }
         if p.who.target.provider == TTING {
             form.extend(device::fields(&env.paths.home).await);
         }
@@ -606,7 +649,11 @@ fn token_failed(t: &Target, status: u16, v: &Value) -> AppError {
 /// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 연결의 토큰만 바꾼다.
 pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
     let t = &who.target;
-    let identity = identify(env.http.as_ref(), t, &g.access_token).await?;
+    let http = env.http.as_ref();
+    let identity = match t.own_app {
+        Some(_) => slack::identify(http, &g.access_token).await?,
+        None => identify(http, t, &g.access_token).await?,
+    };
     let mut b = TokenBundle {
         token_endpoint: who.auth.token_endpoint.clone(),
         client_id: who.client_id.clone(),
@@ -638,7 +685,7 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
     let (key, renewed) = store::connection_for(
         &env.cfg,
         &t.provider,
-        providers::OAUTH,
+        t.setup,
         custom_url,
         &identity,
         who.connection.as_deref(),
@@ -654,7 +701,7 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
         &key,
         &Save {
             provider: &t.provider,
-            setup: providers::OAUTH,
+            setup: t.setup,
             method,
             username: None,
             identity: &identity,
@@ -825,6 +872,9 @@ pub fn parse_identity(v: &Value) -> Option<Identity> {
 
 /// 인가 서버에 토큰 폐기 요청 (RFC 7009). 실패해도 계정 삭제는 계속한다.
 pub async fn revoke(http: &dyn Http, b: &TokenBundle) -> bool {
+    if b.provider == slack::PROVIDER {
+        return slack::revoke(http, b).await;
+    }
     let Some(ep) = b.revocation_endpoint.as_deref() else {
         return false;
     };

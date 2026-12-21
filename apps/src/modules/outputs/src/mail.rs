@@ -28,7 +28,7 @@ use crate::deliver::{Job, Route, deliver, route};
 use crate::{COLS, NewOutput, OutputRow, enqueue_in, get, get_in, set_state};
 
 pub(crate) const TARGET: &str = "mail";
-const KIND: &str = "mail_send";
+pub(crate) const KIND: &str = "mail_send";
 const PEOPLE_MAX: usize = 50;
 const SUBJECT_MAX: usize = 500;
 const BODY_MAX: usize = 200_000;
@@ -762,7 +762,7 @@ pub async fn boot(ctx: &Ctx) {
             exec(
                 tx,
                 "UPDATE outputs SET state = 'failed', result = json_set(COALESCE(result, '{}'), '$.uncertain', json('true'))
-                  WHERE target IN ('mail', 'kakaotalk') AND state = 'sending'",
+                  WHERE kind IN ('mail_send', 'kakaotalk_send', 'slack_send') AND state = 'sending'",
                 [],
             )
         })

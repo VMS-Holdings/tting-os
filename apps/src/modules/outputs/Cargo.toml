@@ -15,6 +15,7 @@ tting-task-manager-scrub.workspace = true
 tting-task-manager-config.workspace = true
 tting-task-manager-mail.workspace = true
 tting-task-manager-kakaotalk.workspace = true
+tting-task-manager-slack.workspace = true
 tting-task-manager-secrets.workspace = true
 base64 = "0.22"
 serde.workspace = true

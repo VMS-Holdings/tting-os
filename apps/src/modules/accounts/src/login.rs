@@ -69,7 +69,7 @@ fn slot(setup: &Setup) -> Option<(&'static str, Method)> {
     match setup.auth {
         Auth::AppPassword => Some((store::PASSWORD, Method::AppPassword)),
         Auth::SecretUrl => Some((store::URL, Method::SecretUrl)),
-        Auth::Browser(_) | Auth::Gh(_) | Auth::LocalApp => None,
+        Auth::Browser(_) | Auth::Gh(_) | Auth::LocalApp | Auth::OwnApp => None,
     }
 }
 

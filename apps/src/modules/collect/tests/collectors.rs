@@ -190,8 +190,8 @@ async fn all_collectors_against_fixtures() {
     let rep = |a: &str| reps.iter().find(|r| r.account == a).unwrap().clone();
 
     // Slack — DM 두 건은 저장 전에 버림, collect_from 이전 글도 버림
-    // 사람 두 명 검색에 DM 두 건씩 + 🤖 반응 단 DM 한 건
-    assert_eq!(rep("work_slack").counts["dropped_dm"], 5);
+    // 나를 부른 글 · 사람 두 명 검색에 DM 두 건씩 + 🤖 반응 단 DM 한 건
+    assert_eq!(rep("work_slack").counts["dropped_dm"], 7);
     assert_eq!(
         count(
             &store,

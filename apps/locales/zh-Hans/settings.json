@@ -430,6 +430,16 @@
   "connections.open_rooms_hint": "对方会看到消息已读",
   "connections.cap.message_send": "发送消息",
   "connections.message_send_hint": "只发送你在“今天”中确认过的消息",
+  "connections.desc.slack": "读取频道和私信，并以你的名义发送你确认过的消息",
+  "connections.slack_intro": "Slack 只能通过在你自己的工作区中创建的应用连接。所有设置都已填好。如果同一工作区的同事已经创建，请向其索取 Client ID，并从第 3 步开始。",
+  "connections.slack_new_app": "创建 Slack 应用",
+  "connections.step.slack_create": "在打开的页面中选择工作区，然后依次点击“Next”“Create and Install”“Allow”。",
+  "connections.step.slack_copy": "点击“Go to App Settings”，复制“Client ID”。不需要 Client Secret。",
+  "connections.step.slack_paste": "填入复制的 Client ID，然后在浏览器中登录。",
+  "connections.client_id": "Client ID",
+  "connections.client_id_hint": "这不是机密信息，可以分享给同一工作区的同事。",
+  "connections.see_pictures": "查看图示",
+  "connections.hide_pictures": "收起图示",
   "connections.remove_body_local": "将停止读取和发送 KakaoTalk 消息。已收集的内容会保留。",
   "task_mcp.rule_kakaotalk": "一对一消息，以及群聊中提到你名字的消息"
 }

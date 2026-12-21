@@ -16,6 +16,7 @@ use tting_task_manager_accounts::gh;
 use tting_task_manager_accounts::oauth::{TokenBundle, random_token};
 use tting_task_manager_accounts::providers::{self, Method};
 use tting_task_manager_accounts::refresher::{Deps, Refresher};
+use tting_task_manager_accounts::slack;
 use tting_task_manager_accounts::store::{self, Owner};
 use tting_task_manager_base::AppResult;
 use tting_task_manager_config::{Config, Paths};
@@ -899,7 +900,7 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
     assert_eq!(f.refreshes.load(Ordering::SeqCst), 2, "실패 뒤에는 백오프");
 }
 
-/// 시나리오 7: 스스로 등록할 길이 없거나(Slack) 등록을 거절하는(Figma) 서버는 앱 등록을 권하지 않고 안 된다고 말한다.
+/// 시나리오 7: 스스로 등록할 길이 없거나 등록을 거절하는(Figma) 서버는 앱 등록을 권하지 않고 안 된다고 말한다.
 #[tokio::test]
 async fn s7_servers_without_self_registration() {
     let r = rig(CONFIG);
@@ -923,7 +924,7 @@ async fn s7_servers_without_self_registration() {
         json!(url),
         "넣은 주소로 말한다"
     );
-    for id in ["slack", "figma", "microsoft", "google"] {
+    for id in ["figma", "microsoft", "google"] {
         let e = Target::builtin(providers::provider(id).unwrap()).unwrap_err();
         assert_eq!(e.key(), Some(UNSUPPORTED), "{id}");
     }
@@ -1132,7 +1133,7 @@ async fn catalog_offers_only_ways_that_work() {
         let p = items.iter().find(|p| p["id"] == id).unwrap();
         p["setups"].as_array().unwrap().clone()
     };
-    for id in ["slack", "figma", "microsoft"] {
+    for id in ["figma", "microsoft"] {
         assert!(setups(id).is_empty(), "{id}");
     }
     let auth = |id: &str| -> Vec<String> {
@@ -1142,6 +1143,10 @@ async fn catalog_offers_only_ways_that_work() {
             .collect()
     };
     assert_eq!(auth("linear"), ["browser"]);
+    assert_eq!(auth("slack"), ["own_app"]);
+    let slack = &setups("slack")[0];
+    assert_eq!(slack["task_source"], "slack");
+    assert_eq!(slack["new_app_url"], json!(slack::new_app_url()));
     assert_eq!(auth("github"), ["gh"]);
     assert_eq!(auth("google"), ["app_password", "secret_url"]);
     let naver = &setups("naver")[0];
@@ -1166,11 +1171,126 @@ async fn catalog_offers_only_ways_that_work() {
     let e = rpc
         .call(
             "accounts.connect",
-            json!({"provider": "slack", "setup": "oauth"}),
+            json!({"provider": "figma", "setup": "oauth"}),
         )
         .await
         .unwrap_err();
     assert_eq!(e.key(), Some(UNSUPPORTED));
+    let typed = json!({"provider": "slack", "setup": "own_app", "client_id": "A0000000000"});
+    let e = rpc.call("accounts.connect", typed).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.slack_client_id"));
+}
+
+/// Slack 흉내: 토큰 · 사람 확인 · 폐기. 갱신은 `refresh` 로 답한다.
+fn fake_slack(refresh: Value) -> FakeHttp {
+    let token = |t: &str| json!({"access_token": t, "refresh_token": format!("{t}-refresh"), "expires_in": 43_200, "scope": "search:read,chat:write"});
+    FakeHttp::default()
+        .route("POST", "authorization_code", json!({"ok": true, "authed_user": token("user-1")}))
+        .route("POST", "refresh_token", refresh)
+        .route("GET", "auth.test", json!({"ok": true, "user_id": "UME", "user": "ada", "team_id": "TACME", "team": "Acme"}))
+        .route("GET", "users.info?user=UME", json!({"ok": true, "user": {"real_name": "Ada", "profile": {"email": "ada@acme.test"}}}))
+        .route("GET", "auth.revoke", json!({"ok": true, "revoked": true}))
+}
+
+const SLACK_CLIENT: &str = "1234567890123.9876543210987";
+
+async fn connect_slack(r: &Rig) -> (String, Connected) {
+    let t = Target::slack(SLACK_CLIENT.into()).unwrap();
+    let (o, _) = r.flows.begin(&r.env, t, Request::default()).await.unwrap();
+    let url = browser_url(&o);
+    let back = CallbackQuery {
+        state: query(&url, "state"),
+        code: Some("c0de".into()),
+        ..Default::default()
+    };
+    (url, r.flows.finish(&r.env, back).await.unwrap())
+}
+
+/// Slack: 사용자가 만든 앱의 Client ID 와 PKCE 만으로 로그인한다. 권한은 `user_scope` 로 묻고 시크릿은 보내지 않는다.
+#[tokio::test]
+async fn slack_signs_in_through_the_users_own_app() {
+    let http = Arc::new(fake_slack(json!({"ok": false})));
+    let mut r = rig(CONFIG);
+    r.env.http = http.clone();
+    let (url, done) = connect_slack(&r).await;
+    assert!(url.starts_with("https://slack.com/oauth/v2/authorize?"));
+    assert_eq!(query(&url, "client_id").as_deref(), Some(SLACK_CLIENT));
+    assert_eq!(
+        query(&url, "code_challenge_method").as_deref(),
+        Some("S256")
+    );
+    let asked = query(&url, "user_scope").unwrap();
+    assert_eq!(asked, [slack::READ, slack::WRITE].concat().join(","));
+    assert_eq!(
+        (query(&url, "scope"), query(&url, "resource")),
+        (None, None)
+    );
+    let sent = http.calls.lock().unwrap().join("\n");
+    assert!(sent.contains("code_verifier") && !sent.contains("client_secret"));
+
+    assert_eq!(done.identity.label, "Acme · ada@acme.test");
+    let cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
+    let c = &cfg.connections[&done.connection];
+    assert_eq!(
+        (c.provider.as_str(), c.setup.as_deref()),
+        ("slack", Some("own_app"))
+    );
+    let account = &cfg.accounts[&done.accounts[0]];
+    assert_eq!(account.source, "slack");
+    assert!(store::writable(account));
+    let b = store::load_bundle(r.store.as_ref(), &Owner::connection(&done.connection))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (b.access_token.as_str(), b.client_id.as_str()),
+        ("user-1", SLACK_CLIENT)
+    );
+
+    // 같은 사람이면 줄이 늘지 않는다
+    r.env.cfg = cfg;
+    let (_, again) = connect_slack(&r).await;
+    assert_eq!((again.connection, again.renewed), (done.connection, true));
+
+    assert!(tting_task_manager_accounts::flow::revoke(http.as_ref(), &b).await);
+}
+
+/// 12시간마다 갱신한다. 갱신 토큰을 Slack 이 거절하면 다시 로그인하라고 알린다.
+#[tokio::test]
+async fn slack_tokens_are_renewed_until_slack_refuses() {
+    let renewed = json!({"ok": true, "access_token": "user-2", "refresh_token": "next", "expires_in": 43_200, "token_type": "user"});
+    let refused = json!({"ok": false, "error": "invalid_refresh_token"});
+    for (answer, ok) in [(renewed, true), (refused, false)] {
+        let http = fake_slack(answer);
+        let s = MemoryStore::default();
+        let owner = Owner::account("w_slack");
+        let old = TokenBundle {
+            provider: "slack".into(),
+            method: "my_app".into(),
+            client_id: SLACK_CLIENT.into(),
+            ..bundle(
+                "",
+                "https://slack.com/api/oauth.v2.access",
+                "2020-01-01T00:00:00Z",
+            )
+        };
+        store::save_bundle(&s, &owner, &old).await.unwrap();
+        let on = |_: &str| {};
+        let got = Refresher::default()
+            .access_token(&deps(&s, &http, &on), &owner, None)
+            .await;
+        let kept = store::load_bundle(&s, &owner).await.unwrap().unwrap();
+        if ok {
+            assert_eq!(got.unwrap().access_token, "user-2");
+            assert_eq!(kept.refresh_token.as_deref(), Some("next"));
+        } else {
+            assert_eq!(
+                got.err().unwrap().key(),
+                Some("server.error.account_needs_reauth")
+            );
+            assert!(kept.needs_reauth);
+        }
+    }
 }
 
 /// 토큰은 키 저장소 밖 어디에도 없다: 설정 파일 · 데이터 폴더 · 로그 · 이벤트 · RPC 응답 · (있으면) DB.

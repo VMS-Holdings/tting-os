@@ -265,8 +265,15 @@
   "error.kakaotalk_busy": "A KakaoTalk menu is open. Close it and try again.",
   "error.kakaotalk_draft": "That chat already has text you were writing. Send or clear it in KakaoTalk and try again.",
   "error.kakaotalk_write_off": "Sending is off for KakaoTalk. Turn on “Send messages” in Settings → Connections.",
-  "error.kakaotalk_has_secret": "The message contains a password or key, so it was not prepared.",
+  "error.message_has_secret": "The message contains a password or key, so it was not prepared.",
   "notice.kakaotalk_waiting": "AI wrote a KakaoTalk message to {room}. Check it on Today and send it yourself.",
   "notice.kakaotalk_not_sent": "KakaoTalk message not sent to {room}. It is back on Today.",
-  "notice.kakaotalk_uncertain": "Could not tell whether the KakaoTalk message to {room} was sent. Check the chat in KakaoTalk."
+  "notice.kakaotalk_uncertain": "Could not tell whether the KakaoTalk message to {room} was sent. Check the chat in KakaoTalk.",
+  "error.slack_client_id": "That is not a Slack Client ID. Copy the Client ID, made of digits and a dot, from Basic Information in your Slack app.",
+  "error.slack_scope": "The Slack app is missing a permission. Reconnect it in Settings → Connections.",
+  "error.slack_busy": "Slack is limiting requests right now. Try again in {seconds} seconds.",
+  "error.slack_write_off": "Sending on Slack is off. Turn on “Send messages” in Settings → Connections.",
+  "notice.slack_waiting": "AI wrote a Slack message for {room}. Check it on Today and send it yourself.",
+  "notice.slack_not_sent": "The Slack message to {room} was not sent. It is back on Today.",
+  "notice.slack_uncertain": "It is not clear whether the Slack message to {room} was sent. Check in Slack."
 }

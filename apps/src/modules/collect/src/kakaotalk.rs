@@ -5,12 +5,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Local, Utc};
+use chrono::{DateTime, Local, Utc};
 use serde_json::{Value, json};
 use tting_task_manager_accounts::{client, local};
+use tting_task_manager_base::AppResult;
 use tting_task_manager_base::hash::sha256_hex;
 use tting_task_manager_base::text::clip_line;
-use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_base::time::since;
 use tting_task_manager_db::Store;
 use tting_task_manager_kakaotalk::parse::shortened;
 use tting_task_manager_kakaotalk::{KakaoTalk, Message, Reach, Room, RoomKind};
@@ -360,29 +361,6 @@ fn stored_row(i: &Item) -> Value {
     })
 }
 
-/// `2026-12-21` · RFC 3339 · `3h` · `2d`.
-fn since(s: Option<&str>) -> AppResult<Option<DateTime<Utc>>> {
-    let Some(s) = s.map(str::trim).filter(|s| !s.is_empty()) else {
-        return Ok(None);
-    };
-    let bad = || AppError::invalid(format!("since: {s} (use YYYY-MM-DD, RFC 3339, 3h or 2d)"));
-    if let Ok(t) = DateTime::parse_from_rfc3339(s) {
-        return Ok(Some(t.to_utc()));
-    }
-    if let Ok(d) = s.parse::<chrono::NaiveDate>() {
-        let t = d.and_time(chrono::NaiveTime::MIN).and_local_timezone(Local);
-        return t.earliest().map(|t| Some(t.to_utc())).ok_or_else(bad);
-    }
-    let (n, unit) = s.split_at(s.len() - s.chars().next_back().map_or(0, char::len_utf8));
-    let n: i64 = n.parse().map_err(|_| bad())?;
-    let ago = match unit {
-        "h" => Duration::try_hours(n),
-        "d" => Duration::try_days(n),
-        _ => None,
-    };
-    Ok(Some(Utc::now() - ago.filter(|_| n >= 0).ok_or_else(bad)?))
-}
-
 pub async fn list_rooms(
     store: &Store,
     app: &dyn KakaoTalk,
@@ -569,20 +547,6 @@ mod tests {
             (json!({"since": "2026-12-21"}), Ask::Collected),
         ] {
             assert_eq!(ask(&a), want, "{a}");
-        }
-    }
-
-    #[test]
-    fn since_forms() {
-        assert_eq!(since(None).unwrap(), None);
-        let near = |s: &str, h: i64| {
-            let d = Utc::now() - since(Some(s)).unwrap().unwrap();
-            (d.num_minutes() - h * 60).abs() <= 1
-        };
-        assert!(near("3h", 3) && near("2d", 48));
-        assert!(since(Some("2026-12-21")).unwrap().is_some());
-        for bad in ["어제", "3", "-1d", "d"] {
-            assert!(since(Some(bad)).is_err(), "{bad}");
         }
     }
 }

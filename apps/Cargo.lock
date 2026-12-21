@@ -6921,6 +6921,7 @@ dependencies = [
  "tting-task-manager-server-kit",
  "tting-task-manager-settings",
  "tting-task-manager-skillhub",
+ "tting-task-manager-slack",
  "tting-task-manager-store",
  "tting-task-manager-task-mcp",
  "tting-task-manager-testkit",
@@ -7026,6 +7027,7 @@ dependencies = [
  "tting-task-manager-secrets",
  "tting-task-manager-server-kit",
  "tting-task-manager-skills",
+ "tting-task-manager-slack",
  "tting-task-manager-testkit",
  "tting-task-manager-transfer",
  "ulid",
@@ -7083,6 +7085,7 @@ dependencies = [
  "tting-task-manager-scrub",
  "tting-task-manager-secrets",
  "tting-task-manager-server-kit",
+ "tting-task-manager-slack",
  "tting-task-manager-store",
  "tting-task-manager-testkit",
  "url",
@@ -7516,6 +7519,7 @@ dependencies = [
  "tting-task-manager-scrub",
  "tting-task-manager-secrets",
  "tting-task-manager-server-kit",
+ "tting-task-manager-slack",
  "tting-task-manager-testkit",
  "walkdir",
 ]
@@ -7641,6 +7645,7 @@ dependencies = [
  "tting-task-manager-scrub",
  "tting-task-manager-server-kit",
  "tting-task-manager-skills",
+ "tting-task-manager-slack",
  "tting-task-manager-testkit",
  "tting-task-manager-transfer",
 ]
@@ -7789,6 +7794,25 @@ dependencies = [
  "tracing",
  "tting-task-manager-base",
  "walkdir",
+]
+
+[[package]]
+name = "tting-task-manager-slack"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tting-task-manager-accounts",
+ "tting-task-manager-base",
+ "tting-task-manager-config",
+ "tting-task-manager-mcp",
+ "tting-task-manager-runtime",
+ "url",
 ]
 
 [[package]]

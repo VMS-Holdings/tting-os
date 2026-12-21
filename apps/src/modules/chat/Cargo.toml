@@ -16,6 +16,7 @@ tting-task-manager-transfer.workspace = true
 tting-task-manager-skills.workspace = true
 serde_yaml.workspace = true
 tting-task-manager-mcp.workspace = true
+tting-task-manager-slack.workspace = true
 tting-task-manager-server-kit.workspace = true
 tting-task-manager-scrub.workspace = true
 tting-task-manager-secrets.workspace = true

@@ -265,8 +265,15 @@
   "error.kakaotalk_busy": "Há um menu aberto no KakaoTalk. Feche e tente de novo.",
   "error.kakaotalk_draft": "Essa conversa já tem um texto não enviado. Envie ou apague no KakaoTalk e tente de novo.",
   "error.kakaotalk_write_off": "O envio pelo KakaoTalk está desativado. Ative “Enviar mensagens” em Configurações → Conexões.",
-  "error.kakaotalk_has_secret": "A mensagem contém uma senha ou chave; não foi preparada.",
+  "error.message_has_secret": "A mensagem contém uma senha ou chave; não foi preparada.",
   "notice.kakaotalk_waiting": "A IA escreveu uma mensagem de KakaoTalk para {room}. Confira em Hoje e envie você mesmo.",
   "notice.kakaotalk_not_sent": "A mensagem de KakaoTalk para {room} não foi enviada. Ela voltou para Hoje.",
-  "notice.kakaotalk_uncertain": "Não foi possível saber se a mensagem de KakaoTalk para {room} foi enviada. Confira no KakaoTalk."
+  "notice.kakaotalk_uncertain": "Não foi possível saber se a mensagem de KakaoTalk para {room} foi enviada. Confira no KakaoTalk.",
+  "error.slack_client_id": "Isso não é um Client ID do Slack. Copie o Client ID, formado por números e um ponto, em Basic Information do seu app do Slack.",
+  "error.slack_scope": "Falta uma permissão no app do Slack. Conecte de novo em Configurações → Conexões.",
+  "error.slack_busy": "O Slack está limitando as solicitações. Tente de novo em {seconds} segundos.",
+  "error.slack_write_off": "O envio pelo Slack está desativado. Ative “Enviar mensagens” em Configurações → Conexões.",
+  "notice.slack_waiting": "A IA escreveu uma mensagem de Slack para {room}. Confira em Hoje e envie você mesmo.",
+  "notice.slack_not_sent": "A mensagem de Slack para {room} não foi enviada. Ela voltou para Hoje.",
+  "notice.slack_uncertain": "Não foi possível saber se a mensagem de Slack para {room} foi enviada. Confira no Slack."
 }

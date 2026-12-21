@@ -29,7 +29,7 @@ import { CopyButton } from '../../parts/code-line'
 import { loginOf, LoginStarting, LoginWaiting, useStarting, useWaiting } from '../../parts/login-wait'
 import { act, useLatest } from '../../shell/data'
 import { CliMcpSection } from './CliMcp'
-import { ConnectDialog, NameFields, StartCheck, type Way, waysOf, WRITE_CAPS } from './ConnectDialog'
+import { ConnectDialog, inBrowser, NameFields, StartCheck, type Way, waysOf, WRITE_CAPS, writeLabel } from './ConnectDialog'
 import { isLocalApp, KakaoTalkService, LocalFix, localHint, LocalLines } from './KakaoTalk'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { AccountLabel, TaskMcpSection } from './TaskMcp'
@@ -109,8 +109,7 @@ export function ConnectionsPage() {
     if (c.provider === CUSTOM) return url ? async () => handle(await act('accounts.add_custom_mcp', { url, connection: c.key })) : undefined
     const login = ways.find((w) => w.provider === c.provider && w.setup.id === (c.setup === 'api_key' ? 'oauth' : c.setup))
     if (!login) return undefined
-    const browser = login.setup.auth === 'browser' || login.setup.auth === 'gh'
-    if (!browser || login.setup.missing) return () => setTarget({ provider: login.provider, setup: login.setup.id, connection: c })
+    if (!inBrowser(login.setup) || login.setup.missing) return () => setTarget({ provider: login.provider, setup: login.setup.id, connection: c })
     return async () => handle(await act('accounts.connect', { provider: login.provider, setup: login.setup.id, connection: c.key }))
   }
 
@@ -126,7 +125,7 @@ export function ConnectionsPage() {
   const opened = target && (target.kind ? [...rest, ...shown] : ways.filter((w) => w.provider === target.provider && w.setup.id === target.setup))
   const row = (w: Way) => {
     const used = usedBy(w)
-    const waiting = w.setup.auth === 'browser' ? loginOf(logins, { provider: w.provider }) : undefined
+    const waiting = inBrowser(w.setup) ? loginOf(logins, { provider: w.provider }) : undefined
     const can = w.setup.kind === 'mail' ? w.setup.caps.map((c) => tKey(`settings.connections.cap.${c}`)).join(' · ') : tKey(`settings.connections.desc.${w.provider}`)
     return (
       <SettingsRow
@@ -230,9 +229,9 @@ export function ConnectionsPage() {
       {calendars.length > 0 ? <SettingsSection title={t('settings.connections.calendar')}>{calendars.map(row)}</SettingsSection> : null}
       {messengers.length > 0 ? (
         <SettingsSection title={t('settings.connections.messenger')}>
-          {messengers.map((w) => (
-            <KakaoTalkService key={w.provider} way={w} connection={usedBy(w)[0]} onConnected={list.reload} />
-          ))}
+          {messengers.map((w) =>
+            w.setup.auth === 'local_app' ? <KakaoTalkService key={w.provider} way={w} connection={usedBy(w)[0]} onConnected={list.reload} /> : row(w),
+          )}
         </SettingsSection>
       ) : null}
 
@@ -327,9 +326,16 @@ function ConnectionRow({
             local ? (
               <LocalLines key={a.name} connection={c} account={a} onWrite={(on) => onWrite(a, on)} onChanged={onChanged} />
             ) : (
-              <AccountLine key={a.name} account={a} disabled={stale} onWrite={(on) => onWrite(a, on)} />
+              <AccountLine key={a.name} account={a} messenger={c.setup === 'own_app'} disabled={stale} onWrite={(on) => onWrite(a, on)} />
             ),
           )}
+          {c.client_id ? (
+            <p className="flex min-h-6 items-center gap-2 text-meta text-ink2">
+              {t('settings.connections.client_id')}
+              <span className="truncate font-mono">{c.client_id}</span>
+              <CopyButton text={c.client_id} />
+            </p>
+          ) : null}
         </div>
       }
     >
@@ -362,7 +368,7 @@ function ConnectionRow({
 }
 
 /** 이 연결로 할 수 있는 일 한 줄. 쓰기는 계정마다 켠다 */
-function AccountLine({ account: a, disabled, onWrite }: { account: ConnectedAccount; disabled: boolean; onWrite: (on: boolean) => void }) {
+function AccountLine({ account: a, messenger, disabled, onWrite }: { account: ConnectedAccount; messenger: boolean; disabled: boolean; onWrite: (on: boolean) => void }) {
   const write = a.caps.find((c) => WRITE_CAPS.includes(c))
   const reads = a.caps.filter((c) => !WRITE_CAPS.includes(c))
   return (
@@ -373,7 +379,7 @@ function AccountLine({ account: a, disabled, onWrite }: { account: ConnectedAcco
       </span>
       {write ? (
         <label className="flex shrink-0 items-center gap-2" htmlFor={`write-${a.name}`}>
-          {tKey(`settings.connections.cap.${write}`)}
+          {writeLabel(write, messenger)}
           <Switch id={`write-${a.name}`} checked={a.write} disabled={disabled} onCheckedChange={onWrite} />
         </label>
       ) : null}
