@@ -1,5 +1,5 @@
-//! 명령을 돌리거나 셸 · 마이크를 여는 Tauri 명령은 앱 창의 화면만 부를 수 있다. 마이크는 바탕화면의 AI 비서 창도 연다.
-//! Tauri 는 등록한 scheme(`tting-task-manager-plugin:`)의 칸도 앱과 같은 출처로 치므로 부른 곳을 여기서 다시 본다.
+//! Tauri 명령은 앱의 화면만 부를 수 있고, 명령을 돌리거나 셸 · 마이크를 여는 것은 앱 창만 부른다. 마이크는 바탕화면의 AI 비서 창도 연다.
+//! Tauri 는 등록한 scheme(플러그인 · 만든 HTML)의 칸도 앱과 같은 출처로 치고, Windows 는 그 칸에도 열쇠를 넣으므로 부른 곳을 여기서 다시 본다.
 
 use tauri::Runtime;
 use tauri::ipc::{Invoke, InvokeMessage};
@@ -26,15 +26,19 @@ pub(crate) fn main_only<R: Runtime>(
 ) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke| {
         let m = &invoke.message;
-        if MAIN_ONLY.contains(&m.command()) && !from_app_page(m) {
-            tracing::warn!(
-                command = m.command(),
-                window = m.webview_ref().label(),
-                "refused outside the main window"
-            );
-            invoke
-                .resolver
-                .reject(AppError::forbidden("only the main window can run commands"));
+        let command = m.command();
+        let label = m.webview_ref().label();
+        let refused = match (sender(m), MAIN_ONLY.contains(&command)) {
+            (Sender::Frame, _) => Some("only the app's own pages can call the app"),
+            (Sender::Unknown, true) => Some("only the main window can run commands"),
+            (Sender::AppPage, true) if !window_may(label, command) => {
+                Some("only the main window can run commands")
+            }
+            _ => None,
+        };
+        if let Some(why) = refused {
+            tracing::warn!(command, window = label, "refused: {why}");
+            invoke.resolver.reject(AppError::forbidden(why));
             return true;
         }
         next(invoke)
@@ -46,15 +50,23 @@ fn window_may(label: &str, command: &str) -> bool {
     label == MAIN || (label == crate::desk::LABEL && command.starts_with("voice_"))
 }
 
-/// 부를 수 있는 창이고, 요청을 보낸 문서의 출처가 그 창이 띄운 문서와 같다. 출처를 알 수 없으면 받지 않는다.
-fn from_app_page<R: Runtime>(m: &InvokeMessage<R>) -> bool {
-    let webview = m.webview_ref();
-    let sender = m
-        .headers()
-        .get("Origin")
-        .and_then(|v| url::Url::parse(v.to_str().ok()?).ok());
-    let (Some(sender), Ok(page)) = (sender, webview.url()) else {
-        return false;
+enum Sender {
+    /// 그 창이 띄운 문서
+    AppPage,
+    /// 다른 출처: 창 안의 칸(iframe)
+    Frame,
+    /// 요청이 `ipc:` 로 가지 못해 출처 없이 온 것
+    Unknown,
+}
+
+fn sender<R: Runtime>(m: &InvokeMessage<R>) -> Sender {
+    let Some(origin) = m.headers().get("Origin") else {
+        return Sender::Unknown;
+    };
+    // sandbox 한 칸의 출처는 `null` 이라 주소로 읽히지 않는다
+    let from = origin.to_str().ok().and_then(|o| url::Url::parse(o).ok());
+    let (Some(from), Ok(page)) = (from, m.webview_ref().url()) else {
+        return Sender::Frame;
     };
     // `tauri://` 같은 scheme 은 `Url::origin` 이 늘 서로 다르다고 한다.
     let origin = |u: &url::Url| {
@@ -64,7 +76,10 @@ fn from_app_page<R: Runtime>(m: &InvokeMessage<R>) -> bool {
             u.port(),
         )
     };
-    window_may(webview.label(), m.command()) && origin(&sender) == origin(&page)
+    match origin(&from) == origin(&page) {
+        true => Sender::AppPage,
+        false => Sender::Frame,
+    }
 }
 
 #[cfg(test)]
@@ -86,6 +101,7 @@ mod tests {
             .manage(cli::Runs::default())
             .manage(term::Term::default())
             .invoke_handler(main_only(tauri::generate_handler![
+                desk::desk_log,
                 cli::cli_run,
                 cli::cli_cancel,
                 term::term_open,
@@ -126,7 +142,7 @@ mod tests {
             cmd: cmd.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: origin.map_or(page, |o| o.parse().unwrap()),
+            url: origin.and_then(|o| o.parse().ok()).unwrap_or(page),
             body: InvokeBody::Json(body),
             headers,
             invoke_key: key.into(),
@@ -196,7 +212,34 @@ mod tests {
         }
     }
 
-    /// 열쇠는 앱 문서에만 있다.
+    /// 명령을 가리지 않고, 창 안의 칸에서 온 것은 열쇠가 맞아도 받지 않는다.
+    #[test]
+    fn frames_cannot_call_anything_even_with_the_key() {
+        let app = app();
+        let line = || json!({ "line": "x" });
+        for label in [MAIN, quick::LABEL, desk::LABEL] {
+            let w = window(&app, label);
+            for frame in [
+                PLUGIN,
+                "http://tting-task-manager-plugin.localhost",
+                "tting-task-manager-page://file",
+                "http://tting-task-manager-page.localhost",
+                "null",
+            ] {
+                let r = send(&w, Some(frame), INVOKE_KEY, "desk_log", line());
+                let e = r.unwrap().unwrap_err();
+                assert!(
+                    e["code"] == "forbidden" || e.to_string().contains("not allowed"),
+                    "{label} {frame}: {e}"
+                );
+            }
+            for own in [Some(page(&w)), None] {
+                let r = send(&w, own.as_deref(), INVOKE_KEY, "desk_log", line());
+                assert_eq!(r, Some(Ok(())), "{label} {own:?}");
+            }
+        }
+    }
+
     #[test]
     fn a_frame_without_the_invoke_key_gets_no_answer() {
         let app = app();
