@@ -23,7 +23,7 @@ pub use display::prefer_x11_on_wayland;
 pub use focus::hide_window_buttons;
 pub use focus::{FRAME_WITHOUT_BUTTONS, activate_app, front_app};
 pub use keys::{HoldKeys, escape_down, hold_keys};
-pub use machine::{Machine, device_id, machine};
+pub use machine::{Machine, computer_name, device_id, machine};
 #[cfg(feature = "mic")]
 pub use mic::mic_allowed;
 pub use process::{

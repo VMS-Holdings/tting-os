@@ -39,6 +39,7 @@ tting-task-manager-market.workspace = true
 tting-task-manager-skillhub.workspace = true
 tting-task-manager-lab.workspace = true
 tting-task-manager-assistant.workspace = true
+tting-task-manager-remote.workspace = true
 tting-task-manager-store.workspace = true
 tting-task-manager-collect.workspace = true
 tting-task-manager-enrich.workspace = true

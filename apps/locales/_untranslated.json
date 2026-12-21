@@ -84,6 +84,8 @@
     "chat.output_kind_html",
     "chat.output_kind_pdf",
     "server.notice.tting_title",
-    "server.notice.tting_message"
+    "server.notice.tting_message",
+    "settings.menu.remote",
+    "chat.activity_by_remote"
   ]
 }

@@ -18,6 +18,13 @@ pub fn notification_read(id: &str) -> String {
     format!("{NOTIFICATIONS}/{id}/read")
 }
 
+/// 리모트: WebSocket 연결 표 받기와 폰이 보낸 명령의 답 올리기. 로그인의 MCP 토큰(`mcp:write`)을 받는다.
+pub const REMOTE_TICKETS: &str = "/v1/remote/tickets";
+
+pub fn remote_reply(call_id: &str) -> String {
+    format!("/v1/remote/replies/{call_id}")
+}
+
 /// 구매 · 받기는 tting 웹에서 한다.
 pub const WEB_URL: &str = "https://app.tting.ai";
 pub const WEB_NOTIFICATIONS: &str = "https://app.tting.ai/notifications";
@@ -26,7 +33,7 @@ pub fn web_listing(sku_id: &str) -> String {
     format!("{WEB_URL}/market/{sku_id}")
 }
 
-/// 공개 MCP 도구. OAuth 토큰은 MCP 표면과 [`NOTIFICATIONS`] 에만 통한다 (다른 REST 보호 경로는 앱 세션 토큰만 받는다).
+/// 공개 MCP 도구. OAuth 토큰은 MCP 표면과 [`NOTIFICATIONS`] · 리모트 경로에만 통한다 (다른 REST 보호 경로는 앱 세션 토큰만 받는다).
 pub const TOOL_LIST_WORKFLOWS: &str = "list_workflows";
 pub const TOOL_RUN_WORKFLOW: &str = "run_workflow";
 pub const TOOL_GET_WORKFLOW_RUN: &str = "get_workflow_run";
