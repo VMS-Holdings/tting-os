@@ -41,6 +41,17 @@ export function ChatsScreen({ route, active }: ScreenProps) {
   // 대화 화면이 열린 채 다른 화면에 가 있으면 보고 있는 것이 아니다
   const live = React.useMemo(() => (active ? withoutOpen(kinds, shown) : kinds), [kinds, active, shown.join()])
   const reload = () => (rooms.reload(), topics.reload())
+  /** 대화를 지금 보는 묶음(주제 · 주제 없음)으로 옮긴다. 목록을 다시 읽기 전에 먼저 고쳐 둔다: 아직 다른 주제인 대화는 칸에서 빠진다 */
+  const moveTopic = (id: string, to: string | null) => {
+    rooms.set((d) => {
+      if (!d) return d
+      // 맡긴 일은 맡긴 대화를 따라간다
+      const under = (x: string): string[] => [x, ...d.items.filter((r) => r.parent_session_id === x).flatMap((r) => under(r.id))]
+      const moved = new Set(under(id))
+      return { items: d.items.map((r) => (moved.has(r.id) ? { ...r, topic_id: to } : r)) }
+    })
+    void act('chat.set_topic', { session: id, topic: to }).then(reload)
+  }
 
   const newChat = async (topic?: string | null) => {
     const s = await act('chat.create', { model: agents.data?.system_models.conversation, ...(topic ? { topic } : {}) })
@@ -122,6 +133,7 @@ export function ChatsScreen({ route, active }: ScreenProps) {
               models={agents.data}
               onOpen={setOpen}
               onNewChat={newChat}
+              onMove={moveTopic}
               reload={reload}
             />
           ) : (
@@ -140,7 +152,7 @@ export function ChatsScreen({ route, active }: ScreenProps) {
       {folded && peek ? (
         <>
           <button type="button" aria-label={t('common.close')} className="absolute inset-0 z-20 cursor-default" onClick={() => setPeek(false)} />
-          <div className="absolute inset-y-0 left-0 z-30 w-pane-lg border-r border-line shadow-lg" data-testid="list-over">
+          <div className="absolute inset-y-2 left-2 z-30 w-pane-lg overflow-hidden rounded-lg border border-line shadow-pop" data-testid="list-over">
             {list(true)}
           </div>
         </>
@@ -161,6 +173,7 @@ function ChatPanes({
   onSplit,
   onOpen,
   onNewChat,
+  onMove,
   reload,
 }: {
   session: string
@@ -175,8 +188,11 @@ function ChatPanes({
   onSplit: () => void
   onOpen: (o: { topic: string | null; panes: string[] }) => void
   onNewChat: (topic?: string | null) => Promise<string | undefined>
+  /** 끌어 넣은 다른 주제의 대화를 이 주제로 옮긴다 */
+  onMove: (session: string, topic: string | null) => void
   reload: () => void
 }) {
+  const t = useT()
   const desk = useDesk(session, rooms, topics)
   const labels = usePaneLabels()
   const { tree } = desk
@@ -199,14 +215,31 @@ function ChatPanes({
     if (!next) go({ screen: 'chats' })
     else if (open === selected) select(next)
   }
-  const onTree = (next: PaneNode, opened?: string) => {
+  const roomOf = (open: string) => rooms?.find((r) => r.id === sessionOf(open))
+  /** 다른 주제에서 끌어온 대화: 놓으면 이 주제로 옮긴다 (배치가 주제마다 하나다) */
+  const foreign = (open: string) => isChatPane(open) && (roomOf(open)?.topic_id ?? null) !== topic
+  const onTree = (next: PaneNode, opened?: string, detail?: string) => {
+    const chats = paneLeaves(next).filter(isChatPane)
+    // 하나뿐인 대화 칸 가운데에 파일을 놓은 것: 볼 대화가 남지 않는 배치는 받지 않는다
+    if (!chats.length) return
+    if (opened && foreign(opened)) onMove(sessionOf(opened), topic)
+    if (opened && !isChatPane(opened) && detail) setFiles((m) => ({ ...m, [sessionOf(opened)]: detail }))
     desk.setTree(next)
-    if (opened) select(opened)
+    if (!opened) return
+    onSplit()
+    // 파일 칸을 열면 말하던 대화는 그대로 고른 채다. 그 대화의 칸에 놓아 대화가 닫혔으면 남은 대화를 고른다
+    if (isChatPane(opened)) select(opened)
+    else if (!hasPane(next, selected)) select(chats[0]!)
   }
-  // 목록에서 끌어온 대화는 같은 주제의 것만 받는다 (배치가 주제마다 하나다)
-  const accepts = (open: string) => isChatPane(open) && (rooms?.find((r) => r.id === sessionOf(open))?.topic_id ?? null) === topic
+  // 끌어 놓아 여는 것: 대화(맡긴 일은 맡긴 대화의 주제를 따라가므로 같은 주제의 것만)와, 열린 대화가 만든 파일
+  const accepts = (open: string) => {
+    const r = roomOf(open)
+    if (!r) return false
+    return isChatPane(open) ? !foreign(open) || !r.parent_session_id : hasPane(tree, chatPane(r.id))
+  }
+  const note = (open: string) => (foreign(open) ? (desk.topic ? t('chat.pane_drop_to_topic', { name: desk.topic.title }) : t('chat.pane_drop_no_topic')) : null)
   return (
-    <PaneGrid tree={tree} onTree={onTree} selected={selected} onSelect={select} only={solo && !isLeaf(tree) ? selected : null} accepts={accepts} labels={labels}>
+    <PaneGrid tree={tree} onTree={onTree} selected={selected} onSelect={select} only={solo && !isLeaf(tree) ? selected : null} accepts={accepts} note={note} labels={labels}>
       {(open, pane) => {
         const id = sessionOf(open)
         if (!isChatPane(open))

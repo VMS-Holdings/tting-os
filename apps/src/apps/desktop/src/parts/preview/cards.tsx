@@ -1,5 +1,5 @@
 // 대화 기록 안의 결과물 카드 · 보낸 코멘트 묶음, 칸 아래 입력의 코멘트 칩
-import { Button, IconButton } from '@tting-task-manager/ui'
+import { Button, IconButton, type PaneDragProps } from '@tting-task-manager/ui'
 import { MessageSquare, X } from 'lucide-react'
 import * as React from 'react'
 import type { Preview, PreviewComment, SentComment } from '../../api-types'
@@ -9,12 +9,15 @@ import { unsentOf, sizeLabel } from './outputs'
 
 export const kindLabel = (k: Preview['kind']) => `chat.output_kind_${k}` as const
 
-export const OutputCard = ({ preview, ...p }: { preview: Preview; icon: React.ReactNode; onOpen: () => void }) => <MadeCard file={preview} {...p} />
+/** 카드를 끌어 칸에 놓으면 거기에 열린다 */
+type CardDrag = PaneDragProps
 
-export function MadeCard({ file, icon, onOpen }: { file: Pick<Preview, 'name' | 'kind' | 'size'>; icon: React.ReactNode; onOpen: () => void }) {
+export const OutputCard = ({ preview, ...p }: { preview: Preview; icon: React.ReactNode; onOpen: () => void; drag?: CardDrag }) => <MadeCard file={preview} {...p} />
+
+export function MadeCard({ file, icon, onOpen, drag }: { file: Pick<Preview, 'name' | 'kind' | 'size'>; icon: React.ReactNode; onOpen: () => void; drag?: CardDrag }) {
   const t = useT()
   return (
-    <div data-testid="output-card" className="mt-2 flex max-w-md items-center gap-2.5 rounded-lg border border-line bg-panel py-2 pr-2 pl-2.5">
+    <div data-testid="output-card" className="mt-2 flex max-w-md items-center gap-2.5 rounded-lg border border-line bg-panel py-2 pr-2 pl-2.5" {...drag}>
       <span className="inline-grid size-8 shrink-0 place-items-center rounded-md bg-muted text-ink2 [&_svg]:size-4">{icon}</span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sub font-medium text-ink">{file.name}</div>

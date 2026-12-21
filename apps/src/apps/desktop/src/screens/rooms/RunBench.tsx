@@ -4,14 +4,12 @@ import {
   Banner,
   Button,
   Dot,
+  DragTabs,
   KeyValue,
   type PaneControl,
   PaneHead,
   Segmented,
   Status,
-  TabsList,
-  TabsTrigger,
-  Tabs,
   toast,
 } from '@tting-task-manager/ui'
 import { ArrowLeft, Check, FileStack, MessageSquareText, RotateCcw, RotateCw, Square } from 'lucide-react'
@@ -30,6 +28,7 @@ import { lastReport } from './blocks'
 import { ChatPane } from './ChatPane'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
+import type { RunDrag } from './RunList'
 import { hasResult, PastResult, RunResult } from './RunResult'
 import { useSession } from './useSession'
 
@@ -49,6 +48,8 @@ export function RunBench({
   onBack,
   onRun,
   outputsOpen,
+  dragOf,
+  outputDrag,
 }: {
   taskRef: string
   runs: Run[]
@@ -63,6 +64,9 @@ export function RunBench({
   onRun: (id: string) => void
   /** 결과물 칸이 옆에 열려 있다: 이 칸은 기록부터 보인다 */
   outputsOpen?: boolean
+  /** 탭 · 결과물 카드를 끌어 칸에 놓으면 거기에 열린다 */
+  dragOf?: (run: Run, label: string) => RunDrag
+  outputDrag?: (p: Preview) => RunDrag
 }) {
   const t = useT()
   const letters = React.useMemo(() => runLetters(runs), [runs])
@@ -122,7 +126,7 @@ export function RunBench({
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneHead
-        {...pane?.grip}
+        {...pane?.grip({ title: t('chat.run_label', { n: letters.get(run.id) ?? '' }) })}
         leading={
           <>
             {onBack ? (
@@ -132,16 +136,24 @@ export function RunBench({
               </Button>
             ) : null}
             <div className="no-scrollbar min-w-0 overflow-x-auto">
-              <Tabs value={run.id} onValueChange={onRun}>
-                <TabsList variant="segment" aria-label={t('chat.runs')}>
-                  {sorted.map((r) => (
-                    <TabsTrigger key={r.id} value={r.id}>
-                      <Dot tone={waitingKind(r) ? 'accent' : runTone(r.state)} />
-                      {t('chat.run_label', { n: letters.get(r.id) ?? '' })}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
+              <DragTabs
+                aria-label={t('chat.runs')}
+                value={run.id}
+                onChange={onRun}
+                tabs={sorted.map((r) => {
+                  const label = t('chat.run_label', { n: letters.get(r.id) ?? '' })
+                  return {
+                    value: r.id,
+                    label: (
+                      <>
+                        <Dot tone={waitingKind(r) ? 'accent' : runTone(r.state)} />
+                        {label}
+                      </>
+                    ),
+                    drag: dragOf?.(r, label),
+                  }
+                })}
+              />
             </div>
           </>
         }
@@ -216,7 +228,7 @@ export function RunBench({
 
       <div className="min-h-0 flex-1">
         {previewing ? (
-          <OutputView task={taskRef} items={mine} value={file} onChange={setFile} runs={runs} active={active} widens={!!pane} onSent={() => (reload(), view.reload())} />
+          <OutputView task={taskRef} items={mine} value={file} onChange={setFile} runs={runs} active={active} widens={!!pane} onSent={() => (reload(), view.reload())} dragOf={outputDrag} />
         ) : (
           <ChatPane
             session={run.session_id}
@@ -225,7 +237,7 @@ export function RunBench({
             after={hasResult(run) && !past && !view.loading ? <RunResult run={run} report={report} onReplied={() => { reload(); view.reload() }} /> : undefined}
             docked
             outputs={made}
-            renderOutput={(p) => ('past' in p ? <PastResult run={run} report={report} /> : <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => (setFile(p.id), setMode('preview'))} />)}
+            renderOutput={(p) => ('past' in p ? <PastResult run={run} report={report} /> : <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => (setFile(p.id), setMode('preview'))} drag={outputDrag?.(p)} />)}
           />
         )}
       </div>
