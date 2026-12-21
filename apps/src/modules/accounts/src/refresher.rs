@@ -12,6 +12,7 @@ use tting_task_manager_secrets::SecretStore;
 
 use crate::client::{REFRESH_FAILED, needs_reauth, not_connected};
 use crate::device;
+use crate::flow::CIMD_URL;
 use crate::oauth::{Grant, TokenBundle, check_resource};
 use crate::providers::{Method, TTING, dcr_allowed};
 use crate::store::{self, Owner};
@@ -267,18 +268,15 @@ async fn refresh(d: &Deps<'_>, b: &TokenBundle) -> AppResult<Outcome> {
         "token_revoked",
         "invalid_client_id",
     ];
-    if v.get("error")
-        .and_then(Value::as_str)
-        .is_some_and(|e| refused.contains(&e))
-    {
+    let error = v.get("error").and_then(Value::as_str).unwrap_or("?");
+    // 지금 쓰는 앱 등록 문서면 인가 서버가 문서를 잠깐 못 읽은 것일 수 있어 다시 시도한다
+    let app_gone = error == "invalid_client" && b.client_id != CIMD_URL;
+    if app_gone || refused.contains(&error) {
         return Ok(Outcome::Rejected);
     }
     Ok(Outcome::Failed(format!(
         "{}: {}",
         r.status,
-        tting_task_manager_scrub::scrubbed_line(
-            v.get("error").and_then(Value::as_str).unwrap_or("?"),
-            80
-        )
+        tting_task_manager_scrub::scrubbed_line(error, 80)
     )))
 }
