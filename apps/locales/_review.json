@@ -686,7 +686,18 @@
       "settings.remote.state.unavailable",
       "chat.activity_by_remote",
       "work.effort_none",
-      "work.effort_default_of"
+      "work.effort_default_of",
+      "shell.usage_ask_title",
+      "shell.usage_ask_body",
+      "shell.usage_ask_sent",
+      "shell.usage_ask_sent_list",
+      "shell.usage_ask_kept",
+      "shell.usage_ask_kept_list",
+      "shell.usage_ask_change",
+      "shell.usage_ask_share",
+      "shell.usage_ask_private",
+      "settings.general.usage",
+      "settings.general.usage_hint"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1371,7 +1382,18 @@
       "settings.remote.state.online",
       "settings.remote.state.unavailable",
       "work.effort_none",
-      "work.effort_default_of"
+      "work.effort_default_of",
+      "shell.usage_ask_title",
+      "shell.usage_ask_body",
+      "shell.usage_ask_sent",
+      "shell.usage_ask_sent_list",
+      "shell.usage_ask_kept",
+      "shell.usage_ask_kept_list",
+      "shell.usage_ask_change",
+      "shell.usage_ask_share",
+      "shell.usage_ask_private",
+      "settings.general.usage",
+      "settings.general.usage_hint"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2047,7 +2069,18 @@
       "settings.remote.state.online",
       "settings.remote.state.unavailable",
       "work.effort_none",
-      "work.effort_default_of"
+      "work.effort_default_of",
+      "shell.usage_ask_title",
+      "shell.usage_ask_body",
+      "shell.usage_ask_sent",
+      "shell.usage_ask_sent_list",
+      "shell.usage_ask_kept",
+      "shell.usage_ask_kept_list",
+      "shell.usage_ask_change",
+      "shell.usage_ask_share",
+      "shell.usage_ask_private",
+      "settings.general.usage",
+      "settings.general.usage_hint"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2724,7 +2757,18 @@
       "settings.remote.state.online",
       "settings.remote.state.unavailable",
       "work.effort_none",
-      "work.effort_default_of"
+      "work.effort_default_of",
+      "shell.usage_ask_title",
+      "shell.usage_ask_body",
+      "shell.usage_ask_sent",
+      "shell.usage_ask_sent_list",
+      "shell.usage_ask_kept",
+      "shell.usage_ask_kept_list",
+      "shell.usage_ask_change",
+      "shell.usage_ask_share",
+      "shell.usage_ask_private",
+      "settings.general.usage",
+      "settings.general.usage_hint"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -3401,7 +3445,18 @@
       "settings.remote.state.online",
       "settings.remote.state.unavailable",
       "work.effort_none",
-      "work.effort_default_of"
+      "work.effort_default_of",
+      "shell.usage_ask_title",
+      "shell.usage_ask_body",
+      "shell.usage_ask_sent",
+      "shell.usage_ask_sent_list",
+      "shell.usage_ask_kept",
+      "shell.usage_ask_kept_list",
+      "shell.usage_ask_change",
+      "shell.usage_ask_share",
+      "shell.usage_ask_private",
+      "settings.general.usage",
+      "settings.general.usage_hint"
     ]
   }
 }

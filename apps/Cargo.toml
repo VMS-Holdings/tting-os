@@ -62,6 +62,7 @@ tting-task-manager-lab = { path = "src/modules/lab" }
 tting-task-manager-assistant = { path = "src/modules/assistant" }
 tting-task-manager-voice = { path = "src/modules/voice" }
 tting-task-manager-remote = { path = "src/modules/remote" }
+tting-task-manager-usage = { path = "src/modules/usage" }
 
 # 외부
 anyhow = "1"

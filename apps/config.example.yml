@@ -43,7 +43,7 @@ models:
 
 ports: { app: 7990 }
 autostart: true
-telemetry: { crash_reports: false, usage: false }
+telemetry: { crash_reports: false }   # usage: 사용 정보 공개(true) · 비공개(false). 없으면 앱이 켜질 때 묻는다
 
 notifications:                  # 종류마다 앱 알림(종 목록 · 토스트) · OS 알림 · tting 알림함으로 보내기. Settings → 알림
   approval: { app: true, os: true, tting: false }

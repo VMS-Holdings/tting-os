@@ -1,6 +1,7 @@
 // AI 비서의 지금 모습. 셸이 한 번만 그리고(Assistant), 바탕화면 비서 창(DeskPanel)도 같은 것을 쓴다.
 import * as React from 'react'
 import type { AssistantMoodId } from '../api-types'
+import { track } from './usage'
 
 /** idle: 나와 있지 않다 · form: 글로 시킬 말을 받는다 · voice: 말로 시킬 말을 듣는다 */
 export type AssistantMode = 'idle' | 'form' | 'voice'
@@ -41,7 +42,9 @@ export const isCallOn = (): boolean => callOn
 
 /** 부르면 바로 글로 시킨다. 이미 나와 있으면 그대로 둔다 */
 export function summon(): void {
-  if (state.mode === 'idle') set({ mode: 'form', session: null })
+  if (state.mode !== 'idle') return
+  set({ mode: 'form', session: null })
+  track('summon_assistant')
 }
 
 export function dismiss(): void {
@@ -50,6 +53,7 @@ export function dismiss(): void {
 
 export function setMode(mode: 'form' | 'voice'): void {
   set({ mode })
+  if (mode === 'voice') track('start_voice')
 }
 
 export function setMood(mood: AssistantMoodId): void {

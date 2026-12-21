@@ -6926,6 +6926,7 @@ dependencies = [
  "tting-task-manager-task-mcp",
  "tting-task-manager-testkit",
  "tting-task-manager-tting",
+ "tting-task-manager-usage",
  "tting-task-manager-vault",
  "tting-task-manager-watch",
 ]
@@ -7911,6 +7912,26 @@ dependencies = [
  "tting-task-manager-testkit",
  "tting-task-manager-tting",
  "url",
+]
+
+[[package]]
+name = "tting-task-manager-usage"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
+ "tting-task-manager-runtime",
+ "tting-task-manager-server-kit",
+ "tting-task-manager-settings",
+ "tting-task-manager-testkit",
+ "tting-task-manager-usage",
 ]
 
 [[package]]

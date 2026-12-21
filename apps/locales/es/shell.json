@@ -159,5 +159,14 @@
   "sc_folder_rename": "Cambiar el nombre de la carpeta",
   "sc_folder_archive": "Archivar (la tarea se termina)",
   "nav_chats": "Chats generales",
-  "quick_kept": "Los chats que empieces aquí quedan en {screen}."
+  "quick_kept": "Los chats que empieces aquí quedan en {screen}.",
+  "usage_ask_title": "¿Compartir cómo usas la app?",
+  "usage_ask_body": "Nos ayuda a ver qué pantallas y funciones se usan más para mejorar la app. Se envía a Google Analytics y no sirve para rastrearte personalmente.",
+  "usage_ask_sent": "Lo que se envía",
+  "usage_ask_sent_list": "Pantallas que abres, funciones que usas, modelo elegido, versión de la app, sistema operativo, idioma de la app y un número aleatorio de esta instalación",
+  "usage_ask_kept": "Lo que nunca se envía",
+  "usage_ask_kept_list": "El contenido de tus tareas, chats, correos y notas, nombres, direcciones de correo, nombres de archivos ni lo que buscas",
+  "usage_ask_change": "Puedes cambiarlo cuando quieras en Ajustes → General.",
+  "usage_ask_share": "Compartir",
+  "usage_ask_private": "No compartir"
 }

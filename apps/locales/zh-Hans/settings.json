@@ -441,5 +441,7 @@
   "connections.see_pictures": "查看图示",
   "connections.hide_pictures": "收起图示",
   "connections.remove_body_local": "将停止读取和发送 KakaoTalk 消息。已收集的内容会保留。",
-  "task_mcp.rule_kakaotalk": "一对一消息，以及群聊中提到你名字的消息"
+  "task_mcp.rule_kakaotalk": "一对一消息，以及群聊中提到你名字的消息",
+  "general.usage": "分享使用信息",
+  "general.usage_hint": "把使用了哪些界面和功能发送到 Google Analytics。不会发送任务、聊天、邮件的内容和姓名。"
 }

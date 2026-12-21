@@ -159,5 +159,14 @@
   "sc_folder_rename": "폴더 이름 바꾸기",
   "sc_folder_archive": "보관 (할 일은 완료)",
   "nav_chats": "일반 대화",
-  "quick_kept": "여기서 한 대화는 「{screen}」에 남아요."
+  "quick_kept": "여기서 한 대화는 「{screen}」에 남아요.",
+  "usage_ask_title": "사용 정보를 공개할까요?",
+  "usage_ask_body": "어떤 화면과 기능을 많이 쓰는지 보고 앱을 다듬는 데 써요. Google Analytics 로 보내고, 개인정보를 추적하는 데는 쓰지 않아요.",
+  "usage_ask_sent": "보내는 것",
+  "usage_ask_sent_list": "연 화면, 쓴 기능, 고른 모델, 앱 버전, 운영체제, 앱 언어, 이 컴퓨터의 앱에 붙인 무작위 번호",
+  "usage_ask_kept": "보내지 않는 것",
+  "usage_ask_kept_list": "할 일 · 대화 · 메일 · 노트의 내용, 이름, 이메일 주소, 파일 이름, 검색한 말",
+  "usage_ask_change": "설정 → 일반에서 언제든 바꿀 수 있어요.",
+  "usage_ask_share": "공개",
+  "usage_ask_private": "비공개"
 }

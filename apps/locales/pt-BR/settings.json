@@ -441,5 +441,7 @@
   "connections.see_pictures": "Ver imagens",
   "connections.hide_pictures": "Ocultar imagens",
   "connections.remove_body_local": "O app deixa de ler e enviar no KakaoTalk. Os itens coletados permanecem.",
-  "task_mcp.rule_kakaotalk": "Mensagens diretas e mensagens de grupo que citam seu nome"
+  "task_mcp.rule_kakaotalk": "Mensagens diretas e mensagens de grupo que citam seu nome",
+  "general.usage": "Compartilhar dados de uso",
+  "general.usage_hint": "Envia ao Google Analytics quais telas e recursos você usa. O conteúdo das suas tarefas, conversas e e-mails e os nomes nunca são enviados."
 }

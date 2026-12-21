@@ -34,6 +34,8 @@ import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
 import { UpdateBadge } from './UpdateBadge'
+import { useUsageScreen } from './usage'
+import { UsageAsk } from './UsageAsk'
 import { UsageRings } from './UsageRings'
 import { goPlace, PLACES, remember } from './views'
 import { useTheme } from './theme'
@@ -70,7 +72,6 @@ export function App() {
         <Shell />
       </SettingsProvider>
       <PluginAskDialog />
-      <Tutorial />
       <Toaster theme={theme} />
     </TooltipProvider>
   )
@@ -90,6 +91,7 @@ function Shell() {
   const [mergeOpen, setMergeOpen] = React.useState(false)
   const [projectOpen, setProjectOpen] = React.useState(false)
   const [workspaceOpen, setWorkspaceOpen] = React.useState(false)
+  const [askLater, setAskLater] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
   const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
   const failed = useDoctorFailures()
@@ -135,6 +137,9 @@ function Shell() {
 
   // 대화가 `current_screen` 으로 지금 화면을 물을 수 있게 알려 둔다
   React.useEffect(() => void call('assistant.screen', { screen: route }).catch((e: unknown) => console.debug('[assistant.screen]', e)), [route])
+
+  useUsageScreen(route)
+  const askUsage = settings?.telemetry.usage === null && !askLater
 
   const mac = (settings?.platform ?? 'macos').startsWith('macos')
   const callOn = settings?.assistant.call.enabled
@@ -279,6 +284,8 @@ function Shell() {
       <NewProjectDialog open={projectOpen} onOpenChange={setProjectOpen} />
       {route.screen === 'today' && route.key ? <MessageDialog key={route.key} id={route.key} onClose={closeMessage} /> : null}
       <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
+      {askUsage ? <UsageAsk onSkip={() => setAskLater(true)} /> : null}
+      {settings && !askUsage ? <Tutorial /> : null}
     </>
   )
 }

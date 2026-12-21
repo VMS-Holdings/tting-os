@@ -159,5 +159,14 @@
   "sc_folder_rename": "フォルダ名を変更",
   "sc_folder_archive": "アーカイブ（タスクは完了）",
   "nav_chats": "通常の会話",
-  "quick_kept": "ここで始めた会話は「{screen}」に残ります。"
+  "quick_kept": "ここで始めた会話は「{screen}」に残ります。",
+  "usage_ask_title": "利用情報を共有しますか?",
+  "usage_ask_body": "どの画面や機能がよく使われているかを確かめ、アプリの改善に役立てます。Google Analytics に送信し、個人を追跡する目的には使いません。",
+  "usage_ask_sent": "送信するもの",
+  "usage_ask_sent_list": "開いた画面、使った機能、選んだモデル、アプリのバージョン、OS、アプリの言語、インストールごとのランダムな番号",
+  "usage_ask_kept": "送信しないもの",
+  "usage_ask_kept_list": "タスク・チャット・メール・ノートの内容、名前、メールアドレス、ファイル名、検索した言葉",
+  "usage_ask_change": "設定 → 一般 からいつでも変更できます。",
+  "usage_ask_share": "共有する",
+  "usage_ask_private": "共有しない"
 }

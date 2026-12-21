@@ -441,5 +441,7 @@
   "connections.see_pictures": "See pictures",
   "connections.hide_pictures": "Hide pictures",
   "connections.remove_body_local": "The app stops reading and sending in KakaoTalk. Collected items stay.",
-  "task_mcp.rule_kakaotalk": "Direct messages, and group messages that call your name"
+  "task_mcp.rule_kakaotalk": "Direct messages, and group messages that call your name",
+  "general.usage": "Share usage",
+  "general.usage_hint": "Sends which screens and features you use to Google Analytics. The contents of your tasks, chats and mail, and names, are never sent."
 }

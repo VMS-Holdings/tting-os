@@ -159,5 +159,14 @@
   "sc_folder_rename": "Renomear a pasta",
   "sc_folder_archive": "Arquivar (a tarefa é concluída)",
   "nav_chats": "Chats gerais",
-  "quick_kept": "As conversas iniciadas aqui ficam em {screen}."
+  "quick_kept": "As conversas iniciadas aqui ficam em {screen}.",
+  "usage_ask_title": "Compartilhar como você usa o app?",
+  "usage_ask_body": "Isso nos ajuda a ver quais telas e recursos são mais usados para melhorar o app. Os dados vão para o Google Analytics e não servem para rastrear você.",
+  "usage_ask_sent": "O que é enviado",
+  "usage_ask_sent_list": "Telas que você abre, recursos que usa, modelo escolhido, versão do app, sistema operacional, idioma do app e um número aleatório desta instalação",
+  "usage_ask_kept": "O que nunca é enviado",
+  "usage_ask_kept_list": "O conteúdo das suas tarefas, conversas, e-mails e notas, nomes, endereços de e-mail, nomes de arquivos e o que você pesquisa",
+  "usage_ask_change": "Você pode mudar isso quando quiser em Configurações → Geral.",
+  "usage_ask_share": "Compartilhar",
+  "usage_ask_private": "Não compartilhar"
 }

@@ -775,5 +775,6 @@ impl NotificationSettings {
 #[serde(default)]
 pub struct TelemetrySettings {
     pub crash_reports: bool,
-    pub usage: bool,
+    /// 사용 정보를 공개하는지. 아직 고르지 않았으면 없고, 고르기 전에는 보내지 않는다.
+    pub usage: Option<bool>,
 }
