@@ -9,8 +9,6 @@ import { initZoom } from './shell/zoom-app'
 import './styles.css'
 
 initTheme()
-// 저장된 확대 단계를 첫 그림 전에 건다
-initZoom()
 
 type Pane = 'app' | 'quick' | 'desk'
 
@@ -23,6 +21,9 @@ function openHash(): Pane {
 }
 
 const first = openHash()
+
+// 저장된 확대 단계를 첫 그림 전에 건다. 비서 창은 크기가 고정이고 누름을 받을 자리(desk.ts collectHits)를 100% 로 재므로 걸지 않는다
+if (first !== 'desk') initZoom()
 
 function Root() {
   const [win, setWin] = React.useState(first)
