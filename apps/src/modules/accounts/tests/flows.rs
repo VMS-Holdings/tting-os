@@ -1205,6 +1205,22 @@ async fn catalog_offers_only_ways_that_work() {
         (&naver["server"], &naver["send_server"]),
         (&json!("imap.naver.com:993"), &json!("smtp.naver.com:465"))
     );
+    let last = |id: &str, n: usize| {
+        let steps = setups(id)[n]["steps"].as_array().unwrap().clone();
+        steps.last().unwrap()["text_key"].clone()
+    };
+    for n in [0, 1] {
+        assert_eq!(
+            last("naver", n),
+            json!("settings.connections.step.naver_app_password")
+        );
+    }
+    assert_eq!(
+        last("google", 0),
+        json!("settings.connections.step.app_password")
+    );
+    let again = rpc.call("accounts.catalog", json!({})).await.unwrap();
+    assert_eq!(again, list, "목록은 몇 번을 물어도 같다");
     let e = rpc
         .call(
             "accounts.connect",

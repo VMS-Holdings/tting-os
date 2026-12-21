@@ -320,6 +320,7 @@
   "connections.no_browser_login": "尚不支持浏览器登录",
   "connections.step.two_step": "为你的 {service} 账号开启两步验证。",
   "connections.step.app_password": "创建应用专用密码并填在下面。平时的密码无法连接。",
+  "connections.step.naver_app_password": "在 NAVER ID 的“Security”中打开“Manage 2-Step Verification”，在“Application Password”中生成密码并填在下面。平时的密码无法连接。",
   "connections.step.imap_on": "在 {service} 设置中开启 IMAP/SMTP。",
   "connections.step.gh_install": "{service} 通过其官方命令行工具 gh 登录。请安装后重新检查。",
   "connections.step.app_password_if_two_step": "如果你使用两步验证，请创建应用专用密码并填在下面。",

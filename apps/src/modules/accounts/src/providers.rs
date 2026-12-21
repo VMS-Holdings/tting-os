@@ -477,6 +477,12 @@ const fn new_app_password(url: &'static str) -> Step {
     step("settings.connections.step.app_password", Some(url))
 }
 
+/// 메일과 캘린더가 같은 화면에서 같은 비밀번호를 만든다.
+const NAVER_APP_PASSWORD: Step = step(
+    "settings.connections.step.naver_app_password",
+    Some(NAVER_SECURITY),
+);
+
 const fn with_two_step(url: &'static str) -> Step {
     step(
         "settings.connections.step.app_password_if_two_step",
@@ -741,7 +747,7 @@ pub static PROVIDERS: &[Provider] = &[
                 &[
                     imap_on("https://mail.naver.com/"),
                     TWO_STEP,
-                    new_app_password(NAVER_SECURITY),
+                    NAVER_APP_PASSWORD,
                 ],
             )
             .named("server.provider.naver_email")
@@ -751,7 +757,7 @@ pub static PROVIDERS: &[Provider] = &[
                 ..password(
                     Kind::Calendar,
                     &[caldav(Some("https://caldav.calendar.naver.com"))],
-                    &[TWO_STEP, new_app_password(NAVER_SECURITY)],
+                    &[TWO_STEP, NAVER_APP_PASSWORD],
                 )
             }
             .named("server.provider.naver_calendar"),
@@ -1080,6 +1086,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 네이버의 두 길만 네이버 화면을 짚는 문구로 끝나고, 다른 서비스는 공용 문구를 쓴다.
+    #[test]
+    fn only_naver_says_where_its_app_password_is_made() {
+        const NAVER: &str = "settings.connections.step.naver_app_password";
+        const SHARED: &str = "settings.connections.step.app_password";
+        for p in PROVIDERS {
+            for s in p.setups {
+                let keys: Vec<_> = s.steps.iter().map(|s| s.text_key).collect();
+                if p.id == "naver" {
+                    let last = s.steps.last().unwrap();
+                    assert_eq!((last.text_key, last.url), (NAVER, Some(NAVER_SECURITY)));
+                    assert!(!keys.contains(&SHARED), "{}", s.id);
+                    assert!(keys.contains(&TWO_STEP.text_key), "{}", s.id);
+                } else {
+                    assert!(!keys.contains(&NAVER), "{} {}", p.id, s.id);
+                }
+            }
+        }
+        let google = provider("google").unwrap().setup(None).unwrap();
+        assert_eq!(google.steps.last().unwrap().text_key, SHARED);
     }
 
     #[test]

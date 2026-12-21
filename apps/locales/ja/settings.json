@@ -320,6 +320,7 @@
   "connections.no_browser_login": "ブラウザーログインにまだ対応していません",
   "connections.step.two_step": "{service} アカウントの 2 段階認証をオンにしてください。",
   "connections.step.app_password": "アプリパスワードを作り、下に入れてください。普段のパスワードでは接続できません。",
+  "connections.step.naver_app_password": "NAVER ID の「Security」で「Manage 2-Step Verification」を開き、「Application Password」でパスワードを作って下に入れてください。普段のパスワードでは接続できません。",
   "connections.step.imap_on": "{service} の設定で IMAP/SMTP をオンにしてください。",
   "connections.step.gh_install": "{service} は公式のコマンドラインツール gh でログインします。インストールしてから、もう一度確認してください。",
   "connections.step.app_password_if_two_step": "2 段階認証を使っている場合は、アプリパスワードを作って下に入れてください。",
