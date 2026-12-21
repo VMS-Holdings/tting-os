@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use serde_json::{Value, json};
 
 pub(crate) static VERDICTS: LazyLock<Value> = LazyLock::new(|| {
-    let item = json!({
+    items(json!({
         "type": "object",
         "properties": {
             "i": {"type": "integer"},
@@ -16,11 +16,28 @@ pub(crate) static VERDICTS: LazyLock<Value> = LazyLock::new(|| {
         },
         "required": ["i", "verdict", "reason"],
         "additionalProperties": false
-    });
+    }))
+});
+
+/// 앱 언어로 다시 쓴 제목과 이유.
+pub(crate) static REWRITTEN: LazyLock<Value> = LazyLock::new(|| {
+    items(json!({
+        "type": "object",
+        "properties": {
+            "i": {"type": "integer"},
+            "title": {"type": ["string", "null"]},
+            "reason": {"type": "string"},
+        },
+        "required": ["i", "title", "reason"],
+        "additionalProperties": false
+    }))
+});
+
+fn items(item: Value) -> Value {
     json!({
         "type": "object",
         "properties": {"items": {"type": "array", "items": item}},
         "required": ["items"],
         "additionalProperties": false
     })
-});
+}

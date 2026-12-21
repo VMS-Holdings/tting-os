@@ -86,6 +86,8 @@ impl ToolCtx {
 /// 도구를 부를 때마다 불린다.
 pub type CallHook = Arc<dyn Fn(&str, &ToolCtx) + Send + Sync>;
 pub type ToolFuture = Pin<Box<dyn Future<Output = AppResult<ToolOutput>> + Send>>;
+/// 서버를 어떻게 쓰는지 알리는 글. 연결할 때마다 새로 만든다.
+pub type GuideHook = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 pub type ResultHook = Arc<dyn Fn(&mut Value) + Send + Sync>;
 pub type ToolHandler = Arc<dyn Fn(Value, ToolCtx) -> ToolFuture + Send + Sync>;
 
@@ -172,6 +174,7 @@ pub struct ToolRegistry {
     tools: Vec<Tool>,
     finish: Option<ResultHook>,
     called: Option<CallHook>,
+    guide: Option<GuideHook>,
 }
 
 impl ToolRegistry {
@@ -184,6 +187,7 @@ impl ToolRegistry {
             tools: Vec::new(),
             finish: None,
             called: None,
+            guide: None,
         }
     }
 
@@ -202,6 +206,12 @@ impl ToolRegistry {
     /// 클라이언트가 도구를 부를 때마다 할 일.
     pub fn on_call(mut self, f: CallHook) -> Self {
         self.called = Some(f);
+        self
+    }
+
+    /// `initialize` 의 `instructions`.
+    pub fn guide(mut self, f: GuideHook) -> Self {
+        self.guide = Some(f);
         self
     }
 
@@ -374,11 +384,15 @@ impl ToolRegistry {
             .find(|v| **v == asked)
             .copied()
             .unwrap_or(PROTOCOL_VERSIONS[0]);
-        json!({
+        let mut v = json!({
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": false}},
             "serverInfo": {"name": self.server_name, "version": self.server_version},
-        })
+        });
+        if let Some(text) = self.guide.as_ref().and_then(|f| f()) {
+            v["instructions"] = json!(text);
+        }
+        v
     }
 
     fn list(&self) -> Value {

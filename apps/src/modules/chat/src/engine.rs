@@ -130,6 +130,8 @@ pub struct Running {
     /// 이 대화방 영역의 승인 · 막기 도구 (띄울 때의 설정)
     pub ask: Vec<String>,
     pub deny: Vec<String>,
+    /// 띄울 때의 앱 언어. 규칙은 띄울 때 한 번만 준다
+    lang: String,
     pub pid: Option<u32>,
     pub started: Instant,
     cwd: PathBuf,
@@ -147,6 +149,11 @@ impl Running {
     }
     pub fn busy(&self) -> bool {
         self.st.lock().expect("st lock").busy
+    }
+    /// 답하는 중이거나 뒤에서 도는 명령이 있다.
+    fn occupied(&self) -> bool {
+        let st = self.st.lock().expect("st lock");
+        st.busy || st.background > 0
     }
     fn touch(&self) {
         self.st.lock().expect("st lock").last = Some(Instant::now());
@@ -646,7 +653,7 @@ impl ChatEngine {
         let mut out = vec![skills.render(
             "app-sessions/app-mcp-instructions",
             "rules",
-            &tting_task_manager_skills::slots! {"today" => tting_task_manager_base::time::today_kst().to_string(), "me" => me, "language" => cfg.language()},
+            &tting_task_manager_skills::slots! {"today" => tting_task_manager_base::time::today_kst().to_string(), "me" => me, "language" => self.ctx.lang_label()},
         )?];
         if s.parent_session_id.is_some() {
             out.push(skills.render(
@@ -672,15 +679,23 @@ impl ChatEngine {
         }
     }
 
+    /// 말을 보낼 수 있는 프로세스. 쉬는 동안 앱 언어가 바뀌었으면 없는 것으로 친다.
+    fn usable(&self, session_id: &str) -> Option<Arc<Running>> {
+        let lang = self.ctx.lang();
+        self.get(session_id)
+            .filter(|r| r.lang == lang || r.occupied())
+    }
+
     /// 살아 있는 프로세스를 돌려주거나 새로 띄운다.
     async fn ensure(self: &Arc<Self>, session_id: &str) -> AppResult<Arc<Running>> {
-        if let Some(r) = self.get(session_id) {
+        if let Some(r) = self.usable(session_id) {
             return Ok(r);
         }
         let _g = self.spawn_lock.lock().await;
-        if let Some(r) = self.get(session_id) {
+        if let Some(r) = self.usable(session_id) {
             return Ok(r);
         }
+        self.cut_and_wait(session_id).await;
         let pool = self.ctx.app_sqlite()?.clone();
         let s = store::get(&pool, session_id).await?;
         let x = self.extras(&s).await?;
@@ -907,6 +922,7 @@ impl ChatEngine {
             model,
             ask: policy.ask,
             deny: policy.deny,
+            lang: self.ctx.lang(),
             pid: child.id(),
             started: Instant::now(),
             cwd,

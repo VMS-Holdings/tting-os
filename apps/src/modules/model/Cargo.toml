@@ -8,6 +8,7 @@ publish.workspace = true
 tting-task-manager-base.workspace = true
 tting-task-manager-platform.workspace = true
 tting-task-manager-config.workspace = true
+tting-task-manager-i18n.workspace = true
 tting-task-manager-scrub.workspace = true
 serde.workspace = true
 serde_json.workspace = true
