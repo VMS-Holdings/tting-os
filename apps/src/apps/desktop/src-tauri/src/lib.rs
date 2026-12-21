@@ -403,6 +403,7 @@ pub fn run() {
             desk::desk_state,
             desk::desk_out,
             desk::desk_focus,
+            desk::desk_stretch,
             desk::desk_open_app,
             desk::desk_log,
             cli::cli_run,

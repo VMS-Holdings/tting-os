@@ -6,9 +6,9 @@ import { inTauri } from '../api'
 import { useT } from '../i18n'
 import { SettingsProvider, useSetter, useSettings } from '../screens/settings/useSettings'
 import { Assistant, assistantName } from './Assistant'
-import { dismiss, peekMode, summon, useAssistantMode, useAssistantMood } from './assistant-state'
+import { dismiss, peekMode, summon, useAssistantMode, useAssistantMood, useAssistantSession } from './assistant-state'
 import { AssistantLook } from './AssistantLook'
-import { collectHits, deskFocus, deskHits, deskLog, deskOpenApp, deskShown, type HitRect, type HoldOn, onDesk, sameHits } from './desk'
+import { collectHits, deskFocus, deskHits, deskLog, deskOpenApp, deskShown, deskStretch, type HitRect, type HoldOn, onDesk, sameHits } from './desk'
 import { doubleTap } from './hold'
 import { useTheme } from './theme'
 
@@ -80,6 +80,8 @@ function Desk() {
     window.addEventListener('blur', away)
     return () => window.removeEventListener('blur', away)
   }, [menu])
+  const talking = useAssistantSession() !== null
+  React.useEffect(() => deskStretch(talking), [talking])
   const openApp = (route?: unknown) => {
     handover.current = true
     void deskOpenApp(route)

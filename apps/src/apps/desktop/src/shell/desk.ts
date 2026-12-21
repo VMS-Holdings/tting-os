@@ -57,6 +57,11 @@ export function deskFocus(on: boolean, stay = false): void {
   void shell('desk_focus', { on, stay })
 }
 
+/** 대화가 보이는 동안만 창을 위로 키운다 */
+export function deskStretch(on: boolean): void {
+  void shell('desk_stretch', { on })
+}
+
 export function deskLog(line: string): void {
   void shell('desk_log', { line })
 }

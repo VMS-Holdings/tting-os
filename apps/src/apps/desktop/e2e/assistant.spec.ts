@@ -133,6 +133,48 @@ test('the assistant answers under its own name, and other chats keep the app nam
   await expect(chats.getByText('Tting', { exact: true })).toHaveCount(0)
 })
 
+test('reading back a long talk stays where I scrolled, and telling something new shows the end', async ({ page }) => {
+  await open(page, 'today')
+  await expect(float(page)).toBeVisible()
+  await twice(page)
+  const talk = page.getByTestId('assistant-talk')
+  const fromEnd = () => talk.locator('[data-radix-scroll-area-viewport]').evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))
+  const answers = talk.getByText('Tting', { exact: true })
+  let told = 0
+  const say = async (text: string) => {
+    await assistant(page).locator('[data-rich-input]').fill(text)
+    await page.keyboard.press('Enter')
+    await expect(talk.getByText(text)).toBeVisible()
+    await expect(answers).toHaveCount(++told)
+    await expect(assistant(page).getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  }
+  for (const n of ['one', 'two', 'three']) await say(`Question ${n}`)
+  await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+
+  await talk.hover()
+  await page.mouse.wheel(0, -200)
+  await expect.poll(fromEnd).toBeGreaterThan(100)
+  await expect(talk.getByText('Question one')).toBeAttached()
+  await say('Question four')
+  await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+
+  // 답이 오는 동안 조금씩 올려 읽어도 그 자리에 있고, 지난 글은 다시 만들어지지 않는다
+  const viewport = talk.locator('[data-radix-scroll-area-viewport]')
+  await assistant(page).locator('[data-rich-input]').fill('Question five')
+  await page.keyboard.press('Enter')
+  await expect(talk.getByText('Question five')).toBeVisible()
+  await expect.poll(fromEnd).toBeLessThanOrEqual(1)
+  await talk.hover()
+  for (let i = 0; i < 20; i++) (await page.mouse.wheel(0, -10), await page.waitForTimeout(20))
+  await expect.poll(fromEnd).toBeGreaterThan(100)
+  const reading = await viewport.evaluate((el) => el.scrollTop)
+  const kept = await talk.getByText('Question one').elementHandle()
+  await expect(assistant(page).getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(await viewport.evaluate((el) => el.scrollTop)).toBe(reading)
+  expect(await kept!.evaluate((el) => el.isConnected)).toBe(true)
+})
+
 test('the name comes from Settings, and calling by key can be turned off', async ({ page }) => {
   await open(page, 'settings?tab=assistant')
   const settings = page.locator('[data-screen="settings"]')

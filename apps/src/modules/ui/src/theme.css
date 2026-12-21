@@ -119,9 +119,11 @@
   /* 손가락(pointer: coarse)으로 누르는 자리 최소 크기 (tap-target) */
   --spacing-touch: 44px;
 
-  /* AI 비서: 캐릭터 한 변 · 말풍선 폭 */
+  /* AI 비서: 캐릭터 한 변 · 말풍선 폭과 최대 높이(창 안에 드는 만큼) · 말풍선 안 대화의 최대 높이 */
   --spacing-assistant: 104px;
   --spacing-balloon: 392px;
+  --spacing-balloon-tall: calc(100vh - 104px);
+  --spacing-talk: 440px;
 
   /* AI 비서를 부를 때: 비서가 side navigation 쪽에서 커지며 나오고, 말풍선이 뒤따른다 */
   --animate-summon: summon 0.46s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;

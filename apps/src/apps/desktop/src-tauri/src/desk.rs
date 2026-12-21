@@ -21,6 +21,9 @@ const MAIN: &str = "main";
 const EVENT: &str = "tting-task-manager://desk";
 /// 작업 영역 가장자리에서 띄우는 거리. 화면이 창 안쪽에 고리 · 그림자 자리를 두어서 창은 가장자리에 붙인다
 const MARGIN: f64 = 0.0;
+/// 대화가 보이는 동안의 창 높이. 작업 영역 위끝을 넘지 않게 줄이되, 말풍선이 들 만큼은 둔다
+const TALL: f64 = 760.0;
+const TALL_MIN: f64 = 360.0;
 const TICK: Duration = Duration::from_millis(40);
 /// 누르는 중이거나 막 뗀 뒤에는 짧게 두 번 누르는 것을 놓치지 않게 자주 읽는다
 const FAST_TICK: Duration = Duration::from_millis(15);
@@ -221,6 +224,19 @@ fn corner(area: Area, size: (i32, i32), margin: i32) -> Place {
     }
 }
 
+/// 창의 아래에서 작업 영역 위끝까지가 `room` 일 때 대화가 보이는 동안의 높이 (물리 픽셀)
+fn tall(room: i32, k: f64) -> i32 {
+    room.clamp((TALL_MIN * k) as i32, (TALL * k) as i32)
+}
+
+/// 창의 아래(캐릭터가 서는 곳)를 그대로 두고 높이를 `from` 에서 `to` 로 바꾼 자리
+fn keep_bottom(p: Place, from: i32, to: i32) -> Place {
+    Place {
+        y: p.y + from - to,
+        ..p
+    }
+}
+
 /// 기억한 자리에 창의 오른쪽 아래(캐릭터가 서는 곳)가 작업 영역 안에 드는가
 fn fits(area: Area, size: (i32, i32), p: Place) -> bool {
     let (right, bottom) = (p.x + size.0, p.y + size.1);
@@ -273,12 +289,27 @@ fn place_for(app: &AppHandle, w: &WebviewWindow) -> Option<PhysicalPosition<i32>
     Some(PhysicalPosition::new(p.x, p.y))
 }
 
+/// 말풍선이 닫힌 동안의 창 높이 (물리 픽셀)
+fn rest_height(app: &AppHandle, k: f64) -> Option<i32> {
+    let conf = app.config().app.windows.iter().find(|w| w.label == LABEL)?;
+    Some((conf.height * k).round() as i32)
+}
+
 fn save_place(w: &WebviewWindow) {
-    let (Ok(Some(m)), Ok(pos)) = (w.current_monitor(), w.outer_position()) else {
+    let (Ok(Some(m)), Ok(pos), Ok(size), Ok(k)) = (
+        w.current_monitor(),
+        w.outer_position(),
+        w.outer_size(),
+        w.scale_factor(),
+    ) else {
         return;
     };
+    let Some(rest) = rest_height(w.app_handle(), k) else {
+        return;
+    };
+    let p = Place { x: pos.x, y: pos.y };
     let mut all = load_places();
-    all.insert(monitor_key(&m), Place { x: pos.x, y: pos.y });
+    all.insert(monitor_key(&m), keep_bottom(p, size.height as i32, rest));
     let path = places_file();
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -287,6 +318,28 @@ fn save_place(w: &WebviewWindow) {
         && let Err(e) = std::fs::write(&path, b)
     {
         tracing::warn!(error = %e, "desk assistant place not saved");
+    }
+}
+
+fn set_height(w: &WebviewWindow, p: Place, width: u32, height: i32, k: f64) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")] // cfg-allow: ns_window 는 macOS 에만 있다
+    {
+        let _ = (p, width);
+        let of = w.clone();
+        w.run_on_main_thread(move || {
+            if let Ok(ns) = of.ns_window() {
+                // SAFETY: 살아 있는 창의 NSWindow 를 메인 스레드에서 넘긴다.
+                unsafe {
+                    tting_task_manager_platform::set_window_height(ns, f64::from(height) / k);
+                }
+            }
+        })
+    }
+    #[cfg(not(target_os = "macos"))] // cfg-allow: ns_window 는 macOS 에만 있다
+    {
+        let _ = k;
+        w.set_size(tauri::PhysicalSize::new(width, height as u32))?;
+        w.set_position(PhysicalPosition::new(p.x, p.y))
     }
 }
 
@@ -540,6 +593,36 @@ pub(crate) async fn desk_focus(app: AppHandle, on: bool, stay: Option<bool>) -> 
         let _ = app.run_on_main_thread(move || tting_task_manager_platform::activate_app(pid));
     }
     Ok(())
+}
+
+/// 대화가 보이는 동안만 창을 위로 키운다. 늘 크게 두면 macOS 가 창의 위끝을 메뉴 막대 아래에서 멈춰 캐릭터를 화면 위쪽에 둘 수 없다.
+#[tauri::command]
+pub(crate) async fn desk_stretch(app: AppHandle, on: bool) -> Result<(), String> {
+    let Some(w) = app.get_webview_window(LABEL) else {
+        return Ok(());
+    };
+    if !tting_task_manager_platform::FIXED_WINDOW_RESIZES {
+        return Ok(());
+    }
+    stretch(&w, on).map_err(|e| e.to_string())
+}
+
+fn stretch(w: &WebviewWindow, on: bool) -> tauri::Result<()> {
+    let (k, pos, size) = (w.scale_factor()?, w.outer_position()?, w.outer_size()?);
+    let (Some(rest), Some(m)) = (rest_height(w.app_handle(), k), w.current_monitor()?) else {
+        return Ok(());
+    };
+    let now = size.height as i32;
+    let height = match on {
+        true => tall(pos.y + now - area_of(&m).y, k),
+        false => rest,
+    };
+    if height == now {
+        return Ok(());
+    }
+    tracing::info!(on, height, "desk: stretch");
+    let p = keep_bottom(Place { x: pos.x, y: pos.y }, now, height);
+    set_height(w, p, size.width, height, k)
 }
 
 #[tauri::command]
@@ -984,6 +1067,20 @@ mod tests {
             h: 1040,
         };
         assert_eq!(corner(left, (560, 540), 12), Place { x: -572, y: 488 });
+    }
+
+    #[test]
+    fn a_long_talk_grows_the_window_upwards_and_stops_at_the_top_of_the_work_area() {
+        assert_eq!(tall(1000, 1.0), 760);
+        assert_eq!(tall(2000, 2.0), 1520);
+        assert_eq!(tall(700, 1.0), 700);
+        // 화면 맨 위 가까이 두었다: 입력칸은 보일 만큼 둔다
+        assert_eq!(tall(150, 1.0), 360);
+
+        let p = Place { x: 868, y: 280 };
+        let up = keep_bottom(p, 540, 760);
+        assert_eq!(up, Place { x: 868, y: 60 });
+        assert_eq!(keep_bottom(up, 760, 540), p);
     }
 
     #[test]
