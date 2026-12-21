@@ -1,5 +1,5 @@
 // TaskBench 오른쪽: + New run 폼 · 상태별 Run 카드
-import { Badge, Button, EmptyState, Field, MarkdownArea, type PaneControl, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-task-manager/ui'
+import { Badge, Button, EmptyState, Field, MarkdownArea, type PaneControl, type PaneDragProps, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-task-manager/ui'
 import { Bot, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { Preview, Run } from '../../api-types'
@@ -15,6 +15,8 @@ import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, 
 
 const GROUPS: RunGroup[] = ['live', 'check', 'done', 'stopped']
 
+export type RunDrag = PaneDragProps
+
 export function RunList({
   taskRef,
   runs,
@@ -25,6 +27,7 @@ export function RunList({
   outputs,
   pane,
   tools,
+  dragOf,
 }: {
   taskRef: string
   /** 이 할 일의 결과물 (Run 카드에 수) */
@@ -36,6 +39,8 @@ export function RunList({
   active: boolean
   pane?: PaneControl
   tools?: React.ReactNode
+  /** Run 카드를 끌어 칸에 놓으면 거기에 열린다 */
+  dragOf?: (run: Run, label: string) => RunDrag
 }) {
   const t = useT()
   const [adding, setAdding] = React.useState(false)
@@ -43,7 +48,7 @@ export function RunList({
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneHead
-        {...pane?.grip}
+        {...pane?.grip({ title: t('chat.runs') })}
         title={t('chat.runs')}
         count={runs?.length ?? 0}
         actions={
@@ -79,6 +84,7 @@ export function RunList({
                       stateLabel={runStateLabel(r.state)}
                       selected={selected === r.id}
                       onClick={() => go(taskRoute(taskRef, r.id))}
+                      drag={dragOf?.(r, t('chat.run_label', { n: letters.get(r.id) ?? '' }))}
                       badges={
                         <>
                           <LiveBadge kind={waitingKind(r)} n={waitingKind(r) === 'question' ? r.questions.length : 1} />

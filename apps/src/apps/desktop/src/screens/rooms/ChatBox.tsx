@@ -1,5 +1,5 @@
 // 일반 대화 · 터미널 세션 칸 하나. 칸이 하나면 셸의 떠 있는 입력으로 말하고, 나눠 놓았으면 고른 칸 아래에 입력이 붙는다. 맡긴 일은 보기만 한다.
-import { Button, type PaneControl, type PaneSide, PaneHead, Tooltip } from '@tting-task-manager/ui'
+import { Button, type PaneControl, paneDragProps, type PaneSide, PaneHead, Tooltip } from '@tting-task-manager/ui'
 import { Files, MessageSquare, Plus, SquareCheck } from 'lucide-react'
 import * as React from 'react'
 import type { ChatFile, Session, Topic } from '../../api-types'
@@ -17,6 +17,7 @@ import { go, replace, taskRoute } from '../../shell/nav'
 import { forgetChat } from '../../shell/views'
 import { useSettings } from '../settings/useSettings'
 import { ChatPane } from './ChatPane'
+import { chatPane, filesPane } from './desk'
 import { DelegateCard, delegatedBy, useNow } from './DelegateCard'
 import { liveUnder } from './room-list'
 import { RoomComposer } from './RoomComposer'
@@ -121,7 +122,7 @@ export function ChatBox({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PaneHead
-        {...pane.grip}
+        {...pane.grip({ title })}
         title={title}
         actions={
           s ? (
@@ -164,7 +165,7 @@ export function ChatBox({
           highlightSeq={seq}
           docked={pane.many || viewOnly}
           outputs={cards}
-          renderOutput={(f) => <MadeCard file={f} icon={kindIcon(f.kind)} onOpen={() => onFile(f.id, 'right')} />}
+          renderOutput={(f) => <MadeCard file={f} icon={kindIcon(f.kind)} onOpen={() => onFile(f.id, 'right')} drag={tools ? undefined : paneDragProps(filesPane(id), { title: f.name, hint: t('chat.pane_drag_open'), detail: f.id })} />}
           openInApp={(path) => {
             const made = files.data?.items.find((f) => f.path === path && f.exists && f.kind !== 'other')
             if (made) onFile(made.id, 'right')
@@ -172,7 +173,7 @@ export function ChatBox({
           }}
           afterSteps={(steps) => {
             const made = steps.flatMap((m) => handed.get(m.seq) ?? [])
-            return made.length ? <DelegateCard items={made} live={(x) => liveUnder(rooms ?? [], live, x)} now={now} isOpen={isOpen} onOpen={(x) => onOpen(x, side)} /> : null
+            return made.length ? <DelegateCard items={made} live={(x) => liveUnder(rooms ?? [], live, x)} now={now} isOpen={isOpen} onOpen={(x) => onOpen(x, side)} dragOf={tools ? undefined : (x) => paneDragProps(chatPane(x.id), { title: x.title ?? t('chat.untitled'), hint: t('chat.pane_drag_open') })} /> : null
           }}
         />
       </div>

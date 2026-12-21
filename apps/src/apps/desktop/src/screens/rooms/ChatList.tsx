@@ -20,6 +20,7 @@ import {
   Segmented,
   SkeletonList,
   usePaneDragging,
+  usePaneDrop,
 } from '@tting-task-manager/ui'
 import { ChevronDown, ChevronRight, MessageSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, SquareTerminal, X } from 'lucide-react'
 import * as React from 'react'
@@ -210,20 +211,10 @@ export function ChatList({
 const lastIn = (rows: ChatNode[], session: string | undefined) => (rows.some((n) => n.room.id === session || below(n).some((c) => c.id === session)) ? session! : rows[0]!.room.id)
 
 function Drop({ on, onDrop, children }: { on: boolean; onDrop: () => void; children: React.ReactNode }) {
-  const [over, setOver] = React.useState(false)
+  const { ref, zone } = usePaneDrop<HTMLDivElement>(on, onDrop)
   // 끄는 동안에만 감싸면 줄이 새로 그려진다: 요소는 늘 두고 받는 일만 켠다
   return (
-    <div
-      className={cn('rounded-md', on && over && 'bg-accent-soft outline-2 outline-accent')}
-      onDragOver={(e) => on && (e.preventDefault(), setOver(true))}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        if (!on) return
-        e.preventDefault()
-        setOver(false)
-        onDrop()
-      }}
-    >
+    <div ref={ref} data-drop-over={zone ? '' : undefined} className={cn('rounded-md', zone && 'bg-accent-soft outline-2 outline-accent')}>
       {children}
     </div>
   )
@@ -338,7 +329,7 @@ function ChatRow({ room, title, topic, live, ...p }: { room: Room; title: string
         </span>
       }
       meta={child ? undefined : <span className="tabular-nums">{hhmm(room.last_at)}</span>}
-      {...paneDragProps(chatPane(room.id))}
+      {...paneDragProps(chatPane(room.id), { title, hint: t('chat.pane_drag_open') })}
       {...p}
     />
   )

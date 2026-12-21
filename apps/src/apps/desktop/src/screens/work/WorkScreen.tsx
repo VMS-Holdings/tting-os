@@ -227,7 +227,7 @@ function TaskSide({ task, run, active, tools }: { task: string; run: string | nu
   return <TaskChat taskRef={task} detail={detail} outputs={items} active={active} seen={active} compact onOutput={(id) => go(outputRoute(task, id))} tools={tools} />
 }
 
-const FULL = { rect: { x: 0, y: 0, w: 0, h: 0 }, many: true, selected: true, shown: true, grip: {} }
+const FULL = { rect: { x: 0, y: 0, w: 0, h: 0 }, many: true, selected: true, shown: true, grip: () => ({}) }
 
 function ChatSide({ id, active, tools }: { id: string; active: boolean; tools: React.ReactNode }) {
   const rooms = useLatest('chat.rooms', { kind: 'free' }, { active, scopes: ['chat'] })

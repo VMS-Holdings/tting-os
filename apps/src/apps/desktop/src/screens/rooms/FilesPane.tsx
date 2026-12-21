@@ -57,7 +57,7 @@ export function FilesPane({ session, value, onChange, active, pane, onClose }: {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="files-pane">
       <PaneHead
-        {...pane.grip}
+        {...pane.grip({ title: current?.name ?? t('chat.made_files') })}
         leading={
           files.length ? (
             <div className="no-scrollbar min-w-0 overflow-x-auto">
