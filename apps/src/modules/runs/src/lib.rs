@@ -52,8 +52,9 @@ use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use live::{
-    Kind as LiveKind, Live, chatting as live_chats, entries as live_entries, next_scheduled,
-    running_jobs,
+    Detail as LiveDetail, Ended, Kind as LiveKind, Live, chatting as live_chats,
+    details as live_details, ended as live_ended, entries as live_entries,
+    interrupted as live_interrupted, next_scheduled, running_jobs,
 };
 pub use model::{NewRun, Run};
 pub use service::{Driver, TICKET_WAIT, service, service_with};
@@ -201,10 +202,18 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         service(&c).restart_session(&a.run).await
     });
     r.handle(&ctx, "runs.seen", |c, a: RunArgs| async move {
+        let pool = c.app_sqlite()?;
         let seen = json!({"seen_at": chrono::Utc::now().to_rfc3339()});
-        Ok(model::patch(c.app_sqlite()?, &a.run, &seen)
-            .await?
-            .to_json())
+        let before = model::get(pool, &a.run).await?;
+        let run = model::patch(pool, &a.run, &seen).await?;
+        // 끝난 것을 처음 봤을 때만 작업 현황을 다시 읽게 한다
+        if before
+            .finished_at
+            .is_some_and(|f| before.seen_at.is_none_or(|s| s < f))
+        {
+            c.events.changed("runs");
+        }
+        Ok(run.to_json())
     });
     r.handle(&ctx, "preview.list", |c, a: TaskArgs| async move {
         preview::list(&c, &a.task).await
@@ -272,6 +281,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "jobs.run_now", |c, a: IdArgs| async move {
         Ok(json!(jobs::run_now(&c, &a.id).await?))
+    });
+    r.handle(&ctx, "jobs.seen", |c, a: IdArgs| async move {
+        jobs::mark_seen(&c, &a.id).await?;
+        Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "jobs.history", |c, a: jobs::HistoryArgs| async move {
         Ok(json!({"items": jobs::history(&c, &a.id, a.limit).await?}))

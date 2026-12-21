@@ -192,12 +192,13 @@ fn retarget(
         exec(tx, &sql, params![from_p, to_p])?;
     }
     // 자유 대화: 값이 비어 있으면 기본 workspace 의 것이라, 기본 이름이 바뀔 때는 그대로 둬도 따라간다
-    exec(
-        tx,
-        "UPDATE chat_sessions SET workspace = ?2 WHERE workspace = ?1",
-        params![from, to],
-    )?;
-    for table in ["window_folders", "window_folder_kinds", "window_icon_cells"] {
+    for table in [
+        "chat_sessions",
+        "chat_topics",
+        "window_folders",
+        "window_folder_kinds",
+        "window_icon_cells",
+    ] {
         exec(
             tx,
             &format!("UPDATE {table} SET workspace = ?2 WHERE workspace = ?1"),

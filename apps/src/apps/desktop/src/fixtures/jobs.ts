@@ -30,7 +30,9 @@ const BRIEF = `## Look at these first today
 
 > 4 tasks finished yesterday · 2 open Runs · 3 new knowledge candidates`
 
-const HISTORY: BatchJobRun[] = [
+export const SEEN_JOBS = new Set<string>()
+
+export const HISTORY: BatchJobRun[] = [
   { id: 'JR701', job_id: 'J701', state: 'done', origin: 'schedule', output: BRIEF, error: null, cost_usd: 0.042, started_at: iso(60 * 7), finished_at: iso(60 * 7 - 1) },
   { id: 'JR702', job_id: 'J701', state: 'skipped', origin: 'schedule', output: null, error: 'The Mac was asleep, so it didn\'t run on time', cost_usd: null, started_at: iso(60 * 31), finished_at: iso(60 * 31) },
   { id: 'JR703', job_id: 'J702', state: 'failed', origin: 'schedule', output: null, error: 'claude CLI didn\'t finish within 15 minutes (timeout)', cost_usd: 0.31, started_at: iso(60 * 50), finished_at: iso(60 * 50 - 15) },
@@ -43,7 +45,7 @@ const job = (j: Omit<BatchJob, 'next_at' | 'last' | 'created_at'>): BatchJob => 
   created_at: iso(60 * 24 * 9),
 })
 
-const JOBS: BatchJob[] = [
+export const JOBS: BatchJob[] = [
   job({
     id: 'J701',
     title: 'Morning briefing',
@@ -137,6 +139,11 @@ export default {
       if (j.notify) emitLocal({ kind: 'notice', data: { key: 'server.notice.job_done', vars: { title: j.title }, level: 'ok' } })
     }, 1800)
     return run
+  },
+  'jobs.seen': ({ id }) => {
+    SEEN_JOBS.add(id)
+    changed('jobs')
+    return { ok: true }
   },
   'jobs.history': ({ id, limit = 20 }) => ({ items: HISTORY.filter((r) => r.job_id === id).slice(0, limit) }),
   'runs.start_many': ({ status = 'open', topic, q, refs, note, limit = 20 }) => {

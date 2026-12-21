@@ -1,137 +1,122 @@
-// 할 일 작업대: 왼쪽 머리 · 할 일 대화(칸 아래 입력), 오른쪽 Run 목록. Run 을 고르면 오른쪽이 Run 작업대로, 결과물을 열면 결과물 보기로 펼쳐진다
-import { Button, PaneHead, ResizeHandle, Split, SplitPanel } from '@tting-task-manager/ui'
-import { ArrowLeft } from 'lucide-react'
+// 할 일 작업대: 왼쪽 할 일 대화, 오른쪽 패인. 처음에는 Run 목록이고, Run · 결과물을 열어 넷까지 나란히 본다
+import { Button, closePane, hasPane, isLeaf, type PaneControl, PaneGrid, PaneHead, paneLeaf, paneLeaves, type PaneNode, type PaneSide, replacePane, ResizeHandle, Split, SplitPanel } from '@tting-task-manager/ui'
+import { ArrowLeft, FileStack, List, Play } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind } from '../../api-types'
 import { useT } from '../../i18n'
-import { changesLive } from '../../parts/live'
-import { OutputCard } from '../../parts/preview/cards'
-import { kindIcon, OutputView } from '../../parts/preview/OutputView'
-import { useWide } from '../../parts/preview/wide'
-import { act, useLatest, useServerEvent } from '../../shell/data'
-import { go, outputRoute, taskRoute } from '../../shell/nav'
-import { ChatPane } from './ChatPane'
+import { OutputView } from '../../parts/preview/OutputView'
+import { setWide, useWide } from '../../parts/preview/wide'
+import { go, outputRoute, replace, taskRoute } from '../../shell/nav'
+import { usePaneLabels } from './pane-labels'
 import { RunBench } from './RunBench'
 import { RunList } from './RunList'
-import { RoomComposer } from './RoomComposer'
-import { RoomHeadActions } from './RoomHead'
-import { TaskHead } from './TaskHead'
-import { useSeen } from './seen'
-import { useSession } from './useSession'
+import { runLetters } from './runs'
+import { ClosePane, type SplitChoice, SplitMenu } from './SplitMenu'
+import { arrange, idOf, isOutPane, isRunPane, LIST, openBeside, outPane, runPane, useTaskPanes } from './task-panes'
+import { NO_OUTPUTS, NO_RUNS, TaskChat, useTaskRoom } from './TaskChat'
 
-const HEAD_HEIGHT = 184
-const HEAD_MIN = 112
-
-export function TaskBench({ taskRef, live, runId, out, seq, active }: { taskRef: string; live?: LiveKind; runId?: string; out?: string; seq?: number; active: boolean }) {
+export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: { taskRef: string; live?: LiveKind; runId?: string; out?: string; seq?: number; active: boolean; onPanes?: (open: boolean) => void }) {
   const t = useT()
-  const detail = useLatest('app.item', { ref: taskRef }, { active, scopes: ['tasks'] })
-  const runs = useLatest('runs.list', { task: taskRef }, { active, scopes: ['runs'] })
-  const rooms = useLatest('chat.rooms', { task: taskRef }, { active, scopes: ['chat'] })
-  const outputs = useLatest('preview.list', { task: taskRef }, { active, scopes: ['previews'] })
-  const items = outputs.data?.items ?? []
+  const { detail, runs, outputs } = useTaskRoom(taskRef, active)
+  const labels = usePaneLabels()
   const wide = useWide()
-  const room = rooms.data?.items.find((s) => s.kind === 'app') ?? null
-  const view = useSession(room?.id, active)
-  /** 대화가 아직 없을 때 첫 메시지를 받을 모델 */
+  const items = outputs.data?.items ?? NO_OUTPUTS
+  const list = runs.data?.items ?? NO_RUNS
+  const [saved, setTree] = useTaskPanes(taskRef)
   const [picked, setPicked] = React.useState<string | null>(null)
 
-  useServerEvent((e) => {
-    // Run 의 도구 승인은 대화 이벤트로 온다
-    if (e.kind === 'chat' && changesLive(e) && runs.data?.items.some((r) => r.session_id === e.data.sessionId)) runs.reload()
-    if (e.kind !== 'run' || e.data.task !== taskRef) return
-    runs.reload()
-    detail.reload()
-    outputs.reload()
-  })
+  const want = runId ? runPane(runId) : out ? outPane(out) : null
+  const exists = (o: string) => (isRunPane(o) ? !runs.data || list.some((r) => r.id === idOf(o)) : !outputs.data || items.some((p) => p.id === idOf(o)))
+  const tree = arrange(saved, want && exists(want) ? want : null, picked, exists)
+  const all = paneLeaves(tree)
+  const selected = want && hasPane(tree, want) ? want : picked && hasPane(tree, picked) ? picked : all[0]!
+  const expanded = !isLeaf(tree) || tree.open !== LIST
+  const same = JSON.stringify(tree) === JSON.stringify(saved)
+  React.useEffect(() => {
+    if (!same) setTree(tree)
+  }, [same])
+  // 주소가 Run 을 떠났고 칸이 그것 하나뿐이었으면 Run 목록으로 돌아간다 (뒤로 가기 · 방을 다시 누르기)
+  const before = React.useRef(want)
+  React.useEffect(() => {
+    const was = before.current
+    before.current = want
+    if (was && !want && isLeaf(tree) && tree.open === was) setTree(paneLeaf(LIST))
+  }, [want])
+  React.useEffect(() => () => setWide(false), [])
+  // Run 목록만 남으면 「하나만 보기」도 끝난다: 끄는 단추가 함께 사라진다
+  React.useEffect(() => {
+    if (!expanded) setWide(false)
+  }, [expanded])
+  React.useEffect(() => onPanes?.(expanded), [expanded])
+  React.useEffect(() => () => onPanes?.(false), [])
 
-  const send = async (text: string, files: string[]) => {
-    // 방 목록이 오기 전에 보내면 먼저 물어본다: 같은 할 일에 대화가 둘 생기지 않는다
-    const known = rooms.data ?? (await act('chat.rooms', { task: taskRef }))
-    if (!known) return undefined
-    let id = known.items.find((s) => s.kind === 'app')?.id
-    if (!id) {
-      const s = await act('chat.create', { task: taskRef, model: picked ?? undefined })
-      if (!s) return undefined
-      id = s.id
-      rooms.reload()
-    }
-    return act('chat.send', { session: id, text, ...(files.length ? { files } : {}) })
+  const seen = React.useRef<string[]>([])
+  React.useEffect(() => {
+    seen.current = [selected, ...seen.current.filter((o) => o !== selected)]
+  }, [selected])
+
+  const routeOf = (o: string) => (isRunPane(o) ? taskRoute(taskRef, idOf(o)) : isOutPane(o) ? outputRoute(taskRef, idOf(o)) : taskRoute(taskRef))
+  const select = (o: string) => {
+    setPicked(o)
+    if (o !== selected) replace(routeOf(o))
+  }
+  /** 이 칸에서 다른 것을 연다. 이미 열려 있으면 그 칸을 고른다 */
+  const openIn = (from: string, o: string) => {
+    if (!hasPane(tree, o)) setTree(replacePane(tree, from, o))
+    setPicked(o)
+    go(routeOf(o))
+  }
+  const beside = (from: string, o: string, side: PaneSide) => {
+    setTree(openBeside(tree, from, o, side, seen.current))
+    setWide(false)
+    setPicked(o)
+    go(routeOf(o))
+  }
+  const back = (from: string) => {
+    if (hasPane(tree, LIST)) return close(from)
+    openIn(from, LIST)
+  }
+  const close = (o: string) => {
+    const next = closePane(tree, o) ?? paneLeaf(LIST)
+    setTree(next)
+    if (o !== selected) return
+    const to = seen.current.find((x) => x !== o && hasPane(next, x)) ?? paneLeaves(next)[0]!
+    setPicked(to)
+    replace(routeOf(to))
+  }
+  /** 왼쪽 대화의 결과물 카드: 열린 결과물 칸에서, 없으면 고른 칸에서 */
+  const openOutput = (id: string) => openIn(all.find(isOutPane) ?? selected, outPane(id))
+
+  const letters = React.useMemo(() => runLetters(list), [list])
+  const choicesFor = (from: string): SplitChoice[] => {
+    const closed = [...list].sort((a, b) => a.started_at.localeCompare(b.started_at)).filter((r) => !hasPane(tree, runPane(r.id)))
+    const result = items.find((p) => !hasPane(tree, outPane(p.id)))
+    return [
+      ...closed.map((r) => ({ key: r.id, label: t('chat.run_label', { n: letters.get(r.id) ?? '' }), icon: <Play />, onSelect: (side: PaneSide) => beside(from, runPane(r.id), side) })),
+      ...(result ? [{ key: 'out', label: t('chat.outputs_n', { n: items.length }), icon: <FileStack />, onSelect: (side: PaneSide) => beside(from, outPane(result.id), side) }] : []),
+      ...(hasPane(tree, LIST) ? [] : [{ key: LIST, label: t('chat.runs'), icon: <List />, onSelect: (side: PaneSide) => beside(from, LIST, side) }]),
+    ]
+  }
+  const tools = (o: string, pane: PaneControl) => {
+    const choices = choicesFor(o)
+    return (
+      <>
+        {choices.length ? <SplitMenu side={pane.rect.w >= 641 || pane.rect.h < 401 ? 'right' : 'bottom'} choices={choices} /> : null}
+        {pane.many ? <ClosePane onClose={() => close(o)} /> : null}
+      </>
+    )
+  }
+  const onTree = (next: PaneNode, opened?: string) => {
+    setTree(next)
+    if (opened) select(opened)
   }
 
-
-  const run = runId ? runs.data?.items.find((r) => r.id === runId) : undefined
-  const opened = !!out && !run
-  const expanded = !!run || opened
-  // 크게 보는 동안에는 왼쪽 칸(할 일 대화)이 가려진다
-  useSeen(room?.id, active && !(wide && expanded))
-  const openOutput = (id: string) => go(outputRoute(taskRef, id))
-
-  const left = (
-    <Split orientation="vertical" className="h-full" storageKey="taskbench-left">
-      <SplitPanel id="head" defaultSize={HEAD_HEIGHT} minSize={HEAD_MIN} groupResizeBehavior="preserve-pixel-size">
-        <TaskHead detail={detail.data} live={live} error={detail.error} reload={detail.reload} compact={expanded} outputs={items.length ? { n: items.length, open: () => openOutput(items[0]!.id) } : undefined} />
-      </SplitPanel>
-      <ResizeHandle label={t('chat.resize')} />
-      <SplitPanel id="chat" minSize={200}>
-        <div className="flex h-full min-h-0 flex-col">
-          <PaneHead title={t('chat.task_chat')} actions={room ? <RoomHeadActions session={room} /> : undefined} />
-          <div className="min-h-0 flex-1">
-            <ChatPane
-              session={room?.id ?? null}
-              view={view}
-              emptyTitle={t('chat.task_chat_empty')}
-              highlightSeq={seq}
-              docked
-              outputs={room ? items.filter((p) => p.session_id === room.id) : []}
-              renderOutput={(p) => <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => openOutput(p.id)} />}
-            />
-          </div>
-          <RoomComposer
-            data-testid="task-composer"
-            draft={`task:${taskRef}`}
-            view={view}
-            active={active}
-            placeholder={t('chat.task_chat_placeholder')}
-            send={send}
-            comments={{ task: taskRef, to: 'chat' }}
-            stop={room ? () => void act('chat.stop', { session: room.id }) : undefined}
-            model={
-              room
-                ? { value: room.model, area: 'task_chat', turns: room.turns, onChange: (m) => void act('chat.set_model', { session: room.id, model: m }).then((r) => r && rooms.reload()) }
-                : { value: picked, area: 'task_chat', onChange: setPicked }
-            }
-          />
-        </div>
-      </SplitPanel>
-    </Split>
-  )
-
-  const right = run ? (
-    <RunBench key={run.id} taskRef={taskRef} runs={runs.data?.items ?? []} run={run} outputs={items} active={active} reload={runs.reload} />
-  ) : opened ? (
-    <div className="flex h-full min-h-0 flex-col bg-bg" data-testid="outputs-pane">
-      <PaneHead
-        leading={
-          <Button size="sm" variant="ghost" className="-ml-2" onClick={() => go(taskRoute(taskRef))} data-testid="back-outputs">
-            <ArrowLeft />
-            {t('chat.runs')}
-          </Button>
-        }
-        title={t('chat.outputs')}
-        count={items.length}
-      />
-      <div className="min-h-0 flex-1">
-        <OutputView task={taskRef} items={items} value={out ?? null} onChange={openOutput} runs={runs.data?.items ?? []} active={active} showMaker />
-      </div>
-    </div>
-  ) : (
-    <RunList taskRef={taskRef} runs={runs.data?.items} loading={runs.loading} selected={runId} active={active} onStarted={runs.reload} outputs={items} />
-  )
   const folded = wide && expanded
   return (
     <Split key={expanded ? 'run' : 'list'} orientation="horizontal" className="h-full" storageKey={expanded ? 'taskbench-run' : 'taskbench'}>
       <SplitPanel id="left" hidden={folded} minSize={expanded ? 280 : 360} maxSize={expanded ? 900 : undefined} defaultSize={expanded ? 380 : undefined} groupResizeBehavior={expanded ? 'preserve-pixel-size' : undefined}>
-        {left}
+        {/* 크게 보는 동안에는 할 일 대화가 가려진다 */}
+        <TaskChat taskRef={taskRef} detail={detail} outputs={items} live={live} seq={seq} active={active} seen={active && !folded} compact={expanded} onOutput={openOutput} />
       </SplitPanel>
       <ResizeHandle label={t('chat.resize')} hidden={folded} />
       <SplitPanel
@@ -141,7 +126,42 @@ export function TaskBench({ taskRef, live, runId, out, seq, active }: { taskRef:
         defaultSize={expanded ? undefined : 340}
         groupResizeBehavior={expanded ? undefined : 'preserve-pixel-size'}
       >
-        {right}
+        {expanded ? (
+          <PaneGrid tree={tree} onTree={onTree} selected={selected} onSelect={select} only={wide ? selected : null} labels={labels}>
+            {(o, pane) => {
+              const run = isRunPane(o) ? list.find((r) => r.id === idOf(o)) : undefined
+              const on = active && pane.shown
+              if (run)
+                return (
+                  <RunBench key={run.id} taskRef={taskRef} runs={list} run={run} outputs={items} active={on} reload={runs.reload} pane={pane} tools={tools(o, pane)} outputsOpen={all.some(isOutPane)} onBack={() => back(o)} onRun={(id) => (hasPane(tree, runPane(id)) ? select(runPane(id)) : openIn(o, runPane(id)))} />
+                )
+              if (isOutPane(o))
+                return (
+                  <div className="flex h-full min-h-0 flex-col bg-bg" data-testid="outputs-pane">
+                    <PaneHead
+                      {...pane.grip}
+                      leading={
+                        <Button size="sm" variant="ghost" className="-ml-2" onClick={() => back(o)} data-testid="back-outputs">
+                          <ArrowLeft />
+                          {t('chat.runs')}
+                        </Button>
+                      }
+                      title={t('chat.outputs')}
+                      count={items.length}
+                      actions={tools(o, pane)}
+                    />
+                    <div className="min-h-0 flex-1">
+                      <OutputView task={taskRef} items={items} value={idOf(o)} onChange={(id) => (hasPane(tree, outPane(id)) ? select(outPane(id)) : openIn(o, outPane(id)))} runs={list} active={on} showMaker />
+                    </div>
+                  </div>
+                )
+              if (o !== LIST) return null
+              return <RunList taskRef={taskRef} runs={runs.data?.items} loading={runs.loading} selected={runId} active={on} onStarted={runs.reload} outputs={items} pane={pane} tools={tools(o, pane)} />
+            }}
+          </PaneGrid>
+        ) : (
+          <RunList taskRef={taskRef} runs={runs.data?.items} loading={runs.loading} selected={runId} active={active} onStarted={runs.reload} outputs={items} />
+        )}
       </SplitPanel>
     </Split>
   )

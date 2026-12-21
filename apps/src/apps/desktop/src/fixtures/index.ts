@@ -24,11 +24,12 @@ import runs from './runs'
 import previews from './previews'
 import skillhub from './skillhub'
 import system from './system'
+import topics from './topics'
 import trigger from './trigger'
 import work from './work'
 import { FixtureError, type Handlers } from './types'
 
-const handlers = { ...app, ...assistant, ...files, ...find, ...folders, ...projects, ...chat, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...kakaotalk, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo } satisfies Required<Handlers>
+const handlers = { ...app, ...assistant, ...files, ...find, ...folders, ...projects, ...chat, ...topics, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...kakaotalk, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo } satisfies Required<Handlers>
 const table = handlers as Record<string, ((a: unknown) => unknown) | undefined>
 
 async function one(method: string, args: unknown): Promise<Envelope> {

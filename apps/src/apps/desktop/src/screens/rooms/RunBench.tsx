@@ -7,6 +7,7 @@ import {
   Input,
   KeyValue,
   Markdown,
+  type PaneControl,
   PaneHead,
   QuestionCard,
   Segmented,
@@ -29,11 +30,14 @@ import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { useDraft } from '../../parts/draft'
 import { act } from '../../shell/data'
-import { go, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
 import { useSession } from './useSession'
+
+/** 이보다 좁은 칸은 머리 줄을, 낮은 칸은 Run 의 정보를 줄인다 (px) */
+const NARROW = 560
+const SHORT = 560
 
 export function RunBench({
   taskRef,
@@ -42,6 +46,11 @@ export function RunBench({
   outputs,
   active,
   reload,
+  pane,
+  tools,
+  onBack,
+  onRun,
+  outputsOpen,
 }: {
   taskRef: string
   runs: Run[]
@@ -49,6 +58,13 @@ export function RunBench({
   outputs: Preview[]
   active: boolean
   reload: () => void
+  pane?: PaneControl
+  tools?: React.ReactNode
+  /** Run 목록으로. 없으면 돌아갈 목록이 없는 자리다 (작업 현황) */
+  onBack?: () => void
+  onRun: (id: string) => void
+  /** 결과물 칸이 옆에 열려 있다: 이 칸은 기록부터 보인다 */
+  outputsOpen?: boolean
 }) {
   const t = useT()
   const letters = React.useMemo(() => runLetters(runs), [runs])
@@ -56,13 +72,14 @@ export function RunBench({
   const roles = useRoles(active && !!run.role)
   const mine = React.useMemo(() => outputs.filter((p) => p.run_id === run.id), [outputs, run.id])
   const [picked, setMode] = React.useState<'chat' | 'preview' | null>(null)
-  const mode = picked ?? (mine.length && run.waiting_for ? 'preview' : 'chat')
+  const mode = picked ?? (mine.length && run.waiting_for && !outputsOpen ? 'preview' : 'chat')
   const [file, setFile] = React.useState<string | null>(null)
   const [discard, setDiscard] = React.useState(false)
-  const unseen = !run.seen_at
+  // 연 뒤에 끝난 것도 보고 있으면 본 것이다
+  const unseen = !run.seen_at || (!!run.finished_at && run.seen_at < run.finished_at)
   React.useEffect(() => {
-    if (unseen) void act('runs.seen', { run: run.id })
-  }, [run.id, unseen])
+    if (unseen && active) void act('runs.seen', { run: run.id })
+  }, [run.id, unseen, active])
 
   const doAct = async (m: 'runs.restart' | 'runs.restart_session' | 'runs.accept' | 'runs.stop' | 'runs.discard', done: string) => {
     if ((await act(m, { run: run.id })) !== undefined) {
@@ -85,41 +102,53 @@ export function RunBench({
       reload()
     }
   }
+  /** 기록과 결과물을 바꾸는 단추. 칸이 좁으면 머리 줄에서 아래 줄로 내린다 */
+  const narrow = !!pane && pane.rect.w < NARROW
+  const short = !!pane?.many && pane.rect.h < SHORT
+  const switcher = mine.length ? (
+    <Segmented
+      aria-label={t('chat.outputs')}
+      value={mode}
+      onChange={setMode}
+      options={[
+        { value: 'chat', label: t('chat.transcript'), icon: <MessageSquareText /> },
+        { value: 'preview', label: t('chat.outputs_n', { n: mine.length }), icon: <FileStack /> },
+      ]}
+    />
+  ) : null
   const sorted = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at))
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneHead
+        {...pane?.grip}
         leading={
           <>
-            <Button size="sm" variant="ghost" className="-ml-2" onClick={() => go(taskRoute(taskRef))} data-testid="back-runs">
-              <ArrowLeft />
-              {t('chat.runs')}
-            </Button>
-            <Tabs value={run.id} onValueChange={(id) => go(taskRoute(taskRef, id))}>
-              <TabsList variant="segment" aria-label={t('chat.runs')}>
-                {sorted.map((r) => (
-                  <TabsTrigger key={r.id} value={r.id}>
-                    <Dot tone={waitingKind(r) ? 'accent' : runTone(r.state)} />
-                    {t('chat.run_label', { n: letters.get(r.id) ?? '' })}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            {onBack ? (
+              <Button size="sm" variant="ghost" className="-ml-2" onClick={onBack} data-testid="back-runs">
+                <ArrowLeft />
+                {t('chat.runs')}
+              </Button>
+            ) : null}
+            <div className="no-scrollbar min-w-0 overflow-x-auto">
+              <Tabs value={run.id} onValueChange={onRun}>
+                <TabsList variant="segment" aria-label={t('chat.runs')}>
+                  {sorted.map((r) => (
+                    <TabsTrigger key={r.id} value={r.id}>
+                      <Dot tone={waitingKind(r) ? 'accent' : runTone(r.state)} />
+                      {t('chat.run_label', { n: letters.get(r.id) ?? '' })}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
           </>
         }
         actions={
-          mine.length ? (
-            <Segmented
-              aria-label={t('chat.outputs')}
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: 'chat', label: t('chat.transcript'), icon: <MessageSquareText /> },
-                { value: 'preview', label: t('chat.outputs_n', { n: mine.length }), icon: <FileStack /> },
-              ]}
-            />
-          ) : undefined
+          <>
+            {narrow ? null : switcher}
+            {tools}
+          </>
         }
       />
 
@@ -127,7 +156,7 @@ export function RunBench({
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="text-sub font-semibold text-ink">{t('chat.run_label', { n: letters.get(run.id) ?? '' })}</span>
+              <span className="shrink-0 text-sub font-semibold text-ink">{t('chat.run_label', { n: letters.get(run.id) ?? '' })}</span>
               {state ? <Status tone={runTone(run.state)} pulse={runLive(run.state)} label={state} /> : null}
               <LiveBadge kind={view.approvals.length ? 'approval' : waitingKind(run)} />
             </div>
@@ -165,8 +194,9 @@ export function RunBench({
             ) : null}
           </div>
         </div>
-        {/* 결과물을 볼 때는 자리를 결과물에 준다 */}
-        {previewing ? null : (
+        {narrow && switcher ? <div className="self-start">{switcher}</div> : null}
+        {/* 결과물을 볼 때와 낮은 칸에서는 자리를 아래에 준다 */}
+        {previewing || short ? null : (
           <KeyValue
             className="text-meta"
             rows={[
@@ -185,7 +215,7 @@ export function RunBench({
 
       <div className="min-h-0 flex-1">
         {previewing ? (
-          <OutputView task={taskRef} items={mine} value={file} onChange={setFile} runs={runs} active={active} onSent={() => (reload(), view.reload())} />
+          <OutputView task={taskRef} items={mine} value={file} onChange={setFile} runs={runs} active={active} widens={!!pane} onSent={() => (reload(), view.reload())} />
         ) : (
           <ChatPane
             session={run.session_id}

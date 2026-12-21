@@ -154,26 +154,6 @@ pub fn normalize_note(s: &str) -> String {
         .to_lowercase()
 }
 
-/// 미리보기 HTML 에서 스크립트를 뺀다 (`<script>` · `on*=` 속성 · `javascript:` URL · `<iframe>`/`<object>`/`<embed>`).
-pub fn strip_scripts(html: &str) -> String {
-    static SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?is)<script\b.*?</script\s*>|<script\b[^>]*/?>").expect("re")
-    });
-    static EMBED: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?is)<iframe\b.*?</iframe\s*>|<object\b.*?</object\s*>|<embed\b.*?</embed\s*>|</?(iframe|object|embed)\b[^>]*>").expect("re")
-    });
-    static ON_ATTR: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?i)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)"#).expect("re")
-    });
-    static JS_URL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?i)(href|src|action)\s*=\s*(["']?)\s*javascript:[^"'\s>]*"#).expect("re")
-    });
-    let s = SCRIPT.replace_all(html, "");
-    let s = EMBED.replace_all(&s, "");
-    let s = ON_ATTR.replace_all(&s, "");
-    JS_URL.replace_all(&s, "$1=$2#").into_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,16 +211,5 @@ mod tests {
         assert!(!needs_ticket(Some(90), true, "app"));
         assert!(!needs_ticket(Some(90), false, "schedule"));
         assert!(!needs_ticket(Some(60), false, "app"));
-    }
-
-    #[test]
-    fn strips_scripts() {
-        let h = r#"<div data-anchor="a" onclick="x()">hi<script>alert(1)</script><a href="javascript:evil()">l</a><iframe src="x"></iframe></div>"#;
-        let s = strip_scripts(h);
-        assert!(!s.contains("script"));
-        assert!(!s.contains("onclick"));
-        assert!(!s.contains("javascript:"));
-        assert!(!s.contains("iframe"));
-        assert!(s.contains(r#"data-anchor="a""#));
     }
 }

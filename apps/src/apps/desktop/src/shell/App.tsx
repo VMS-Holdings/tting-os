@@ -28,6 +28,8 @@ import { MergeDialog } from './MergeDialog'
 import { back, forward, fromTarget, go, peekRoute, replace, type Route, useRoute } from './nav'
 import { NewProjectDialog } from './NewProjectDialog'
 import { Notices } from './Notices'
+import { QuitDialog } from './QuitDialog'
+import { useRail } from './rail'
 import { canOpen, type NoticeTarget, openNotice } from './open-notice'
 import { handleZoomKey } from './zoom-app'
 import { isTyping } from './shortcuts'
@@ -207,6 +209,7 @@ function Shell() {
   const menu = isMenu(route.tab) ? route.tab : 'appearance'
   const leaveSettings = () => go(lastScreen)
   const windowButtons = mac
+  const rail = useRail()
 
   return (
     <>
@@ -214,7 +217,7 @@ function Shell() {
         <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={windowButtons} hidden={inSettings} />
         {inSettings ? <SettingsNav menu={menu} onBack={leaveSettings} windowButtons={windowButtons} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <Heading route={route}>
+          <Heading route={route} clear={rail && windowButtons && !inSettings}>
             <LiveWork />
             <UsageRings />
             <Notices />
@@ -286,6 +289,7 @@ function Shell() {
       <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
       {askUsage ? <UsageAsk onSkip={() => setAskLater(true)} /> : null}
       {settings && !askUsage ? <Tutorial /> : null}
+      <QuitDialog />
     </>
   )
 }

@@ -5,9 +5,11 @@ mod desk;
 mod events;
 mod guard;
 mod legacy;
+mod page_scheme;
 mod plugin_drop;
 mod plugin_scheme;
 mod quick;
+mod quit;
 mod rpc;
 mod term;
 mod tutorial;
@@ -112,38 +114,35 @@ async fn reveal_path(path: String) -> Result<(), String> {
     tting_task_manager_platform::reveal_in_file_manager(&p).map_err(|e| e.to_string())
 }
 
-/// 할 일 · 대화에 붙인 파일의 사본을 OS 의 기본 앱으로 연다. 화면은 id 만 주고 경로는 서버가 정한다.
+/// 할 일 · 대화에 붙인 파일의 사본을 OS 의 기본 앱으로 연다.
 #[tauri::command]
 async fn open_file(app: AppHandle, api: State<'_, Api>, id: String) -> Result<Value, ()> {
-    let env = api
-        .call("files.path", serde_json::json!({ "id": id }))
-        .await;
-    let Some(path) = env["value"]["path"].as_str() else {
-        return Ok(env);
-    };
-    Ok(match app.opener().open_path(path, None::<&str>) {
-        Ok(()) => serde_json::json!({ "ok": true, "value": null }),
-        Err(e) => {
-            serde_json::json!({ "ok": false, "error": { "code": "internal", "message": e.to_string() } })
-        }
-    })
+    Ok(open_by_id(&app, &api, "files.path", &id).await)
 }
 
 /// 결과물 파일을 OS 의 기본 앱으로 연다.
 #[tauri::command]
 async fn open_preview(app: AppHandle, api: State<'_, Api>, id: String) -> Result<Value, ()> {
-    let env = api
-        .call("preview.path", serde_json::json!({ "id": id }))
-        .await;
+    Ok(open_by_id(&app, &api, "preview.path", &id).await)
+}
+
+#[tauri::command]
+async fn open_chat_file(app: AppHandle, api: State<'_, Api>, id: String) -> Result<Value, ()> {
+    Ok(open_by_id(&app, &api, "chat.file_path", &id).await)
+}
+
+/// 화면은 id 만 주고 경로는 서버(`method`)가 정한다.
+async fn open_by_id(app: &AppHandle, api: &Api, method: &str, id: &str) -> Value {
+    let env = api.call(method, serde_json::json!({ "id": id })).await;
     let Some(path) = env["value"]["path"].as_str() else {
-        return Ok(env);
+        return env;
     };
-    Ok(match app.opener().open_path(path, None::<&str>) {
+    match app.opener().open_path(path, None::<&str>) {
         Ok(()) => serde_json::json!({ "ok": true, "value": null }),
         Err(e) => {
             serde_json::json!({ "ok": false, "error": { "code": "internal", "message": e.to_string() } })
         }
-    })
+    }
 }
 
 /// 가져올 폴더를 OS 창으로 고른다 (새 프로젝트). 닫으면 `None`.
@@ -213,6 +212,17 @@ fn apply_language(app: &AppHandle, lang: &str) {
     refresh_tray(app);
 }
 
+fn sync_quit_menu(app: &AppHandle, lang: &str) {
+    let none = tting_task_manager_i18n::Vars::new();
+    let label = app
+        .state::<Shell>()
+        .catalog
+        .t(lang, "shell.tray.quit", &none);
+    if let Err(e) = quit::sync_menu(app, &label) {
+        tracing::warn!(error = %e, "app menu not changed");
+    }
+}
+
 fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let shell = app.state::<Shell>();
     let none = tting_task_manager_i18n::Vars::new();
@@ -220,7 +230,7 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", t("shell.tray.open"), true, None::<&str>)?;
     let quick = MenuItem::with_id(app, "quick", t("shell.quick_title"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", t("shell.tray.quit"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, quit::MENU_ID, t("shell.tray.quit"), true, None::<&str>)?;
     let status = app.state::<updater::Updates>().status();
     let (id, key, enabled) = status.menu_item();
     let mut vars = tting_task_manager_i18n::Vars::new();
@@ -235,6 +245,7 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
 
 pub(crate) fn refresh_tray(app: &AppHandle) {
     let lang = app.state::<Api>().lang();
+    sync_quit_menu(app, &lang);
     if let Some(tray) = app.tray_by_id(TRAY_ID)
         && let Ok(menu) = tray_menu(app, &lang)
     {
@@ -258,7 +269,7 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
         .on_menu_event(|app, ev| match ev.id.as_ref() {
             "open" => show_main(app),
             "quick" => quick::open(app),
-            "quit" => app.exit(0),
+            quit::MENU_ID => quit::ask(app),
             updater::MENU_CHECK => updater::check_now(app),
             updater::MENU_RESTART => {
                 updater::restart(app);
@@ -318,6 +329,7 @@ pub fn run() {
         .manage(term::Term::default())
         .manage(voice::engine())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
+        .register_asynchronous_uri_scheme_protocol(page_scheme::SCHEME, page_scheme::handle)
         .on_window_event(|w, ev| {
             desk::on_window_event(w, ev);
             // 창을 닫아도 트레이에 남아 서버가 돈다.
@@ -345,6 +357,8 @@ pub fn run() {
             reveal_path,
             open_file,
             open_preview,
+            open_chat_file,
+            quit::quit_answer,
             pick_folder,
             set_theme,
             autostart_set,
@@ -391,6 +405,7 @@ pub fn run() {
             events::spawn(handle.clone());
             updater::spawn(handle.clone());
             exit_on_signal(handle.clone());
+            sync_quit_menu(&handle, &lang);
             if let Err(e) = build_tray(&handle, &lang) {
                 tracing::warn!(error = %e, "tray failed");
             }

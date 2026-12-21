@@ -77,7 +77,8 @@ async fn main() -> anyhow::Result<()> {
     tting_task_manager_store::memory_tools(ctx.clone(), &mut memory_tools)?;
     let connect_tools = build_connect_tools(&ctx, &rpc)?;
     let slack_tools = build_slack_tools(&ctx)?;
-    spawn_loops(&ctx, &rpc);
+    let cut_off = tting_task_manager_chat::boot(&ctx).await;
+    spawn_loops(&ctx, &rpc, cut_off);
 
     let guarded = Router::new()
         .nest("/mcp/work", mcp_router(Arc::new(work_tools)))
@@ -217,14 +218,14 @@ fn build_connect_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<ToolReg
     Ok(reg)
 }
 
-fn spawn_loops(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) {
+fn spawn_loops(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>, cut_off: Vec<String>) {
     tting_task_manager_runtime::spawn_store_loops(ctx);
     tting_task_manager_accounts::spawn_loops(ctx.clone());
     tting_task_manager_tting::spawn_loops(ctx.clone());
     tting_task_manager_remote::spawn_loops(ctx.clone(), rpc.clone());
     tting_task_manager_usage::spawn_loops(ctx.clone());
     tting_task_manager_market::spawn_loops(ctx.clone());
-    tting_task_manager_chat::spawn_loops(ctx.clone());
+    tting_task_manager_chat::spawn_loops(ctx.clone(), cut_off);
     tting_task_manager_runs::spawn_loops(ctx.clone());
     tting_task_manager_knowledge::spawn_loops(ctx.clone());
     tting_task_manager_index::spawn_loops(

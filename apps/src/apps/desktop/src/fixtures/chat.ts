@@ -116,7 +116,7 @@ export default {
     return { items: items.map((s) => ({ ...s, ...taskOf(s.task_id) })).sort((a, b) => b.last_at.localeCompare(a.last_at)) }
   },
   'chat.room': ({ session: id }) => ({ ...session(id), ...taskOf(session(id).task_id), approvals: APPROVALS.get(id) ?? [] }),
-  'chat.create': ({ task, model, title }) => {
+  'chat.create': ({ task, model, title, topic }) => {
     const id = newId('S')
     const tid = task ? task.replace(/^#/, '') : null
     const s: Session = {
@@ -134,6 +134,7 @@ export default {
       turns: 0,
       cost_usd: 0,
       done_at: null,
+      topic_id: topic ?? null,
     }
     SESSIONS.unshift(s)
     MESSAGES[id] = []

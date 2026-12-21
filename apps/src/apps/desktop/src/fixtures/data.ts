@@ -10,6 +10,8 @@ export const PLUGIN_VIEWS = SEED === 'views'
 export const ALL_AGENTS = SEED === 'agents'
 export const KAKAOTALK = SEED === 'kakaotalk'
 export const SLACK = SEED === 'slack'
+/** `?seed=topics`: 주제로 묶은 일반 대화 · 맡긴 일 · 끊긴 답 · 대화가 만든 파일이 있는 상태 (topics.ts) */
+export const TOPICS_SEED = SEED === 'topics'
 /** `?seed=linked`: 일반 대화에서 할 일이 생겨 그 할 일에 붙은 대화가 있는 상태 */
 export const LINKED = SEED === 'linked'
 
@@ -156,7 +158,7 @@ export const workspaceOf = (taskId: string | null | undefined): string => (taskI
 
 // 대화 · Run 씨앗 (chat · runs 묶음이 쓴다)
 
-const session = (id: string, kind: string, task_id: string | null, title: string, model: string, turns: number, minAgo: number): Session => ({
+export const session = (id: string, kind: string, task_id: string | null, title: string, model: string, turns: number, minAgo: number): Session => ({
   id,
   kind,
   task_id,

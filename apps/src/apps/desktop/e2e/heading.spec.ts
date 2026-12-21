@@ -2,17 +2,17 @@ import { expect, test } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 
-test('work in progress lists the latest five, expands, and opens the room of a row', async ({ page }) => {
+test('the heading counts my turn and work, lists the five most urgent, and opens the room of a row', async ({ page }) => {
   await page.goto(`${APP}/#/note`)
   const button = page.getByTestId('live-work')
-  await expect(button).toHaveText('Work 6')
-  await expect(button.getByRole('status')).toBeVisible()
+  await expect(button).toHaveText('My turn 3Work 3')
   await button.click()
   const list = page.getByTestId('live-work-list')
   await expect(list.locator('[data-live]')).toHaveCount(5)
   await expect(list.getByText(/^Next · /)).toContainText('Weekly billing summary')
-  await page.getByTestId('live-work-more').click()
-  await expect(list.locator('[data-live]')).toHaveCount(6)
+  // 내 차례가 먼저, 도는 일이 뒤
+  await expect(list.locator('[data-live]').first()).toHaveAttribute('data-live', 'approval')
+  await expect(list.locator('[data-live]').last()).toHaveAttribute('data-live', 'working')
   await expect(list.getByRole('button').filter({ has: page.locator('[data-live="working"]') }).first()).toContainText(/Scheduled job|Collection|Run/)
   await list.locator('[data-live="approval"]').click()
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1001/)

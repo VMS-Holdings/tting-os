@@ -50,6 +50,7 @@ async fn env() -> Env {
     std::fs::create_dir_all(&main).unwrap();
     git(&main, &["init", "-q", "-b", "main"]);
     std::fs::write(main.join("README.md"), "x").unwrap();
+    std::fs::write(main.join("app.ts"), "").unwrap();
     git(&main, &["add", "."]);
     git(&main, &["commit", "-q", "-m", "init"]);
     let ctx = t.ctx.clone();
@@ -136,7 +137,7 @@ async fn wrote(e: &Env, session: &str, tool: &str, path: &Path, small: bool) -> 
         session,
         "tool",
         Some(&format!("{tool}: {p}")),
-        json!({"tool": {"id": format!("t-{p}"), "name": tool, "input": input}}),
+        json!({"tool": {"id": format!("t-{p}"), "name": tool, "input": input, "done": true}}),
     )
     .await
     .unwrap()
@@ -208,7 +209,7 @@ async fn outputs_are_found_handed_and_shown() {
     let none = e
         .tool(
             "preview_add",
-            json!({"path": code.to_string_lossy()}),
+            json!({"path": e.file("data.bin", b"\0").to_string_lossy()}),
             &chat,
         )
         .await;
@@ -590,6 +591,8 @@ async fn files_a_run_changed_in_its_worktree_are_outputs() {
     git(&wt, &["commit", "-q", "-m", "spec"]);
     std::fs::write(wt.join("plan.md"), "# plan").unwrap();
     std::fs::write(wt.join("tool.py"), "print(1)").unwrap();
+    // 있던 코드를 고친 것은 결과물이 아니다
+    std::fs::write(wt.join("app.ts"), "export {}").unwrap();
     std::fs::create_dir_all(wt.join("node_modules/x")).unwrap();
     std::fs::write(wt.join("node_modules/x/readme.md"), "no").unwrap();
     let list = e
@@ -603,7 +606,8 @@ async fn files_a_run_changed_in_its_worktree_are_outputs() {
         .map(|p| p["name"].as_str().unwrap())
         .collect();
     names.sort();
-    assert_eq!(names, ["plan.md", "spec.html"], "{list}");
+    assert_eq!(names, ["plan.md", "spec.html", "tool.py"], "{list}");
+    assert_eq!(by_name(&list, "tool.py")["kind"], "code");
     assert!(
         list["items"]
             .as_array()

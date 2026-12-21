@@ -22,7 +22,7 @@ import {
 import { MoreHorizontal } from 'lucide-react'
 import * as React from 'react'
 import { type Item, type LiveKind, type Priority, TASK_STATUSES, type TaskStatus } from '../api-types'
-import { t } from '../i18n'
+import { type MsgKey, t } from '../i18n'
 import { act } from '../shell/data'
 import type { MergeCard } from './merge'
 import { go, taskRoute } from '../shell/nav'
@@ -155,10 +155,10 @@ export function TaskMeta({ item }: { item: Item }) {
   )
 }
 
-const LIVE_LABEL = { approval: 'tasks.live_approval', question: 'tasks.live_question', result: 'tasks.live_result', answered: 'tasks.live_answered', working: 'tasks.live_working' } as const
+const LIVE_LABEL: Record<LiveKind, MsgKey> = { approval: 'tasks.live_approval', question: 'tasks.live_question', result: 'tasks.live_result', answered: 'tasks.live_answered', interrupted: 'tasks.live_interrupted', working: 'tasks.live_working' }
 export const liveLabel = (kind: LiveKind) => t(LIVE_LABEL[kind])
 
-/** 할 일 · 대화 · Run 에 지금 붙는 표시. 내 답을 기다리거나 안 읽은 답이 와 있으면 강조, 도는 중이면 옅게. `n` 은 둘 이상일 때만 적는다 */
+/** 할 일 · 대화 · Run 에 지금 붙는 표시. 내 답을 기다리거나 안 읽은 답 · 끊긴 답이 있으면 강조, 도는 중이면 옅게. `n` 은 둘 이상일 때만 적는다 */
 export function LiveBadge({ kind, n = 1, className }: { kind: LiveKind | null | undefined; n?: number; className?: string }) {
   if (!kind) return null
   return (

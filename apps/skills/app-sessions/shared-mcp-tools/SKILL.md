@@ -115,13 +115,13 @@ One emoji. Empty string removes it.
 `add_image`: absolute path of a png, jpg, gif or webp file on this computer.
 
 ## list_task_files
-Files of a task or a chat: `files` (attachments, with their `path` on this computer), and for a task also `outputs` (documents its Runs and chat made, with their `path`) and `comments` (comments on those outputs with their answers). Open the files from their paths.
+Files of a task or a chat: `files` (attachments, with their `path` on this computer), and for a task also `outputs` (documents its Runs and chat made, with their `path`) and `comments` (comments on those outputs with their answers). For a chat also `made` (files it wrote, in order, with their `path`). Open the files from their paths.
 
 ## list_task_files.args.task
 Task reference (`#<id>`).
 
 ## list_task_files.args.session
-Chat session id, for the attachments of one chat.
+Chat session id, for the files of one chat.
 
 ## edit_file
 Attachments of a task. `attach`: copies a file on this computer into the task. `remove`: deletes an attachment for good.

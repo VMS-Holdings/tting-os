@@ -96,7 +96,6 @@ for (const [ref, title, want] of [
     await check(row(frame(page, 'today').getByTestId('today-todo')))
     await expect(row(frame(page, 'today').getByTestId('my-turn')).first().locator('[data-live]')).toHaveText(want.live)
     await page.getByTestId('live-work').click()
-    await page.getByTestId('live-work-more').click()
     await expect(row(page.getByTestId('live-work-list')).filter({ hasText: want.live })).toHaveCount(1)
   })
 

@@ -1,5 +1,5 @@
 // 대화 탭 작업대의 칸 아래 입력: 할 일 대화와 Run 이 저마다 하나씩 갖는다. 떠 있는 입력과 같은 부품으로 파일 고르기 · 끌어 놓기 · 그림 붙여넣기 · 모델 고르기를 한다.
-import { Button, FloatComposer, type RichInputHandle } from '@tting-task-manager/ui'
+import { Button, cn, FloatComposer, type RichInputHandle } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { Effort, WorkArea } from '../../api-types'
 import { useT } from '../../i18n'
@@ -32,6 +32,8 @@ export function RoomComposer({
   stop,
   active,
   comments,
+  focus,
+  className,
   'data-testid': testid,
 }: {
   /** 보내지 않은 글 · 첨부를 남겨 둘 자리 */
@@ -45,6 +47,8 @@ export function RoomComposer({
   active: boolean
   /** 이 할 일의 보내기 전 결과물 코멘트를 칩으로 붙여 이곳에 보낸다 */
   comments?: { task: string; to: 'chat' | `run:${string}` }
+  focus?: boolean
+  className?: string
   'data-testid'?: string
 }) {
   const t = useT()
@@ -58,6 +62,9 @@ export function RoomComposer({
   const value = model.value ?? area?.model ?? null
   const ready = modelReady(agents.data?.providers, value)
   const chip = useCommentChip(comments?.task, active)
+  React.useEffect(() => {
+    if (focus) input.current?.focus()
+  }, [focus])
 
   const submit = async () => {
     const q = text.trim()
@@ -88,7 +95,7 @@ export function RoomComposer({
 
   const pick = (list: File[]) => void addFiles(draft, { files: list, folders: [] }, 'pick').then(() => input.current?.focus())
   return (
-    <div className="shrink-0 px-3 pt-1 pb-3">
+    <div className={cn('shrink-0 px-3 pt-1 pb-3', className)}>
       <FloatComposer
         inline
         data-testid={testid}

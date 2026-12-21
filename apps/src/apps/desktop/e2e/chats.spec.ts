@@ -24,7 +24,9 @@ test('Free chats sits right under Task in the sidebar and belongs to no tab', as
 
 test('Free chats lists chats with no task and terminal sessions by day, Chatting lists task rooms only', async ({ page }) => {
   await open(page, 'chats')
-  await expect(list(page, 'chats').getByRole('button')).toHaveText([/Billing SQL question/, /acme\/web terminal session.*Terminal/, /Neo4j index question/])
+  // 주제가 하나도 없으면 날짜로 묶는다
+  const rows = list(page, 'chats').getByRole('button').filter({ hasText: /Claude|Gemini/ })
+  await expect(rows).toHaveText([/Billing SQL question/, /acme\/web terminal session.*Terminal/, /Neo4j index question/])
   await expect(list(page, 'chats').getByText('Today')).toBeVisible()
   await expect(list(page, 'chats').getByText('Yesterday')).toBeVisible()
   await expect(chats(page).getByTestId('new-chat')).toBeVisible()

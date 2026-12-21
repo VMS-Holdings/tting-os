@@ -52,7 +52,10 @@ const COVERED: &[(&str, &[&str])] = &[
     ("get_work_summary", &["app.notes", "app.scrum"]),
     ("save_scrum", &["app.scrum_save"]),
     ("list_activities", &["app.timeline", "memory.events"]),
-    ("list_chats", &["chat.rooms", "chat.processes"]),
+    (
+        "list_chats",
+        &["chat.rooms", "chat.processes", "chat.topics"],
+    ),
     (
         "get_chat",
         &["chat.room", "chat.messages", "chat.trace", "work.trace"],
@@ -63,11 +66,24 @@ const COVERED: &[(&str, &[&str])] = &[
     ("answer_approval", &["chat.approve"]),
     (
         "edit_chat",
-        &["chat.delete", "chat.set_done", "chat.set_model"],
+        &[
+            "chat.delete",
+            "chat.delete_topic",
+            "chat.leave_interrupted",
+            "chat.resume",
+            "chat.save_topic",
+            "chat.set_done",
+            "chat.set_model",
+            "chat.set_topic",
+        ],
     ),
     (
         "list_task_files",
         &[
+            "chat.file",
+            "chat.file_data",
+            "chat.file_path",
+            "chat.files",
             "files.list",
             "files.path",
             "files.image",
@@ -267,13 +283,15 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
         &["mail.mark_sent", "outputs.release"],
     ),
     (
-        "화면의 상태: 아이콘 자리 · 읽음 표시 · 처음 켬 안내",
+        "화면의 상태: 아이콘 자리 · 칸 배치 · 읽음 표시 · 처음 켬 안내",
         &[
             "app.setup",
             "app.setup_close",
             "assistant.screen",
             "chat.seen",
+            "chat.set_layout",
             "folders.cell",
+            "jobs.seen",
             "runs.seen",
             "usage.*",
         ],

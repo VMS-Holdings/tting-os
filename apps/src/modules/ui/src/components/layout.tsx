@@ -5,6 +5,7 @@ import * as React from 'react'
 import { Group, Panel, Separator as PanelSeparator, type GroupProps, type PanelImperativeHandle, type PanelProps } from 'react-resizable-panels'
 import { cn } from '../lib/cn'
 import { Dot, type Tone } from './basics'
+import { Tooltip } from './overlay'
 
 
 export function ScrollArea({
@@ -255,10 +256,14 @@ export function Section({
 }
 
 
+/** 사이드바를 아이콘 줄로 접었다: 항목은 기호만, 이름은 툴팁으로 */
+export const SidebarRail = React.createContext(false)
+
 export function SidebarSection({ title, children }: { title?: React.ReactNode; children: React.ReactNode }) {
+  const rail = React.useContext(SidebarRail)
   return (
-    <div className="flex flex-col gap-px py-1.5">
-      {title ? <div className="px-2.5 pt-1 pb-1 text-meta font-medium text-ink2">{title}</div> : null}
+    <div className={cn('flex flex-col gap-px', rail ? 'py-px' : 'py-1.5')}>
+      {title && !rail ? <div className="px-2.5 pt-1 pb-1 text-meta font-medium text-ink2">{title}</div> : null}
       {children}
     </div>
   )
@@ -280,6 +285,26 @@ export function SidebarItem({
   shortcut?: string
   tone?: Tone
 }) {
+  const rail = React.useContext(SidebarRail)
+  if (rail)
+    return (
+      <Tooltip content={children} side="right">
+        <button
+          type="button"
+          aria-current={active ? 'page' : undefined}
+          className={cn(
+            'relative flex size-8 cursor-default items-center justify-center self-center rounded-md transition-colors no-drag [&_svg]:size-4',
+            active ? 'bg-selected text-ink' : 'text-ink2 hover:bg-hover hover:text-ink',
+            className,
+          )}
+          {...p}
+        >
+          {icon}
+          <span className="sr-only">{children}</span>
+          {count || tone ? <Dot tone={tone ?? 'accent'} className="absolute top-1 right-1" /> : null}
+        </button>
+      </Tooltip>
+    )
   return (
     <button
       type="button"

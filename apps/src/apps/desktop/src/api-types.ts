@@ -389,10 +389,51 @@ export interface Session {
   approvals?: Approval[]
   claude_session_id?: string | null
   cwd?: string | null
+  /** 터미널 세션을 돌린 project 폴더 */
+  project?: string | null
   /** 일반 대화로 시작했다가 그 대화에서 할 일이 생겨 할 일에 붙은 대화: 일반 대화 목록에도 남는다 */
   from_free?: boolean
   /** AI 비서가 연 대화: 답한 쪽의 이름은 비서 이름이다 */
   assistant?: boolean
+  topic_id?: string | null
+  parent_session_id?: string | null
+  role?: string | null
+  /** 답을 쓰다 앱이 꺼져 끊겼다. 다시 받거나 그대로 두면 없어진다 */
+  interrupted_at?: string | null
+}
+
+/** 일반 대화를 묶는 주제. `layout` 은 화면이 저장한 패인 배치 */
+export interface Topic {
+  id: string
+  workspace: string | null
+  title: string
+  layout: unknown
+}
+
+export type ChatFileKind = 'doc' | 'html' | 'pdf' | 'image' | 'code' | 'other'
+
+export interface ChatFile {
+  id: string
+  session_id: string
+  path: string
+  name: string
+  kind: ChatFileKind
+  created: boolean
+  seq: number | null
+  writing: boolean
+  size: number | null
+  mtime: string | null
+  exists: boolean
+  created_at: string
+}
+
+export interface ChatFileContent {
+  file: ChatFile
+  text?: string
+  /** HTML (스크립트를 걷어 냄) */
+  html?: string
+  /** 코드: 이번 턴에 바뀐 줄 범위 */
+  changed?: [number, number][]
 }
 
 export interface Approval {
@@ -717,7 +758,8 @@ export interface Run {
 }
 
 /** 급한 순서가 뒤로 갈수록 크다. `answered`: 할 일 대화에 안 읽은 답이 있다 (`runs.live` 에만 나오고, 방을 열면 `chat.seen` 으로 사라진다) */
-export type LiveKind = 'working' | 'answered' | 'result' | 'question' | 'approval'
+/** `interrupted`: 답을 쓰다 앱이 꺼져 끊겼다 */
+export type LiveKind = 'working' | 'answered' | 'interrupted' | 'result' | 'question' | 'approval'
 
 /** `runs.live` 한 줄: 할 일(없으면 대화)마다 가장 급한 것 하나 */
 export interface LiveTask {
@@ -733,16 +775,27 @@ export interface LiveTask {
   approval: { session: string; request_id: string; tool: string; description: string | null; input: unknown } | null
 }
 
-/** `app.live` 한 줄: 지금 돌고 있거나 내 답을 기다리는 것 */
+/** 작업 현황의 묶음, 급한 순: 내 차례 · 끊김과 실패 · 끝났고 안 봄 · 일하는 중 · 본 것 */
+export type LiveGroup = 'mine' | 'broken' | 'done' | 'working' | 'seen'
+
+/** `app.live` 한 줄: 지금 돌고 있거나 내 답을 기다리는 것. `since` 를 주면 끝난 일도 */
 export interface LiveItem {
   /** `chat`: 답하고 있는 방의 대화 (새 할 일의 첫 메시지도) */
   kind: 'run' | 'chat' | 'collect' | 'job' | 'market'
-  state: LiveKind
+  state: LiveKind | 'finished' | 'failed'
+  group: LiveGroup
   title: string | null
   model: string | null
   /** 도는 것은 시작한 때, 기다리는 것은 기다리기 시작한 때 */
   at: string
   run: string | null
+  session: string | null
+  job: string | null
+  parent: string | null
+  /** 지금 하는 일이나 기다리는 까닭 한 줄 */
+  now: string | null
+  output: string | null
+  finished_at: string | null
   route: RouteTarget
 }
 
@@ -757,7 +810,7 @@ export interface AgentsToday {
   providers: Record<string, { cost_usd: number; chats: number; runs: number }>
 }
 
-export type PreviewKind = 'doc' | 'html' | 'pdf' | 'image' | 'other'
+export type PreviewKind = ChatFileKind
 
 /** 할 일의 결과물: Run 이나 할 일 대화가 넘기거나(handed) 쓴 것을 찾은(found) 파일 */
 export interface Preview {

@@ -8,7 +8,7 @@ const GROUPS = {
   task: ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today'],
   // 그 화면의 단추만 있다
   other: [
-    'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'chats', 'chats?session=S3003',
+    'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'work', 'chats', 'chats?session=S3003',
     'plugins', 'market', 'plugin?key=hello', 'help', 'help?tab=docs', 'settings', 'settings?tab=models', 'settings?tab=skills', 'settings?tab=skills&doc=usage',
   ],
 }

@@ -1,4 +1,4 @@
-// 할 일 대화의 읽음: 방을 열면 그때까지 온 답은 읽은 것이다 (`chat.seen`). 안 읽은 답은 `runs.live` 의 「답 옴」으로 보인다.
+// 대화의 읽음: 방을 열면 그때까지 온 답은 읽은 것이다 (`chat.seen`). 안 읽은 답은 `runs.live` 의 「답 옴」으로 보인다.
 import * as React from 'react'
 import { call } from '../../api'
 import { useChatEvents } from '../../parts/live-chat'

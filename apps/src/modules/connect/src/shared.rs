@@ -440,15 +440,21 @@ async fn task_files(c: &Connect, a: &Value) -> AppResult<ToolOutput> {
         outputs = c.rpc.call("preview.list", of.clone()).await?["items"].take();
         comments = c.rpc.call("preview.comments", of).await?["items"].take();
     }
+    let mut made = json!([]);
+    if let Some(s) = str_arg(a, "session") {
+        let of = json!({"session": s});
+        made = c.rpc.call("chat.files", of).await?["items"].take();
+    }
     let n = |v: &Value| v.as_array().map_or(0, Vec::len);
     Ok(ToolOutput::new(
         format!(
-            "{} attachments · {} outputs · {} comments",
+            "{} attachments · {} made · {} outputs · {} comments",
             n(&files),
+            n(&made),
             n(&outputs),
             n(&comments)
         ),
-        json!({"files": files, "outputs": outputs, "comments": comments}),
+        json!({"files": files, "made": made, "outputs": outputs, "comments": comments}),
     ))
 }
 

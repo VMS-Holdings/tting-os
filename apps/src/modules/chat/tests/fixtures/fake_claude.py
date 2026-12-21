@@ -2,6 +2,7 @@
 # 가짜 `claude -p` (stream-json). 사용자 줄마다 FAKE_FIXTURE 의 줄을 흘리고,
 # control_request 를 내면 control_response 를 받아 tool_result 를 만든다. FAKE_HANG=1 이면 result 전에 멈춘다.
 # FAKE_WAIT_FILE 이 있으면 result 전에 그 파일이 생길 때까지 기다린다.
+# FAKE_DIE=1 이면 result 전에 오류로 끝난다.
 # FAKE_IN_USE=1 이면 `--session-id` 로 뜬 프로세스는 진짜 CLI 처럼 「이미 쓰는 세션」 오류로 끝난다.
 import json, os, sys, time
 lines = [l for l in open(os.environ["FAKE_FIXTURE"]).read().splitlines() if l.strip()]
@@ -30,6 +31,9 @@ while True:
         if hang and o.get("type") == "result":
             while True:
                 time.sleep(1)
+        if os.environ.get("FAKE_DIE") == "1" and o.get("type") == "result":
+            time.sleep(0.3)
+            sys.exit(3)
         if wait_file and o.get("type") == "result":
             while not os.path.exists(wait_file):
                 time.sleep(0.05)

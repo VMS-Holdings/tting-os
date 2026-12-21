@@ -1,7 +1,9 @@
 // runs.* 고정 자료 (preview.* 는 previews.ts)
 import { emitLocal } from '../api'
-import type { LiveItem, LiveKind, LiveTask, Run, TurnItem, TurnKind } from '../api-types'
-import { ANSWERING, APPROVALS, push, simulateReply, UNSEEN } from './chat-data'
+import type { LiveGroup, LiveItem, LiveKind, LiveTask, Run, TurnItem, TurnKind } from '../api-types'
+import { ANSWERING, APPROVALS, MESSAGES, push, simulateReply, UNSEEN } from './chat-data'
+import { HISTORY, JOBS, SEEN_JOBS } from './jobs'
+import { madeBy } from './topics'
 import { connections, toConfirm } from './accounts'
 import { requestsIn } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
@@ -27,7 +29,7 @@ function setState(r: Run, state: Run['state']) {
 
 
 const LIVE_STATES: Run['state'][] = ['queued', 'planning', 'working', 'waiting']
-const URGENCY: LiveKind[] = ['working', 'answered', 'result', 'question', 'approval']
+const URGENCY: LiveKind[] = ['working', 'answered', 'interrupted', 'result', 'question', 'approval']
 
 /** 서버 live.rs 의 `Kind::of_run` */
 function kindOf(r: Run, asking: boolean): LiveKind | null {
@@ -62,19 +64,34 @@ const chatting = (workspace: string | undefined): LiveTask[] =>
     return [{ ref: s.task_ref ?? null, title: (s.task_id && findTask(s.task_id)?.title) || s.title, project: null, kind: 'working' as const, at: s.last_at, since: s.last_at, model: s.model, run: null, session: sid, approval: null }]
   })
 
-/** 안 읽은 답이 있는 할 일 대화 (서버 live.rs 의 answered). 답하고 있거나 승인을 기다리는 방은 뺀다 */
+/** 안 읽은 답이 있는 대화 (서버 live.rs 의 answered). 답하고 있거나 승인을 기다리는 방은 뺀다 */
 const answered = (workspace: string | undefined): LiveTask[] =>
   [...UNSEEN].flatMap((sid) => {
     const s = SESSIONS.find((x) => x.id === sid)
-    const task = s?.kind === 'app' && s.task_id ? findTask(s.task_id) : undefined
-    if (!s || !task || ANSWERING.has(sid) || APPROVALS.get(sid)?.length || (workspace && workspaceOf(s.task_id) !== workspace)) return []
-    return [{ ref: task.ref, title: task.title, project: null, kind: 'answered' as const, at: s.last_at, since: null, model: s.model, run: null, session: sid, approval: null }]
+    const task = s?.task_id ? findTask(s.task_id) : undefined
+    if (s?.kind !== 'app' || ANSWERING.has(sid) || APPROVALS.get(sid)?.length || (workspace && workspaceOf(s.task_id) !== workspace)) return []
+    return [{ ref: task?.ref ?? null, title: task?.title ?? s.title, project: null, kind: 'answered' as const, at: s.last_at, since: null, model: s.model, run: null, session: sid, approval: null }]
   })
+
+/** 답이 끊긴 대화 (서버 live.rs 의 interrupted) */
+const interrupted = (workspace: string | undefined): LiveTask[] =>
+  SESSIONS.filter((s) => s.interrupted_at && !ANSWERING.has(s.id) && (!workspace || workspaceOf(s.task_id) === workspace)).map((s) => ({
+    ref: s.task_ref ?? null,
+    title: (s.task_id && findTask(s.task_id)?.title) || s.title,
+    project: null,
+    kind: 'interrupted' as const,
+    at: s.interrupted_at!,
+    since: null,
+    model: s.model,
+    run: null,
+    session: s.id,
+    approval: null,
+  }))
 
 /** 서버 `runs.live` 와 같은 규칙: 할 일마다 가장 급한 것 하나, 최근 순 */
 function live(workspace: string | undefined): LiveTask[] {
   const by = new Map<string, LiveTask>()
-  for (const l of [...liveRows(workspace), ...chatting(workspace), ...answered(workspace)]) {
+  for (const l of [...liveRows(workspace), ...chatting(workspace), ...answered(workspace), ...interrupted(workspace)]) {
     const key = l.ref ?? l.session ?? ''
     const cur = by.get(key)
     if (!cur) by.set(key, { ...l })
@@ -87,23 +104,63 @@ function live(workspace: string | undefined): LiveTask[] {
 const roomOf = (l: LiveTask): LiveItem['route'] =>
   l.ref ? { screen: 'rooms', task: l.ref, ...(l.run ? { run: l.run } : {}) } : { screen: 'chats', session: l.session ?? undefined }
 
-/** 서버 `app.live`: Run · 승인마다 한 줄 + 앱 전체의 수집 · 예약 실행 */
-function liveWork(workspace: string | undefined): LiveItem[] {
-  const items: LiveItem[] = liveRows(workspace).map((l) => ({
-    kind: 'run',
-    state: l.kind,
-    title: l.title,
-    model: l.model,
-    at: l.kind === 'working' ? (l.since ?? l.at) : l.at,
-    run: l.run,
-    route: roomOf(l),
-  }))
-  for (const l of chatting(workspace)) items.push({ kind: 'chat', state: 'working', title: l.title, model: l.model, at: l.at, run: null, route: roomOf(l) })
-  if (!EMPTY) {
-    items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
-    items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'trigger', tab: 'scheduler' } })
+const GROUPS: LiveGroup[] = ['mine', 'broken', 'done', 'working', 'seen']
+const groupOf = (k: LiveKind): LiveGroup => (k === 'working' ? 'working' : k === 'interrupted' ? 'broken' : k === 'answered' ? 'done' : 'mine')
+
+const nowOf = (l: LiveTask): string | null => {
+  if (l.approval) return l.approval.description ?? l.approval.tool
+  const r = l.run ? RUNS.find((x) => x.id === l.run) : undefined
+  if (l.kind === 'question') return r?.questions[0]?.question ?? null
+  if (l.kind === 'result') return r?.summary ?? null
+  return l.kind === 'working' && l.session ? ((MESSAGES[l.session] ?? []).filter((m) => m.role === 'tool').at(-1)?.text ?? null) : null
+}
+
+const lineOf = (kind: LiveItem['kind'], l: LiveTask, more: Partial<LiveItem> = {}): LiveItem => ({
+  kind,
+  state: l.kind,
+  group: groupOf(l.kind),
+  title: l.title,
+  model: l.model,
+  at: l.kind === 'working' && kind === 'run' ? (l.since ?? l.at) : l.at,
+  run: l.run,
+  session: l.session,
+  job: null,
+  parent: SESSIONS.find((s) => s.id === l.session)?.parent_session_id ?? null,
+  now: nowOf(l),
+  output: madeBy(l.session),
+  finished_at: null,
+  route: roomOf(l),
+  ...more,
+})
+
+/** 끝난 일: 안 읽은 답 · 끝난 예약 실행 · 끝난 Run (서버 live.rs 의 ended) */
+function endedWork(workspace: string | undefined, since: string): LiveItem[] {
+  const out = answered(workspace).map((l) => lineOf('chat', l, { state: 'finished', finished_at: l.at }))
+  for (const j of HISTORY.filter((r) => r.finished_at && r.finished_at.slice(0, 10) >= since)) {
+    const failed = j.state !== 'done'
+    const base = { ref: null, title: JOBS.find((x) => x.id === j.job_id)?.title ?? null, project: null, kind: 'answered' as const, at: j.finished_at!, since: null, model: null, run: null, session: null, approval: null }
+    const group = SEEN_JOBS.has(j.id) || j.finished_at! < iso(60 * 24) ? 'seen' : failed ? 'broken' : 'done'
+    out.push(lineOf('job', base, { state: failed ? 'failed' : 'finished', group, job: j.id, now: j.error, finished_at: j.finished_at, route: { screen: 'trigger', tab: 'scheduler' } }))
   }
-  return items.sort((a, b) => b.at.localeCompare(a.at))
+  for (const r of RUNS.filter((x) => ['done', 'failed', 'stopped'].includes(x.state) && !x.pending_result && (x.finished_at ?? '').slice(0, 10) >= since)) {
+    const failed = r.state === 'failed' || (r.state === 'stopped' && !!r.last_error)
+    const l = { ref: `#${r.task_id}`, title: findTask(r.task_id)?.title ?? null, project: r.project, kind: 'answered' as const, at: r.finished_at!, since: null, model: r.model, run: r.id, session: r.session_id, approval: null }
+    const seen = !!r.seen_at && r.seen_at >= r.finished_at!
+    out.push(lineOf('run', l, { state: failed ? 'failed' : 'finished', group: seen ? 'seen' : failed ? 'broken' : 'done', now: failed ? r.last_error : null, finished_at: r.finished_at }))
+  }
+  return out
+}
+
+/** 서버 `app.live`: 급한 순. Run · 승인 · 대화마다 한 줄 + 앱 전체의 수집 · 예약 실행. `since` 를 주면 끝난 일도 */
+function liveWork(workspace: string | undefined, since: string | undefined): LiveItem[] {
+  const items = [...liveRows(workspace).map((l) => lineOf('run', l)), ...chatting(workspace).map((l) => lineOf('chat', l)), ...interrupted(workspace).map((l) => lineOf('chat', l))]
+  if (!EMPTY) {
+    const wide = (title: string, model: string | null, at: string) => ({ ref: null, title, project: null, kind: 'working' as const, at, since: null, model, run: null, session: null, approval: null })
+    items.push(lineOf('collect', wide('Notion', null, iso(3)), { route: { screen: 'graph' } }))
+    items.push(lineOf('job', wide('Morning summary', 'claude-haiku-5-5', iso(1)), { route: { screen: 'trigger', tab: 'scheduler' } }))
+  }
+  if (since) items.push(...endedWork(workspace, since))
+  return items.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || b.at.localeCompare(a.at))
 }
 
 const TURN_ORDER: TurnKind[] = ['approval', 'question', 'result', 'finish', 'mail', 'message', 'reauth', 'request', 'intake']
@@ -149,7 +206,7 @@ function myTurn(workspace: string | undefined): TurnItem[] {
 
 export default {
   'runs.live': ({ workspace }) => ({ items: live(workspace) }),
-  'app.live': ({ workspace }) => ({ items: liveWork(workspace), next: EMPTY ? null : { kind: 'schedule', title: 'Weekly billing summary', at: iso(-60 * 20) } }),
+  'app.live': ({ workspace, since }) => ({ items: liveWork(workspace, since), next: EMPTY ? null : { kind: 'schedule', title: 'Weekly billing summary', at: iso(-60 * 20) } }),
   'app.my_turn': ({ workspace }) => ({ items: myTurn(workspace) }),
   'runs.list': ({ task, state, limit = 100 }) => {
     let items = RUNS

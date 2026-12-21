@@ -75,5 +75,6 @@
   "received_by_me": "Elección tuya",
   "received_by_thread": "Añadido como comentario a la tarea de la misma conversación",
   "received_make_task": "Convertir en tarea",
-  "received_original": "Abrir el original"
+  "received_original": "Abrir el original",
+  "live_interrupted": "Interrumpida"
 }

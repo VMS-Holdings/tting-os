@@ -110,6 +110,8 @@ export function ymd(d: Date): string {
 }
 
 export const localDay = (offset = 0): string => ymd(new Date(Date.now() + offset * DAY_MS))
+/** 그 시각의 이 컴퓨터 날짜 */
+export const dayOf = (iso: string): string => ymd(new Date(iso))
 
 /** 날짜 짧게 (앱 언어 형식) · 시각 (14:05) */
 export function shortDate(iso: string | null | undefined): string {

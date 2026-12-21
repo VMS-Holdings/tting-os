@@ -94,7 +94,7 @@ fn live_turn(l: &Live) -> Option<Turn> {
     let run = l.run.as_deref().unwrap_or_default();
     let (kind, subject) = match l.kind {
         // 안 읽은 답은 내가 답할 것이 아니다 (할 일 줄의 표시로만 보인다)
-        LiveKind::Working | LiveKind::Answered => return None,
+        LiveKind::Working | LiveKind::Answered | LiveKind::Interrupted => return None,
         LiveKind::Approval => {
             let a = l.approval.as_ref()?;
             let (session, request) = (a["session"].as_str()?, a["request_id"].as_str()?);
@@ -645,7 +645,7 @@ mod tests {
     async fn my_turn_agrees_with_the_heading_and_the_bell() {
         let (ctx, _t) = seeded().await;
         let mine = my_turn(&ctx, None).await.unwrap();
-        let heading = crate::live::live(&ctx, None).await.unwrap();
+        let heading = crate::live::live(&ctx, None, None).await.unwrap();
         let waiting: Vec<&Value> = heading["items"]
             .as_array()
             .unwrap()
@@ -706,7 +706,7 @@ mod tests {
     #[tokio::test]
     async fn an_unseen_answer_marks_its_task_but_stays_out_of_the_heading_and_my_turn() {
         let (ctx, _t) = seeded().await;
-        let heading = crate::live::live(&ctx, None).await.unwrap();
+        let heading = crate::live::live(&ctx, None, None).await.unwrap();
         let mine = my_turn(&ctx, None).await.unwrap();
         let db = ctx.app_sqlite().unwrap();
         let room = tting_task_manager_chat::NewSession {
@@ -717,7 +717,7 @@ mod tests {
         let room = tting_task_manager_chat::store::create(db, room)
             .await
             .unwrap();
-        tting_task_manager_chat::store::mark_answered(db, &room.id)
+        tting_task_manager_chat::store::mark_answered(db, &room.id, false)
             .await
             .unwrap();
 
@@ -728,7 +728,7 @@ mod tests {
         assert_eq!(of("#T3"), Some(&json!("answered")));
         assert_eq!(of("#T1"), Some(&json!("question")));
 
-        assert_eq!(crate::live::live(&ctx, None).await.unwrap(), heading);
+        assert_eq!(crate::live::live(&ctx, None, None).await.unwrap(), heading);
         assert_eq!(my_turn(&ctx, None).await.unwrap(), mine);
     }
 

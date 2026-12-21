@@ -294,6 +294,21 @@ pub async fn delete(ctx: &Arc<Ctx>, id: &str) -> AppResult<()> {
     Ok(())
 }
 
+pub(crate) async fn mark_seen(ctx: &Arc<Ctx>, run: &str) -> AppResult<()> {
+    let run = run.to_owned();
+    ctx.app_sqlite()?
+        .write(move |tx| {
+            exec(
+                tx,
+                "UPDATE batch_job_runs SET seen_at = ?2 WHERE id = ?1",
+                params![run, Ms::now()],
+            )
+        })
+        .await?;
+    ctx.events.changed("jobs");
+    Ok(())
+}
+
 async fn last_run(ctx: &Arc<Ctx>, id: &str) -> AppResult<Option<JobRun>> {
     Ok(history(ctx, id, Some(1)).await?.into_iter().next())
 }

@@ -75,5 +75,6 @@
   "received_by_me": "自分で選択",
   "received_by_thread": "同じ会話のタスクにコメントとして追加",
   "received_make_task": "タスクにする",
-  "received_original": "元の内容を開く"
+  "received_original": "元の内容を開く",
+  "live_interrupted": "途切れ"
 }

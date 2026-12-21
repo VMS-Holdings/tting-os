@@ -3,7 +3,7 @@ import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, M
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { Approval, Message, Preview, SentComment, SentFile } from '../../api-types'
+import type { Approval, Message, SentComment, SentFile } from '../../api-types'
 import { SentFiles } from '../../parts/files'
 import { SentComments } from '../../parts/preview/cards'
 import { runRequestTask } from '../../parts/place'
@@ -12,7 +12,7 @@ import { hhmm, useT } from '../../i18n'
 import { roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { approvalView } from './approval'
-import { blocksOf, cardSlots } from './blocks'
+import { autoOf, blocksOf, cardSlots, type Made } from './blocks'
 import { stepOf, traceView } from './steps'
 
 /** 부모 단계 id → 자식 단계 */
@@ -81,7 +81,7 @@ function StepLine({ m, kids, session, live }: { m: Message; kids: Map<string, Me
   )
 }
 
-export function Transcript({
+export function Transcript<T extends Made>({
   session,
   answerer,
   messages,
@@ -94,6 +94,7 @@ export function Transcript({
   failure,
   outputs,
   renderOutput,
+  afterSteps,
 }: {
   /** 답한 쪽의 이름. 비우면 앱 이름 */
   answerer?: string
@@ -107,14 +108,15 @@ export function Transcript({
   busy?: boolean
   highlightSeq?: number
   onAnswered?: () => void
-  outputs?: Preview[]
-  renderOutput?: (p: Preview) => React.ReactNode
+  outputs?: T[]
+  renderOutput?: (p: T) => React.ReactNode
+  afterSteps?: (steps: Message[]) => React.ReactNode
 }) {
   const t = useT()
   const answeredBy = answerer ?? t('common.app.name')
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
-  const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, Preview[]>()), [blocks, outputs, renderOutput])
+  const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, T[]>()), [blocks, outputs, renderOutput])
   const withCards = (i: number, el: React.ReactNode) =>
     slots.has(i) ? (
       <React.Fragment key={`c${i}`}>
@@ -141,6 +143,7 @@ export function Transcript({
               {b.items.map((m) => (
                 <StepLine key={m.seq} m={m} kids={kids} session={session} live={!!running} />
               ))}
+              {afterSteps?.(b.items)}
             </div>
           )
         const m = b.m
@@ -148,6 +151,13 @@ export function Transcript({
           return (
             <ChatMessage key={m.seq} role="system">
               {t('chat.loop_break')}
+            </ChatMessage>
+          )
+        const auto = autoOf(m)
+        if (auto === 'resume' || auto === 'delegated')
+          return (
+            <ChatMessage key={m.seq} role="system">
+              {t(auto === 'resume' ? 'chat.auto_resume' : 'chat.auto_delegated', { n: Array.isArray(m.meta.children) ? m.meta.children.length : 1 })}
             </ChatMessage>
           )
         if (m.role === 'system')
@@ -167,7 +177,7 @@ export function Transcript({
           <div key={m.seq} ref={hl ? hlRef : undefined}>
             <ChatMessage
               role={m.role === 'user' ? 'user' : 'assistant'}
-              author={m.role === 'user' ? t('chat.me') : answeredBy}
+              author={auto === 'delegate' ? t('chat.auto_delegate') : m.role === 'user' ? t('chat.me') : answeredBy}
               time={hhmm(m.at)}
               highlighted={hl}
             >

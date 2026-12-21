@@ -154,7 +154,7 @@ Maximum count per section.
 List of models selectable for chats (`chat_models`), the efforts each Claude model takes (`model_efforts`) and default models per role. `model` of `create_chat` and `start_run` is chosen from this list; a Claude model can end with one of its efforts (`claude-opus-5-5-high`).
 
 ## list_chats
-Shows chat rooms, most recent first. Each room comes with whether it is running (`running` · `busy`) and pending approval requests.
+Shows chat rooms, most recent first. Each room comes with whether it is running (`running` · `busy`) and pending approval requests. `topics` are the names that group chats without a task; `topic_id` of a chat points to one, and `parent_session_id` to the chat that delegated it.
 
 ## list_chats.args.task
 Only rooms attached to this task (`#<id>`).
@@ -181,19 +181,28 @@ Only messages before this sequence number.
 Maximum number of messages (default 30, max 100).
 
 ## edit_chat
-Changes a chat room. `set_done`: moves it to the Done group, or back with `done: false`. `set_model`: answers with another model from now on. `delete`: deletes the chat and its attachments; it cannot be undone, so do it only when the user asked for it.
+Changes a chat room, or a topic that groups chats. `set_done`: moves it to the Done group, or back with `done: false`. `set_model`: answers with another model from now on. `set_topic`: moves it into a topic, or out of its topic when `topic` is empty. `resume`: continues an answer that was cut off (`interrupted_at` is set). `leave_interrupted`: keeps the cut-off answer as it is. `delete`: deletes the chat, the work it delegated and their attachments; it cannot be undone, so do it only when the user asked for it. `create_topic` · `rename_topic` · `delete_topic`: a deleted topic keeps its chats.
 
 ## edit_chat.args.session
-Chat session id.
+Chat session id. Not needed for the topic actions.
 
 ## edit_chat.args.action
-`set_done` · `set_model` · `delete`.
+`set_done` · `set_model` · `set_topic` · `resume` · `leave_interrupted` · `delete` · `create_topic` · `rename_topic` · `delete_topic`.
 
 ## edit_chat.args.done
 With `set_done` (default true).
 
 ## edit_chat.args.model
 With `set_model`: a model from `list_models`. A chat that has started can only switch to a model of the same engine.
+
+## edit_chat.args.topic
+A topic id from `list_chats`, with `set_topic` (empty takes the chat out of its topic), `rename_topic` and `delete_topic`.
+
+## edit_chat.args.title
+With `create_topic` and `rename_topic`: the name of the topic.
+
+## edit_chat.args.workspace
+With `create_topic`: the workspace it belongs to. Empty means the first workspace.
 
 ## create_chat
 Creates a chat room. Given a task, returns that task's chat room (one per task), or the existing one if it already exists.
@@ -209,6 +218,9 @@ Room title (optional; if empty, set from the first message).
 
 ## create_chat.args.workspace
 Workspace of a chat without a task. Empty means the first workspace.
+
+## create_chat.args.topic
+Topic of a chat without a task: a topic id from `list_chats`.
 
 ## send_chat_message
 Sends a message to a chat room and, by default, waits until that turn's answer finishes and returns the answer text (`reply`). `state` is `done` · `approval` (waiting for tool approval) · `error` · `running` (did not finish within the time limit; use `get_chat` later) · `sent` (did not wait).
