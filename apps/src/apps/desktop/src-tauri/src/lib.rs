@@ -224,7 +224,10 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let status = app.state::<updater::Updates>().status();
     let (id, key, enabled) = status.menu_item();
     let mut vars = tting_task_manager_i18n::Vars::new();
-    vars.insert("version".into(), status.version().unwrap_or_default().into());
+    vars.insert(
+        "version".into(),
+        status.version().unwrap_or_default().into(),
+    );
     let label = shell.catalog.t(lang, key, &vars);
     let update = MenuItem::with_id(app, id, label, enabled, None::<&str>)?;
     Menu::with_items(app, &[&open, &quick, &update, &sep, &quit])

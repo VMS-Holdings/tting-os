@@ -9,8 +9,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
-use tting_task_manager_platform::UPDATE_ENDS_THE_APP;
 use tokio::sync::Notify;
+use tting_task_manager_platform::UPDATE_ENDS_THE_APP;
 
 use crate::Shell;
 
