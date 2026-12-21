@@ -1145,6 +1145,9 @@ async fn catalog_offers_only_ways_that_work() {
     assert_eq!(auth("github"), ["gh"]);
     assert_eq!(auth("google"), ["app_password", "secret_url"]);
     let naver = &setups("naver")[0];
+    assert_eq!(naver["task_source"], "imap");
+    assert_eq!(setups("notion")[0]["task_source"], "notion");
+    assert_eq!(setups("naver")[1]["task_source"], json!(null), "캘린더");
     assert_eq!(
         (&naver["server"], &naver["send_server"]),
         (&json!("imap.naver.com:993"), &json!("smtp.naver.com:465"))
@@ -1417,6 +1420,10 @@ async fn one_consent_opens_sibling_accounts_with_one_token() {
             && store::writable(&cfg.accounts["work_trello"]),
         "쓰기 권한을 받은 계정은 쓰기가 켜진 채로 시작한다"
     );
+    assert!(
+        cfg.accounts.values().all(store::is_task),
+        "Task MCP 도 켜진 채로 시작한다"
+    );
     let keys = r.store.list("connections/").await.unwrap();
     assert_eq!(keys.len(), 1, "비밀은 연결에 하나: {keys:?}");
 
@@ -1436,6 +1443,32 @@ async fn one_consent_opens_sibling_accounts_with_one_token() {
     assert!(
         !store::writable(&r.env.cfg.accounts["work_linear"]),
         "끈 계정은 다시 연결해도 끈 채로"
+    );
+}
+
+/// 추가하는 창에서 체크를 푼 값은 브라우저 로그인을 마칠 때까지 남아 새 계정에 적용된다.
+#[tokio::test]
+async fn unchecked_starts_survive_the_browser_sign_in() {
+    let f = start(Shape::default()).await;
+    let mut r = rig(CONFIG);
+    let t = at(
+        providers::provider("linear").unwrap(),
+        &[&format!("{}/mcp", f.base())],
+    );
+    let req: Request = serde_json::from_value(json!({"task": false, "write": false})).unwrap();
+    let url = browser_url(&r.flows.begin(&r.env, t.clone(), req).await.unwrap().0);
+    let c = finish_code(&r, &url).await.unwrap();
+    r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
+    let a = &r.env.cfg.accounts["work_linear"];
+    assert!(!store::is_task(a) && !store::writable(a));
+
+    let url = begin_for(&r, &t, Some(&c.connection)).await;
+    finish_code(&r, &url).await.unwrap();
+    let cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
+    let a = &cfg.accounts["work_linear"];
+    assert!(
+        !store::is_task(a) && !store::writable(a),
+        "다시 연결해도 끈 채로"
     );
 }
 

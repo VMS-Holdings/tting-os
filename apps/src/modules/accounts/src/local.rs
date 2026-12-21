@@ -144,7 +144,8 @@ pub async fn connect(
         },
     );
     for (e, n) in setup.endpoints.iter().zip(&accounts) {
-        ops.extend(store::write_on(&cfg, n, e.caps));
+        ops.extend(store::start_write(&cfg, n, e.caps, req.start));
+        ops.extend(store::start_task(&cfg, n, e.source, req.start));
     }
     tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;

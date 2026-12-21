@@ -29,7 +29,10 @@ async fn connects_once_per_computer() {
     let cfg = t.ctx.config();
     let (name, a) = local::kakaotalk(&cfg).unwrap();
     assert_eq!(vec![name.clone()], accounts);
-    assert!(store::writable(a), "쓰기는 켠 채 시작한다");
+    assert!(
+        store::writable(a) && store::is_task(a),
+        "쓰기와 Task 로 보기는 켠 채 시작한다"
+    );
     assert!(!local::opens_rooms(a), "방 열어 읽기는 꺼 둔 채 시작한다");
 
     // 카카오톡에 다른 사람이 로그인해도 같은 연결이다
@@ -47,6 +50,25 @@ async fn connects_once_per_computer() {
     assert_eq!((cfg.connections.len(), cfg.accounts.len()), (1, 1));
     let label = store::identity_of(cfg.connections[&connection].identity.as_ref()).1;
     assert_eq!(label.as_deref(), Some("샘"));
+}
+
+#[tokio::test]
+async fn starts_without_what_the_user_turned_off() {
+    let t = TestCtx::new("{}");
+    let p = providers::provider("kakaotalk").unwrap();
+    let req = Request {
+        start: store::Start {
+            task: false,
+            write: false,
+        },
+        ..Default::default()
+    };
+    local::connect(&t.ctx, &Fake::default(), p, p.setup(None).unwrap(), &req)
+        .await
+        .unwrap();
+    let cfg = t.ctx.config();
+    let (_, a) = local::kakaotalk(&cfg).unwrap();
+    assert!(!store::writable(a) && !store::is_task(a));
 }
 
 #[tokio::test]

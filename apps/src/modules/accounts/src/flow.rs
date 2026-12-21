@@ -22,7 +22,7 @@ use crate::providers::{
     self, Auth, CUSTOM, CUSTOM_CAPS, CUSTOM_NAME_KEY, CUSTOM_OAUTH, CapScopes, Method, OAuth,
     PROVIDERS, Provider, TTING, TTING_NAME_KEY, TTING_OAUTH,
 };
-use crate::store::{self, AccountEntry, Identity, Owner, Save};
+use crate::store::{self, AccountEntry, Identity, Owner, Save, Start};
 
 pub const CALLBACK_PATH: &str = "/oauth/callback";
 /// tting 이 정적 호스팅하는 CIMD 문서 (원본 `apps/oauth/client.json`).
@@ -167,9 +167,11 @@ pub struct Request {
     pub connection: Option<String>,
     pub name: Option<String>,
     pub note: Option<String>,
+    #[serde(flatten)]
+    pub start: Start,
     /// 쓰기 동의를 더 받을 계정.
     #[serde(skip)]
-    pub write: Option<String>,
+    pub consent: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -212,7 +214,8 @@ pub(crate) struct Grantee {
     connection: Option<String>,
     name: Option<String>,
     note: Option<String>,
-    write: Option<String>,
+    start: Start,
+    consent: Option<String>,
 }
 
 impl Grantee {
@@ -391,7 +394,8 @@ impl Flows {
             connection: req.connection.clone(),
             name,
             note,
-            write: req.write.clone(),
+            start: req.start,
+            consent: req.consent.clone(),
         };
         if who.target.gh {
             let (o, w) = gh::start(env, who).await?;
@@ -681,11 +685,12 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
         }
     }
     for (e, n) in t.endpoints.iter().zip(&accounts) {
-        if granted(&b.scope, &providers::scopes(e.caps, true)) {
-            ops.extend(store::write_on(&env.cfg, n, e.caps));
+        if !who.start.write || granted(&b.scope, &providers::scopes(e.caps, true)) {
+            ops.extend(store::start_write(&env.cfg, n, e.caps, who.start));
         }
+        ops.extend(store::start_task(&env.cfg, n, e.source, who.start));
     }
-    let refused = who.write.as_ref().is_some_and(|w| {
+    let refused = who.consent.as_ref().is_some_and(|w| {
         let source = env.cfg.accounts.get(w).map(|a| a.source.as_str());
         let caps = t
             .endpoints

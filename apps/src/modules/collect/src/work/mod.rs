@@ -13,6 +13,7 @@ mod trello;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tting_task_manager_accounts::providers::task_source;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::{Config, Person};
 
@@ -152,11 +153,7 @@ fn called_since() -> DateTime<Utc> {
 
 /// Task MCP 로 쓸 수 있는 소스인가.
 pub fn supports(source: &str) -> bool {
-    is_inbox(source)
-        || matches!(
-            source,
-            "linear" | "jira" | "github" | "notion" | "figma" | "trello"
-        )
+    task_source(source)
 }
 
 /// memory 가 모아 둔 글에서 읽는 소스인가.

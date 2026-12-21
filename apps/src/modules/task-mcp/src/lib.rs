@@ -13,7 +13,8 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_task_manager_accounts::{CtxTokens, names, store::identity_of};
+use tting_task_manager_accounts::store::{TASK, identity_of, is_task};
+use tting_task_manager_accounts::{CtxTokens, names};
 use tting_task_manager_base::{AppError, AppResult, via::Who};
 use tting_task_manager_collect::github::github_repo;
 use tting_task_manager_collect::work::{self, LINKS, Work};
@@ -26,7 +27,6 @@ use tting_task_manager_server_kit::{NoArgs, Rpc};
 pub use intake::Shown;
 use sync::{Place, Round};
 
-const ON: &str = "task";
 const WORKSPACE: &str = "task_workspace";
 const CRITERIA: &str = "task_criteria";
 const LINKS_MAX: usize = 20;
@@ -135,7 +135,12 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
                 .app_sqlite()?
                 .write(move |tx| intake::prune(tx, &accounts));
             prune.await?;
-            for name in cfg.accounts.iter().filter(|(_, a)| on(a)).map(|(n, _)| n) {
+            for name in cfg
+                .accounts
+                .iter()
+                .filter(|(_, a)| is_task(a))
+                .map(|(n, _)| n)
+            {
                 if let Err(e) = run(&ctx, name).await {
                     tracing::warn!(account = %name, error = %e, "task mcp read failed");
                 }
@@ -143,10 +148,6 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
             Ok(())
         }
     });
-}
-
-fn on(a: &AccountConfig) -> bool {
-    a.extra.get(ON).and_then(|v| v.as_bool()) == Some(true) && work::supports(&a.source)
 }
 
 fn account_of<'a>(cfg: &'a Config, name: &str) -> AppResult<&'a AccountConfig> {
@@ -173,7 +174,7 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Row>> {
             let acc = Account::from_config(name, a);
             Row {
                 account: name.clone(),
-                enabled: on(a),
+                enabled: is_task(a),
                 needs_links: work::needs_links(&a.source),
                 links: acc.extra_list(LINKS),
                 workspace: acc.extra_str(WORKSPACE),
@@ -191,7 +192,7 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Row>> {
 pub async fn unsure(ctx: &Ctx) -> AppResult<Vec<Shown>> {
     let cfg = ctx.config();
     let mut rows = ctx.app_sqlite()?.read(intake::unsure).await?;
-    rows.retain(|r| cfg.accounts.get(&r.account).is_some_and(on));
+    rows.retain(|r| cfg.accounts.get(&r.account).is_some_and(is_task));
     Ok(rows)
 }
 
@@ -246,7 +247,7 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
         }
         None => Account::from_config(&a.account, account).extra_list(LINKS),
     };
-    let enabled = a.enabled.unwrap_or(on(account));
+    let enabled = a.enabled.unwrap_or(is_task(account));
     if enabled && links.is_empty() && work::needs_links(&account.source) {
         return Err(AppError::invalid("no link to read")
             .with_key("server.error.task_links_required", Default::default()));
@@ -281,8 +282,8 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
     let before = Account::from_config(&a.account, account).extra_str(CRITERIA);
     let judge_again = criteria.is_some_and(|c| c != before.as_deref().unwrap_or_default());
     ops.push(match enabled {
-        true => EditOp::set(&path(ON), true),
-        false => EditOp::delete(&path(ON)),
+        true => EditOp::set(&path(TASK), true),
+        false => EditOp::delete(&path(TASK)),
     });
     tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;

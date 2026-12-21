@@ -117,6 +117,24 @@ pub struct Endpoint {
     pub caps: &'static [CapScopes],
 }
 
+/// Task MCP 로 쓸 수 있는 소스. 읽는 쪽은 collect 의 `work` 다.
+pub fn task_source(source: &str) -> bool {
+    matches!(
+        source,
+        "linear"
+            | "jira"
+            | "github"
+            | "notion"
+            | "figma"
+            | "trello"
+            | "slack"
+            | "kakaotalk"
+            | "imap"
+            | "gmail"
+            | "outlook"
+    )
+}
+
 pub fn scopes(caps: &'static [CapScopes], writes: bool) -> Vec<&'static str> {
     caps.iter()
         .filter(|(c, _)| c.writes() == writes)

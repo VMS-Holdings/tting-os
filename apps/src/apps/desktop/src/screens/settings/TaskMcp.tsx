@@ -15,7 +15,7 @@ const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello · Kakao
 
 const MAIL: MsgKey = 'settings.task_mcp.rule_mail'
 /** 소스마다 할 일로 들어오는 것 */
-const RULES: Record<string, MsgKey> = {
+export const TASK_RULES: Record<string, MsgKey> = {
   linear: 'settings.task_mcp.rule_linear',
   jira: 'settings.task_mcp.rule_issue',
   github: 'settings.task_mcp.rule_github',
@@ -93,7 +93,10 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
   const [listing, setListing] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const stale = c.status !== 'connected'
-  const rule = RULES[source]
+  const unread = row.enabled && row.needs_links && row.links.length === 0
+  const rule = TASK_RULES[source]
+  const lastRead = row.last ? t('settings.task_mcp.status', { count: row.open, when: ago(row.last.at) }) : t('settings.task_mcp.reading')
+  const state = unread ? t('settings.task_mcp.links_first') : lastRead
   const who = [service, c.identity ?? c.name].join(' · ')
   const toggle = async (enabled: boolean) => {
     if (enabled && row.needs_links && row.links.length === 0) return setEditing(true)
@@ -114,7 +117,7 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
       hint={
         <span className="flex flex-col gap-0.5">
           {rule ? <span>{t(rule)}</span> : null}
-          {row.enabled ? <span>{row.last ? t('settings.task_mcp.status', { count: row.open, when: ago(row.last.at) }) : t('settings.task_mcp.reading')}</span> : null}
+          {row.enabled ? <span>{state}</span> : null}
           {row.enabled && row.last?.error ? <ErrorLine>{row.last.error}</ErrorLine> : null}
         </span>
       }
@@ -126,7 +129,7 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
               {row.unsure ? t('settings.task_mcp.to_check', { count: row.unsure }) : t('settings.task_mcp.received')}
             </Button>
           ) : null}
-          <IconButton size="sm" label={t('settings.task_mcp.read_now')} disabled={busy || stale} onClick={() => void read()}>
+          <IconButton size="sm" label={t('settings.task_mcp.read_now')} disabled={busy || stale || unread} onClick={() => void read()}>
             <RefreshCw />
           </IconButton>
           {row.needs_links || row.judges || workspaces.length > 1 ? (

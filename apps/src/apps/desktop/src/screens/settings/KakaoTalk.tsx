@@ -4,8 +4,9 @@ import * as React from 'react'
 import type { AccountConnection, ConnectedAccount, KakaoTalkStatus } from '../../api-types'
 import { type MsgKey, tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import type { Way } from './ConnectDialog'
+import { StartCheck, type Way } from './ConnectDialog'
 import { SettingsRow } from './parts'
+import { TASK_RULES } from './TaskMcp'
 
 const POLL_MS = 2000
 /** `kakaotalk.status` 의 상태를 연결 목록의 상태로 */
@@ -51,40 +52,57 @@ export function LocalFix({ status }: { status: AccountConnection['status'] }) {
   return null
 }
 
-/** 「메신저」의 카카오톡 줄. 「연결」을 누르면 허락과 로그인을 확인하고, 다 되면 스스로 연결한다 */
+/** 「메신저」의 카카오톡 줄. 「연결」을 누르면 허락과 로그인을 확인할 것이 펼쳐지고, 다 되면 연결할 수 있다 */
 export function KakaoTalkService({ way, connection, onConnected }: { way: Way; connection: AccountConnection | undefined; onConnected: () => void }) {
   const t = useT()
   const [asking, setAsking] = React.useState(false)
   const { data: status } = useLatest('kakaotalk.status', {}, { scopes: ['accounts'], pollMs: asking ? POLL_MS : undefined })
-  const ready = status?.state === 'ready'
-  const connecting = React.useRef(false)
-  React.useEffect(() => {
-    if (!asking || !ready || connecting.current) return
-    connecting.current = true
-    void act('accounts.connect', { provider: way.provider, setup: way.setup.id }).then((o) => {
-      connecting.current = false
-      setAsking(false)
-      if (o) onConnected()
-    })
-  }, [asking, ready, way, onConnected])
+  const [task, setTask] = React.useState(true)
+  const [write, setWrite] = React.useState(true)
+  const [busy, setBusy] = React.useState(false)
+  const connect = async () => {
+    setBusy(true)
+    const o = await act('accounts.connect', { provider: way.provider, setup: way.setup.id, task, write })
+    setBusy(false)
+    if (!o) return
+    setAsking(false)
+    onConnected()
+  }
 
   return (
     <SettingsRow
       data-service={way.provider}
       label={tKey(way.setup.name_key)}
       hint={connection ? t('settings.connections.on_this_computer', { name: connection.identity ?? connection.name }) : tKey(`settings.connections.desc.${way.provider}`)}
-      below={asking && status ? <Steps status={status} name={tKey(way.setup.name_key)} /> : undefined}
+      below={
+        asking && status ? (
+          <div className="flex flex-col gap-3 rounded-md border border-line bg-bg px-3 py-2.5">
+            <Steps status={status} name={tKey(way.setup.name_key)} />
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
+              <StartCheck id="kakaotalk-task" label={t('settings.connections.start_task')} hint={t(TASK_RULES.kakaotalk!)} checked={task} onChange={setTask} />
+              <StartCheck id="kakaotalk-write" label={t('settings.connections.cap.message_send')} hint={t('settings.connections.message_send_hint')} checked={write} onChange={setWrite} />
+            </div>
+          </div>
+        ) : undefined
+      }
     >
       {connection ? null : status?.state === 'unsupported' ? (
         <span className="text-meta text-ink2">{t('settings.connections.status_unsupported')}</span>
       ) : asking ? (
         <span className="flex items-center gap-1.5">
-          <Spinner label={t('settings.connections.preparing')} className="size-3.5" />
-          <span aria-hidden className="text-meta text-ink2">
-            {t('settings.connections.preparing')}
-          </span>
+          {status?.state === 'ready' ? null : (
+            <>
+              <Spinner label={t('settings.connections.preparing')} className="size-3.5" />
+              <span aria-hidden className="text-meta text-ink2">
+                {t('settings.connections.preparing')}
+              </span>
+            </>
+          )}
           <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
             {t('common.cancel')}
+          </Button>
+          <Button size="sm" variant="primary" disabled={busy || status?.state !== 'ready'} onClick={() => void connect()}>
+            {t('settings.connections.connect')}
           </Button>
         </span>
       ) : (
@@ -101,7 +119,7 @@ function Steps({ status: s, name }: { status: KakaoTalkStatus; name: string }) {
   const allowed = s.state !== 'no_permission'
   const app = HINTS[AS_CONNECTION[s.state]]
   return (
-    <ul className="flex flex-col gap-3 rounded-md border border-line bg-bg px-3 py-2.5">
+    <ul className="flex flex-col gap-3">
       <Step done={allowed} label={t('settings.connections.accessibility')} hint={t('settings.connections.accessibility_hint')}>
         {allowed ? null : <OpenSettings pane="accessibility" accent />}
       </Step>

@@ -211,7 +211,7 @@ interface Methods {
   /** 앱이 기다리던 것만 지운다. 브라우저에서 마쳐도 연결되지 않는다 */
   'accounts.login_cancel': [{ id: string }, { canceled: boolean }]
   'accounts.connect': [T.ConnectArgs, T.ConnectOutcome]
-  'accounts.add_custom_mcp': [{ url: string; connection?: string; name?: string; note?: string }, T.ConnectOutcome]
+  'accounts.add_custom_mcp': [{ url: string } & Pick<T.ConnectArgs, 'connection' | 'name' | 'note' | 'write'>, T.ConnectOutcome]
   'accounts.rename': [{ connection: string; name: string; note?: string }, { connection: string; name: string }]
   'accounts.remove': [{ connection: string }, { connection: string; revoked: boolean; accounts: string[] }]
   'accounts.set_write': [{ account: string; enabled: boolean }, T.ConnectOutcome | { account: string; write: boolean }]

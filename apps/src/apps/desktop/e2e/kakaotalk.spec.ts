@@ -1,4 +1,4 @@
-// 카카오톡: 허락과 로그인을 확인해 스스로 연결하고, 보낼 글은 오늘 화면에서 전체를 보고 눌러야 나간다.
+// 카카오톡: 허락과 로그인이 되면 연결하고, 보낼 글은 오늘 화면에서 전체를 보고 눌러야 나간다.
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
@@ -6,7 +6,7 @@ const service = (page: Page) => page.locator('[data-service="kakaotalk"]')
 const connection = (page: Page) => page.locator('[data-connection^="kakaotalk"]')
 const turns = (page: Page) => page.frameLocator('[data-screen="today"] iframe').locator('[data-turn="message"]')
 
-test('KakaoTalk connects by itself once the permission and the sign-in are there', async ({ page }) => {
+test('KakaoTalk can be connected once the permission and the sign-in are there', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=connections`)
   await expect(connection(page)).toHaveCount(0)
   await service(page).getByRole('button', { name: 'Connect' }).click()
@@ -17,13 +17,20 @@ test('KakaoTalk connects by itself once the permission and the sign-in are there
   await step('Accessibility').getByRole('button', { name: 'Open System Settings' }).click()
   await expect(step('Accessibility')).toHaveAttribute('data-done', 'true')
   await expect(service(page)).toContainText('any other computer is signed out')
+  await expect(service(page).getByRole('button', { name: 'Connect' })).toBeDisabled()
   await service(page).getByRole('button', { name: 'Open KakaoTalk' }).click()
+  // 다른 연결처럼 할 일로 보기와 쓰기를 켠 채 시작한다
+  await expect(service(page).getByRole('checkbox', { name: 'Show as tasks' })).toBeChecked()
+  await expect(service(page).getByRole('checkbox', { name: 'Send messages' })).toBeChecked()
+  await service(page).getByRole('checkbox', { name: 'Send messages' }).click()
+  await service(page).getByRole('button', { name: 'Connect' }).click()
 
   const row = connection(page)
   await expect(row).toContainText('Alex Morgan · this computer')
   await expect(service(page).getByRole('button')).toHaveCount(0)
   // 방을 열면 상대에게 읽음으로 보이므로 꺼 둔 채 시작한다
   await expect(row.getByLabel('Open chats to read them')).not.toBeChecked()
+  await expect(row.getByLabel('Send messages')).not.toBeChecked()
   await row.getByLabel('Open chats to read them').click()
   await expect(row.getByLabel('Open chats to read them')).toBeChecked()
 
@@ -31,6 +38,7 @@ test('KakaoTalk connects by itself once the permission and the sign-in are there
   await row.getByRole('button', { name: 'Open System Settings' }).click()
   await expect(row).toContainText('Reads the chat list and notifications')
   await expect(page.locator('[data-task-mcp*="kakaotalk"]')).toContainText('Direct messages, and group messages that call your name')
+  await expect(page.locator('[data-task-mcp*="kakaotalk"]').getByRole('switch')).toBeChecked()
 })
 
 test('canceling leaves KakaoTalk unconnected', async ({ page }) => {
