@@ -8,9 +8,11 @@ const START_WINDOW_FRAMES: usize = 6;
 /// 구간 안에 말소리 틀이 이만큼 있으면 말이 시작됐다. 자판 · 문 닫는 소리처럼 짧은 소리는 걸러진다.
 const START_VOICED_FRAMES: usize = 4;
 const END_SILENCE_FRAMES: usize = FRAMES_PER_SECOND * 12 / 10;
-/// 시작으로 본 때보다 앞선 소리를 이만큼 붙인다. 첫 자음이 잘리지 않는다.
-const LEAD_FRAMES: usize = FRAMES_PER_SECOND * 3 / 10;
-const TAIL_FRAMES: usize = FRAMES_PER_SECOND * 3 / 10;
+/// 시작으로 본 때보다 앞선 소리와, 마지막 말소리 뒤의 소리를 이만큼 붙인다.
+/// 작은 목소리는 첫머리와 끝맺음(「~해 줘」)이 말소리로 보이지 않아, 짧게 붙이면 그만큼 잘려 나간다.
+/// 더 길게 붙이면 「네」 같은 한 마디를 Whisper 가 다른 말로 적는다.
+const LEAD_FRAMES: usize = FRAMES_PER_SECOND / 2;
+const TAIL_FRAMES: usize = FRAMES_PER_SECOND / 2;
 /// Whisper 는 30초씩 읽는다. 말이 그만큼 길어지면 조용한 곳에서 잘라 먼저 넘긴다.
 const PART_FRAMES: usize = 28 * FRAMES_PER_SECOND;
 /// 자를 곳을 끝에서 이만큼 안에서 찾는다. 없으면 그 자리에서 자른다.
