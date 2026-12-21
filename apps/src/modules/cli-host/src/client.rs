@@ -115,15 +115,24 @@ impl Conn {
             }
             let _ = w.shutdown().await;
         });
-        let s = shared.clone();
+        let (s, host) = (shared.clone(), id.clone());
         tokio::spawn(async move {
             loop {
                 // 보내는 쪽을 닫으면 받는 쪽도 놓는다: 이름 있는 파이프는 양쪽을 다 놓아야 끊긴다
                 let line = tokio::select! {
                     l = lines.next_line() => l,
-                    _ = &mut sending => break,
+                    _ = &mut sending => {
+                        tracing::info!(host = %host, "cli host channel closed from this side");
+                        break;
+                    }
                 };
-                let Ok(Some(line)) = line else { break };
+                let line = match line {
+                    Ok(Some(l)) => l,
+                    end => {
+                        tracing::info!(host = %host, error = ?end.err(), "cli host channel ended");
+                        break;
+                    }
+                };
                 match serde_json::from_str(&line) {
                     Ok(Event::Reply { req, ok, error }) => {
                         let waiter = s.waiters.lock().expect("waiters").remove(&req);

@@ -349,6 +349,13 @@ impl Bench {
             .collect()
     }
 
+    pub fn is_closed(&self, room: &str) -> bool {
+        self.one(
+            "SELECT turn_started_at IS NULL FROM chat_sessions WHERE id = ?1",
+            room,
+        )
+    }
+
     pub fn turns(&self, room: &str) -> i64 {
         self.one("SELECT turns FROM chat_sessions WHERE id = ?1", room)
     }

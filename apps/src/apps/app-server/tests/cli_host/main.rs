@@ -267,6 +267,9 @@ fn quitting_leaves_nothing_behind() {
     b.until("the CLI ended", || {
         b.clis().iter().all(|p| !bench::alive(*p))
     });
+    // 앱 서버가 그 끝을 처리하기 전에 꺼지면 호스트는 마지막 출력을 들고 기다린다
+    b.until("the end is handled", || b.is_closed(&r));
+    std::thread::sleep(Duration::from_millis(500));
     b.end(End::Graceful);
     b.until("the idle host left", || {
         b.hosts().iter().all(|p| !bench::alive(*p))

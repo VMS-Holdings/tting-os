@@ -86,30 +86,11 @@ pub fn process_mark(pid: u32) -> Option<String> {
     }
     #[cfg(windows)]
     {
-        use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
-        use windows_sys::Win32::System::Threading::{
-            GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-        };
-        let zero = FILETIME {
-            dwLowDateTime: 0,
-            dwHighDateTime: 0,
-        };
-        let (mut made, mut ended, mut kernel, mut user) = (zero, zero, zero, zero);
-        // SAFETY: 얻은 핸들만 쓰고 바로 닫는다. 시각 넷은 이 함수의 지역 값이다.
-        let ok = unsafe {
-            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if h.is_null() {
-                return None;
-            }
-            let ok = GetProcessTimes(h, &mut made, &mut ended, &mut kernel, &mut user);
-            CloseHandle(h);
-            ok
-        };
-        (ok != 0).then(|| format!("{}:{}", made.dwHighDateTime, made.dwLowDateTime))
+        tree::made(pid).map(|t| t.to_string())
     }
 }
 
-/// 프로세스와 그 자식들을 끝낸다. Unix 는 그룹에 SIGTERM → `grace` 뒤 SIGKILL, Windows 는 `taskkill /T /F`.
+/// 프로세스와 그 자식들을 끝낸다. Unix 는 그룹에 SIGTERM → `grace` 뒤 SIGKILL, Windows 는 바로 끝낸다.
 pub fn kill_tree(pid: u32, grace: Duration) -> AppResult<()> {
     #[cfg(unix)]
     {
@@ -135,15 +116,165 @@ pub fn kill_tree(pid: u32, grace: Duration) -> AppResult<()> {
     #[cfg(windows)]
     {
         let _ = grace;
-        let mut cmd = std::process::Command::new("taskkill");
-        cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
-        prepare_command(&mut cmd);
-        let st = cmd.status().map_err(AppError::internal)?;
-        if st.success() || st.code() == Some(128) {
-            Ok(())
-        } else {
-            Err(AppError::internal(format!("taskkill failed: {st}")))
+        tree::kill(pid)
+    }
+}
+
+/// 프로세스 하나: PID · 부모 PID · 시작한 때.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Proc {
+    pid: u32,
+    parent: u32,
+    made: u64,
+}
+
+/// `known` 의 자식 가운데 아직 `known` 에 없는 것. 부모가 먼저 끝난 프로세스에는 옛 부모의 PID 가 그대로 남고,
+/// 그 PID 는 다른 프로세스가 물려받는다. 부모보다 먼저 시작한 것은 진짜 자식이 아니다.
+#[cfg(any(windows, test))]
+fn new_children(known: &[Proc], all: &[Proc]) -> Vec<Proc> {
+    let is_child = |p: &&Proc| {
+        known
+            .iter()
+            .any(|k| k.pid == p.parent && k.made <= p.made && k.pid != p.pid)
+    };
+    all.iter()
+        .filter(is_child)
+        .filter(|p| !known.iter().any(|k| k.pid == p.pid))
+        .copied()
+        .collect()
+}
+
+/// `taskkill /T` 는 부모 PID 만 보고 남의 프로세스까지 끝낼 수 있어 쓰지 않는다.
+#[cfg(windows)]
+mod tree {
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    };
+
+    use super::{AppError, AppResult, Proc, new_children};
+
+    /// 끝내는 사이에 새로 뜬 자식을 다시 찾는 횟수
+    const ROUNDS: usize = 5;
+    const END_WITHIN_MS: u32 = 5_000;
+
+    /// 쥐고 있는 동안에는 그 PID 를 다른 프로세스가 물려받지 못한다.
+    struct Handle(HANDLE);
+
+    impl Handle {
+        fn open(pid: u32, access: u32) -> std::io::Result<Self> {
+            // SAFETY: 실패하면 널이고, 얻은 핸들은 Drop 이 닫는다.
+            let h = unsafe { OpenProcess(access, 0, pid) };
+            if h.is_null() {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(Self(h))
         }
+
+        fn made(&self) -> Option<u64> {
+            let zero = FILETIME {
+                dwLowDateTime: 0,
+                dwHighDateTime: 0,
+            };
+            let (mut made, mut ended, mut kernel, mut user) = (zero, zero, zero, zero);
+            // SAFETY: 살아 있는 핸들과 지역 값만 넘긴다.
+            let ok =
+                unsafe { GetProcessTimes(self.0, &mut made, &mut ended, &mut kernel, &mut user) };
+            (ok != 0).then(|| u64::from(made.dwHighDateTime) << 32 | u64::from(made.dwLowDateTime))
+        }
+    }
+
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            // SAFETY: 이 값만 쥔 핸들이다.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    pub(super) fn made(pid: u32) -> Option<u64> {
+        Handle::open(pid, PROCESS_QUERY_LIMITED_INFORMATION)
+            .ok()?
+            .made()
+    }
+
+    fn all() -> Vec<Proc> {
+        let mut found = Vec::new();
+        // SAFETY: 스냅숏 핸들은 여기서 닫고, 항목의 크기를 적어 넘긴다.
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snap == INVALID_HANDLE_VALUE {
+                return Vec::new();
+            }
+            let mut e: PROCESSENTRY32W = std::mem::zeroed();
+            e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+            let mut more = Process32FirstW(snap, &mut e) != 0;
+            while more {
+                found.push((e.th32ProcessID, e.th32ParentProcessID));
+                more = Process32NextW(snap, &mut e) != 0;
+            }
+            CloseHandle(snap);
+        }
+        found
+            .into_iter()
+            .filter_map(|(pid, parent)| {
+                let made = made(pid)?;
+                Some(Proc { pid, parent, made })
+            })
+            .collect()
+    }
+
+    pub(super) fn kill(pid: u32) -> AppResult<()> {
+        const ACCESS: u32 =
+            PROCESS_TERMINATE | PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let root = match Handle::open(pid, ACCESS) {
+            Ok(h) => h,
+            // 이미 없다
+            Err(e) if e.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) => return Ok(()),
+            Err(e) => return Err(AppError::internal(e)),
+        };
+        let mut known = vec![Proc {
+            pid,
+            parent: 0,
+            made: root.made().unwrap_or(u64::MAX),
+        }];
+        let mut held = vec![root];
+        let mut ended = 0;
+        for _ in 0..ROUNDS {
+            // 부모를 끝내기 전에 자식을 찾는다
+            let found = new_children(&known, &all());
+            for h in &held[ended..] {
+                // SAFETY: 살아 있는 핸들이다. 이미 끝났으면 실패할 뿐이다.
+                unsafe { TerminateProcess(h.0, 1) };
+            }
+            ended = held.len();
+            if found.is_empty() {
+                break;
+            }
+            for p in found {
+                if let Ok(h) = Handle::open(p.pid, ACCESS)
+                    && h.made() == Some(p.made)
+                {
+                    held.push(h);
+                    known.push(p);
+                }
+            }
+        }
+        for h in &held {
+            // SAFETY: 위와 같다. 마지막 회차에 찾은 것까지 끝낸다.
+            unsafe {
+                TerminateProcess(h.0, 1);
+                WaitForSingleObject(h.0, END_WITHIN_MS);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -305,7 +436,20 @@ mod tests {
 
 #[cfg(test)]
 mod exit_tests {
-    use super::{describe_exit, pid_alive, process_mark};
+    use super::{Proc, describe_exit, new_children, pid_alive, process_mark};
+
+    #[test]
+    fn a_process_older_than_its_parent_id_is_not_a_child() {
+        let p = |pid, parent, made| Proc { pid, parent, made };
+        let root = p(10, 1, 100);
+        let (child, grandchild) = (p(11, 10, 101), p(12, 11, 102));
+        // 부모가 끝난 뒤 그 PID(10)를 root 가 물려받았다
+        let stranger = p(13, 10, 50);
+        let all = [root, child, grandchild, stranger, p(0, 0, 0)];
+        assert_eq!(new_children(&[root], &all), [child]);
+        assert_eq!(new_children(&[root, child], &all), [grandchild]);
+        assert!(new_children(&[root, child, grandchild], &all).is_empty());
+    }
 
     /// 핸들(`child`)을 쥐고 있어도 끝난 프로세스는 살아 있지 않다.
     #[test]
