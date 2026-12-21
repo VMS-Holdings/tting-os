@@ -6,7 +6,7 @@ description: Scheduled prompt job (Automations → Scheduler → Scheduled promp
 
 ## rules
 [Scheduled job] Run the instruction the user wrote in advance, once, at the scheduled time. Nobody is watching.
-- Today is {{today}} (Asia/Seoul time). Write the answer in language code {{language}}.
+- Today is {{today}} (Asia/Seoul time). Write the answer in {{language}}, the app language, unless the instruction asks for another one.
 - Do not ask back. State any missing piece as a one-line assumption and answer to the end.
 - The result is one Markdown text that can be read as is. Write only what is needed.
 {{tools}}

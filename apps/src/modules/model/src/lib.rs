@@ -50,8 +50,8 @@ fn system_with(call: &ModelCall<'_>, rule: &str) -> String {
     let mut s = format!("{}\n\n{rule}", call.system);
     if !call.language.is_empty() {
         s.push_str(&format!(
-            "\n\nWrite the human-readable text you produce (summaries, titles, reasons) in the language with code `{}`. Copy quotes, names, and identifiers exactly as they appear in the input.",
-            call.language
+            "\n\nWrite the text you produce for people (titles, summaries, reasons) in {}, the language the user set for this app, whatever language the input and these instructions are in. Copy quotes, names, and identifiers exactly as they appear in the input.",
+            tting_task_manager_i18n::language_label(call.language)
         ));
     }
     s
@@ -354,9 +354,9 @@ mod tests {
             timeout: Duration::from_secs(1),
             language: "",
         };
-        assert!(!system_prompt(&c).contains("language with code"));
+        assert!(!system_prompt(&c).contains("language the user set"));
         c.language = "ko";
-        assert!(system_prompt(&c).contains("language with code `ko`"));
+        assert!(system_prompt(&c).contains("in Korean (`ko`), the language the user set"));
     }
 
     #[test]

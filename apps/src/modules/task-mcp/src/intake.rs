@@ -19,13 +19,13 @@ use tting_task_manager_db::{Json, Ms, all, exec, first};
 use tting_task_manager_model::{JsonModel, ModelCall};
 use tting_task_manager_runtime::Ctx;
 
-use crate::schema::VERDICTS;
+use crate::schema::{REWRITTEN, VERDICTS};
 use crate::sync::{self, Place, Round};
 
 const SKILL: &str = "batch/task-intake";
 const JUDGE_TIMEOUT: Duration = Duration::from_secs(180);
 const BATCH: usize = 20;
-/// 한 회차에 판정하는 수. 나머지는 다음 회차에 이어서 한다.
+/// 한 회차에 판정하는 수. 나머지는 다음 회차에 이어서 한다. 다시 쓰기는 한 묶음씩 한다.
 const ROUND_MAX: usize = 60;
 const EXAMPLES_MAX: usize = 20;
 const LIST_MAX: usize = 200;
@@ -405,8 +405,116 @@ pub(crate) async fn judge(
             .map_err(|e| AppError::unavailable(format!("unreadable verdicts: {e}")))?;
         let (p, batch) = (p.clone(), batch.to_vec());
         round += db
-            .write(move |tx| settle(tx, &p, &batch, answers, Utc::now()))
+            .write({
+                let lang = lang.clone();
+                move |tx| settle(tx, &p, &batch, answers, &lang, Utc::now())
+            })
             .await?;
+    }
+    Ok(round)
+}
+
+fn written_in(tx: &Transaction<'_>, id: &str, lang: &str) -> AppResult<()> {
+    let sql = "UPDATE task_intake SET lang = ?2 WHERE id = ?1";
+    exec(tx, sql, [id, lang])?;
+    Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+struct Rewritten {
+    i: usize,
+    title: Option<String>,
+    reason: String,
+}
+
+/// 앱 언어가 바뀌면 AI 가 쓴 제목과 이유를 새 언어로 다시 쓴다. 사용자가 정한 것은 두고, 한 회차에 한 묶음만 한다.
+pub(crate) async fn rewrite(
+    ctx: &Arc<Ctx>,
+    model: &dyn JsonModel,
+    p: &Arc<Place>,
+) -> AppResult<Round> {
+    let db = ctx.app_sqlite()?;
+    let lang = ctx.lang();
+    let args = [p.account.clone(), lang.clone()];
+    let batch = db
+        .read(move |c| {
+            let sql = format!(
+                "SELECT {COLS} FROM task_intake
+                 WHERE account = ?1 AND decided_by = 'ai' AND reason IS NOT NULL AND lang IS NOT ?2
+                 ORDER BY verdict = 'unsure' DESC, received_at DESC LIMIT {BATCH}"
+            );
+            all(c, &sql, args, entry)
+        })
+        .await?;
+    if batch.is_empty() {
+        return Ok(Round::default());
+    }
+    let items: Vec<Value> = batch
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            json!({
+                "i": i, "reason": e.reason,
+                // 할 일이 아닌 것의 제목은 원문이다
+                "title": (e.verdict != "not_task").then_some(&e.work.title),
+                "text": e.work.body.as_deref().map(|b| clip(b, EXAMPLE_CHARS)),
+            })
+        })
+        .collect();
+    let system = ctx.skills.get().section(SKILL, "rewrite").map(String::from);
+    let call = ModelCall {
+        model: &ctx.config().models.judge,
+        system: &system.ok_or_else(|| AppError::internal("task-intake has no rewrite section"))?,
+        input: &json!({ "items": items }).to_string(),
+        schema: &REWRITTEN,
+        timeout: JUDGE_TIMEOUT,
+        language: &lang,
+    };
+    let answer = model.run(call).await?.value;
+    let answers: Vec<Rewritten> = serde_json::from_value(answer["items"].clone())
+        .map_err(|e| AppError::unavailable(format!("unreadable rewrite: {e}")))?;
+    let p = p.clone();
+    db.write(move |tx| settle_rewritten(tx, &p, &batch, answers, &lang))
+        .await
+}
+
+fn settle_rewritten(
+    tx: &Transaction<'_>,
+    p: &Place,
+    batch: &[Entry],
+    answers: Vec<Rewritten>,
+    lang: &str,
+) -> AppResult<Round> {
+    let mut answers: HashMap<usize, Rewritten> = answers.into_iter().map(|a| (a.i, a)).collect();
+    let mut round = Round::default();
+    for (i, e) in batch.iter().enumerate() {
+        // 묻는 사이 사용자가 정했거나 다시 판정한 것은 손대지 않는다
+        let current = by_source(tx, &e.source, &e.source_id)?;
+        if !current.is_some_and(|c| c.by == e.by && c.hash == e.hash && c.reason == e.reason) {
+            continue;
+        }
+        // 답이 빠졌어도 적는다. 같은 것을 회차마다 다시 묻지 않는다
+        written_in(tx, &e.id, lang)?;
+        let Some(a) = answers.remove(&i) else {
+            continue;
+        };
+        let reason = clip_line(a.reason.trim(), LINE_CHARS);
+        if !reason.is_empty() {
+            let sql = "UPDATE task_intake SET reason = ?2 WHERE id = ?1";
+            exec(tx, sql, [&e.id, &reason])?;
+        }
+        let title = clip_line(a.title.as_deref().unwrap_or_default().trim(), LINE_CHARS);
+        if e.verdict == "not_task" || title.is_empty() || title == e.work.title {
+            continue;
+        }
+        let w = Work {
+            title,
+            ..e.work.clone()
+        };
+        let sql = "UPDATE task_intake SET work = ?2 WHERE id = ?1";
+        exec(tx, sql, params![e.id, Json(&w)])?;
+        sync::retitle(tx, p, &e.work, &w)?;
+        round.changed += 1;
     }
     Ok(round)
 }
@@ -416,6 +524,7 @@ fn settle(
     p: &Place,
     batch: &[Entry],
     answers: Vec<Answer>,
+    lang: &str,
     now: DateTime<Utc>,
 ) -> AppResult<Round> {
     let mut answers: HashMap<usize, Answer> = answers.into_iter().map(|a| (a.i, a)).collect();
@@ -426,6 +535,7 @@ fn settle(
         if !current.is_some_and(|c| c.verdict == "pending" && c.hash == e.hash) {
             continue;
         }
+        written_in(tx, &e.id, lang)?;
         let Some(a) = answers.remove(&i) else {
             decided(tx, &e.id, "unsure", "ai", None, now)?;
             continue;
@@ -550,6 +660,18 @@ mod tests {
             if self.broken {
                 return Err(AppError::unavailable("not signed in"));
             }
+            if *call.schema == *REWRITTEN {
+                let again = |v: &Value| v.as_str().map(|s| format!("{}: {s}", call.language));
+                let items = input["items"].as_array().unwrap().iter();
+                let items = items.filter(|v| v["text"] != "빠뜨림").map(|v| {
+                    json!({"i": v["i"], "title": again(&v["title"]), "reason": again(&v["reason"])})
+                });
+                return Ok(ModelOutput {
+                    value: json!({"items": items.collect::<Vec<_>>()}),
+                    cost_usd: 0.0,
+                    engine: Engine::Claude,
+                });
+            }
             let items = input["items"].as_array().unwrap().iter().filter_map(|v| {
                 let text = v["text"].as_str().unwrap();
                 let (verdict, title) = match text {
@@ -599,6 +721,18 @@ mod tests {
 
         async fn judge(&self, criteria: Option<&str>) -> AppResult<Round> {
             judge(&self.t.ctx, &self.model, &self.p, criteria).await
+        }
+
+        fn speak(&self, lang: &str) {
+            let ctx = &self.t.ctx;
+            let text = format!("language: {lang}\n");
+            std::fs::create_dir_all(ctx.paths.config_file().parent().unwrap()).unwrap();
+            std::fs::write(ctx.paths.config_file(), text).unwrap();
+            ctx.reload_config().unwrap();
+        }
+
+        async fn rewrite(&self) -> Round {
+            rewrite(&self.t.ctx, &self.model, &self.p).await.unwrap()
         }
 
         async fn decide(&self, id: &str, task: bool) -> Shown {
@@ -683,6 +817,76 @@ mod tests {
         assert!(!system.contains("criteria"), "기준이 없으면 그 줄을 뺀다");
         let decided = input["decided"].as_array().unwrap();
         assert_eq!(decided.len(), 2, "내가 정한 것만 본보기가 된다");
+    }
+
+    #[tokio::test]
+    async fn what_the_model_wrote_follows_the_app_language() {
+        let r = Rig::new().await;
+        r.speak("en");
+        r.receive(vec![
+            message("1", "검토 부탁해요"),
+            message("2", "혹시 시간 되세요?"),
+            message("3", "배포했습니다"),
+            message("4", "제목은 내가 부탁"),
+            message("5", "끝낼 부탁"),
+            message("6", "내가 정할 소식"),
+        ])
+        .await;
+        r.judge(None).await.unwrap();
+        let mine = r.of("내가 정할 소식").await;
+        r.decide(&mine.id, true).await;
+        let item = async |id: &'static str| {
+            r.write(move |tx, _| sync::task(tx, "linear", id))
+                .await
+                .unwrap()
+        };
+        let db = r.t.ctx.app_sqlite().unwrap();
+        let patch = tasks::Patch {
+            title: Some("내가 고친 제목".into()),
+            ..Default::default()
+        };
+        tasks::update(db, &item("4").await.id, &patch)
+            .await
+            .unwrap();
+        tasks::set_status(db, &item("5").await.id, "done")
+            .await
+            .unwrap();
+        assert_eq!(r.rewrite().await, Round::default(), "같은 언어면 두어 둔다");
+        assert_eq!(r.model.seen.lock().unwrap().len(), 1);
+
+        r.speak("ko");
+        assert_eq!(r.rewrite().await.changed, 4);
+        let asked = r.of("검토 부탁해요").await;
+        assert_eq!(asked.title, "ko: 검토하기");
+        assert_eq!(asked.reason.as_deref(), Some("ko: 글에 그렇게 적혀 있다"));
+        assert_eq!(asked.verdict, "task", "판정은 그대로다");
+        let titled = async |id| item(id).await.title.unwrap();
+        assert_eq!(titled("1").await, "ko: 검토하기");
+        assert_eq!(titled("4").await, "내가 고친 제목");
+        assert_eq!(titled("5").await, "검토하기", "끝난 할 일은 두어 둔다");
+        assert_eq!(titled("6").await, "내가 정할 소식");
+        assert_eq!(r.of("혹시 시간 되세요?").await.title, "ko: 물어보기");
+        let news = r.of("배포했습니다").await;
+        assert_eq!(news.title, "배포했습니다", "원문 제목은 옮기지 않는다");
+        assert_eq!(news.reason.as_deref(), Some("ko: 글에 그렇게 적혀 있다"));
+
+        assert_eq!(r.rewrite().await, Round::default(), "한 번만 다시 쓴다");
+        assert_eq!(r.model.seen.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn text_from_before_languages_were_kept_is_written_again_once() {
+        let r = Rig::new().await;
+        r.speak("ko");
+        r.receive(vec![message("1", "소식"), message("2", "빠뜨림 소식")])
+            .await;
+        r.judge(None).await.unwrap();
+        r.write(|tx, _| exec(tx, "UPDATE task_intake SET lang = NULL", []))
+            .await;
+        r.rewrite().await;
+        assert!(r.of("소식").await.reason.unwrap().starts_with("ko: "));
+        r.rewrite().await;
+        assert_eq!(r.model.seen.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]

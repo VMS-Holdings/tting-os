@@ -99,6 +99,11 @@ impl Ctx {
         tting_task_manager_i18n::resolve_language(self.config().language(), sys.as_deref())
     }
 
+    /// 스킬의 `{{language}}` 자리에 넣는 이름.
+    pub fn lang_label(&self) -> String {
+        tting_task_manager_i18n::language_label(&self.lang())
+    }
+
     pub fn t(&self, key: &str, vars: &Vars) -> String {
         self.i18n.t(&self.lang(), key, vars)
     }

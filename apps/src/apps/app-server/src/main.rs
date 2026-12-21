@@ -202,6 +202,7 @@ fn build_slack_tools(ctx: &Arc<Ctx>) -> anyhow::Result<ToolRegistry> {
 /// 바깥 에이전트용 도구. 앱 안 대화의 것 가운데 화면 · Run 안에서만 뜻이 있는 것과 `work_*` 는 뺀다.
 fn build_connect_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<ToolRegistry> {
     let mut reg = ToolRegistry::new(tting_task_manager_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
+        .guide(tting_task_manager_connect::guide(ctx))
         .on_result(tting_task_manager_accounts::names::hook(ctx))
         .on_call(tting_task_manager_skillhub::on_call(ctx.clone()));
     tting_task_manager_connect::tools(ctx.clone(), rpc.clone(), &mut reg)?;

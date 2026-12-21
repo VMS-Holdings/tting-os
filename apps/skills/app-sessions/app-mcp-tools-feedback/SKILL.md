@@ -27,7 +27,7 @@ Sends one report to the tting-task-manager team through tting.ai; the team reads
 One line saying what is wrong, as a fact about the app (for example: `브라우저 로그인을 기다리는 동안 취소가 없다`). Not a request to me, not a quote of my words.
 
 ## feedback_report.args.body
-Markdown in my language with these parts: what I tried, what happened, what I expected, and the screen (`current_screen`). Add steps to reproduce if you know them. When `issue` is set, write only what that issue does not say yet.
+Markdown in the app language with these parts: what I tried, what happened, what I expected, and the screen (`current_screen`). Add steps to reproduce if you know them. When `issue` is set, write only what that issue does not say yet.
 
 ## feedback_report.args.kind
 `bug` when something works wrongly, is slow or breaks; `enhancement` when something is missing or confusing.

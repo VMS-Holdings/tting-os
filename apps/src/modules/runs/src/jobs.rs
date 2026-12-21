@@ -527,7 +527,6 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
 }
 
 fn rules(ctx: &Ctx, job: &Job) -> AppResult<String> {
-    let cfg = ctx.config();
     let skills = ctx.skills.get();
     let tools = skills.section(
         SKILL,
@@ -542,7 +541,7 @@ fn rules(ctx: &Ctx, job: &Job) -> AppResult<String> {
         "rules",
         &tting_task_manager_skills::slots! {
             "today" => tting_task_manager_base::time::today_kst().to_string(),
-            "language" => cfg.language(),
+            "language" => ctx.lang_label(),
             "tools" => tools.unwrap_or_default(),
         },
     )

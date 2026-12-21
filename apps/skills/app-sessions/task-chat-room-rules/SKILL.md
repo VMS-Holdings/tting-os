@@ -35,8 +35,8 @@ If you write a file for the user to read in this room (document, HTML, PDF, imag
 {{summary}}
 
 ## gather-request
-Gather and report only news about this task from the app · memory · sources (Slack · Linear · GitHub · Notion) that is not yet written in this room.
-For each item, write a header line `**who** · source · YYYY-MM-DD HH:mm`, one or two summary lines, and the source link; separate items with `---`. If there is no news, write only the single line "No new updates".
+[Gather now] Gather and report only news about this task from the app · memory · sources (Slack · Linear · GitHub · Notion) that is not yet written in this room.
+For each item, write a header line `**who** · source · YYYY-MM-DD HH:mm`, one or two summary lines, and the source link; separate items with `---`. If there is no news, write only one line that says so. Write all of it in the app language.
 
 ## merge-summary-system
 You summarize the chat history of the task 「{{title}}」 being merged. This summary is inserted once into the representative task's Task Chat to carry over context.

@@ -11,8 +11,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_mcp::{
-    Arg, ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, integer, limit_arg,
-    list_limit, req, require_str, str_arg, string,
+    Arg, GuideHook, ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, integer,
+    limit_arg, list_limit, req, require_str, str_arg, string,
 };
 use tting_task_manager_model::catalog;
 use tting_task_manager_runtime::Ctx;
@@ -280,6 +280,19 @@ fn register_forwards(
         })?;
     }
     Ok(())
+}
+
+/// 바깥 에이전트에게 앱 언어를 알리는 글.
+pub fn guide(ctx: &Arc<Ctx>) -> GuideHook {
+    let ctx = ctx.clone();
+    Arc::new(move || {
+        let slots = tting_task_manager_skills::slots! {"language" => ctx.lang_label()};
+        let skills = ctx.skills.get();
+        skills
+            .render("app-sessions/connect-mcp-tools", "guide", &slots)
+            .inspect_err(|e| tracing::warn!(error = %e, "connect guide missing"))
+            .ok()
+    })
 }
 
 /// `/mcp/connect` 도구. `rpc` 는 앱 서버가 만든 것(`app.*` · `chat.*` · `runs.*` 포함)을 받는다.

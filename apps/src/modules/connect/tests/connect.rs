@@ -49,7 +49,8 @@ fn registry(ctx: &Arc<Ctx>) -> ToolRegistry {
     let mut reg = ToolRegistry::new(
         "tting-task-manager-connect",
         &["app-sessions/connect-mcp-tools"],
-    );
+    )
+    .guide(tting_task_manager_connect::guide(ctx));
     tting_task_manager_connect::tools(ctx.clone(), Arc::new(rpc), &mut reg).unwrap();
     reg
 }
@@ -135,6 +136,8 @@ async fn tasks_runs_chats_over_http() {
         init["result"]["serverInfo"]["name"],
         "tting-task-manager-connect"
     );
+    let guide = init["result"]["instructions"].as_str().unwrap();
+    assert!(guide.contains(&ctx.lang_label()), "{guide}");
     let list = c.rpc("tools/list", json!({})).await;
     let tools = list["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), TOOLS.len());

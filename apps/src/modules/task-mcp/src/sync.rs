@@ -242,6 +242,23 @@ pub(crate) fn revive(
     Ok(())
 }
 
+/// AI 가 다시 쓴 제목을 열린 할 일에 옮긴다. 사용자가 고친 제목은 그대로 둔다.
+pub(crate) fn retitle(tx: &Transaction<'_>, p: &Place, old: &Work, new: &Work) -> AppResult<()> {
+    let Some(item) = task(tx, &p.source, &old.id)? else {
+        return Ok(());
+    };
+    if !is_open(status_of(&item)) || item.title.as_deref() != Some(title_of(old).as_str()) {
+        return Ok(());
+    }
+    let change = Follow {
+        title: Some(title_of(new)),
+        ..Default::default()
+    };
+    tasks::follow_in(tx, &item.id, &change)?;
+    let detail = json!({"fields": change.fields()});
+    activity::record_in(tx, &item.id, "update", &p.who, detail)
+}
+
 fn deleted(c: &Connection, source: &str, id: &str) -> AppResult<bool> {
     scalar(
         c,

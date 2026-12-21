@@ -183,6 +183,37 @@ async fn engine_with_fake_claude() {
         true,
         "거절은 오류 결과"
     );
+
+    // 쉬는 사이 앱 언어가 바뀌면 다음 말부터 새 언어의 규칙으로 잇는다. 그대로면 프로세스도 그대로다
+    let runs = || -> Vec<Vec<String>> {
+        let log = std::fs::read_to_string(&args_log).unwrap();
+        log.lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    };
+    for (lang, name) in [("ja", "Japanese (`ja`)"), ("ko", "Korean (`ko`)")] {
+        let before = runs().len();
+        let file = ctx.paths.config_file();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, format!("language: {lang}\n")).unwrap();
+        ctx.reload_config().unwrap();
+        for text in ["이어서", "또 이어서"] {
+            eng.send(&s.id, text, json!({})).await.unwrap();
+            let ap = next_chat(&mut rx, &s.id, "approval", 15)
+                .await
+                .expect("approval after language change");
+            eng.approve(&s.id, ap["requestId"].as_str().unwrap(), true)
+                .unwrap();
+            next_chat(&mut rx, &s.id, "done", 15)
+                .await
+                .expect("done after language change");
+        }
+        let all = runs();
+        assert_eq!(all.len(), before + 1, "{lang}");
+        let last = all.last().unwrap();
+        assert!(last.iter().any(|a| a == "--resume"));
+        assert!(last.iter().any(|a| a.contains(name)), "{last:?}");
+    }
     eng.stop(&s.id);
 
     // 3. Run 세션은 카드 없이 자동 허락, cut 된 프로세스는 error/done 을 내지 않는다

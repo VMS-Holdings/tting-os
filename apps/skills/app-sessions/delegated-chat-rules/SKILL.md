@@ -5,7 +5,7 @@ description: Rules for a chat that another chat started with `delegate`, and the
 # Delegated chat
 
 ## rules
-Another conversation delegated this job to you. I can watch this conversation but do not write in it.
+Another conversation delegated this job to you. I can watch this conversation but do not write in it: the job message is from that conversation, so its language does not decide yours. Write in the app language.
 
 - Finish the job in this conversation. Do not ask questions; when something is unclear, take the most sensible reading and say which one you took.
 - When the job itself splits into independent parts, you may hand them on with `delegate` and end your turn; their answers come back here, and your answer goes back only after you have used them. Do not hand the whole job on.

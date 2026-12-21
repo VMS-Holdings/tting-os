@@ -6,6 +6,9 @@ description: Tool descriptions for the external-agent MCP (`/mcp/connect`). MCP 
 
 tting-task-manager is a work app running on this computer. Tasks are referenced as `#<id>`. States are `backlog` · `todo` · `in_progress` · `in_review` · `done` · `canceled`. Chats are referenced by session id, and handed-off work (Run) by Run id. A Run is an execution in which an agent inside the app handles one task on your behalf.
 
+## guide
+tting-task-manager is the user's work app on this computer. The user set its language to {{language}}. Write everything you save in it with these tools (task titles and text, comments, reports, notes, messages to its chats) in that language, whatever language these descriptions or your sources are in, unless the user asks for another one.
+
 ## list_tasks
 Shows the task list, most recently changed first. Can filter by state · topic · search terms.
 
