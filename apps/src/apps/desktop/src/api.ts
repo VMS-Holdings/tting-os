@@ -358,6 +358,11 @@ export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+/** 플러그인이 낸 오류는 그 화면이 번역하는 문구 키라 그대로 넘긴다 */
+export function pluginErrorText(e: unknown): string {
+  return e instanceof CallError && e.code === 'invalid' && !e.error.key ? e.error.message : errorText(e)
+}
+
 export function withTimeout<R>(p: Promise<R>, ms: number): Promise<R> {
   return new Promise((resolve, reject) => {
     const h = setTimeout(() => reject(new CallError({ code: 'timeout', message: `${ms / 1000}s` })), ms)
