@@ -26,7 +26,7 @@ import { roleLabel, useRoles } from '../../parts/roles'
 import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { act } from '../../shell/data'
-import { lastReport, resultPlace } from './blocks'
+import { lastReport, resultPlace, seqAt } from './blocks'
 import { ChatPane } from './ChatPane'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
@@ -72,7 +72,10 @@ export function RunBench({
   const report = React.useMemo(() => lastReport(view.messages), [view.messages])
   const place = React.useMemo(() => resultPlace(view.messages), [view.messages])
   const past = hasResult(run) && (runLive(run.state) || place.past)
-  const made = React.useMemo(() => (past ? [{ id: 'past-result', seq: place.seq, past: true as const }, ...mine] : mine), [past, place, mine])
+  const made = React.useMemo(() => {
+    const files = mine.map((p) => (p.seq === null ? { ...p, seq: seqAt(view.messages, p.created_at) } : p))
+    return past ? [{ id: 'past-result', seq: place.seq, past: true as const }, ...files] : files
+  }, [past, place, mine, view.messages])
   const [picked, setMode] = React.useState<'chat' | 'preview' | null>(null)
   const mode = picked ?? (mine.length && run.waiting_for && !outputsOpen ? 'preview' : 'chat')
   const [file, setFile] = React.useState<string | null>(null)

@@ -118,6 +118,15 @@ for (const [what, url] of [
     expect(Math.abs((await top(said)) - (await top(past(page))) - gap)).toBeLessThan(2)
   })
 
+test('files a Run made stay where they were made once it works again', async ({ page }) => {
+  await page.goto(`${ASKS}#/rooms?task=%23T1002&run=R4003`)
+  await ask(page, 'One more thing')
+  const said = page.getByText('One more thing', { exact: true })
+  await expect(page.getByText('On it. I\'ll post the result again once the changes are done.')).toBeVisible()
+  for (const name of ['cvr-card-spec.pdf', 'daily-conversions.svg'])
+    expect(await top(page.locator('[data-pane^="run:"]').getByText(name))).toBeLessThan(await top(said))
+})
+
 test('a result older than the loaded transcript sits at its start, not at the bottom', async ({ page }) => {
   await page.goto(`${ASKS}#/rooms?task=%23T1001&run=R4001`)
   await expect(page.getByText('Backfilled day 120.')).toBeVisible()

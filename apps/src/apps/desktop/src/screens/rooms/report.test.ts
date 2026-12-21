@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from '../../api-types'
-import { blocksOf, cardSlots, firstLine, FRONT, lastReport, resultPlace } from './blocks'
+import { blocksOf, cardSlots, firstLine, FRONT, lastReport, resultPlace, seqAt } from './blocks'
 
 let seq = 0
 const line = (role: string, name?: string, isError = false): Message => ({
@@ -82,6 +82,21 @@ describe('결과가 나온 자리', () => {
     const all = lines(me, tool('Agent'), tool('run_done'), me, tool('Bash'))
     ;(all[2]!.meta.tool as Record<string, unknown>).parent = 't2'
     expect([...cardSlots(blocksOf(all), [{ id: 'r', seq: 3 }]).keys()]).toEqual([1])
+  })
+})
+
+describe('순번을 모르는 결과물의 자리', () => {
+  const at = (n: number) => `2026-12-21T09:0${n}:30Z`
+  it('만든 뒤에 내 말이 없으면 맨 끝, 있으면 만든 때의 덩이 아래', () => {
+    const all = lines(me, tool('Bash'), ai, me, ai)
+    expect(seqAt(all.slice(0, 3), at(2))).toBeNull()
+    expect(seqAt(all, at(4))).toBeNull()
+    expect(seqAt(all, at(2))).toBe(2)
+    const slot = (n: number) => [...cardSlots(blocksOf(all), [{ id: 'f', seq: seqAt(all, at(n)) }]).keys()]
+    expect([slot(2), slot(3), slot(4)]).toEqual([[2], [2], [4]])
+  })
+  it('받아 온 기록보다 먼저 만들었으면 맨 앞', () => {
+    expect(seqAt(lines(me, ai), '2026-12-21T08:00:00.123456+00:00')).toBe(FRONT)
   })
 })
 

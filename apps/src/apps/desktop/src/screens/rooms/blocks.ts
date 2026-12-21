@@ -77,7 +77,14 @@ export function resultPlace(lines: readonly Message[]): { seq: number; past: boo
   return seq === undefined ? { seq: FRONT, past: (lines[0]?.seq ?? 1) > 1 } : { seq, past: askedAfter(lines, seq) }
 }
 
-/** 카드 자리(그 번째 덩이 아래, -1 은 맨 앞): 그 단계 뒤 첫 답 아래, 답보다 내 말이 먼저 왔으면 그 단계 묶음 아래, 순번을 모르면 맨 끝 */
+/** 순번을 모르는 파일의 자리를 만든 때로 찾는다. 그 뒤에 새로 시킨 말이 없으면 null(맨 끝) */
+export function seqAt(lines: readonly Message[], made: string): number | null {
+  const at = Date.parse(made)
+  if (!lines.some((m) => m.role === 'user' && Date.parse(m.at) > at)) return null
+  return lines.findLast((m) => Date.parse(m.at) <= at)?.seq ?? FRONT
+}
+
+/** 카드 자리(그 번째 덩이 아래, -1 은 맨 앞): 그 단계 뒤 첫 답 아래, 답보다 내 말이 먼저 왔으면 그 단계를 품은 덩이 아래, 순번을 모르면 맨 끝 */
 export function cardSlots<T extends Made>(blocks: Block[], outputs: readonly T[]): Map<number, T[]> {
   const out = new Map<number, T[]>()
   const put = (i: number, p: T) => out.set(i, [...(out.get(i) ?? []), p])
@@ -91,8 +98,8 @@ export function cardSlots<T extends Made>(blocks: Block[], outputs: readonly T[]
     if (seq !== null) {
       const after = (roles: string[]) => blocks.findIndex((b) => b.kind === 'msg' && roles.includes(b.m.role) && b.m.seq > seq)
       const answer = after(['assistant'])
-      // 서브에이전트 안의 단계는 덩이에 없다: 그것을 품은 묶음을 찾는다
-      const step = blocks.findLastIndex((b) => b.kind === 'steps' && b.items[0]!.seq <= seq)
+      // 서브에이전트 안의 단계는 덩이에 없어서 순번으로 품은 덩이를 찾는다
+      const step = blocks.findLastIndex((b) => (b.kind === 'steps' ? b.items[0]! : b.m).seq <= seq)
       at = step >= 0 && after(['assistant', 'user']) !== answer ? step : answer >= 0 ? answer : step >= 0 ? step : at
     }
     if (at >= 0) put(at, p)
