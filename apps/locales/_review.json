@@ -885,7 +885,11 @@
       "store.next",
       "store.zoom",
       "store.uses_ai",
-      "store.flow_out"
+      "store.flow_out",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1769,7 +1773,11 @@
       "store.next",
       "store.zoom",
       "store.uses_ai",
-      "store.flow_out"
+      "store.flow_out",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2644,7 +2652,11 @@
       "store.next",
       "store.zoom",
       "store.uses_ai",
-      "store.flow_out"
+      "store.flow_out",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3520,7 +3532,11 @@
       "store.next",
       "store.zoom",
       "store.uses_ai",
-      "store.flow_out"
+      "store.flow_out",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4396,7 +4412,11 @@
       "store.next",
       "store.zoom",
       "store.uses_ai",
-      "store.flow_out"
+      "store.flow_out",
+      "chat.pane_dragging",
+      "chat.pane_drag_open",
+      "chat.pane_drop_to_topic",
+      "chat.pane_drop_no_topic"
     ]
   }
 }

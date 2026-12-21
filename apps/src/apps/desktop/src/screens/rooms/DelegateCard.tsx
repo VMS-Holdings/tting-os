@@ -1,5 +1,5 @@
 // 일반 대화가 일을 맡긴 자리의 카드: 맡긴 대화마다 상태와 지금 하는 일, 「옆에 열기」
-import { Button, Card, Dot, Spinner } from '@tting-task-manager/ui'
+import { Button, Card, Dot, type PaneDragProps, Spinner } from '@tting-task-manager/ui'
 import type { LiveItem, LiveKind, Message, Session } from '../../api-types'
 import { localDay, useT } from '../../i18n'
 import { changesLive } from '../../parts/live'
@@ -33,7 +33,22 @@ export function useNow(active: boolean): (session: string) => LiveItem | undefin
   return (id) => live.data?.items.find((i) => i.session === id)
 }
 
-export function DelegateCard({ items, live, now, isOpen, onOpen }: { items: Session[]; live: (session: string) => LiveKind | undefined; now: (session: string) => LiveItem | undefined; isOpen: (session: string) => boolean; onOpen: (session: string) => void }) {
+export function DelegateCard({
+  items,
+  live,
+  now,
+  isOpen,
+  onOpen,
+  dragOf,
+}: {
+  items: Session[]
+  live: (session: string) => LiveKind | undefined
+  now: (session: string) => LiveItem | undefined
+  isOpen: (session: string) => boolean
+  onOpen: (session: string) => void
+  /** 줄을 끌어 칸에 놓으면 거기에 열린다 */
+  dragOf?: (s: Session) => PaneDragProps
+}) {
   const t = useT()
   return (
     <Card data-testid="delegate-card" className="mt-2 max-w-md overflow-hidden">
@@ -42,7 +57,7 @@ export function DelegateCard({ items, live, now, isOpen, onOpen }: { items: Sess
         const kind = live(s.id)
         const line = workNow(now(s.id))
         return (
-          <div key={s.id} className="flex items-center gap-2.5 px-3 py-2 not-last:border-b not-last:border-line">
+          <div key={s.id} className="flex items-center gap-2.5 px-3 py-2 not-last:border-b not-last:border-line" {...dragOf?.(s)}>
             {kind === 'working' ? <Spinner className="size-3 border-input border-t-warn" label={t('tasks.live_working')} /> : <Dot tone={kind ? 'accent' : 'ok'} />}
             <div className="min-w-0 flex-1">
               <div className="truncate text-sub text-ink">

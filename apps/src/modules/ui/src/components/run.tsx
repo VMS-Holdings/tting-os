@@ -1,6 +1,7 @@
 // 맡긴 일(Run) 작업대 부품: Run 카드 · 질문 카드 · diff 보기 · 명령 출력 · 시안 코멘트.
 import * as React from 'react'
 import { cn } from '../lib/cn'
+import type { PaneDragProps } from '../lib/pane-drag'
 import { Dot, type Tone } from './basics'
 
 export function RunCard({
@@ -15,7 +16,10 @@ export function RunCard({
   selected,
   onClick,
   actions,
+  drag,
 }: {
+  /** 끌어서 옆 칸에 연다 */
+  drag?: PaneDragProps
   /** `Run A` */
   label: React.ReactNode
   /** 명세 첫 줄 */
@@ -48,6 +52,7 @@ export function RunCard({
         onClick && 'hover:border-ring',
         selected ? 'border-ink' : 'border-line',
       )}
+      {...drag}
     >
       <div className="flex items-center gap-2">
         <span className="text-meta font-semibold text-ink">{label}</span>
