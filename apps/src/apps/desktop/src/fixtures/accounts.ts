@@ -189,10 +189,10 @@ const taskRows = (): TaskMcp[] =>
     .map((a) => ({
       account: a.name,
       enabled: false,
-      needs_links: a.source === 'notion' || a.source === 'figma',
+      needs_links: a.source === 'figma',
       links: [],
       workspace: null,
-      judges: !['jira', 'trello', 'notion'].includes(a.source ?? ''),
+      judges: !['jira', 'trello'].includes(a.source ?? ''),
       criteria: null,
       open: 0,
       last: null,
@@ -206,6 +206,7 @@ const got = (id: string, from: string, title: string, text: string, mins: number
   source: 'imap',
   title,
   text,
+  event: null,
   owner: 'alex · imap.naver.com',
   from,
   url: null,
@@ -217,6 +218,7 @@ const got = (id: string, from: string, title: string, text: string, mins: number
   task: null,
   ...more,
 })
+const NOTION = { account: 'default_notion', source: 'notion', owner: 'Acme · alex@acme.test', url: 'https://app.notion.com/p/3809afa079ae80e18231f255763d2742' }
 const RECEIVED: ReceivedItem[] = EMPTY
   ? []
   : [
@@ -224,6 +226,9 @@ const RECEIVED: ReceivedItem[] = EMPTY
       got('IN2', 'Leo Kim', 'Review the revised quote', 'Could you review the revised quote by Friday? I need your approval before I send it.', 180, { verdict: 'task', reason: 'Asks for a review by Friday' }),
       got('IN4', 'Notion Team', 'Mina Park commented in Q1 launch plan', '@Alex Morgan Which date should we announce?', 200, { verdict: 'task', reason: 'Asks you which date to announce' }),
       got('IN5', 'Notion Team', 'Mina Park and 2 others made updates in Acme', 'Q1 launch plan\nMina Park edited this page\n\nWeekly ad review notes\nSam edited this page', 260, { by: 'digest' }),
+      got('NN1', 'Mina Park', 'Q1 launch plan', 'Which date should we announce?\n\n> Announcement', 20, { ...NOTION, event: 'commented', verdict: 'task', reason: 'Asks you which date to announce' }),
+      got('NN2', 'Leo Kim', 'Weekly sync 12/21', 'Attendees (Leo Kim, Mina Park, Alex Morgan)', 90, { ...NOTION, event: 'assigned', reason: 'A list of attendees' }),
+      got('NN3', 'Mina Park, Leo Kim', 'Pricing policy', '+ Yearly plans are billed up front\n+ Refunds within 14 days\n- Refunds within 7 days', 150, { ...NOTION, event: 'edited', by: 'digest' }),
       got('IN3', 'Dana Lee', 'Release 2.4 is out', 'Release 2.4 went out this morning. Nothing to do on your side.', 300, { reason: 'Says there is nothing to do' }),
     ]
 /** 오늘의 「내 차례」에 올릴, 내가 정해야 하는 것 */

@@ -7073,6 +7073,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "futures",
  "regex",
  "serde",
  "serde_json",
