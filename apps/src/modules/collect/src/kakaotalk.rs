@@ -1,4 +1,4 @@
-//! 이 컴퓨터의 카카오톡을 기억에 쌓고, 그것을 읽는 MCP 도구를 낸다.
+//! 이 컴퓨터의 카카오톡을 기억에 쌓고, 그것을 읽는 MCP 도구 하나를 낸다.
 //! 1:1 · 단체 방의 글은 저장하지 않는 것이 규칙이지만 카카오톡은 사용자가 정한 예외다 (2026-12-21, TNG-5547).
 
 use std::collections::HashMap;
@@ -15,8 +15,7 @@ use tting_task_manager_db::Store;
 use tting_task_manager_kakaotalk::parse::shortened;
 use tting_task_manager_kakaotalk::{KakaoTalk, Message, Reach, Room, RoomKind};
 use tting_task_manager_mcp::{
-    ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, list_limit, req, require_str,
-    str_arg, string,
+    ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, list_limit, str_arg, string,
 };
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_store::items::{self, Item, NewItem};
@@ -449,87 +448,101 @@ pub async fn open_room(
     Ok(all)
 }
 
-/// 읽는 도구들. 보내기는 outputs 가 낸다.
+/// `list_kakaotalk` 이 무엇을 읽을지. 준 인자로 정한다.
+#[derive(Debug, PartialEq, Eq)]
+enum Ask<'a> {
+    Rooms,
+    Room(&'a str),
+    Collected,
+}
+
+fn ask(a: &Value) -> Ask<'_> {
+    let has = |k: &str| str_arg(a, k).is_some();
+    match str_arg(a, "room") {
+        _ if has("q") || has("from") => Ask::Collected,
+        Some(room) => Ask::Room(room),
+        None if has("since") => Ask::Collected,
+        None => Ask::Rooms,
+    }
+}
+
+async fn read(c: &Ctx, a: &Value) -> AppResult<ToolOutput> {
+    let (acc, opens) = connected(c)?;
+    let (since, limit) = (since(str_arg(a, "since"))?, list_limit(a));
+    let store = c.memory_sqlite()?;
+    let app = tting_task_manager_kakaotalk::app();
+    let stored = |rows: &[Item]| rows.iter().map(stored_row).collect::<Vec<_>>();
+    match ask(a) {
+        Ask::Rooms => {
+            let unread = a.get("unread_only").and_then(Value::as_bool) == Some(true);
+            let kind = str_arg(a, "kind");
+            let rooms = list_rooms(store, app.as_ref(), &acc, unread, kind, limit as usize).await?;
+            let more: u32 = rooms.iter().map(|r| r.unread).sum();
+            Ok(ToolOutput::new(
+                format!("{} KakaoTalk rooms, {more} unread messages", rooms.len()),
+                json!({"rooms": rooms.iter().map(room_row).collect::<Vec<_>>()}),
+            ))
+        }
+        Ask::Room(room) if opens => {
+            let mut all = open_room(store, app.as_ref(), &acc, room, limit as usize).await?;
+            all.retain(|m| since.is_none_or(|s| m.at.is_none_or(|t| t >= s)));
+            let rows: Vec<Value> = all.iter().map(message_row).collect();
+            Ok(ToolOutput::new(
+                format!("{room}: {} messages read from the room", all.len()),
+                json!({"room": room, "opened": true, "messages": rows}),
+            ))
+        }
+        Ask::Room(room) => {
+            let want = Said {
+                room: Some(room),
+                since,
+                limit,
+                ..Default::default()
+            };
+            let mut rows = query::said(store, SOURCE, &want).await?;
+            rows.reverse();
+            Ok(ToolOutput::new(
+                format!(
+                    "{room}: {} collected messages. The room was not opened, so some may be missing",
+                    rows.len()
+                ),
+                json!({"room": room, "opened": false, "messages": stored(&rows)}),
+            ))
+        }
+        Ask::Collected => {
+            let want = Said {
+                q: str_arg(a, "q"),
+                room: str_arg(a, "room"),
+                from: str_arg(a, "from"),
+                since,
+                limit,
+            };
+            let rows = query::said(store, SOURCE, &want).await?;
+            Ok(ToolOutput::new(
+                format!("{} collected KakaoTalk messages", rows.len()),
+                json!({"messages": stored(&rows)}),
+            ))
+        }
+    }
+}
+
+/// 읽는 도구. 보내기는 outputs 가 낸다.
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     let skills = ctx.skills.get();
     reg.define_with(
         &ctx,
         &skills,
-        "list_kakaotalk_rooms",
+        "list_kakaotalk",
         vec![
+            arg("room", string()),
+            arg("q", string()),
+            arg("from", string()),
+            arg("since", string()),
             arg("unread_only", boolean()),
             arg("kind", enumeration(&RoomKind::ALL)),
             limit_arg(),
         ],
-        |c, a, _| async move {
-            let (acc, _) = connected(&c)?;
-            let unread = a.get("unread_only").and_then(Value::as_bool) == Some(true);
-            let app = tting_task_manager_kakaotalk::app();
-            let limit = list_limit(&a) as usize;
-            let kind = str_arg(&a, "kind");
-            let rooms =
-                list_rooms(c.memory_sqlite()?, app.as_ref(), &acc, unread, kind, limit).await?;
-            let more: u32 = rooms.iter().map(|r| r.unread).sum();
-            Ok(ToolOutput::new(
-                format!("{} KakaoTalk rooms, {more} unread messages", rooms.len()),
-                json!({"items": rooms.iter().map(room_row).collect::<Vec<_>>()}),
-            ))
-        },
-    )?;
-    reg.define_with(
-        &ctx,
-        &skills,
-        "get_kakaotalk_messages",
-        vec![req("room", string()), arg("since", string()), limit_arg()],
-        |c, a, _| async move {
-            let (acc, opens) = connected(&c)?;
-            let room = require_str(&a, "room")?;
-            let (since, limit) = (since(str_arg(&a, "since"))?, list_limit(&a));
-            let store = c.memory_sqlite()?;
-            if opens {
-                let app = tting_task_manager_kakaotalk::app();
-                let mut all = open_room(store, app.as_ref(), &acc, room, limit as usize).await?;
-                all.retain(|m| since.is_none_or(|s| m.at.is_none_or(|t| t >= s)));
-                return Ok(ToolOutput::new(
-                    format!("{room}: {} messages read from the room", all.len()),
-                    json!({"room": room, "opened": true, "items": all.iter().map(message_row).collect::<Vec<_>>()}),
-                ));
-            }
-            let want = Said { room: Some(room), since, limit, ..Default::default() };
-            let mut rows = query::said(store, SOURCE, &want).await?;
-            rows.reverse();
-            Ok(ToolOutput::new(
-                format!("{room}: {} collected messages. The room was not opened, so some may be missing", rows.len()),
-                json!({"room": room, "opened": false, "items": rows.iter().map(stored_row).collect::<Vec<_>>()}),
-            ))
-        },
-    )?;
-    reg.define_with(
-        &ctx,
-        &skills,
-        "search_kakaotalk_messages",
-        vec![
-            arg("q", string()),
-            arg("room", string()),
-            arg("from", string()),
-            arg("since", string()),
-            limit_arg(),
-        ],
-        |c, a, _| async move {
-            connected(&c)?;
-            let want = Said {
-                q: str_arg(&a, "q"),
-                room: str_arg(&a, "room"),
-                from: str_arg(&a, "from"),
-                since: since(str_arg(&a, "since"))?,
-                limit: list_limit(&a),
-            };
-            let rows = query::said(c.memory_sqlite()?, SOURCE, &want).await?;
-            Ok(ToolOutput::new(
-                format!("{} KakaoTalk messages", rows.len()),
-                json!({"items": rows.iter().map(stored_row).collect::<Vec<_>>()}),
-            ))
-        },
+        |c, a, _| async move { read(&c, &a).await },
     )
 }
 
@@ -542,6 +555,21 @@ mod tests {
         assert_eq!(calls("김알렉"), ["김알렉", "알렉"]);
         assert_eq!(calls("Alex Morgan"), ["Alex Morgan"]);
         assert!(calls("나").is_empty());
+    }
+
+    #[test]
+    fn what_is_read_follows_the_arguments() {
+        for (a, want) in [
+            (json!({}), Ask::Rooms),
+            (json!({"unread_only": true, "kind": "group"}), Ask::Rooms),
+            (json!({"room": "민지"}), Ask::Room("민지")),
+            (json!({"room": "민지", "since": "3h"}), Ask::Room("민지")),
+            (json!({"room": "민지", "q": "회의"}), Ask::Collected),
+            (json!({"from": "민지"}), Ask::Collected),
+            (json!({"since": "2026-12-21"}), Ask::Collected),
+        ] {
+            assert_eq!(ask(&a), want, "{a}");
+        }
     }
 
     #[test]
