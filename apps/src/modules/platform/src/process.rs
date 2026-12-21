@@ -158,7 +158,7 @@ pub fn pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
         // SAFETY: 신호 0 은 존재 여부만 본다.
-        unsafe { libc::kill(pid as i32, 0) == 0 && !is_zombie(pid) }
+        unsafe { libc::kill(pid as i32, 0) == 0 && !has_ended(pid) }
     }
     #[cfg(windows)]
     {
@@ -171,17 +171,18 @@ pub fn pid_alive(pid: u32) -> bool {
     }
 }
 
-/// `/proc/<pid>/stat` 의 상태 글자. 이름(`comm`)에 괄호 · 빈칸이 들 수 있어 마지막 `)` 뒤를 읽는다.
+/// 좀비이거나, 신호 0 으로 본 뒤 거둬져 `/proc/<pid>/stat` 이 없다.
+/// 이름(`comm`)에 괄호 · 빈칸이 들 수 있어 상태 글자는 마지막 `)` 뒤에서 읽는다.
 #[cfg(target_os = "linux")]
-fn is_zombie(pid: u32) -> bool {
+fn has_ended(pid: u32) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/stat"))
         .ok()
-        .and_then(|s| Some(s.rsplit_once(')')?.1.trim_start().starts_with('Z')))
-        .unwrap_or(false)
+        .and_then(|s| Some(s.rsplit_once(')')?.1.trim_start().starts_with(['Z', 'X'])))
+        .unwrap_or(true)
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
-fn is_zombie(_pid: u32) -> bool {
+fn has_ended(_pid: u32) -> bool {
     false
 }
 
@@ -194,12 +195,13 @@ mod tests {
         let mut child = std::process::Command::new("true").spawn().unwrap();
         let pid = child.id();
         let until = std::time::Instant::now() + Duration::from_secs(5);
-        while !is_zombie(pid) && std::time::Instant::now() < until {
+        while !has_ended(pid) && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(!pid_alive(pid));
         child.wait().unwrap();
         assert!(!pid_alive(pid));
+        assert!(has_ended(pid), "신호 0 으로 본 바로 뒤에 거둬진 때");
     }
 
     #[test]
