@@ -265,6 +265,7 @@
   "error.kakaotalk_busy": "カカオトークのメニューが開いています。閉じてからもう一度お試しください。",
   "error.kakaotalk_draft": "そのトークには書きかけの文章があります。カカオトークで送信するか消してから、もう一度お試しください。",
   "error.kakaotalk_write_off": "カカオトークの送信はオフです。設定 → 接続で「メッセージを送信」をオンにしてください。",
+  "error.kakaotalk_has_secret": "メッセージにパスワードやキーが含まれるため、用意しませんでした。",
   "notice.kakaotalk_waiting": "AI が {room} 宛てのカカオトークのメッセージを作成しました。「今日」で確認して送信してください。",
   "notice.kakaotalk_not_sent": "{room} 宛てのカカオトークのメッセージを送信できませんでした。「今日」に戻しました。",
   "notice.kakaotalk_uncertain": "{room} 宛てのカカオトークのメッセージが送信されたか確認できません。カカオトークで確認してください。"

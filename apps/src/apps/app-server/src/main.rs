@@ -3,6 +3,8 @@
 mod find;
 mod live;
 mod today;
+#[cfg(test)]
+mod tools_tests;
 
 use std::sync::Arc;
 
@@ -15,7 +17,7 @@ use tting_task_manager_server_kit::{
     Rpc, events_route, health_route, internal_route, local_only, rpc_route,
 };
 
-const APP_TOOL_SKILLS: [&str; 12] = [
+const APP_TOOL_SKILLS: [&str; 13] = [
     "app-sessions/app-mcp-tools-accounts",
     "app-sessions/app-mcp-tools-tasks",
     "app-sessions/app-mcp-tools-runs",
@@ -26,13 +28,20 @@ const APP_TOOL_SKILLS: [&str; 12] = [
     "app-sessions/app-mcp-tools-screen",
     "app-sessions/app-mcp-tools-feedback",
     KAKAOTALK_TOOL_SKILL,
+    SHARED_TOOL_SKILL,
     DATA_TOOL_SKILL,
     USAGE_TOOL_SKILL,
 ];
 const WORK_TOOL_SKILLS: [&str; 1] = ["app-sessions/work-mcp-tools"];
-const MEMORY_TOOL_SKILLS: [&str; 1] = ["app-sessions/memory-mcp-tools"];
-const CONNECT_TOOL_SKILLS: [&str; 4] = [
+const MEMORY_TOOL_SKILLS: [&str; 1] = [MEMORY_TOOL_SKILL];
+const CONNECT_TOOL_SKILLS: [&str; 10] = [
     "app-sessions/connect-mcp-tools",
+    "app-sessions/app-mcp-tools-accounts",
+    "app-sessions/app-mcp-tools-knowledge",
+    "app-sessions/app-mcp-tools-outputs",
+    "app-sessions/app-mcp-tools-calendar",
+    MEMORY_TOOL_SKILL,
+    SHARED_TOOL_SKILL,
     KAKAOTALK_TOOL_SKILL,
     DATA_TOOL_SKILL,
     USAGE_TOOL_SKILL,
@@ -40,6 +49,8 @@ const CONNECT_TOOL_SKILLS: [&str; 4] = [
 const USAGE_TOOL_SKILL: &str = "app-sessions/usage-mcp-tools";
 const KAKAOTALK_TOOL_SKILL: &str = "app-sessions/kakaotalk-mcp-tools";
 const DATA_TOOL_SKILL: &str = "app-sessions/data-mcp-tools";
+const MEMORY_TOOL_SKILL: &str = "app-sessions/memory-mcp-tools";
+const SHARED_TOOL_SKILL: &str = "app-sessions/shared-mcp-tools";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -63,14 +74,7 @@ async fn main() -> anyhow::Result<()> {
         .read_only()
         .on_result(tting_task_manager_accounts::names::hook(&ctx));
     tting_task_manager_store::memory_tools(ctx.clone(), &mut memory_tools)?;
-    let mut connect_tools =
-        ToolRegistry::new(tting_task_manager_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
-            .on_call(tting_task_manager_skillhub::on_call(ctx.clone()));
-    tting_task_manager_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
-    kakaotalk_tools(&ctx, &mut connect_tools)?;
-    tting_task_manager_exchange::tools(ctx.clone(), &mut connect_tools)?;
-    tting_task_manager_skillhub::tools(ctx.clone(), &mut connect_tools)?;
-    tting_task_manager_skillhub::record_tool(ctx.clone(), &mut connect_tools)?;
+    let connect_tools = build_connect_tools(&ctx, &rpc)?;
     spawn_loops(&ctx, &rpc);
 
     let guarded = Router::new()
@@ -161,10 +165,12 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
     tting_task_manager_knowledge::tools(ctx.clone(), &mut app)?;
     tting_task_manager_outputs::tools(ctx.clone(), &mut app)?;
     kakaotalk_tools(ctx, &mut app)?;
+    tting_task_manager_outputs::feedback_tools(ctx, &mut app)?;
     tting_task_manager_calendar::tools(ctx.clone(), &mut app)?;
     tting_task_manager_assistant::tools(ctx.clone(), &mut app)?;
     tting_task_manager_exchange::tools(ctx.clone(), &mut app)?;
     tting_task_manager_skillhub::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_connect::shared_tools(ctx.clone(), rpc.clone(), &mut app)?;
     app.extend_from(&work)?;
     tracing::info!(
         app = app.tools().len(),
@@ -172,6 +178,25 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
         "mcp tools"
     );
     Ok((app, work))
+}
+
+/// 바깥 에이전트용 도구. 앱 안 대화의 것 가운데 화면 · Run 안에서만 뜻이 있는 것과 `work_*` 는 뺀다.
+fn build_connect_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<ToolRegistry> {
+    let mut reg = ToolRegistry::new(tting_task_manager_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
+        .on_result(tting_task_manager_accounts::names::hook(ctx))
+        .on_call(tting_task_manager_skillhub::on_call(ctx.clone()));
+    tting_task_manager_connect::tools(ctx.clone(), rpc.clone(), &mut reg)?;
+    tting_task_manager_connect::shared_tools(ctx.clone(), rpc.clone(), &mut reg)?;
+    tting_task_manager_accounts::tools(ctx.clone(), &mut reg)?;
+    tting_task_manager_knowledge::tools(ctx.clone(), &mut reg)?;
+    tting_task_manager_store::memory_tools(ctx.clone(), &mut reg)?;
+    tting_task_manager_calendar::tools(ctx.clone(), &mut reg)?;
+    tting_task_manager_outputs::tools(ctx.clone(), &mut reg)?;
+    kakaotalk_tools(ctx, &mut reg)?;
+    tting_task_manager_exchange::tools(ctx.clone(), &mut reg)?;
+    tting_task_manager_skillhub::tools(ctx.clone(), &mut reg)?;
+    tting_task_manager_skillhub::record_tool(ctx.clone(), &mut reg)?;
+    Ok(reg)
 }
 
 fn spawn_loops(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) {

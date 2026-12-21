@@ -12,13 +12,14 @@ use tting_task_manager_runs::{TICKET_WAIT, service_with};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_testkit::repo_root;
 
-const TOOLS: [&str; 25] = [
+const TOOLS: [&str; 26] = [
     "accept_run",
     "answer_approval",
     "create_chat",
     "create_task",
     "decide_task",
     "discard_run",
+    "edit_chat",
     "get_chat",
     "get_run",
     "get_task",

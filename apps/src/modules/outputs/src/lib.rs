@@ -254,6 +254,13 @@ pub async fn cancel(db: &Store, id: &str) -> AppResult<OutputRow> {
     .await
 }
 
+async fn cancel_one(ctx: &Arc<Ctx>, id: &str) -> AppResult<OutputRow> {
+    let row = cancel(ctx.app_sqlite()?, id).await?;
+    mail::remove_files(ctx, id).await;
+    ctx.events.changed("outputs");
+    Ok(row)
+}
+
 /// held → queued (사용자 확인).
 pub async fn release(db: &Store, id: &str) -> AppResult<OutputRow> {
     transition(
@@ -522,10 +529,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"items": items, "enabled": c.config().outputs.enabled}))
     });
     r.handle(&ctx, "outputs.cancel", |c, a: IdArgs| async move {
-        let row = cancel(c.app_sqlite()?, &a.id).await?;
-        mail::remove_files(&c, &a.id).await;
-        c.events.changed("outputs");
-        Ok(row)
+        cancel_one(&c, &a.id).await
     });
     r.handle(&ctx, "outputs.release", |c, a: ReleaseArgs| async move {
         require_screen()?;
@@ -547,9 +551,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
+/// 앱 안 대화만 내는 tting-task-manager 불만 신고 도구.
+pub fn feedback_tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+    feedback::tools(ctx, reg)
+}
+
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     mail::tools(&ctx, reg)?;
-    feedback::tools(&ctx, reg)?;
     let skills = ctx.skills.get();
     reg.define_with(
         &ctx,

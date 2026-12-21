@@ -110,6 +110,10 @@ pub async fn queue(
             "text must be 1 to {TEXT_MAX} characters"
         )));
     }
+    if tting_task_manager_scrub::has_secret(&d.text) {
+        return Err(AppError::forbidden("the message contains a secret value")
+            .with_key("server.error.kakaotalk_has_secret", Default::default()));
+    }
     let same = waiting_messages(ctx).await?;
     if let Some(w) = same
         .into_iter()

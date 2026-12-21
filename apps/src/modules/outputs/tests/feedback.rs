@@ -142,7 +142,7 @@ async fn feedback_tools() {
     unsafe { std::env::set_var("TTING_TASK_MANAGER_GITHUB_API_URL", &base) };
     let t = TestCtx::sqlite(&format!("tting:\n  api_url: {base}/\n")).await;
     let mut reg = ToolRegistry::new("tting-task-manager", &SKILLS);
-    tting_task_manager_outputs::tools(t.ctx.clone(), &mut reg).unwrap();
+    tting_task_manager_outputs::feedback_tools(&t.ctx, &mut reg).unwrap();
 
     // 찾아보기: 토큰 없이, 한정어를 빼고, 모든 낱말 · 아무 낱말 둘 다.
     let out = call(

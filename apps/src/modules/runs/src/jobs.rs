@@ -29,7 +29,7 @@ const NOTICE_CHARS: usize = 80;
 const SKILL: &str = "batch/prompt-job";
 
 /// `tools = read` 일 때 허락하는 도구 (쓰기 도구는 목록에 없어 거절된다)
-const READ_TOOLS: [&str; 9] = [
+const READ_TOOLS: [&str; 24] = [
     "mcp__tting-task-manager__get_today",
     "mcp__tting-task-manager__list_tasks",
     "mcp__tting-task-manager__get_task",
@@ -38,6 +38,21 @@ const READ_TOOLS: [&str; 9] = [
     "mcp__tting-task-manager__get_chat",
     "mcp__tting-task-manager__list_runs",
     "mcp__tting-task-manager__get_run",
+    "mcp__tting-task-manager__list_notes",
+    "mcp__tting-task-manager__get_note",
+    "mcp__tting-task-manager__list_folders",
+    "mcp__tting-task-manager__list_task_files",
+    "mcp__tting-task-manager__list_mail",
+    "mcp__tting-task-manager__list_automations",
+    "mcp__tting-task-manager__list_task_intake",
+    "mcp__tting-task-manager__list_notices",
+    "mcp__tting-task-manager__get_work_summary",
+    "mcp__tting-task-manager__list_pending_knowledge",
+    "mcp__tting-task-manager__get_knowledge",
+    "mcp__tting-task-manager__search_knowledge",
+    "mcp__tting-task-manager__get_team_memory",
+    "mcp__tting-task-manager__list_calendar_events",
+    "mcp__tting-task-manager__list_outputs",
     "mcp__tting-task-manager-memory",
 ];
 

@@ -265,6 +265,7 @@
   "error.kakaotalk_busy": "Há um menu aberto no KakaoTalk. Feche e tente de novo.",
   "error.kakaotalk_draft": "Essa conversa já tem um texto não enviado. Envie ou apague no KakaoTalk e tente de novo.",
   "error.kakaotalk_write_off": "O envio pelo KakaoTalk está desativado. Ative “Enviar mensagens” em Configurações → Conexões.",
+  "error.kakaotalk_has_secret": "A mensagem contém uma senha ou chave; não foi preparada.",
   "notice.kakaotalk_waiting": "A IA escreveu uma mensagem de KakaoTalk para {room}. Confira em Hoje e envie você mesmo.",
   "notice.kakaotalk_not_sent": "A mensagem de KakaoTalk para {room} não foi enviada. Ela voltou para Hoje.",
   "notice.kakaotalk_uncertain": "Não foi possível saber se a mensagem de KakaoTalk para {room} foi enviada. Confira no KakaoTalk."

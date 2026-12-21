@@ -11,7 +11,7 @@ mod tally;
 pub use batch::{Batch, RECORDS, content};
 pub use ids::{is_own, local_id, resolve, set_alias};
 pub use page::{Page, PageBuilder};
-pub use tally::{Counts, Outcome, Problem, Tally, import_rows, newer, trying};
+pub use tally::{Counts, Outcome, Problem, Tally, import_list, import_rows, newer, trying};
 
 use serde::{Deserialize, Serialize};
 
@@ -24,8 +24,10 @@ pub const VERSION: u64 = 2;
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Task,
+    Folder,
     Chat,
     Run,
+    PreviewComment,
     File,
     Memory,
     MemoryLink,
@@ -40,10 +42,12 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 14] = [
+    pub const ALL: [Kind; 16] = [
         Kind::Task,
+        Kind::Folder,
         Kind::Chat,
         Kind::Run,
+        Kind::PreviewComment,
         Kind::File,
         Kind::Memory,
         Kind::MemoryLink,
@@ -61,8 +65,10 @@ impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Kind::Task => "task",
+            Kind::Folder => "folder",
             Kind::Chat => "chat",
             Kind::Run => "run",
+            Kind::PreviewComment => "preview_comment",
             Kind::File => "file",
             Kind::Memory => "memory",
             Kind::MemoryLink => "memory_link",
@@ -79,7 +85,7 @@ impl Kind {
 
     pub fn section(self) -> &'static str {
         match self {
-            Kind::Task => "tasks",
+            Kind::Task | Kind::Folder | Kind::PreviewComment => "tasks",
             Kind::Chat => "chats",
             Kind::Run => "runs",
             Kind::File => "files",

@@ -15,37 +15,8 @@ use serde_json::{Value, json};
 
 use crate::files::Image;
 
-/// 승인 카드 후보.
-pub(crate) const ASK_TOOLS: [&str; 6] = [
-    "queue_output",
-    "review_knowledge",
-    "resolve_conflict",
-    "report",
-    "decide",
-    "import_data",
-];
 pub(crate) const APP_SERVER: &str = "tting-task-manager";
 pub(crate) const MEMORY_SERVER: &str = "tting-task-manager-memory";
-
-pub(crate) fn ask_rules() -> Vec<String> {
-    ASK_TOOLS
-        .iter()
-        .map(|t| format!("mcp__{APP_SERVER}__{t}"))
-        .collect()
-}
-
-/// 결과 반영 동작만 승인 카드를 띄운다. Run 세션은 부르지 않는다.
-pub(crate) fn asks_user(tool: &str, input: &Value) -> bool {
-    let Some(name) = tool.strip_prefix(&format!("mcp__{APP_SERVER}__")) else {
-        return false;
-    };
-    match name {
-        "report" => input.get("kind").and_then(Value::as_str) == Some("done"),
-        "decide" => input.get("action").and_then(Value::as_str) == Some("done"),
-        "import_data" => input.get("dry_run") != Some(&Value::Bool(true)),
-        n => ASK_TOOLS.contains(&n),
-    }
-}
 
 /// 자동 허락 도구 목록 (`--allowedTools`). tting-task-manager 서버 도구는 서버 단위로 허락하고 ASK 규칙이 위에서 가로챈다.
 pub(crate) fn allowed_tools() -> Vec<String> {
@@ -107,7 +78,7 @@ pub(crate) fn chat_args(s: &SpawnSpec) -> Vec<String> {
     let model = tting_task_manager_model::claude_model_args(&s.model, effort);
     a.extend(model.into_iter().map(String::from));
     // ask 규칙은 allow 보다 앞선다 — 사용자의 ~/.claude 허락 규칙이 있어도 카드로 온다
-    let mut ask = ask_rules();
+    let mut ask = crate::approvals::ask_rules();
     ask.extend(s.ask.iter().cloned());
     a.extend([
         "--settings".into(),
@@ -611,35 +582,6 @@ mod tests {
         assert!(s.contains("--resume u"));
         assert!(s.contains("--system-prompt-snapshot off"));
         assert!(s.contains("mcp__tting-task-manager__queue_output"));
-        assert!(asks_user(
-            "mcp__tting-task-manager__queue_output",
-            &json!({})
-        ));
-        assert!(asks_user(
-            "mcp__tting-task-manager__report",
-            &json!({"kind": "done"})
-        ));
-        assert!(!asks_user(
-            "mcp__tting-task-manager__report",
-            &json!({"kind": "progress"})
-        ));
-        assert!(asks_user(
-            "mcp__tting-task-manager__decide",
-            &json!({"action": "done"})
-        ));
-        assert!(!asks_user(
-            "mcp__tting-task-manager__decide",
-            &json!({"action": "tomorrow"})
-        ));
-        assert!(asks_user(
-            "mcp__tting-task-manager__import_data",
-            &json!({"path": "/a"})
-        ));
-        assert!(!asks_user(
-            "mcp__tting-task-manager__import_data",
-            &json!({"path": "/a", "dry_run": true})
-        ));
-        assert!(!asks_user("Bash", &json!({})));
         let r: Value =
             serde_json::from_str(&permission_response("r1", true, &json!({"a": 1}))).unwrap();
         assert_eq!(r["response"]["response"]["updatedInput"]["a"], 1);

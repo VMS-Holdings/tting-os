@@ -1060,9 +1060,10 @@ impl ChatEngine {
         Ok(())
     }
 
-    /// 권한 요청: 대화방의 ASK 5종과 설정의 승인 도구(Run 포함)만 카드, 나머지는 즉시 허락.
+    /// 앱이 정한 승인 도구와 설정의 승인 도구만 카드, 나머지는 즉시 허락.
     fn needs_card(r: &Running, tool: &str, input: &Value) -> bool {
-        (r.kind == "app" && claude::asks_user(tool, input)) || claude::tool_matches(&r.ask, tool)
+        crate::approvals::needs_card(r.kind == "app", tool, input)
+            || claude::tool_matches(&r.ask, tool)
     }
 
     async fn on_claude(&self, r: &Arc<Running>, p: Parsed, parser: &StreamParser) -> AppResult<()> {

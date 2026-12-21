@@ -144,6 +144,10 @@ async fn needs_the_connection_the_switch_and_a_person() {
             "invalid"
         );
     }
+    let e = queue(&r.t.ctx, "민지", "password: not-a-real-one", None, None)
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.kakaotalk_has_secret"));
     let id = r.queue("민지", "안녕").await;
     let rpc = tting_task_manager_outputs::rpc(r.t.ctx.clone());
     let e = rpc

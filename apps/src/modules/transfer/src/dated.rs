@@ -20,7 +20,12 @@ pub fn day_fields(kind: Kind) -> &'static [&'static str] {
         Kind::Task | Kind::Memory => &["created_at", "updated_at"],
         Kind::Chat => &["started_at"],
         Kind::Run => &["started_at", "updated_at"],
-        Kind::File | Kind::VaultDoc | Kind::Knowledge | Kind::KnowledgeConflict => &["created_at"],
+        Kind::Folder
+        | Kind::PreviewComment
+        | Kind::File
+        | Kind::VaultDoc
+        | Kind::Knowledge
+        | Kind::KnowledgeConflict => &["created_at"],
         Kind::MemoryActivity => &["occurred_at"],
         Kind::KnowledgeJudgment => &["at"],
         Kind::Note => &["created", "updated"],

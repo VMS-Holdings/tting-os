@@ -16,7 +16,7 @@ One kind of record (optional).
 Exports tting-task-manager data. By default it makes a new folder `tting-task-manager-<YYYYMMDD-HHMMSS>` on this computer and returns its path: `README.md` (the guide), `schema.json`, `manifest.json` (with `exported_at`), `records/<YYYY-MM-DD>/<record>.jsonl` split by the day each record was made, `records/undated/` and `files/`. The same folder can be imported into another tting-task-manager. With `to: inline` it returns the records themselves, one page at a time. Secrets in texts are masked, and account sign-ins, settings and plugins are never included.
 
 ## export_data.args.sections
-Only these sections (empty means all): tasks, chats, runs, files (attachments), memory (collected messages, documents and people), knowledge (facts and their review), graph, vault, notes.
+Only these sections (empty means all): tasks (with their folders and the comments on their outputs), chats, runs, files (attachments), memory (collected messages, documents and people), knowledge (facts and their review), graph, vault, notes.
 
 ## export_data.args.from
 First day to export, `YYYY-MM-DD`, included. Records are picked by the day they were made. With `from` or `until`, undated records are left out.
