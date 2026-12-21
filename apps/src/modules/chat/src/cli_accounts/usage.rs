@@ -452,7 +452,7 @@ impl UsagePoller {
     }
 
     async fn read_one(&self, provider: &str) -> Value {
-        self.acc.refresh_who(provider).await;
+        let _ = self.acc.refresh_who(provider).await;
         let now = self.acc.current(provider);
         let id = now.as_ref().map_or("current", |w| &w.id);
         let who = now.as_ref().map(|w| w.name());

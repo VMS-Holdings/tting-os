@@ -166,10 +166,12 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await expect(today(page).getByTestId('my-turn')).toHaveCount(0)
   await expect(page.getByTestId('usage-rings')).toHaveCount(0)
 
+  await expect(start.locator('[data-step]').first()).toHaveAttribute('data-step', 'model')
+
   await start.locator('[data-step="connect"]').getByRole('button', { name: 'Connect' }).click()
-  await expect(page).toHaveURL(/#\/settings\?tab=connections$/)
-  // 칸에서 연 설정도 Esc 로 돌아온다 (초점이 가려진 칸에 남지 않는다)
-  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/tasks$/)
+  await expect(page.locator('[data-screen="tasks"]').getByTestId('tasks-guide')).toBeVisible()
+  await page.keyboard.press('1')
   await expect(page).toHaveURL(/#\/today$/)
   await start.locator('[data-step="task"]').getByRole('button', { name: 'Write' }).click()
   const title = page.locator('[data-float] [data-float-composer] [data-rich-input]')
@@ -181,6 +183,11 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await expect(today(page).getByTestId('today-todo')).toContainText('Draft the launch plan')
 
   // 작업 폴더 단계는 오늘 화면에 있는 채로 「새 프로젝트」 창을 열고, 만들면 끝난다
+  // 할 일이 생긴 뒤에는 할 일 화면에 안내가 없으므로 설정으로 간다. Esc 로 돌아온다 (초점이 가려진 칸에 남지 않는다)
+  await start.locator('[data-step="connect"]').getByRole('button', { name: 'Connect' }).click()
+  await expect(page).toHaveURL(/#\/settings\?tab=connections$/)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/#\/today$/)
   await start.locator('[data-step="folder"]').getByRole('button', { name: 'Pick a folder' }).click()
   const project = page.getByTestId('new-project-dialog')
   await expect(page).toHaveURL(/#\/today$/)
@@ -198,14 +205,7 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await expect(page).toHaveURL(/#\/settings\?tab=connections$/)
 })
 
-test('empty Task and Chatting screens say what to do with one button', async ({ page }) => {
-  await open(page, 'tasks', 'empty')
-  const none = page.frameLocator('[data-screen="tasks"] iframe').getByTestId('tasks-none')
-  await expect(none).toContainText('Write a task and it shows up here by status.')
-  await expect(none.getByRole('button')).toHaveText(['Write your first task'])
-  await none.getByRole('button').click()
-  await expect(page.locator('[data-float] [data-float-composer] [data-rich-input]')).toBeFocused()
-
+test('an empty Chatting screen says what to do with one button', async ({ page }) => {
   await open(page, 'rooms', 'empty')
   const rooms = page.getByTestId('rooms-none')
   await expect(rooms).toContainText('Every task gets a room where you talk with AI.')
@@ -214,38 +214,37 @@ test('empty Task and Chatting screens say what to do with one button', async ({ 
   await expect(page.locator('[data-float] [data-float-composer] [data-rich-input]')).toBeFocused()
 })
 
-test('the tutorial points at today’s tasks, at My turn and then at the floating input', async ({ page }) => {
-  await page.goto(`${APP}/?tour=1#/today`)
-  await expect(page.getByRole('dialog').getByText('Here are today\'s tasks, what waits for your answer', { exact: false })).toBeVisible()
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('dialog').getByText('Everything that waits for your answer is in this one list')).toBeVisible()
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('dialog').getByText('pick a model and press Enter', { exact: false })).toBeVisible()
-  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
+test('the tutorial points at the task views, the floating input, the rooms, My turn and Help', async ({ page }) => {
+  await page.goto(`${APP}/?tour=0#/today`)
+  const card = page.getByRole('dialog')
+  const spot = page.locator('[data-tour-overlay] .outline-accent')
+  await expect(card.getByText('Gather tasks, hand them over, answer')).toBeVisible()
+  await expect(spot).toHaveCount(0)
+  for (const title of ['Where tasks gather', 'Hand it to AI', 'The chat where AI works', 'My turn', 'Learn more']) {
+    await page.keyboard.press('ArrowRight')
+    await expect(card.getByText(title)).toBeVisible()
+    await expect(spot).toHaveCount(1)
+  }
+  await page.keyboard.press('Enter')
+  await expect(card).toHaveCount(0)
 })
 
 test('on a first run the tutorial highlights nothing where a card is missing, and puts the highlight straight on the floating input', async ({ page }) => {
   await page.goto(`${APP}/?seed=empty&tour=1#/today`)
   const card = page.getByRole('dialog')
   const spot = page.locator('[data-tour-overlay] .outline-accent')
-  await expect(today(page).getByTestId('getting-started')).toBeVisible()
-  // 처음 켠 오늘에는 「오늘 할 일」 · 「내 차례」 카드가 없다
-  await expect(card.getByText('2 / 13')).toBeVisible()
-  await expect(spot).toHaveCount(0)
-  await page.keyboard.press('ArrowRight')
-  await expect(card.getByText('3 / 13')).toBeVisible()
-  await expect(spot).toHaveCount(0)
+  await expect(card.getByText('2 / 6')).toBeVisible()
+  await expect(spot).toHaveCount(1)
 
-  // 다음 단계로 넘긴 뒤 비추는 칸이 처음 그려진 프레임부터 입력 자리에 있다 (전체 덮개에서 옮겨 오면 창 왼쪽 위에서 시작한다)
+  // 다음 단계로 넘긴 뒤 입력을 처음 비추는 프레임부터 칸이 입력 자리에 있다 (앞 단계의 자리에서 옮겨 오지 않는다)
   const first = await page.evaluate(
     () =>
       new Promise<number[]>((resolve) => {
         const read = () => {
           const el = document.querySelector('[data-tour-overlay] .outline-accent')
           const at = document.querySelector('[data-tour="float-composer"]')
-          if (!el || !at) return void requestAnimationFrame(read)
+          const on = document.querySelector('[role=dialog]')?.textContent?.includes('3 / 6')
+          if (!el || !at || !on) return void requestAnimationFrame(read)
           const [r, t] = [el.getBoundingClientRect(), at.getBoundingClientRect()]
           resolve([r.x - t.x, r.y - t.y, r.width - t.width, r.height - t.height].map(Math.round))
         }
@@ -254,10 +253,10 @@ test('on a first run the tutorial highlights nothing where a card is missing, an
       }),
   )
   expect(first).toEqual([-6, -6, 12, 12])
-  await expect(card.getByText('4 / 13')).toBeVisible()
 
-  // 카드가 없는 단계로 돌아가면 입력을 계속 비추지 않는다
-  await page.keyboard.press('ArrowLeft')
-  await expect(card.getByText('3 / 13')).toBeVisible()
+  // 처음 켠 오늘에는 「내 차례」 카드가 없다. 앞에서 비추던 것을 계속 비추지 않는다
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(card.getByText('5 / 6')).toBeVisible()
   await expect(spot).toHaveCount(0)
 })

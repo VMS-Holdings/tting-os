@@ -1,0 +1,26 @@
+{
+  "width": 1280,
+  "height": 800,
+  "marks": [
+    {
+      "box": [
+        1050,
+        202,
+        66,
+        25
+      ],
+      "kind": "press",
+      "label": "Connect"
+    },
+    {
+      "box": [
+        369,
+        234,
+        758,
+        40
+      ],
+      "kind": "look",
+      "label": "What becomes a task"
+    }
+  ]
+}

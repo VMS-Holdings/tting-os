@@ -290,5 +290,6 @@
   "error.slack_write_off": "Slack 보내기가 꺼져 있습니다. 설정 → 연결에서 「메시지 보내기」를 켜 주세요.",
   "notice.slack_waiting": "AI 가 {room} 에 보낼 Slack 메시지를 썼습니다. 오늘 화면에서 확인하고 직접 보내 주세요.",
   "notice.slack_not_sent": "{room} 에 Slack 메시지를 보내지 못했습니다. 오늘 화면에 다시 두었습니다.",
-  "notice.slack_uncertain": "{room} 에 보낸 Slack 메시지가 나갔는지 알 수 없습니다. Slack 에서 확인해 주세요."
+  "notice.slack_uncertain": "{room} 에 보낸 Slack 메시지가 나갔는지 알 수 없습니다. Slack 에서 확인해 주세요.",
+  "notice.agent_cli_replaced": "{cli} 를 쓸 수 없어 {used} 로 일합니다. 설정 → 모델에서 확인하세요."
 }

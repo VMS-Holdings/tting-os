@@ -24,6 +24,8 @@ struct Fake {
     next: Mutex<Option<&'static str>>,
     /// `claude auth status` 가 늘 이 사람이라고 한다
     stuck: Mutex<Option<&'static str>>,
+    signed_out: Mutex<bool>,
+    missing: Mutex<Vec<&'static str>>,
     waiting: Notify,
 }
 
@@ -112,7 +114,8 @@ impl Runner for Fake {
                 let home = Home::new(&self.home);
                 let now = read_json(&home.claude_json())["oauthAccount"]["emailAddress"].clone();
                 let stuck = self.stuck.lock().unwrap().map(|s| json!(s));
-                ok(json!({"loggedIn": true, "email": stuck.unwrap_or(now)}).to_string())
+                let signed_in = !*self.signed_out.lock().unwrap();
+                ok(json!({"loggedIn": signed_in, "email": stuck.unwrap_or(now)}).to_string())
             }
             ("claude", "-p") => ok(
                 "Current session: 12% used\n  Resets 5pm\nCurrent week (all models): 48% used\nCurrent week (Quartz): 7%\n\nWhat's contributing to your usage?\n  91%  Start fresh when you switch tasks\n",
@@ -171,8 +174,8 @@ impl Runner for Fake {
         }
         ok("")
     }
-    fn has(&self, _bin: &str) -> bool {
-        true
+    fn has(&self, bin: &str) -> bool {
+        !self.missing.lock().unwrap().contains(&bin)
     }
 }
 
@@ -273,6 +276,34 @@ impl Kit {
             })
             .collect()
     }
+}
+
+#[tokio::test]
+async fn a_cli_can_be_used_once_it_is_installed_and_signed_in() {
+    let k = Kit::new();
+    let see = async || {
+        let all = k.acc.clis().await.into_iter();
+        all.map(|c| (c.installed, c.signed_in, c.account))
+            .collect::<Vec<_>>()
+    };
+    let who = |s: &str| Some(s.to_string());
+    let ann = (true, true, who("ann@x.com"));
+    assert_eq!(see().await, [ann.clone(), (true, false, None)]);
+    k.fake.put("gemini", "g-bo-1");
+    let bo = (true, true, who("bo@g.com"));
+    assert_eq!(see().await, [ann, bo.clone()]);
+    assert_eq!(k.fake.called("claude auth"), 0, "계정을 알면 묻지 않는다");
+
+    write(&k.acc.home.claude_json(), "{}");
+    assert_eq!(
+        see().await,
+        [(true, true, None), bo.clone()],
+        "API 키로 쓴다"
+    );
+    *k.fake.signed_out.lock().unwrap() = true;
+    assert_eq!(see().await, [(true, false, None), bo]);
+    *k.fake.missing.lock().unwrap() = vec!["claude", "agy"];
+    assert_eq!(see().await, [(false, false, None), (false, false, None)]);
 }
 
 #[tokio::test]
@@ -443,7 +474,7 @@ async fn the_first_login_is_used_right_away() {
 async fn agy_signs_in_beside_the_current_login_and_switches() {
     let k = Kit::new();
     k.fake.put("gemini", "g-ann-1");
-    k.acc.refresh_who("antigravity").await;
+    assert!(k.acc.refresh_who("antigravity").await.unwrap());
     let bob = k.add("antigravity", "bob").await;
     assert_eq!(
         k.fake.item("gemini").unwrap(),

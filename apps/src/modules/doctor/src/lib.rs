@@ -2,7 +2,7 @@
 
 mod backup;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -44,13 +44,33 @@ fn check(
     }
 }
 
-/// (이름, 필수, 설치 안내). git 은 사용자 설치본을 쓴다.
-const CLIS: [(&str, bool, &str); 5] = [
-    ("claude", true, "npm i -g @anthropic-ai/claude-code"),
-    ("git", true, "https://git-scm.com/downloads"),
-    ("agy", false, "Antigravity CLI (optional)"),
-    ("codex", false, "npm i -g @openai/codex (optional)"),
-    ("gh", false, "https://cli.github.com (GitHub connection)"),
+#[derive(Clone, Copy, PartialEq)]
+enum Need {
+    /// 이 가운데 하나는 있어야 앱이 일한다.
+    OneOf,
+    Required,
+    Optional,
+}
+
+/// (이름, 필요, 설치 안내). git 은 사용자 설치본을 쓴다.
+const CLIS: [(&str, Need, &str); 5] = [
+    (
+        "claude",
+        Need::OneOf,
+        "https://code.claude.com/docs/en/setup",
+    ),
+    (
+        "agy",
+        Need::OneOf,
+        "https://antigravity.google/docs/getting-started/?tab=cli",
+    ),
+    ("git", Need::Required, "https://git-scm.com/downloads"),
+    ("codex", Need::Optional, "npm i -g @openai/codex (optional)"),
+    (
+        "gh",
+        Need::Optional,
+        "https://cli.github.com (GitHub connection)",
+    ),
 ];
 
 fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
@@ -225,18 +245,28 @@ async fn health_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     }
 }
 
-fn cli_checks(out: &mut Vec<Check>) {
-    for (name, required, fix) in CLIS {
-        let p = tting_task_manager_platform::resolve_bin(name);
-        let found = p.is_absolute() && p.is_file();
-        let detail = if found {
-            p.display().to_string()
-        } else if required {
-            "not found".into()
-        } else {
-            "not installed (optional)".into()
+fn installed(cli: &str) -> Option<PathBuf> {
+    let p = tting_task_manager_platform::resolve_bin(cli);
+    (p.is_absolute() && p.is_file()).then_some(p)
+}
+
+fn cli_checks(find: impl Fn(&str) -> Option<PathBuf>, out: &mut Vec<Check>) {
+    let one = CLIS
+        .iter()
+        .find(|(n, need, _)| *need == Need::OneOf && find(n).is_some())
+        .map(|(n, ..)| *n);
+    for (name, need, fix) in CLIS {
+        let path = find(name);
+        let found = path.is_some();
+        let required = need == Need::Required || (need == Need::OneOf && one.is_none());
+        let detail = match (path, need, one) {
+            (Some(p), ..) => p.display().to_string(),
+            (None, Need::OneOf, Some(other)) => format!("not installed ({other} is used)"),
+            (None, Need::OneOf, None) => "not found — install claude or agy".into(),
+            (None, Need::Required, _) => "not found".into(),
+            (None, Need::Optional, _) => "not installed (optional)".into(),
         };
-        // 선택 CLI 는 없어도 ok 지만 설치 명령은 보여 준다.
+        // 없어도 되는 CLI 도 설치 안내는 보여 준다.
         let mut c = check("cli", name, found || !required, detail, None);
         if !found {
             c.fix = Some(fix.to_string());
@@ -370,7 +400,7 @@ async fn run(ctx: &Ctx) -> Vec<Check> {
     skill_copy_checks(ctx, &mut out);
     db_checks(ctx, &mut out).await;
     health_checks(ctx, &mut out).await;
-    cli_checks(&mut out);
+    cli_checks(installed, &mut out);
     vault_checks(ctx, &mut out);
     let problem = tting_task_manager_plugins::registry_problem();
     out.push(check(
@@ -422,6 +452,21 @@ mod tests {
             checks.iter().filter(|c| !c.ok).all(|c| c.fix.is_some()),
             "실패에는 fix 가 붙는다"
         );
+    }
+
+    #[test]
+    fn one_of_the_two_working_clis_is_enough() {
+        let failed = |have: &[&str]| {
+            let mut out = Vec::new();
+            let find = |n: &str| have.contains(&n).then(|| PathBuf::from(n));
+            cli_checks(find, &mut out);
+            let bad = out.into_iter().filter(|c| !c.ok);
+            bad.map(|c| c.name).collect::<Vec<_>>()
+        };
+        assert!(failed(&["claude", "git"]).is_empty());
+        assert!(failed(&["agy", "git"]).is_empty());
+        assert_eq!(failed(&["codex", "git"]), ["claude", "agy"]);
+        assert_eq!(failed(&["claude"]), ["git"]);
     }
 
     #[test]

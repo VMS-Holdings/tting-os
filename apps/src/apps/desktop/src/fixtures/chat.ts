@@ -3,7 +3,8 @@ import { emitLocal } from '../api'
 import type { AgentsOverview, Effort, RoomKind, Session, WorkArea } from '../api-types'
 import { joinModel } from '../parts/models'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN } from './chat-data'
-import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
+import { cliOf, CLIS, signIn } from './clis'
+import { day, EMPTY, iso, newId, NO_CLI, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
@@ -219,7 +220,15 @@ export default {
     return { kind: 'mcp', ...rest, server: 'tting-task-manager', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
   },
   'agents.overview': () => {
-    if (NO_MODEL) return { ...AGENTS, providers: AGENTS.providers.map((p) => ({ ...p, primary: null, accounts: [], usage: null })) }
+    if (NO_MODEL || NO_CLI)
+      return {
+        ...AGENTS,
+        providers: AGENTS.providers.map((p) => {
+          const c = cliOf(p.id)
+          const known = c?.signed_in ? { primary: p.primary, accounts: p.accounts } : { primary: null, accounts: [] }
+          return { ...p, ...known, installed: c?.installed ?? p.installed, usage: null }
+        }),
+      }
     return EMPTY ? { ...AGENTS, providers: AGENTS.providers.map((p) => ({ ...p, usage: null })) } : AGENTS
   },
   'agents.today': () => ({ date: day(0), providers: { claude: { cost_usd: 3.1, chats: 7, runs: 4 }, agy: { cost_usd: 1.1, chats: 2, runs: 1 } } }),
@@ -236,12 +245,16 @@ export default {
     p.primary = to.name
     return { ok: true }
   },
+  'agents.clis': () => ({ items: CLIS }),
   'agents.login': ({ provider }) => {
+    if (signIn(provider)) return { ok: true }
     const p = AGENTS.providers.find((x) => x.id === provider)
     if (p) p.login_since = new Date().toISOString()
     return { ok: true }
   },
   'agents.cancel_login': ({ provider }) => {
+    const c = cliOf(provider)
+    if (c) c.waiting = false
     const p = AGENTS.providers.find((x) => x.id === provider)
     if (p) p.login_since = null
     return { ok: true }

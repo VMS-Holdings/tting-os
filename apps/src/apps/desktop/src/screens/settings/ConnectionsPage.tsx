@@ -22,14 +22,14 @@ import {
   toast,
 } from '@tting-task-manager/ui'
 import { Cable, MoreHorizontal, Plus } from 'lucide-react'
-import { fixtureMode, openUrl } from '../../api'
 import type { AccountConnection, ConnectedAccount, ConnectOutcome, PendingLogin } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { CopyButton } from '../../parts/code-line'
 import { loginOf, LoginStarting, LoginWaiting, useStarting, useWaiting } from '../../parts/login-wait'
 import { act, useLatest } from '../../shell/data'
 import { CliMcpSection } from './CliMcp'
-import { ConnectDialog, inBrowser, NameFields, StartCheck, type Way, waysOf, WRITE_CAPS, writeLabel } from './ConnectDialog'
+import { useConnectFlow } from './connect-flow'
+import { inBrowser, NameFields, StartCheck, type Way, waysOf, WRITE_CAPS, writeLabel } from './ConnectDialog'
 import { isLocalApp, LocalFix, localHint, LocalLines, LocalService } from './LocalApps'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { AccountLabel, TaskMcpSection } from './TaskMcp'
@@ -40,23 +40,12 @@ const CUSTOM = 'custom'
 /** 따로 한 줄로 보이는 메일 서비스 수. 나머지는 「다른 메일」에서 고른다 */
 const MAIL_ROWS = 5
 
-type Device = Extract<ConnectOutcome, { kind: 'device' }>
-/** 연결 창이 열린 길. connection 이 있으면 그 연결을 다시 잇는다 */
-interface Target {
-  kind?: 'mail'
-  provider?: string
-  setup?: string
-  connection?: AccountConnection
-}
-
 export function ConnectionsPage() {
   const t = useT()
   const catalog = useLatest('accounts.catalog', {}, { scopes: ['accounts'] })
   const list = useLatest('accounts.list', {}, { scopes: ['accounts'] })
   const tasks = useLatest('task_mcp.list', {}, { scopes: ['accounts', 'tasks'] })
-  const [target, setTarget] = React.useState<Target | null>(null)
   const [custom, setCustom] = React.useState(false)
-  const [device, setDevice] = React.useState<Device | null>(null)
   const [del, setDel] = React.useState<AccountConnection | null>(null)
   const [rename, setRename] = React.useState<AccountConnection | null>(null)
   const providers = catalog.data?.items ?? []
@@ -83,24 +72,10 @@ export function ConnectionsPage() {
     tasks.reload()
   }
 
-  // 로그인이 끝나면 목록이 바뀐다. 그때 코드 창을 닫는다
-  React.useEffect(() => setDevice(null), [list.data])
-
-  /** 연결을 시작한 결과를 잇는다. 브라우저에서 마치기를 기다리게 됐으면 true */
-  const handle = async (o: ConnectOutcome | undefined): Promise<boolean> => {
-    if (!o) return false
-    if (o.kind === 'device') {
-      setDevice(o)
-      if (!fixtureMode) await openUrl(o.verification_uri)
-      return false
-    }
-    if (o.kind === 'browser') {
-      if (!fixtureMode) await openUrl(o.url)
-      toast(t('settings.connections.continue_in_browser'), { level: 'info' })
-    }
-    reload()
-    return o.kind === 'browser'
-  }
+  const usedBy = (w: Way) => items.filter((c) => c.provider === w.provider && (w.setup.kind === 'tool' || c.setup === w.setup.id))
+  const shown = mails.filter((w, i) => i < MAIL_ROWS || usedBy(w).length > 0)
+  const rest = mails.filter((w) => !shown.includes(w))
+  const { open, handle, dialogs } = useConnectFlow({ ways, mails: [...rest, ...shown], connections: list.data, onRecheck: catalog.reload, onChanged: reload })
 
   /** 이 연결을 다시 잇는 법. 앞선 버전에서 키로 만든 연결도 브라우저로 잇는다. 길이 닫힌 서비스면 없다 */
   const again = (c: AccountConnection): (() => Promise<boolean> | void) | undefined => {
@@ -109,7 +84,7 @@ export function ConnectionsPage() {
     if (c.provider === CUSTOM) return url ? async () => handle(await act('accounts.add_custom_mcp', { url, connection: c.key })) : undefined
     const login = ways.find((w) => w.provider === c.provider && w.setup.id === (c.setup === 'api_key' ? 'oauth' : c.setup))
     if (!login) return undefined
-    if (!inBrowser(login.setup) || login.setup.missing) return () => setTarget({ provider: login.provider, setup: login.setup.id, connection: c })
+    if (!inBrowser(login.setup) || login.setup.missing) return () => open({ provider: login.provider, setup: login.setup.id, connection: c })
     return async () => handle(await act('accounts.connect', { provider: login.provider, setup: login.setup.id, connection: c.key }))
   }
 
@@ -119,10 +94,6 @@ export function ConnectionsPage() {
     else list.reload()
   }
 
-  const usedBy = (w: Way) => items.filter((c) => c.provider === w.provider && (w.setup.kind === 'tool' || c.setup === w.setup.id))
-  const shown = mails.filter((w, i) => i < MAIL_ROWS || usedBy(w).length > 0)
-  const rest = mails.filter((w) => !shown.includes(w))
-  const opened = target && (target.kind ? [...rest, ...shown] : ways.filter((w) => w.provider === target.provider && w.setup.id === target.setup))
   const row = (w: Way) => {
     const used = usedBy(w)
     const waiting = inBrowser(w.setup) ? loginOf(logins, { provider: w.provider }) : undefined
@@ -142,7 +113,7 @@ export function ConnectionsPage() {
         {waiting ? (
           <LoginWaiting login={waiting} />
         ) : (
-          <Button size="sm" variant="secondary" onClick={() => setTarget({ provider: w.provider, setup: w.setup.id })}>
+          <Button size="sm" variant="secondary" onClick={() => open({ provider: w.provider, setup: w.setup.id })}>
             <Plus />
             {t('settings.connections.add_account')}
           </Button>
@@ -218,7 +189,7 @@ export function ConnectionsPage() {
                   .join(' · '),
               })}
             >
-              <Button size="sm" variant="secondary" onClick={() => setTarget({ kind: 'mail' })}>
+              <Button size="sm" variant="secondary" onClick={() => open({ kind: 'mail' })}>
                 <Plus />
                 {t('settings.connections.add_account')}
               </Button>
@@ -237,9 +208,7 @@ export function ConnectionsPage() {
 
       <CliMcpSection />
 
-      {opened?.length ? (
-        <ConnectDialog ways={opened} connection={target?.connection} onRecheck={catalog.reload} onClose={() => setTarget(null)} onOutcome={(o) => void handle(o)} />
-      ) : null}
+      {dialogs}
       {rename ? <RenameDialog connection={rename} onClose={() => setRename(null)} onSaved={list.reload} /> : null}
       {custom ? (
         <CustomDialog
@@ -250,7 +219,6 @@ export function ConnectionsPage() {
           }}
         />
       ) : null}
-      {device ? <DeviceDialog device={device} onClose={() => setDevice(null)} /> : null}
       <AlertDialog
         open={!!del}
         onOpenChange={(o) => !o && setDel(null)}
@@ -457,33 +425,6 @@ function CustomDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (o: 
             <StartCheck id="custom-mcp-task" label={t('settings.connections.start_task')} hint={t('settings.task_mcp.unsupported')} checked={false} disabled />
             <StartCheck id="custom-mcp-write" label={t('settings.connections.cap.write')} checked={write} onChange={setWrite} />
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function DeviceDialog({ device, onClose }: { device: Device; onClose: () => void }) {
-  const t = useT()
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        title={t('settings.connections.device_title')}
-        description={t('settings.connections.device_body')}
-        closeLabel={t('common.close')}
-        width="sm"
-        footer={
-          <>
-            <Button onClick={onClose}>{t('common.close')}</Button>
-            <Button variant="primary" onClick={() => void openUrl(device.verification_uri)}>
-              {t('settings.connections.open_page')}
-            </Button>
-          </>
-        }
-      >
-        <div className="flex items-center justify-center gap-2">
-          <p className="font-mono text-title font-semibold tracking-widest text-ink">{device.user_code}</p>
-          <CopyButton text={device.user_code} />
         </div>
       </DialogContent>
     </Dialog>

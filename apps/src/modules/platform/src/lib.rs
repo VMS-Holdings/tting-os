@@ -268,6 +268,8 @@ fn extra_bin_dirs(home: Option<&Path>) -> Vec<PathBuf> {
                     .join("bin"),
             );
             v.push(local.join("Microsoft").join("WindowsApps"));
+            v.push(local.join("Microsoft").join("WinGet").join("Links"));
+            v.push(local.join("agy").join("bin"));
         }
         let pf = std::env::var_os("ProgramFiles")
             .map(PathBuf::from)

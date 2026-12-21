@@ -1,9 +1,9 @@
-// 화면 제목 줄의 세 단추(검색 · 할 일 합치기 · 새 할 일)와 「새 프로젝트」가 셸에 청하는 동작과, 셸이 보이는 화면에 보내는 명령.
+// 화면 제목 줄의 세 단추(검색 · 할 일 합치기 · 새 할 일)와 「새 프로젝트」 · 「AI CLI 준비」가 셸에 청하는 동작과, 셸이 보이는 화면에 보내는 명령.
 // 새 할 일은 셸의 떠 있는 입력이 받는다 (shell/float.ts). 화면에 가는 명령은 합치기 하나다.
 // 셸 문서와 보기 칸 문서가 같은 모듈을 따로 갖는다: 칸에서는 동작이 셸 메시지로 나가고, 명령은 셸 메시지로 들어온다.
 import * as React from 'react'
 
-export const SHELL_ACTIONS = ['search', 'merge', 'new_task', 'new_project', 'new_workspace'] as const
+export const SHELL_ACTIONS = ['search', 'merge', 'new_task', 'new_project', 'new_workspace', 'cli_setup'] as const
 export type ShellAction = (typeof SHELL_ACTIONS)[number]
 export const isShellAction = (v: unknown): v is ShellAction => (SHELL_ACTIONS as readonly unknown[]).includes(v)
 

@@ -1,6 +1,7 @@
 // 고정 자료: app.* (search/notes/timeline 제외) + knowledge 중복 검사 · 대기 지식
 import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskDraft, TaskOrigin, TaskStatus } from '../api-types'
 import { connections } from './accounts'
+import { CLIS } from './clis'
 import { CONNECTIONS, day, EMPTY, findTask, iso, MANY, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
 import { hasProject } from './system'
 import { receivedMail } from './mail'
@@ -253,8 +254,9 @@ const handlers = {
   'app.agenda': () => ({ day: day(0), items: AGENDA, connected: connections().some((c) => c.accounts.some((a) => a.caps.includes('cal_read'))), memory: true }),
 
   'app.setup': () => {
-    const steps = { connect: connections().length > 0, model: true, task: TASKS.length > 0, folder: hasProject() }
-    return { show: EMPTY && !setupClosed && !Object.values(steps).every(Boolean), steps, model: { provider: 'claude', account: 'work' }, installed: ['claude'] }
+    const ready = CLIS.find((c) => c.signed_in)
+    const steps = { connect: connections().length > 0, model: !!ready, task: TASKS.length > 0, folder: hasProject() }
+    return { show: EMPTY && !setupClosed && !Object.values(steps).every(Boolean), steps, model: ready ? { provider: ready.id, account: ready.account } : null, installed: CLIS.filter((c) => c.installed).map((c) => c.id) }
   },
 
   'app.setup_close': () => {

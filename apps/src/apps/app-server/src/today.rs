@@ -365,7 +365,9 @@ fn setup_shown(mark: &SetupMark, s: Steps) -> (bool, bool) {
 
 async fn setup(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let cfg = ctx.config();
-    let (installed, signed_in) = tting_task_manager_chat::signed_in(ctx);
+    let clis = tting_task_manager_chat::engine(ctx).accounts().clis().await;
+    let signed_in = clis.iter().find(|c| c.signed_in);
+    let installed: Vec<_> = clis.iter().filter(|c| c.installed).map(|c| c.id).collect();
     let steps = Steps {
         connect: !cfg.connections.is_empty(),
         model: signed_in.is_some(),
@@ -378,8 +380,7 @@ async fn setup(ctx: &Arc<Ctx>) -> AppResult<Value> {
         mark.opened_at = Some(Utc::now());
         write_mark(ctx, &mark)?;
     }
-    let model =
-        signed_in.map(|(provider, account)| json!({"provider": provider, "account": account}));
+    let model = signed_in.map(|c| json!({"provider": c.id, "account": c.account}));
     Ok(json!({
         "show": show,
         "steps": {"connect": steps.connect, "model": steps.model, "task": steps.task, "folder": steps.folder},

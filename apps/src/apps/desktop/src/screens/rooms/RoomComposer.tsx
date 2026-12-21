@@ -8,9 +8,10 @@ import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFil
 import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
 import { joinModel, splitModel } from '../../parts/models'
 import { CommentChip, useCommentChip } from '../../parts/preview/cards'
+import { useCliReady } from '../../shell/CliReady'
+import { modelReady } from '../../shell/clis'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
-import { modelReady } from '../../shell/new-task'
 import type { SessionView } from './useSession'
 
 export interface ComposerModel {
@@ -60,7 +61,8 @@ export function RoomComposer({
   const agents = useLatest('agents.overview', {}, { active, scopes: ['agents', 'settings'] })
   const area = agents.data?.areas[model.area]
   const value = model.value ?? area?.model ?? null
-  const ready = modelReady(agents.data?.providers, value)
+  const { clis, none, openSetup } = useCliReady()
+  const ready = modelReady(clis, value)
   const chip = useCommentChip(comments?.task, active)
   React.useEffect(() => {
     if (focus) input.current?.focus()
@@ -115,11 +117,11 @@ export function RoomComposer({
         top={
           chip.unsent.length && comments ? (
             <CommentChip chip={chip} />
-          ) : agents.data && !ready ? (
+          ) : clis && agents.data && !ready ? (
             <div data-testid="room-no-model" className="flex min-h-7 items-center gap-2 px-1.5 text-meta text-ink2">
               <span className="min-w-0 flex-1 truncate">{t('shell.float_room_no_model')}</span>
-              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => go({ screen: 'settings', tab: 'models' })}>
-                {t('shell.usage_models')}
+              <Button size="sm" variant="ghost" className="shrink-0" onClick={none ? openSetup : () => go({ screen: 'settings', tab: 'models' })}>
+                {t(none ? 'shell.cli_prepare_long' : 'shell.usage_models')}
               </Button>
             </div>
           ) : undefined

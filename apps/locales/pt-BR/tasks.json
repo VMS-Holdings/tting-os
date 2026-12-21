@@ -12,7 +12,6 @@
   "empty": "Nenhuma tarefa corresponde",
   "empty_desc": "Limpe os filtros ou adicione uma com Nova tarefa.",
   "none": "Nenhuma tarefa ainda",
-  "none_desc": "Escreva uma tarefa e ela aparece aqui por status.",
   "first_task": "Escreva sua primeira tarefa",
   "decide_today": "Fazer hoje",
   "decide_tomorrow": "Adiar para amanhã",
@@ -77,5 +76,18 @@
   "received_by_digest": "Resumo de alterações",
   "received_make_task": "Tornar tarefa",
   "received_original": "Abrir o original",
-  "live_interrupted": "Interrompida"
+  "live_interrupted": "Interrompida",
+  "guide_connect": "Conecte os serviços de onde vêm suas tarefas",
+  "guide_connect_desc": "O que está atribuído a você vira tarefa na hora. Em mensagens e e-mails, a IA decide se cada um é uma tarefa e pergunta em Hoje quando não está claro.",
+  "guide_reading": "Trazendo suas tarefas",
+  "guide_reading_desc": "Suas tarefas aparecem aqui quando a leitura terminar.",
+  "guide_none": "Nenhuma tarefa chegou ainda",
+  "guide_none_desc": "Não há nada atribuído a você nas contas conectadas. O que for atribuído entra aqui.",
+  "guide_elsewhere": "Nenhuma tarefa neste workspace",
+  "guide_elsewhere_desc": "As tarefas que chegaram estão em outro workspace. Mude o destino nas configurações da conta, abaixo.",
+  "guide_failed": "Não foi possível ler suas tarefas",
+  "guide_failed_desc": "Veja o motivo mostrado na conta abaixo e leia de novo.",
+  "guide_more": "Conectar mais serviços",
+  "guide_write": "Você também pode escrever tarefas sem conectar nada.",
+  "guide_docs": "Guia: trazer suas tarefas"
 }

@@ -290,5 +290,6 @@
   "error.slack_write_off": "Sending on Slack is off. Turn on “Send messages” in Settings → Connections.",
   "notice.slack_waiting": "AI wrote a Slack message for {room}. Check it on Today and send it yourself.",
   "notice.slack_not_sent": "The Slack message to {room} was not sent. It is back on Today.",
-  "notice.slack_uncertain": "It is not clear whether the Slack message to {room} was sent. Check in Slack."
+  "notice.slack_uncertain": "It is not clear whether the Slack message to {room} was sent. Check in Slack.",
+  "notice.agent_cli_replaced": "{cli} can’t be used right now, so work runs on {used}. See Settings → Models."
 }

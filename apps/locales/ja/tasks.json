@@ -12,7 +12,6 @@
   "empty": "条件に合うタスクはありません",
   "empty_desc": "フィルターを解除するか、「新しいタスク」で追加してください。",
   "none": "タスクがありません",
-  "none_desc": "タスクを書くと、ステータスごとにここに表示されます。",
   "first_task": "最初のタスクを書く",
   "decide_today": "今日やる",
   "decide_tomorrow": "明日に延期",
@@ -77,5 +76,18 @@
   "received_by_digest": "変更をまとめた通知",
   "received_make_task": "タスクにする",
   "received_original": "元の内容を開く",
-  "live_interrupted": "途切れ"
+  "live_interrupted": "途切れ",
+  "guide_connect": "タスクを取り込むサービスを接続してください",
+  "guide_connect_desc": "自分に割り当てられた仕事はすぐにタスクになります。メッセージとメールは AI がタスクかどうかを判断し、迷うときは今日の画面で確認します。",
+  "guide_reading": "タスクを取り込んでいます",
+  "guide_reading_desc": "読み終わると、ここにタスクが表示されます。",
+  "guide_none": "まだ届いたタスクはありません",
+  "guide_none_desc": "接続したアカウントに、自分に割り当てられた仕事はありません。新しく割り当てられるとここに入ります。",
+  "guide_elsewhere": "このワークスペースにタスクはありません",
+  "guide_elsewhere_desc": "取り込んだタスクは別のワークスペースにあります。入れるワークスペースは下のアカウントの設定で変更します。",
+  "guide_failed": "タスクを読み取れませんでした",
+  "guide_failed_desc": "下のアカウントに表示された理由を確認してから、もう一度読み取ってください。",
+  "guide_more": "ほかのサービスも接続する",
+  "guide_write": "接続せずに自分で書くこともできます。",
+  "guide_docs": "ガイド: タスクを取り込む"
 }

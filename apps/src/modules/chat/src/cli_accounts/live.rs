@@ -246,13 +246,23 @@ impl Accounts {
         }
     }
 
-    pub async fn refresh_who(&self, provider: &str) {
-        if provider == "antigravity"
-            && self.installed(provider)
-            && let Ok(who) = self.agy_who().await
-        {
+    /// 로그인했는가. 읽지 못하면 앞서 읽은 것을 그대로 둔다.
+    pub async fn refresh_who(&self, provider: &str) -> AppResult<bool> {
+        if provider == "antigravity" && self.installed(provider) {
+            let who = self.agy_who().await?;
             self.state().agy = who;
         }
+        Ok(self.current(provider).is_some())
+    }
+
+    /// 구독 계정이 아닌 로그인(API 키 · Bedrock · Vertex)까지 센다.
+    pub(super) async fn claude_auth(&self) -> AppResult<bool> {
+        let args = argv(&["auth", "status", "--json"]);
+        let o = self
+            .runner
+            .run("claude", &args, None, Duration::from_secs(15))
+            .await?;
+        Ok(object(&o.stdout).map_or(o.ok, |v| v.get("loggedIn") == Some(&json!(true))))
     }
 
     pub(super) async fn agy_who(&self) -> AppResult<Option<Who>> {

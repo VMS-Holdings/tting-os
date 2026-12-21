@@ -15,7 +15,7 @@ use tting_task_manager_model::catalog::{self, Catalog, EngineModels};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::NoticeLevel;
 
-use crate::cli_accounts::{self, ClaudeWatch, PROVIDERS, PollPlan};
+use crate::cli_accounts::{self, ClaudeWatch, CliState, PROVIDERS, PollPlan};
 use crate::design::{self, AreaArgs, area_default};
 use crate::engine::{EngineHolder, engine};
 
@@ -122,8 +122,18 @@ pub async fn refresh_models(ctx: &Arc<Ctx>, only: Option<&str>) -> AppResult<Val
     static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _g = TURN.lock().await;
     let before = catalog::current();
-    let (next, errors) = read_catalog(&engine(ctx).accounts(), &before, only).await;
+    let acc = engine(ctx).accounts();
+    let (mut next, errors) = read_catalog(&acc, &before, only).await;
+    next.off = off(&acc.clis().await, &before.off);
     catalog::save(&next)?;
+    if let Some((gone, used)) = stand_in(&before, &next) {
+        ctx.events.notice(
+            NoticeLevel::Info,
+            "server.notice.agent_cli_replaced",
+            json!({"cli": cli_name(gone), "used": cli_name(used)}),
+            None,
+        );
+    }
     for (saved, used) in replaced(&ctx.config(), &before, &next) {
         ctx.events.notice(
             NoticeLevel::Info,
@@ -136,7 +146,45 @@ pub async fn refresh_models(ctx: &Arc<Ctx>, only: Option<&str>) -> AppResult<Val
     Ok(json!({"errors": errors, "overview": overview(ctx)}))
 }
 
-/// 설정에 고른 모델 가운데 이번에 사라진 것과 대신 쓸 것.
+/// 쓸 수 없던 CLI 를 다른 CLI 로 대신하게 됐으면 `(못 쓰는 CLI, 대신 쓰는 CLI)`. 처음부터 없던 CLI 는 말하지 않는다.
+fn stand_in(before: &Catalog, next: &Catalog) -> Option<(Engine, Engine)> {
+    let e = *next.off.iter().find(|e| !before.off.contains(e))?;
+    let ready = !next.off.contains(&e.other()) && next.engine(e.other()).is_some();
+    (before.engine(e).is_some() && ready).then_some((e, e.other()))
+}
+
+/// `agents.clis` — Claude Code 와 Antigravity 를 쓸 수 있는지. 쓸 수 없던 것을 쓰게 됐으면 그 모델 목록을 읽은 뒤 답한다.
+pub async fn clis(ctx: &Arc<Ctx>) -> AppResult<Value> {
+    let states = engine(ctx).accounts().clis().await;
+    let before = catalog::current();
+    if off(&states, &before.off) != before.off {
+        let c = ctx.clone();
+        let update = async move {
+            if let Err(e) = refresh_models(&c, None).await {
+                tracing::warn!(error = %e, "model list not updated");
+            }
+        };
+        if states
+            .iter()
+            .any(|s| s.signed_in && before.off.contains(&s.id))
+        {
+            update.await;
+        } else {
+            tokio::spawn(update);
+        }
+    }
+    Ok(json!({"items": states}))
+}
+
+/// 쓸 수 없는 CLI. 로그인했는지 모르는 것은 앞의 판단을 그대로 둔다.
+fn off(states: &[CliState], before: &[Engine]) -> Vec<Engine> {
+    let off = states
+        .iter()
+        .filter(|s| !s.signed_in && (!s.unsure || before.contains(&s.id)));
+    off.map(|s| s.id).collect()
+}
+
+/// 설정에 고른 모델 가운데 이번에 사라진 것과 같은 CLI 에서 대신 쓸 것.
 fn replaced(
     cfg: &tting_task_manager_config::Config,
     before: &Catalog,
@@ -151,14 +199,9 @@ fn replaced(
         .chain(roles)
         .filter(|m| !m.is_empty())
         .map(|m| split_effort(&m).0.to_string())
-        .map(|m| (m.clone(), next.resolve(&m)))
-        .filter(|(saved, used)| saved != used && before.resolve(saved) != *used)
+        .map(|m| (m.clone(), next.same_engine(&m)))
+        .filter(|(saved, used)| saved != used && before.same_engine(saved) != *used)
         .collect()
-}
-
-/// 설치된 Coding Agent CLI 와, 그 가운데 로그인된 첫 번째 `(제공자, 계정)`.
-pub fn signed_in(ctx: &Arc<Ctx>) -> (Vec<&'static str>, Option<(&'static str, String)>) {
-    engine(ctx).accounts().signed_in()
 }
 
 /// `agents.today` — 제공자마다 오늘 시작한 대화 · Run 의 쓴 금액 합과 개수.
@@ -258,6 +301,13 @@ fn label(provider: &str) -> &str {
         "antigravity" => "Antigravity",
         "codex" => "Codex",
         other => other,
+    }
+}
+
+fn cli_name(e: Engine) -> &'static str {
+    match e {
+        Engine::Claude => "Claude Code",
+        Engine::Agy => "Antigravity",
     }
 }
 
@@ -380,7 +430,7 @@ pub fn spawn_usage(ctx: &Arc<Ctx>, plan: PollPlan) {
         if let Err(e) = acc.load().await {
             tracing::warn!(error = %e, "saved logins not loaded");
         }
-        acc.refresh_who("antigravity").await;
+        let _ = acc.refresh_who("antigravity").await;
         c.events.changed("agents");
         u.run(plan, || c.events.changed("agents")).await
     });
@@ -449,6 +499,7 @@ mod tests {
             ))
             .ok(),
             agy: catalog::parse_agy(&format!("{agy}\tx")).ok(),
+            off: vec![],
         };
         let (old, new) = (
             list("claude-opus-5-5", "gemini-4-neon-low"),
@@ -465,6 +516,44 @@ mod tests {
             ]
         );
         assert!(replaced(&cfg, &new, &new).is_empty());
+
+        let signed_out = Catalog {
+            off: vec![Engine::Claude],
+            ..new.clone()
+        };
+        assert_eq!(
+            stand_in(&new, &signed_out),
+            Some((Engine::Claude, Engine::Agy))
+        );
+        assert_eq!(stand_in(&signed_out, &signed_out), None, "한 번만 말한다");
+        assert_eq!(stand_in(&signed_out, &new), None);
+        assert_eq!(
+            stand_in(&Catalog::default(), &signed_out),
+            None,
+            "처음 켰다"
+        );
+        let neither = Catalog {
+            off: vec![Engine::Claude, Engine::Agy],
+            ..new.clone()
+        };
+        assert_eq!(stand_in(&new, &neither), None);
+    }
+
+    #[test]
+    fn a_cli_that_did_not_answer_keeps_what_was_known() {
+        let cli = |signed_in, unsure| CliState {
+            id: Engine::Agy,
+            installed: true,
+            signed_in,
+            unsure,
+            account: None,
+            can_login: true,
+            waiting: false,
+        };
+        assert_eq!(off(&[cli(false, false)], &[]), [Engine::Agy]);
+        assert_eq!(off(&[cli(false, true)], &[]), []);
+        assert_eq!(off(&[cli(false, true)], &[Engine::Agy]), [Engine::Agy]);
+        assert_eq!(off(&[cli(true, false)], &[Engine::Agy]), []);
     }
 
     #[test]

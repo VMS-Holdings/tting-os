@@ -12,7 +12,6 @@
   "empty": "조건에 맞는 할 일이 없어요",
   "empty_desc": "필터를 풀거나 「새 할 일」로 추가하세요.",
   "none": "할 일이 없습니다",
-  "none_desc": "할 일을 적으면 상태별로 여기 보입니다.",
   "first_task": "첫 할 일 적기",
   "decide_today": "오늘 하기",
   "decide_tomorrow": "내일로 미루기",
@@ -77,5 +76,18 @@
   "received_by_digest": "변경을 모은 알림",
   "received_make_task": "할 일로",
   "received_original": "원문 열기",
-  "live_interrupted": "끊김"
+  "live_interrupted": "끊김",
+  "guide_connect": "할 일을 가져올 서비스를 연결하세요",
+  "guide_connect_desc": "내게 배정된 일은 바로 할 일이 됩니다. 메시지와 메일은 AI 가 할 일인지 가리고, 애매하면 오늘 화면에서 묻습니다.",
+  "guide_reading": "할 일을 가져오고 있습니다",
+  "guide_reading_desc": "다 읽으면 이 자리에 할 일이 보입니다.",
+  "guide_none": "아직 들어온 할 일이 없습니다",
+  "guide_none_desc": "연결한 계정에 내게 배정된 일이 없습니다. 새로 배정되면 여기에 들어옵니다.",
+  "guide_elsewhere": "이 workspace 에는 할 일이 없습니다",
+  "guide_elsewhere_desc": "가져온 할 일은 다른 workspace 에 있습니다. 할 일이 들어갈 workspace 는 계정 줄의 설정에서 바꿉니다.",
+  "guide_failed": "할 일을 읽지 못했습니다",
+  "guide_failed_desc": "아래 계정에 나온 이유를 확인한 뒤 다시 읽으세요.",
+  "guide_more": "다른 서비스도 연결하기",
+  "guide_write": "연결하지 않고 직접 적어도 됩니다.",
+  "guide_docs": "할 일 가져오기 문서"
 }

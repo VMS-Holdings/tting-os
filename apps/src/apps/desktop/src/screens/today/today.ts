@@ -43,18 +43,18 @@ export function agendaDetail(e: AgendaItem): string {
   return [people, e.location].filter(Boolean).join(' · ')
 }
 
-export const SETUP_STEPS: readonly StartStep[] = ['connect', 'model', 'task', 'folder']
+export const SETUP_STEPS: readonly StartStep[] = ['model', 'connect', 'task', 'folder']
 
 export function setupProgress(s: StartState): { done: number; next: StartStep | null } {
   return { done: SETUP_STEPS.filter((k) => s.steps[k]).length, next: SETUP_STEPS.find((k) => !s.steps[k]) ?? null }
 }
 
-/** 단계 단추: 연결 · 모델은 설정으로 가고, 첫 할 일 · 작업 폴더는 오늘 화면에 있는 채로 입력칸 · 「새 프로젝트」 창을 연다 */
-const OPEN: Record<StartStep, () => void> = {
-  connect: () => go(CONNECTIONS),
-  model: () => go({ screen: 'settings', tab: 'models' }),
+/** 단계 단추: AI CLI 는 준비 화면을, 할 일 가져오기는 할 일 화면의 안내를 연다(할 일이 이미 있으면 안내가 없어 설정으로 간다). 첫 할 일 · 작업 폴더는 오늘 화면에 있는 채로 입력칸 · 「새 프로젝트」 창을 연다 */
+const OPEN: Record<StartStep, (s: StartState) => void> = {
+  model: () => shellAction('cli_setup'),
+  connect: (s) => go(s.steps.task ? CONNECTIONS : { screen: 'tasks' }),
   task: () => shellAction('new_task'),
   folder: () => shellAction('new_project'),
 }
 
-export const openSetupStep = (k: StartStep): void => OPEN[k]()
+export const openSetupStep = (k: StartStep, s: StartState): void => OPEN[k](s)

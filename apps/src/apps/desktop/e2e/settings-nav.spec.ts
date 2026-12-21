@@ -107,12 +107,10 @@ test('the settings menu works from the keyboard', async ({ page }) => {
 })
 
 test('a tutorial step that points at the side navigation leaves Settings to show it', async ({ page }) => {
-  for (const [step, title] of [[8, 'Side navigation'], [11, 'Settings'], [12, 'Help']] as const) {
-    await open(page, 'settings?tab=models', `?tour=${step}`)
-    await expect(page.getByRole('dialog').getByText(title, { exact: true })).toBeVisible()
-    await expect(appNav(page)).toBeVisible()
-    await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
-  }
+  await open(page, 'settings?tab=models', '?tour=5')
+  await expect(page.getByRole('dialog').getByText('Learn more', { exact: true })).toBeVisible()
+  await expect(appNav(page)).toBeVisible()
+  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
 })
 
 for (const lang of ['en', 'ja', 'zh-Hans', 'ko', 'es', 'fr', 'pt-BR'])
