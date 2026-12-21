@@ -1,0 +1,26 @@
+{
+  "width": 650,
+  "height": 224,
+  "marks": [
+    {
+      "box": [
+        242,
+        8,
+        61,
+        24
+      ],
+      "kind": "press",
+      "label": "Security"
+    },
+    {
+      "box": [
+        42,
+        136,
+        118,
+        20
+      ],
+      "kind": "press",
+      "label": "Generate new token"
+    }
+  ]
+}

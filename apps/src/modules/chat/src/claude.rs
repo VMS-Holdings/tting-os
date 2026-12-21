@@ -25,6 +25,7 @@ pub(crate) fn allowed_tools() -> Vec<String> {
         format!("mcp__{APP_SERVER}"),
         format!("mcp__{MEMORY_SERVER}"),
         format!("mcp__{}", tting_task_manager_slack::MCP_NAME),
+        format!("mcp__{}", tting_task_manager_figma::MCP_NAME),
     ];
     v.extend(
         [
@@ -110,7 +111,7 @@ pub(crate) struct Server {
     pub headers: Vec<(String, String)>,
 }
 
-/// Slack 은 연결했을 때만 싣는다. 도구가 많으면 모델이 읽을 것이 는다.
+/// Slack · Figma 는 연결했을 때만 싣는다. 도구가 많으면 모델이 읽을 것이 는다.
 pub(crate) fn servers(cfg: &Config, headers: &[(String, String)]) -> Vec<Server> {
     let app = cfg.ports.app_url();
     let on_app = |name, path| Server {
@@ -130,6 +131,12 @@ pub(crate) fn servers(cfg: &Config, headers: &[(String, String)]) -> Vec<Server>
         out.push(on_app(
             tting_task_manager_slack::MCP_NAME,
             tting_task_manager_slack::MCP_PATH,
+        ));
+    }
+    if tting_task_manager_figma::connected(cfg) {
+        out.push(on_app(
+            tting_task_manager_figma::MCP_NAME,
+            tting_task_manager_figma::MCP_PATH,
         ));
     }
     out

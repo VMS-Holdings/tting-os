@@ -79,5 +79,11 @@
   "turn_message_title": "要通过 {service} 发送吗？",
   "turn_message_to": "发送到：{room}",
   "turn_message_failed": "未发送",
-  "turn_message_uncertain": "无法确定消息是否已发出。请在 {service} 中查看该对话，然后在此删除。"
+  "turn_message_uncertain": "无法确定消息是否已发出。请在 {service} 中查看该对话，然后在此删除。",
+  "turn_comment": "{service} 评论",
+  "turn_comment_title": "要在 {service} 中发布吗？",
+  "turn_comment_to": "发布到：{room}",
+  "turn_comment_post": "发布",
+  "turn_comment_failed": "未发布",
+  "turn_comment_uncertain": "无法确定评论是否已发布。请在 {service} 中查看该文件，然后在此删除。"
 }

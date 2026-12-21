@@ -291,5 +291,14 @@
   "notice.slack_waiting": "L’IA a rédigé un message Slack pour {room}. Vérifiez-le dans Aujourd’hui et envoyez-le vous-même.",
   "notice.slack_not_sent": "Le message Slack n’a pas été envoyé à {room}. Il est de retour dans Aujourd’hui.",
   "notice.slack_uncertain": "Impossible de savoir si le message Slack pour {room} est parti. Vérifiez dans Slack.",
-  "notice.agent_cli_replaced": "{cli} n’est pas utilisable ; le travail continue avec {used}. Voir Réglages → Modèles."
+  "notice.agent_cli_replaced": "{cli} n’est pas utilisable ; le travail continue avec {used}. Voir Réglages → Modèles.",
+  "error.figma_token": "Figma a refusé ce jeton. Copiez-le à nouveau ou générez-en un autre.",
+  "error.figma_scope": "Il manque une autorisation au jeton Figma. Générez un nouveau jeton avec toutes les autorisations et saisissez-le dans Réglages → Connexions.",
+  "error.figma_busy": "Figma limite les requêtes. Réessayez après {at}.",
+  "error.figma_busy_view": "Votre licence de consultation Figma n’a plus de lectures de fichiers. Réessayez après {at}.",
+  "error.figma_write_off": "Les commentaires sur Figma sont désactivés. Activez « Publier des commentaires » dans Réglages → Connexions.",
+  "notice.figma_waiting": "L’IA a rédigé un commentaire Figma sur {room}. Vérifiez-le dans Aujourd’hui et publiez-le vous-même.",
+  "notice.figma_not_sent": "Le commentaire Figma sur {room} n’a pas été publié. Il est de retour dans Aujourd’hui.",
+  "notice.figma_uncertain": "Impossible de savoir si le commentaire Figma sur {room} a été publié. Vérifiez dans Figma.",
+  "notice.account_token_ending": "Le jeton de {account} expire le {date}. Générez-en un nouveau et remplacez-le dans Réglages → Connexions."
 }

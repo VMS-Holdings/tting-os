@@ -68,6 +68,9 @@ pub struct TokenBundle {
     pub revocation_endpoint: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub needs_reauth: bool,
+    /// 곧 만료된다고 알렸다
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub expiry_told: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub write: bool,
 }

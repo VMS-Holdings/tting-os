@@ -1,0 +1,23 @@
+[package]
+name = "tting-task-manager-figma"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tting-task-manager-accounts.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-mcp.workspace = true
+tting-task-manager-runtime.workspace = true
+chrono.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tting-task-manager-mcp = { workspace = true, features = ["fake"] }
+async-trait.workspace = true
+tempfile.workspace = true
