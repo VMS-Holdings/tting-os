@@ -8,6 +8,8 @@ mod notices;
 pub mod parse;
 mod when;
 
+use std::sync::{Arc, LazyLock};
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -27,6 +29,12 @@ pub const NO_PERMISSION: &str = "server.error.kakaotalk_permission";
 pub const NOT_RUNNING: &str = "server.error.kakaotalk_not_running";
 pub const LOGGED_OUT: &str = "server.error.kakaotalk_logged_out";
 pub const UNSUPPORTED: &str = "server.error.kakaotalk_unsupported";
+
+/// 이 컴퓨터의 카카오톡. 화면이 하나라 프로세스에 하나만 둔다.
+pub fn app() -> Arc<dyn KakaoTalk> {
+    static APP: LazyLock<Arc<dyn KakaoTalk>> = LazyLock::new(|| Arc::new(Live));
+    APP.clone()
+}
 
 /// 이 오류들은 사람이 풀어야 한다. 다시 해도 같다.
 pub fn needs_person(e: &AppError) -> bool {

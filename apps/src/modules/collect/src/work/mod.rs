@@ -19,7 +19,7 @@ use tting_task_manager_config::{Config, Person};
 use crate::env::{Account, Http, Tokens};
 
 /// 메신저 · 메일은 모아 둔 글을 memory 에서 읽는다 ([`inbox`]).
-const INBOX: [&str; 4] = ["slack", "imap", "gmail", "outlook"];
+const INBOX: [&str; 5] = ["slack", "imap", "gmail", "outlook", "kakaotalk"];
 /// 나를 부른 글은 이만큼 지난 것까지 받는다.
 const CALLED_DAYS: i64 = 14;
 
@@ -322,8 +322,17 @@ mod tests {
     #[test]
     fn sources() {
         for s in [
-            "linear", "jira", "github", "notion", "figma", "trello", "slack", "imap", "gmail",
+            "linear",
+            "jira",
+            "github",
+            "notion",
+            "figma",
+            "trello",
+            "slack",
+            "imap",
+            "gmail",
             "outlook",
+            "kakaotalk",
         ] {
             assert!(supports(s), "{s}");
         }

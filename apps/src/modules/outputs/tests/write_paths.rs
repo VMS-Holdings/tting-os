@@ -13,6 +13,7 @@ fn rules() -> Vec<(&'static str, Regex, &'static [&'static str])> {
         ("Notion 쓰기", Regex::new(r#"(?i)(\.patch\(|Method::PATCH|"PATCH").{0,200}api\.notion\.com|api\.notion\.com.{0,200}(\.patch\(|Method::PATCH|"PATCH")|v1/(pages|comments)"\s*\)?\s*\)?\s*\.post|\.post\([^)]*v1/(pages|comments)"#).unwrap(), &[]),
         ("GitHub 코멘트", Regex::new(r#"/(issues|pulls)/[^"]*/comments[^"]*"[^;]{0,120}\.post|\.post\([^)]*/(issues|pulls)/[^)]*comments"#).unwrap(), &["runs"]),
         ("메일 보내기", Regex::new(r#"/sendMail\b|"(send_message|create_draft|update_draft)"|\bSendError\b"#).unwrap(), &["mail"]),
+        ("카카오톡 보내기", Regex::new(r"\bpress_return\b|\bSent::(Delivered|Uncertain)\b").unwrap(), &["platform", "kakaotalk"]),
         ("GitHub 이슈 만들기", Regex::new(r#"/issues"[^;]{0,120}\.post|\.post\([^)]*/issues"|\b(createIssue|addComment)\b"#).unwrap(), &[]),
     ]
 }

@@ -7,6 +7,7 @@ mod today;
 use std::sync::Arc;
 
 use axum::Router;
+use tting_task_manager_base::AppResult;
 use tting_task_manager_base::ports::MEMORY_MCP_PATH;
 use tting_task_manager_mcp::{ToolRegistry, mcp_router};
 use tting_task_manager_runtime::Ctx;
@@ -14,7 +15,7 @@ use tting_task_manager_server_kit::{
     Rpc, events_route, health_route, internal_route, local_only, rpc_route,
 };
 
-const APP_TOOL_SKILLS: [&str; 11] = [
+const APP_TOOL_SKILLS: [&str; 12] = [
     "app-sessions/app-mcp-tools-accounts",
     "app-sessions/app-mcp-tools-tasks",
     "app-sessions/app-mcp-tools-runs",
@@ -24,17 +25,20 @@ const APP_TOOL_SKILLS: [&str; 11] = [
     "app-sessions/app-mcp-tools-calendar",
     "app-sessions/app-mcp-tools-screen",
     "app-sessions/app-mcp-tools-feedback",
+    KAKAOTALK_TOOL_SKILL,
     DATA_TOOL_SKILL,
     USAGE_TOOL_SKILL,
 ];
 const WORK_TOOL_SKILLS: [&str; 1] = ["app-sessions/work-mcp-tools"];
 const MEMORY_TOOL_SKILLS: [&str; 1] = ["app-sessions/memory-mcp-tools"];
-const CONNECT_TOOL_SKILLS: [&str; 3] = [
+const CONNECT_TOOL_SKILLS: [&str; 4] = [
     "app-sessions/connect-mcp-tools",
+    KAKAOTALK_TOOL_SKILL,
     DATA_TOOL_SKILL,
     USAGE_TOOL_SKILL,
 ];
 const USAGE_TOOL_SKILL: &str = "app-sessions/usage-mcp-tools";
+const KAKAOTALK_TOOL_SKILL: &str = "app-sessions/kakaotalk-mcp-tools";
 const DATA_TOOL_SKILL: &str = "app-sessions/data-mcp-tools";
 
 #[tokio::main]
@@ -63,6 +67,7 @@ async fn main() -> anyhow::Result<()> {
         ToolRegistry::new(tting_task_manager_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
             .on_call(tting_task_manager_skillhub::on_call(ctx.clone()));
     tting_task_manager_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
+    kakaotalk_tools(&ctx, &mut connect_tools)?;
     tting_task_manager_exchange::tools(ctx.clone(), &mut connect_tools)?;
     tting_task_manager_skillhub::tools(ctx.clone(), &mut connect_tools)?;
     tting_task_manager_skillhub::record_tool(ctx.clone(), &mut connect_tools)?;
@@ -136,6 +141,12 @@ fn internal_rpc(ctx: &Arc<Ctx>) -> Rpc {
     rpc
 }
 
+/// 앱 안 대화와 바깥 에이전트가 같이 쓴다.
+fn kakaotalk_tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+    tting_task_manager_collect::kakaotalk::tools(ctx.clone(), reg)?;
+    tting_task_manager_outputs::kakaotalk_tools(ctx.clone(), reg)
+}
+
 fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
     let mut work = ToolRegistry::new("tting-task-manager-work", &WORK_TOOL_SKILLS);
     tting_task_manager_runs::work_tools(ctx.clone(), rpc.clone(), &mut work)?;
@@ -148,6 +159,7 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
     tting_task_manager_runs::tools(ctx.clone(), &mut app)?;
     tting_task_manager_knowledge::tools(ctx.clone(), &mut app)?;
     tting_task_manager_outputs::tools(ctx.clone(), &mut app)?;
+    kakaotalk_tools(ctx, &mut app)?;
     tting_task_manager_calendar::tools(ctx.clone(), &mut app)?;
     tting_task_manager_assistant::tools(ctx.clone(), &mut app)?;
     tting_task_manager_exchange::tools(ctx.clone(), &mut app)?;

@@ -22,6 +22,7 @@ pub struct CollectEnv {
     pub tokens: Arc<dyn Tokens>,
     pub mailbox: Arc<dyn tting_task_manager_mail::Mailbox>,
     pub feeds: Arc<dyn tting_task_manager_feed::Feeds>,
+    pub kakaotalk: Arc<dyn tting_task_manager_kakaotalk::KakaoTalk>,
 }
 
 /// 계정 하나 (`<vault>_<source>`).

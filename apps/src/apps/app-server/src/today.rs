@@ -15,7 +15,7 @@ use tting_task_manager_app::tasks::Item;
 use tting_task_manager_base::time::{day_range, today_kst};
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::{Config, Person};
-use tting_task_manager_outputs::WaitingMail;
+use tting_task_manager_outputs::{WaitingMail, WaitingMessage};
 use tting_task_manager_runs::{Live, LiveKind};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, Rpc};
@@ -41,6 +41,8 @@ enum TurnKind {
     Result,
     Finish,
     Mail,
+    /// 카카오톡으로 보낼 글
+    Message,
     Reauth,
     Request,
     Intake,
@@ -63,6 +65,9 @@ struct Turn {
     from: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     uncertain: bool,
+    /// 지난번에 보내지 못한 이유 `{message, key, vars}`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<Value>,
     at: Option<DateTime<Utc>>,
     route: Value,
 }
@@ -78,6 +83,7 @@ impl Turn {
             author: None,
             from: None,
             uncertain: false,
+            error: None,
             at: None,
             route,
         }
@@ -162,6 +168,25 @@ fn mail_turn(m: WaitingMail) -> Turn {
     }
 }
 
+fn message_turn(m: WaitingMessage) -> Turn {
+    Turn {
+        task: m
+            .task_id
+            .as_deref()
+            .map(tting_task_manager_base::refs::to_ref),
+        detail: Some(m.room),
+        uncertain: m.uncertain,
+        error: m.error,
+        at: Some(m.created_at),
+        ..Turn::new(
+            TurnKind::Message,
+            format!("kakaotalk:{}", m.id),
+            Some(m.text),
+            json!({"screen": "today"}),
+        )
+    }
+}
+
 fn intake_turn(r: tting_task_manager_task_mcp::Shown) -> Turn {
     Turn {
         detail: Some(r.source),
@@ -191,6 +216,8 @@ async fn my_turn(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> 
     items.extend(asking.requests.iter().map(request_turn));
     let mails = tting_task_manager_outputs::waiting_mails(ctx).await?;
     items.extend(mails.into_iter().map(mail_turn));
+    let messages = tting_task_manager_outputs::waiting_messages(ctx).await?;
+    items.extend(messages.into_iter().map(message_turn));
     // 비밀 저장소를 못 읽어도 나머지 줄은 보인다
     let connections = tting_task_manager_accounts::list(ctx)
         .await
@@ -483,6 +510,37 @@ mod tests {
         assert_eq!(v["author"], "agent");
         assert!(v.get("uncertain").is_none());
         assert_eq!(v["route"], json!({"screen": "mail"}));
+    }
+
+    #[test]
+    fn a_kakaotalk_message_shows_the_room_and_the_text() {
+        let t = message_turn(WaitingMessage {
+            id: "O2".into(),
+            room: "민지".into(),
+            text: "내일 3시에 봐".into(),
+            task_id: None,
+            uncertain: true,
+            error: None,
+            created_at: at(0),
+        });
+        let v = serde_json::to_value(&t).unwrap();
+        assert_eq!(
+            (
+                &v["kind"],
+                &v["subject"],
+                &v["title"],
+                &v["detail"],
+                &v["uncertain"]
+            ),
+            (
+                &json!("message"),
+                &json!("kakaotalk:O2"),
+                &json!("내일 3시에 봐"),
+                &json!("민지"),
+                &json!(true)
+            )
+        );
+        assert!(v.get("error").is_none());
     }
 
     #[test]

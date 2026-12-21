@@ -20,6 +20,7 @@ const OPEN_WAIT: Duration = Duration::from_secs(5);
 const SEND_WAIT: Duration = Duration::from_secs(6);
 const PRESS_WAIT: Duration = Duration::from_millis(1500);
 const POLL: Duration = Duration::from_millis(100);
+const STATUS_FOR: Duration = Duration::from_secs(1);
 /// 목록 위쪽에 고정한 옛 방이 있어, 이만큼 이어서 오늘 글이 없어야 그친다.
 const OLD_IN_A_ROW: usize = 40;
 
@@ -412,10 +413,18 @@ async fn blocking<T: Send + 'static>(
 #[async_trait]
 impl KakaoTalk for Live {
     async fn status(&self) -> Status {
-        blocking(|| Ok(status())).await.unwrap_or(Status {
+        // 긴 읽기가 도는 동안에도 화면이 상태를 묻는다. 줄을 서지 않고, 방금 본 것은 다시 쓴다
+        static SEEN: Mutex<Option<(Instant, Status)>> = Mutex::new(None);
+        let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some((_, s)) = seen.filter(|(at, _)| at.elapsed() < STATUS_FOR) {
+            return s;
+        }
+        let now = tokio::task::spawn_blocking(status).await.unwrap_or(Status {
             state: State::NotRunning,
             notices: false,
-        })
+        });
+        *SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), now.clone()));
+        now
     }
 
     async fn me(&self) -> AppResult<Option<String>> {

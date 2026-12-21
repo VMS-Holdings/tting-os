@@ -8,6 +8,7 @@ pub use device::install_id;
 pub mod discover;
 pub mod flow;
 pub mod gh;
+pub mod local;
 pub mod login;
 pub mod migrate;
 pub mod names;
@@ -290,6 +291,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "accounts.set_write", |c, a: WriteArgs| async move {
         set_write(&c, &a.account, a.enabled).await
     });
+    local::rpc(&ctx, &mut r);
     r
 }
 
@@ -298,6 +300,10 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
     let setup = p.setup(a.setup.as_deref())?;
     if setup.oauth().is_some() {
         return begin(ctx, Target::builtin(p)?, a.req).await;
+    }
+    if setup.id == providers::LOCAL_APP {
+        let app = tting_task_manager_kakaotalk::app();
+        return local::connect(ctx, app.as_ref(), p, setup, &a.req).await;
     }
     let args = login::LoginArgs {
         username: a.username,
@@ -638,6 +644,8 @@ pub struct AccountRow {
     pub caps: Vec<Cap>,
     /// 사용자가 켠 쓰기
     pub write: bool,
+    /// 카카오톡: 방을 열어 안 읽은 글까지 읽는다
+    pub open_rooms: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -650,7 +658,7 @@ pub struct ConnectionRow {
     pub method: Option<String>,
     pub username: Option<String>,
     pub identity: Option<String>,
-    /// `connected` · `needs_reauth` · `expired` · `missing`
+    /// `connected` · `needs_reauth` · `expired` · `missing`. 이 컴퓨터 앱은 `needs_permission` · `logged_out` · `not_running` · `unsupported` 도.
     pub status: &'static str,
     pub expires_at: Option<String>,
     pub accounts: Vec<AccountRow>,
@@ -661,7 +669,7 @@ struct SetupRow {
     id: &'static str,
     kind: Kind,
     name_key: &'static str,
-    /// `browser` · `gh` · `app_password` · `secret_url`
+    /// `browser` · `gh` · `app_password` · `secret_url` · `local_app`
     auth: &'static str,
     /// 먼저 설치해야 하는 프로그램
     missing: Option<&'static str>,
@@ -698,6 +706,7 @@ fn catalog() -> Value {
                 Auth::Gh(_) => "gh",
                 Auth::AppPassword => "app_password",
                 Auth::SecretUrl => "secret_url",
+                Auth::LocalApp => "local_app",
             },
             missing: (matches!(s.auth, Auth::Gh(_)) && gh.is_none()).then_some(gh::BIN),
             server,
@@ -743,6 +752,7 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
                 "expired"
             }
             Some(_) => "connected",
+            None if c.setup.as_deref() == Some(providers::LOCAL_APP) => local::status().await,
             None if store::has_login(ctx.secrets.as_ref(), &owner).await? => "connected",
             None => "missing",
         };
@@ -758,6 +768,7 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
                 mcp_url: store::extra(a, "mcp_url"),
                 caps: caps_of(&cfg, n),
                 write: store::writable(a),
+                open_rooms: local::opens_rooms(a),
             }
         });
         out.push(ConnectionRow {

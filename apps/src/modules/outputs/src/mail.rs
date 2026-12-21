@@ -760,7 +760,7 @@ pub async fn boot(ctx: &Ctx) {
             exec(
                 tx,
                 "UPDATE outputs SET state = 'failed', result = json_set(COALESCE(result, '{}'), '$.uncertain', json('true'))
-                  WHERE target = 'mail' AND state = 'sending'",
+                  WHERE target IN ('mail', 'kakaotalk') AND state = 'sending'",
                 [],
             )
         })
