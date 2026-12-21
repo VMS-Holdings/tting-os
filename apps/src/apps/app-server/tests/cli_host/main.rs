@@ -243,14 +243,13 @@ fn stop_ends_the_cli_and_its_children() {
     b.assert_whole(&r, 1, 3);
 
     // 띄우는 사이에 멈춰도 답하는 중으로 남지 않는다. 남으면 다시 켤 때 멈춘 답을 이어 간다
-    for wait in 0..12 {
+    for _ in 0..12 {
         let r = b.room(bench::CLAUDE);
         let base = b.base();
         std::thread::scope(|s| {
             s.spawn(|| Bench::send_apart(base, &r, "@@lines 100 100"));
-            b.until("a CLI", || b.pid(&r).is_some());
-            std::thread::sleep(Duration::from_millis(wait));
-            b.call("chat.stop", json!({"session": r}));
+            // 멈출 것이 생기자마자 멈춘다
+            while b.call("chat.stop", json!({"session": r}))["stopped"] != true {}
         });
         b.until("the stopped turn is over", || b.is_closed(&r));
     }
