@@ -548,7 +548,13 @@ impl ChatEngine {
             .await?;
         // 기다리는 사이 앞 턴이 끝나 지웠을 수 있다
         store::begin_turn(&pool, session_id, seq).await?;
-        self.dispatch(&r, prompt);
+        if !self.dispatch(&r, prompt) {
+            // 띄우고 건네기 전에 멈췄다. 곧 이어 가려고 끊은 것이면 잇는 쪽이 턴을 맡는다
+            let moving = r.st.lock().expect("st lock").moving;
+            if !moving && self.get(session_id).is_none() {
+                self.give_up(session_id).await;
+            }
+        }
         Ok(())
     }
 
@@ -735,13 +741,17 @@ impl ChatEngine {
         Ok(parts.join("\n\n---\n\n"))
     }
 
-    fn dispatch(&self, r: &Arc<Running>, prompt: Prompt) {
+    /// 끊은 프로세스면 건네지 않고 `false`.
+    fn dispatch(&self, r: &Arc<Running>, prompt: Prompt) -> bool {
         let mut st = r.st.lock().expect("st lock");
+        if st.cut {
+            return false;
+        }
         st.last = Some(Instant::now());
         if st.busy {
             st.queue.push_back(prompt);
             r.save.notify_one();
-            return;
+            return true;
         }
         st.busy = true;
         st.sent = st.sent.max(prompt.seq);
@@ -768,6 +778,7 @@ impl ChatEngine {
                 );
             }
         }
+        true
     }
 
     async fn extras(&self, s: &Session) -> AppResult<SessionExtras> {

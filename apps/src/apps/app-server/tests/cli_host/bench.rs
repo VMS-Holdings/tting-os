@@ -282,6 +282,21 @@ impl Bench {
         r["id"].as_str().unwrap().to_string()
     }
 
+    /// 다른 스레드에서 보낸다.
+    pub fn send_apart(base: String, room: &str, text: &str) {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let c = AgentClient::new(&base, Duration::from_secs(60));
+        rt.block_on(c.call(None, "chat.send", json!({"session": room, "text": text})))
+            .unwrap();
+    }
+
+    pub fn base(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
     pub fn send(&self, room: &str, text: &str) {
         self.call("chat.send", json!({"session": room, "text": text}));
     }
