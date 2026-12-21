@@ -1,5 +1,5 @@
 //! 예약 프롬프트 작업: 적어 둔 지시를 주기마다 모델로 돌리고 결과를 남긴다 (할 일 · Run 없이).
-//! `tools = read` 면 tting-task-manager 읽기 도구(`/mcp/connect` 의 get_ · list_ · search_ 와 memory)만 쓴다.
+//! `tools = read` 면 tting-task-manager 읽기 도구(`/mcp/connect` 의 get_ · list_ · search_ 와 memory, 연결했으면 Slack)만 쓴다.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +15,7 @@ use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
 use tting_task_manager_model::catalog;
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::NoticeLevel;
+use tting_task_manager_slack as slack;
 
 use crate::recur::{Action, Recur};
 
@@ -578,19 +579,22 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     args.extend(model.into_iter().map(String::from));
     if job.tools == "read" {
         let mcp = dir.path().join("mcp.json");
-        let ports = ctx.config().ports;
-        let (app, mem) = (ports.app_url(), ports.memory_mcp_url());
-        std::fs::write(
-            &mcp,
-            json!({"mcpServers": {
-                "tting-task-manager": {"type": "http", "url": format!("{app}/mcp/connect")},
-                "tting-task-manager-memory": {"type": "http", "url": mem},
-            }})
-            .to_string(),
-        )
-        .map_err(AppError::internal)?;
+        let cfg = ctx.config();
+        let (app, mem) = (cfg.ports.app_url(), cfg.ports.memory_mcp_url());
+        let mut servers = json!({
+            "tting-task-manager": {"type": "http", "url": format!("{app}/mcp/connect")},
+            "tting-task-manager-memory": {"type": "http", "url": mem},
+        });
+        let mut tools = READ_TOOLS.map(String::from).to_vec();
+        if slack::connected(&cfg) {
+            servers[slack::MCP_NAME] =
+                json!({"type": "http", "url": format!("{app}{}", slack::MCP_PATH)});
+            tools.extend(slack::READ_TOOLS.map(|t| format!("mcp__{}__{t}", slack::MCP_NAME)));
+        }
+        std::fs::write(&mcp, json!({"mcpServers": servers}).to_string())
+            .map_err(AppError::internal)?;
         args.extend(["--mcp-config".into(), mcp.to_string_lossy().to_string()]);
-        args.extend(["--allowedTools".into(), READ_TOOLS.join(",")]);
+        args.extend(["--allowedTools".into(), tools.join(",")]);
     }
     let mut cmd = tokio::process::Command::new(tting_task_manager_chat::cli_bin(
         tting_task_manager_base::chat_models::Engine::Claude,

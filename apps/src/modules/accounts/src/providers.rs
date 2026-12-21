@@ -4,7 +4,9 @@
 use serde::Serialize;
 use tting_task_manager_base::{AppError, AppResult};
 
-/// 열쇠를 얻은 방식. `MyApp` · `ApiKey` 는 앞선 버전에서 만든 연결에만 있다.
+use crate::slack;
+
+/// 열쇠를 얻은 방식. `ApiKey` 와 Slack 이 아닌 `MyApp` 은 앞선 버전에서 만든 연결에만 있다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
@@ -179,6 +181,8 @@ pub enum Auth {
     SecretUrl,
     /// 비밀이 없다. 이 컴퓨터에 깔린 앱의 로그인과 OS 허락으로 읽는다
     LocalApp,
+    /// 사용자가 그 서비스에 등록한 앱의 Client ID 로 여는 브라우저 로그인
+    OwnApp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -354,6 +358,7 @@ pub const APP_PASSWORD: &str = "app_password";
 pub const CALENDAR: &str = "calendar";
 pub const SECRET_URL: &str = "secret_url";
 pub const LOCAL_APP: &str = "local_app";
+pub const OWN_APP: &str = "own_app";
 
 /// 보내기만 하는 계정의 소스. 수집하지 않는다.
 pub const SMTP: &str = "smtp";
@@ -583,17 +588,25 @@ pub static PROVIDERS: &[Provider] = &[
             &[],
         )],
     },
-    // 아래 셋은 등록된 앱만 브라우저 로그인을 받는다(2026-12-17 실측).
-    // https://docs.slack.dev/ai/slack-mcp-server https://developers.figma.com/docs/figma-mcp-server
     Provider {
-        id: "slack",
+        id: slack::PROVIDER,
         name_key: "server.provider.slack",
-        setups: &[browser(
-            &whoami(&[("slack_read_user_profile", "{}")]),
-            &[mcp("slack", "https://mcp.slack.com/mcp", READ_WRITE)],
-        )
-        .closed()],
+        setups: &[Setup::new(
+            OWN_APP,
+            Kind::Messenger,
+            Auth::OwnApp,
+            &[Endpoint {
+                source: Some(slack::PROVIDER),
+                transport: Transport::Rest {
+                    url: "https://slack.com/api",
+                },
+                caps: &[(Cap::Read, slack::READ), (Cap::Write, slack::WRITE)],
+            }],
+            &[],
+        )],
     },
+    // 아래 둘은 등록된 앱만 브라우저 로그인을 받는다(2026-12-17 실측).
+    // https://developers.figma.com/docs/figma-mcp-server
     Provider {
         id: "figma",
         name_key: "server.provider.figma",
@@ -1039,7 +1052,9 @@ mod tests {
             assert!(provider(id).unwrap().setup(Some(API_KEY)).is_err(), "{id}");
         }
         assert!(matches!(open("github").unwrap().auth, Auth::Gh(_)));
-        for id in ["slack", "figma", "microsoft", "google"] {
+        let slack = provider("slack").unwrap().setup(None).unwrap();
+        assert!(matches!(slack.auth, Auth::OwnApp));
+        for id in ["figma", "microsoft", "google"] {
             assert_eq!(
                 open(id).unwrap_err().key(),
                 Some("server.error.browser_login_unsupported"),

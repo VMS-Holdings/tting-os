@@ -70,7 +70,7 @@ test('GitHub shows a code to enter in the browser and closes it when the sign-in
 
 test('services that do not take a browser sign-in yet have nothing to press', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=connections`)
-  for (const id of ['slack', 'figma', 'microsoft']) {
+  for (const id of ['figma', 'microsoft']) {
     await expect(service(page, id)).toContainText('Browser sign-in is not supported yet')
     await expect(service(page, id).getByRole('button')).toHaveCount(0)
   }

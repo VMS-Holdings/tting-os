@@ -430,6 +430,16 @@
   "connections.open_rooms_hint": "相手には既読と表示されます",
   "connections.cap.message_send": "メッセージを送信",
   "connections.message_send_hint": "「今日」で確認したメッセージだけを送信します",
+  "connections.desc.slack": "チャンネルと DM を読み取り、確認したメッセージを自分の名前で送信します",
+  "connections.slack_intro": "Slack は、自分のワークスペースで作成したアプリでのみ接続できます。設定はすべて入力済みです。同じワークスペースの同僚がすでに作成している場合は、その Client ID を受け取って 3 から始めてください。",
+  "connections.slack_new_app": "Slack アプリを作成",
+  "connections.step.slack_create": "開いたページでワークスペースを選び、「Next」、「Create and Install」、「Allow」の順にクリックしてください。",
+  "connections.step.slack_copy": "「Go to App Settings」をクリックし、「Client ID」をコピーしてください。Client Secret は使いません。",
+  "connections.step.slack_paste": "コピーした Client ID を入力し、ブラウザーでログインしてください。",
+  "connections.client_id": "Client ID",
+  "connections.client_id_hint": "秘密の情報ではありません。同じワークスペースの同僚と共有できます。",
+  "connections.see_pictures": "画像で見る",
+  "connections.hide_pictures": "画像を閉じる",
   "connections.remove_body_local": "カカオトークの読み取りと送信を停止します。収集した項目は残ります。",
   "task_mcp.rule_kakaotalk": "1 対 1 のメッセージと、グループで自分の名前を呼んだメッセージ"
 }

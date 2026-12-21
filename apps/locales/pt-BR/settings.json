@@ -430,6 +430,16 @@
   "connections.open_rooms_hint": "A outra pessoa verá as mensagens como lidas",
   "connections.cap.message_send": "Enviar mensagens",
   "connections.message_send_hint": "Só são enviadas as mensagens que você confirma em Hoje",
+  "connections.desc.slack": "Lê canais e mensagens diretas e envia em seu nome as mensagens que você confirma",
+  "connections.slack_intro": "O Slack só se conecta por um app criado no seu próprio workspace. Todas as configurações já estão preenchidas. Se alguém do mesmo workspace já criou um, peça o Client ID e comece na etapa 3.",
+  "connections.slack_new_app": "Criar app do Slack",
+  "connections.step.slack_create": "Na página que abrir, escolha seu workspace e clique em “Next”, “Create and Install” e “Allow”.",
+  "connections.step.slack_copy": "Clique em “Go to App Settings” e copie o “Client ID”. O Client Secret não é usado.",
+  "connections.step.slack_paste": "Digite o Client ID que você copiou e entre pelo navegador.",
+  "connections.client_id": "Client ID",
+  "connections.client_id_hint": "Não é segredo. Você pode compartilhar com colegas do mesmo workspace.",
+  "connections.see_pictures": "Ver imagens",
+  "connections.hide_pictures": "Ocultar imagens",
   "connections.remove_body_local": "O app deixa de ler e enviar no KakaoTalk. Os itens coletados permanecem.",
   "task_mcp.rule_kakaotalk": "Mensagens diretas e mensagens de grupo que citam seu nome"
 }

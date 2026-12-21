@@ -7,6 +7,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 
+use crate::message::Went;
+
 fn linear_url() -> String {
     std::env::var("TTING_TASK_MANAGER_LINEAR_API_URL")
         .unwrap_or_else(|_| "https://api.linear.app/graphql".into())
@@ -184,6 +186,39 @@ pub(crate) async fn slack_self_dm(token: &str, me: &str, text: &str) -> AppResul
         )));
     }
     Ok(json!({"channel": v["channel"], "ts": v["ts"]}))
+}
+
+/// 사용자가 확인한 글 하나. 답을 못 받았으면 나갔는지 모른다고 답한다.
+pub(crate) async fn slack_message(token: &str, p: &Value) -> AppResult<Went> {
+    let mut body = json!({"channel": p["channel"], "text": p["text"]});
+    if p["thread_ts"].is_string() {
+        body["thread_ts"] = p["thread_ts"].clone();
+    }
+    let sent = CLIENT
+        .post(format!("{}/chat.postMessage", slack_url()))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await;
+    let v: Value = match sent {
+        Err(e) if e.is_connect() => {
+            return Err(AppError::unavailable(format!(
+                "Slack connection failed: {e}"
+            )));
+        }
+        Err(_) => return Ok(Went::Unknown),
+        Ok(r) if r.status().as_u16() == 429 => {
+            return Err(AppError::unavailable("Slack is rate limiting messages"));
+        }
+        Ok(r) => r.json().await.unwrap_or_default(),
+    };
+    if v["ok"] == true {
+        return Ok(Went::Out(json!({"channel": v["channel"], "ts": v["ts"]})));
+    }
+    match v["error"].as_str() {
+        Some(code) => Err(AppError::unavailable(format!("Slack: {code}"))),
+        None => Ok(Went::Unknown),
+    }
 }
 
 /// tting.ai 의 tting-task-manager 불만 받기(로그인 없음). 팀 Slack 으로 넘어간다. 하루 전체 상한은 서버가 센다.

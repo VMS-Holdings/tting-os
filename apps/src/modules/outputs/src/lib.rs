@@ -6,8 +6,10 @@ mod deliver;
 mod feedback;
 mod kakaotalk;
 mod mail;
+mod message;
 mod rate;
 mod send;
+mod slack;
 
 /// 통합 시험이 허용 목록을 바로 보는 것.
 #[cfg(feature = "testing")]
@@ -15,6 +17,9 @@ pub mod testing {
     pub use crate::allow::check;
     pub use crate::deliver::{Job, Route, deliver};
     pub use crate::kakaotalk::{queue, release};
+    pub use crate::slack::{
+        Message as SlackMessage, queue as queue_slack, release as release_slack,
+    };
 }
 
 use std::sync::Arc;
@@ -34,11 +39,11 @@ use tting_task_manager_mcp::{
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoticeLevel, Rpc, require_screen};
 
-pub use kakaotalk::{
-    WaitingMessage, route as message_route, tools as kakaotalk_tools, waiting_messages,
-};
+pub use kakaotalk::tools as kakaotalk_tools;
 use mail::ReleaseArgs;
 pub use mail::{WaitingMail, waiting_mails};
+pub use message::{WaitingMessage, route as message_route, waiting_messages};
+pub use slack::tools as slack_tools;
 
 /// 앱이 뜰 때 한 번: 보내던 중에 꺼진 것은 나갔는지 모른다고 표시한다.
 pub async fn boot(ctx: &Ctx) {
@@ -55,7 +60,7 @@ use rate::RateLimiter;
 pub struct NewOutput {
     /// `linear` | `slack` | `mail` | `kakaotalk`
     pub target: String,
-    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `mail_send` · `kakaotalk_send`
+    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `slack_send` · `mail_send` · `kakaotalk_send`
     pub kind: String,
     pub task_id: Option<String>,
     pub run_id: Option<String>,
@@ -534,12 +539,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "outputs.release", |c, a: ReleaseArgs| async move {
         require_screen()?;
         let db = c.app_sqlite()?;
-        match get(db, &a.id).await?.target.as_str() {
-            mail::TARGET => mail::release(&c, &a).await?,
-            kakaotalk::TARGET => {
+        match get(db, &a.id).await?.kind.as_str() {
+            mail::KIND => mail::release(&c, &a).await?,
+            kakaotalk::KIND => {
                 let app = tting_task_manager_kakaotalk::app();
                 kakaotalk::release(&c, app, &a.id, a._via.is_some()).await?;
             }
+            slack::KIND => slack::release(&c, &a.id, a._via.is_some()).await?,
             _ => {
                 release(db, &a.id).await?;
                 c.events.changed("outputs");

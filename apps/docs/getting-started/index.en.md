@@ -85,11 +85,12 @@ In **Settings → Connections**, press **Add account** next to a service. Each s
 - **Email**: each service has its own row, such as Google Gmail, Naver Email and iCloud Mail. If yours is not listed, use **Other email** and enter your address; the servers are filled in for known services. Most of them need an app password; the window shows where to make it. Outlook.com and Microsoft 365 do not accept a password for mail.
 - **Calendars**: connect Google Calendar, Outlook or iCloud with the calendar's own address (read only), or any CalDAV server. Naver Calendar is connected separately from Naver Email.
 - **KakaoTalk** (Mac): reads and sends with the KakaoTalk app on this computer. Press **Connect** under **Messenger** and turn on tting-task-manager under Accessibility in System Settings. From then on incoming messages are collected, and you can ask AI to find or sum up KakaoTalk chats. A message AI writes goes out only after you check it on Today and press **Send**.
-- **Slack, Figma and Microsoft** do not accept a browser sign-in from this app yet.
+- **Slack**: connect through a Slack app you create in your own workspace. Its settings are already filled in. Once connected, AI can search and read Slack and write messages for you. A message goes out only after you press **Send** on Today. For the steps, see [Connect Slack](../slack/index.md).
+- **Figma and Microsoft** do not accept a browser sign-in from this app yet.
 
 ## From connections to tasks (Task MCP)
 
-In **Settings → Connections → Task MCP**, turn on the accounts to use for tasks, and your work in those accounts comes in as tasks. If you have several accounts for one service, turn each one on separately. It works with Notion, mail, GitHub, Linear, Jira, Trello and KakaoTalk. If you need another service, use **Open a GitHub issue** on that screen.
+In **Settings → Connections → Task MCP**, turn on the accounts to use for tasks, and your work in those accounts comes in as tasks. If you have several accounts for one service, turn each one on separately. It works with Notion, mail, GitHub, Linear, Jira, Trello, Slack and KakaoTalk. If you need another service, use **Open a GitHub issue** on that screen.
 
 - **Work assigned to you** becomes a task at once: issues, cards, review requests and Notion items.
 - For **messages and comments that call you, and mail you receive**, AI decides whether each one is a task. When it is unclear, choose **Make it a task** or **Not a task** in My turn on Today.

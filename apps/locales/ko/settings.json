@@ -430,6 +430,16 @@
   "connections.open_rooms_hint": "상대에게 읽음으로 표시됩니다",
   "connections.cap.message_send": "메시지 보내기",
   "connections.message_send_hint": "오늘 화면에서 확인한 메시지만 보냅니다",
+  "connections.desc.slack": "채널과 DM 을 읽고, 확인한 메시지를 내 이름으로 보냅니다",
+  "connections.slack_intro": "Slack 은 내 워크스페이스에 만든 앱으로만 연결할 수 있습니다. 설정은 모두 채워 두었습니다. 같은 워크스페이스의 동료가 이미 만들었으면 그 Client ID 를 받아 3번부터 하세요.",
+  "connections.slack_new_app": "Slack 앱 만들기",
+  "connections.step.slack_create": "열린 페이지에서 워크스페이스를 고르고 「Next」, 「Create and Install」, 「Allow」를 차례로 누르세요.",
+  "connections.step.slack_copy": "「Go to App Settings」를 누르고 「Client ID」를 복사하세요. Client Secret 은 쓰지 않습니다.",
+  "connections.step.slack_paste": "복사한 Client ID 를 넣고 브라우저에서 로그인하세요.",
+  "connections.client_id": "Client ID",
+  "connections.client_id_hint": "비밀이 아닙니다. 같은 워크스페이스의 동료에게 보내 함께 써도 됩니다.",
+  "connections.see_pictures": "그림으로 보기",
+  "connections.hide_pictures": "그림 접기",
   "connections.remove_body_local": "카카오톡을 더는 읽거나 보내지 않습니다. 모은 항목은 남습니다.",
   "task_mcp.rule_kakaotalk": "1:1 로 받은 메시지 · 단체 방에서 내 이름을 부른 메시지"
 }

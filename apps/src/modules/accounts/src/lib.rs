@@ -15,6 +15,7 @@ pub mod names;
 pub mod oauth;
 pub mod providers;
 pub mod refresher;
+pub mod slack;
 pub mod store;
 mod tools;
 
@@ -208,6 +209,8 @@ struct ConnectArgs {
     secret: Option<String>,
     server: Option<String>,
     send_server: Option<String>,
+    /// 사용자가 등록한 앱의 Client ID. 다시 이을 때 비우면 쓰던 것
+    client_id: Option<String>,
     #[serde(flatten)]
     req: Request,
 }
@@ -301,6 +304,14 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
     if setup.oauth().is_some() {
         return begin(ctx, Target::builtin(p)?, a.req).await;
     }
+    if setup.id == providers::OWN_APP {
+        let typed = a.client_id.as_deref().filter(|c| !c.trim().is_empty());
+        let id = match (typed, &a.req.connection) {
+            (None, Some(key)) => own_client(ctx, key).await?,
+            (typed, _) => slack::client_id(typed.unwrap_or_default())?,
+        };
+        return begin(ctx, Target::slack(id)?, a.req).await;
+    }
     if setup.id == providers::LOCAL_APP {
         let app = tting_task_manager_kakaotalk::app();
         return local::connect(ctx, app.as_ref(), p, setup, &a.req).await;
@@ -327,6 +338,12 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
         identity: saved.identity.label,
         renewed: saved.renewed,
     })
+}
+
+/// 이 연결을 처음 이을 때 쓴 Client ID.
+async fn own_client(ctx: &Ctx, key: &str) -> AppResult<String> {
+    let b = store::load_bundle(ctx.secrets.as_ref(), &Owner::connection(key)).await?;
+    slack::client_id(&b.map(|b| b.client_id).unwrap_or_default())
 }
 
 fn rename(ctx: &Arc<Ctx>, a: RenameArgs) -> AppResult<Value> {
@@ -683,6 +700,8 @@ pub struct ConnectionRow {
     /// `connected` · `needs_reauth` · `expired` · `missing`. 이 컴퓨터 앱은 `needs_permission` · `logged_out` · `not_running` · `unsupported` 도.
     pub status: &'static str,
     pub expires_at: Option<String>,
+    /// 사용자가 등록한 앱의 Client ID (`own_app`). 비밀이 아니다
+    pub client_id: Option<String>,
     pub accounts: Vec<AccountRow>,
 }
 
@@ -691,8 +710,10 @@ struct SetupRow {
     id: &'static str,
     kind: Kind,
     name_key: &'static str,
-    /// `browser` · `gh` · `app_password` · `secret_url` · `local_app`
+    /// `browser` · `gh` · `app_password` · `secret_url` · `local_app` · `own_app`
     auth: &'static str,
+    /// 설정이 채워진 「앱 만들기」 화면 (`own_app`)
+    new_app_url: Option<String>,
     /// 먼저 설치해야 하는 프로그램
     missing: Option<&'static str>,
     /// 미리 채워 둘 받는 서버 · 보내는 서버
@@ -732,7 +753,9 @@ fn catalog() -> Value {
                 Auth::AppPassword => "app_password",
                 Auth::SecretUrl => "secret_url",
                 Auth::LocalApp => "local_app",
+                Auth::OwnApp => "own_app",
             },
+            new_app_url: matches!(s.auth, Auth::OwnApp).then(slack::new_app_url),
             missing: (matches!(s.auth, Auth::Gh(_)) && gh.is_none()).then_some(gh::BIN),
             server,
             send_server,
@@ -816,6 +839,10 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
                 .1
                 .filter(|l| !l.is_empty()),
             status,
+            client_id: bundle
+                .as_ref()
+                .filter(|_| c.setup.as_deref() == Some(providers::OWN_APP))
+                .map(|b| b.client_id.clone()),
             expires_at: bundle.and_then(|b| b.expires_at),
             accounts: accounts.collect(),
         });
@@ -910,7 +937,7 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
         && bundle.is_some_and(|b| !flow::granted(&b.scope, &need))
         && let Some((key, c)) = cfg.connection_of(account)
     {
-        let target = login_target(c, a)?;
+        let target = login_target(ctx, key, c, a).await?;
         let req = Request {
             vault: a.vault.clone(),
             connection: Some(key.clone()),
@@ -977,7 +1004,7 @@ pub async fn reconnect(ctx: &Arc<Ctx>, account: &str) -> AppResult<Outcome> {
     };
     if !matches!(
         c.setup.as_deref(),
-        Some(providers::OAUTH | providers::API_KEY)
+        Some(providers::OAUTH | providers::API_KEY | providers::OWN_APP)
     ) {
         return Err(client::needs_reauth(&c.name));
     }
@@ -985,14 +1012,19 @@ pub async fn reconnect(ctx: &Arc<Ctx>, account: &str) -> AppResult<Outcome> {
         connection: Some(key.clone()),
         ..Default::default()
     };
-    begin(ctx, login_target(c, a)?, req).await
+    begin(ctx, login_target(ctx, key, c, a).await?, req).await
 }
 
 /// 이미 붙은 연결의 브라우저 로그인 대상.
-fn login_target(
+async fn login_target(
+    ctx: &Ctx,
+    key: &str,
     c: &tting_task_manager_config::ConnectionConfig,
     a: &tting_task_manager_config::AccountConfig,
 ) -> AppResult<Target> {
+    if c.setup.as_deref() == Some(providers::OWN_APP) {
+        return Target::slack(own_client(ctx, key).await?);
+    }
     match store::extra(a, "mcp_url") {
         Some(url) if c.provider == CUSTOM => Target::custom(&url),
         _ => Target::builtin(providers::provider(&c.provider)?),

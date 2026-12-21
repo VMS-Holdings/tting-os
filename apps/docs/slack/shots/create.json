@@ -1,0 +1,26 @@
+{
+  "width": 660,
+  "height": 700,
+  "marks": [
+    {
+      "box": [
+        37,
+        500,
+        586,
+        38
+      ],
+      "kind": "press",
+      "label": "Workspace"
+    },
+    {
+      "box": [
+        542,
+        623,
+        80,
+        36
+      ],
+      "kind": "press",
+      "label": "Next"
+    }
+  ]
+}

@@ -54,12 +54,12 @@ test('a KakaoTalk message goes out only after its whole text is shown and confir
   await page.frameLocator('[data-screen="today"] iframe').getByTestId('my-turn-more').click()
   await expect(turns(page)).toHaveCount(3)
   const first = turns(page).filter({ hasText: 'Thursday at 3' })
-  await expect(first).toContainText('KakaoTalk message · Chat: Mina Park · written by AI')
+  await expect(first).toContainText('KakaoTalk message · To: Mina Park · written by AI')
   await expect(first.getByRole('button')).toHaveText(['Open'])
 
   await first.getByRole('button', { name: 'Open' }).click()
-  const dialog = page.getByTestId('kakaotalk-message')
-  await expect(dialog).toContainText('Chat: Mina Park')
+  const dialog = page.getByTestId('waiting-message')
+  await expect(dialog).toContainText('To: Mina Park')
   await expect(dialog).toContainText('I will bring the revised quote and the June numbers.')
   await dialog.getByRole('button', { name: 'Send' }).click()
   await expect(dialog).toHaveCount(0)
@@ -68,7 +68,7 @@ test('a KakaoTalk message goes out only after its whole text is shown and confir
 
 test('a message that did not go out says why, and an uncertain one can only be deleted', async ({ page }) => {
   await page.goto(`${APP}/?seed=kakaotalk#/today?key=K2`)
-  const dialog = page.getByTestId('kakaotalk-message')
+  const dialog = page.getByTestId('waiting-message')
   await expect(dialog).toContainText('That chat already has text you were writing.')
   await expect(dialog.getByRole('button', { name: 'Send' })).toBeEnabled()
   await dialog.getByRole('button', { name: 'Cancel' }).click()

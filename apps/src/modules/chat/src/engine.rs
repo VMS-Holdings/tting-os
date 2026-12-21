@@ -590,8 +590,7 @@ impl ChatEngine {
         let _ = std::fs::create_dir_all(&cwd);
         let mut headers = vec![("x-tting-task-manager-session".to_string(), s.id.clone())];
         headers.extend(x.headers);
-        let ports = self.ctx.config().ports;
-        let (app_url, mem_url) = (ports.app_url(), ports.memory_mcp_url());
+        let servers = claude::servers(&self.ctx.config(), &headers);
         let engine = tting_task_manager_base::chat_models::engine_of_model(&model);
         let (mut cmd, tmp) = match engine {
             Engine::Claude => {
@@ -600,11 +599,8 @@ impl ChatEngine {
                     .tempdir()
                     .map_err(AppError::internal)?;
                 let cfg_path = tmp.path().join("mcp.json");
-                std::fs::write(
-                    &cfg_path,
-                    claude::mcp_config(&app_url, &mem_url, &headers).to_string(),
-                )
-                .map_err(AppError::internal)?;
+                std::fs::write(&cfg_path, claude::mcp_config(&servers).to_string())
+                    .map_err(AppError::internal)?;
                 let args = claude::chat_args(&claude::SpawnSpec {
                     model: model.clone(),
                     claude_session_id: s.claude_session_id.clone(),
@@ -647,16 +643,7 @@ impl ChatEngine {
             .insert(s.id.clone(), r.clone());
         if engine == Engine::Agy
             && let Err(e) = self
-                .acp_handshake(
-                    &r,
-                    &s,
-                    &cwd,
-                    &model,
-                    x.rules.as_deref(),
-                    &headers,
-                    &app_url,
-                    &mem_url,
-                )
+                .acp_handshake(&r, &s, &cwd, &model, x.rules.as_deref(), &servers)
                 .await
         {
             self.detach_if_same(&r);
@@ -667,7 +654,6 @@ impl ChatEngine {
         Ok(r)
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn acp_handshake(
         &self,
         r: &Arc<Running>,
@@ -675,9 +661,7 @@ impl ChatEngine {
         cwd: &str,
         model: &str,
         rules: Option<&str>,
-        headers: &[(String, String)],
-        app_url: &str,
-        mem_url: &str,
+        servers: &[claude::Server],
     ) -> AppResult<()> {
         let pool = self.ctx.app_sqlite()?;
         let unavailable = |e: Value| {
@@ -694,7 +678,7 @@ impl ChatEngine {
             .pointer("/agentCapabilities/promptCapabilities/image")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let mcp = acp::mcp_servers(app_url, mem_url, headers);
+        let mcp = acp::mcp_servers(servers);
         let mut sid: Option<String> = None;
         if s.engine_started {
             match self

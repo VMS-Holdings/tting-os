@@ -1,7 +1,7 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
 import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
 import { tKey } from '../i18n'
-import { EMPTY, KAKAOTALK } from './data'
+import { EMPTY, KAKAOTALK, SLACK } from './data'
 import { status as kakaotalk } from './kakaotalk'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
@@ -14,7 +14,7 @@ const BROWSER_LOGIN_MS = 3000
 const LOGIN_WAIT_MS = 15 * 60_000
 
 /** 끝점 하나: [소스, 전송, 할 일, 서버나 MCP 주소] */
-type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'local_app', caps: Cap[], address: string | null]
+type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'rest' | 'local_app', caps: Cap[], address: string | null]
 interface Setup extends ConnectionSetup {
   endpoints: Endpoint[]
 }
@@ -36,6 +36,7 @@ const setup = (kind: ConnectionSetup['kind'], auth: ConnectionSetup['auth'], nam
   address_domain: null,
   caps: endpoints.flatMap((e) => e[2]),
   task_source: endpoints.map((e) => e[0]).find((s) => TASK_SOURCES.includes(s)) ?? null,
+  new_app_url: null,
   steps: [],
   blocked: [],
   endpoints,
@@ -61,7 +62,7 @@ const PROVIDERS = [
   tool('atlassian', 'https://mcp.atlassian.com/v2/mcp'),
   tool('trello', 'https://mcp.trello.com/v1'),
   tool('github', 'https://api.githubcopilot.com/mcp/', 'gh'),
-  provider('slack', []),
+  provider('slack', [setup('messenger', 'own_app', 'slack', [['slack', 'rest', RW, null]], { new_app_url: 'https://api.slack.com/apps?new_app=1' })]),
   provider('figma', []),
   provider('microsoft', []),
   provider('google', [
@@ -100,6 +101,7 @@ const accounts = (s: Setup, server: string | null = null): ConnectedAccount[] =>
     open_rooms: false,
   }))
 
+const CLIENT_ID = '1234567890123.9876543210987'
 const connection = (id: string, auth: ConnectionSetup['auth'], name: string, identity: string, extra: Partial<AccountConnection> = {}): AccountConnection => {
   const s = PROVIDERS.find((p) => p.id === id)!.setups.find((x) => x.auth === auth)!
   return {
@@ -108,7 +110,8 @@ const connection = (id: string, auth: ConnectionSetup['auth'], name: string, ide
     note: null,
     provider: id,
     setup: s.id,
-    method: auth === 'browser' ? 'cimd' : auth,
+    method: auth === 'browser' ? 'cimd' : auth === 'own_app' ? 'my_app' : auth,
+    client_id: auth === 'own_app' ? CLIENT_ID : null,
     username: null,
     identity,
     status: 'connected',
@@ -161,6 +164,11 @@ if (EMPTY) STATE.connections.length = 0
 const ME = 'Alex Morgan'
 if (KAKAOTALK) {
   const c = connection('kakaotalk', 'local_app', ME, ME)
+  c.accounts[0]!.write = true
+  STATE.connections.unshift(c)
+}
+if (SLACK) {
+  const c = connection('slack', 'own_app', 'Slack', 'Acme · alex@acme.test')
   c.accounts[0]!.write = true
   STATE.connections.unshift(c)
 }
@@ -255,18 +263,19 @@ export default {
     changed('accounts')
     return { canceled: at >= 0 }
   },
-  'accounts.connect': ({ provider: id, setup: setupId, username, secret, server, connection: key, name, note, task = true, write = true }) => {
+  'accounts.connect': ({ provider: id, setup: setupId, username, secret, server, client_id, connection: key, name, note, task = true, write = true }) => {
     const p = PROVIDERS.find((x) => x.id === id)
     const s = p?.setups.find((x) => x.id === setupId)
     if (!p || !s) throw new FixtureError('invalid', `unknown provider: ${id} ${setupId}`)
-    const browser = s.auth === 'browser' || s.auth === 'gh'
+    const browser = s.auth === 'browser' || s.auth === 'gh' || s.auth === 'own_app'
     const local = s.auth === 'local_app'
+    if (s.auth === 'own_app' && !key && !client_id) throw new FixtureError('invalid', 'not a Slack client id')
     if (local && kakaotalk().state !== 'ready') throw new FixtureError('unavailable', 'KakaoTalk is not ready')
     if (!browser && !local && !secret?.trim()) throw new FixtureError('invalid', 'secret required')
     const identity = local ? ME : username?.trim() || 'alex@acme.test'
     const same = browser ? undefined : STATE.connections.find((c) => c.provider === id && c.setup === s.id && c.identity === identity)
     if (key && same && same.key !== key) throw new FixtureError('conflict', `${identity} is already connected as ${same.name}`)
-    if (key && s.auth === 'browser') {
+    if (key && (s.auth === 'browser' || s.auth === 'own_app')) {
       // 다시 잇는 로그인은 브라우저에서 마칠 때까지 그 줄이 기다린다
       const c = find(key)
       startLogin(id, key, () => {
@@ -281,6 +290,7 @@ export default {
       const c = connection(id, s.auth, name ? freeName(name) : unused(local ? ME : tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
       c.key = `${c.key}_${STATE.connections.length}`
       c.setup = s.id
+      if (client_id) c.client_id = client_id
       c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}`, write: write && a.caps.some((x) => WRITES.includes(x)) }))
       for (const a of c.accounts) if (task && a.source === s.task_source) TASKS.set(a.name, { enabled: true })
       STATE.connections.push(c)

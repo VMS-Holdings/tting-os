@@ -1,0 +1,16 @@
+{
+  "width": 600,
+  "height": 700,
+  "marks": [
+    {
+      "box": [
+        496,
+        662,
+        80,
+        36
+      ],
+      "kind": "press",
+      "label": "Allow"
+    }
+  ]
+}

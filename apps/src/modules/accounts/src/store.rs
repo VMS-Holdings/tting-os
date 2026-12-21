@@ -570,11 +570,11 @@ fn roster_field(source: &str) -> Option<&'static str> {
     }
 }
 
-/// 브라우저로 로그인한 본인의 명부 값: Atlassian 은 계정 id, Notion 은 사용자 id(`워크스페이스:사용자` 의 뒤), GitHub 는 로그인 이름, 나머지는 이메일.
+/// 브라우저로 로그인한 본인의 명부 값: Atlassian 은 계정 id, Notion · Slack 은 사용자 id(`워크스페이스:사용자` 의 뒤), GitHub 는 로그인 이름, 나머지는 이메일.
 pub fn oauth_roster_value<'a>(source: &str, id: &'a Identity) -> Option<&'a str> {
     match roster_field(source)? {
         "atlassian" => Some(id.id.as_str()),
-        "notion" => id.id.rsplit(':').next(),
+        "notion" | "slack" => id.id.rsplit(':').next(),
         "github" => Some(id.label.as_str()),
         _ => id.email.as_deref(),
     }

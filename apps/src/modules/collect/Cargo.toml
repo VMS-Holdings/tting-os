@@ -11,6 +11,7 @@ tting-task-manager-calendar.workspace = true
 tting-task-manager-mail.workspace = true
 tting-task-manager-feed.workspace = true
 tting-task-manager-kakaotalk.workspace = true
+tting-task-manager-slack.workspace = true
 tting-task-manager-secrets.workspace = true
 tting-task-manager-base.workspace = true
 tting-task-manager-config.workspace = true

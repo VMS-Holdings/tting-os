@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
+use tting_task_manager_config::Config;
 
 use crate::files::Image;
 
@@ -23,6 +24,7 @@ pub(crate) fn allowed_tools() -> Vec<String> {
     let mut v = vec![
         format!("mcp__{APP_SERVER}"),
         format!("mcp__{MEMORY_SERVER}"),
+        format!("mcp__{}", tting_task_manager_slack::MCP_NAME),
     ];
     v.extend(
         [
@@ -101,16 +103,53 @@ pub(crate) fn chat_args(s: &SpawnSpec) -> Vec<String> {
     a
 }
 
-/// `--mcp-config` 파일 내용. 헤더(`x-tting-task-manager-session` 등)는 이 임시 파일에만 둔다.
-pub(crate) fn mcp_config(app_url: &str, memory_mcp: &str, headers: &[(String, String)]) -> Value {
-    let h: serde_json::Map<String, Value> = headers
+/// 세션에 싣는 MCP 서버 하나. 헤더는 `x-tting-task-manager-session` 같은 누가 부르는지다.
+pub(crate) struct Server {
+    pub name: &'static str,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+}
+
+/// Slack 은 연결했을 때만 싣는다. 도구가 많으면 모델이 읽을 것이 는다.
+pub(crate) fn servers(cfg: &Config, headers: &[(String, String)]) -> Vec<Server> {
+    let app = cfg.ports.app_url();
+    let on_app = |name, path| Server {
+        name,
+        url: format!("{app}{path}"),
+        headers: headers.to_vec(),
+    };
+    let mut out = vec![
+        on_app(APP_SERVER, "/mcp"),
+        Server {
+            name: MEMORY_SERVER,
+            url: cfg.ports.memory_mcp_url(),
+            headers: vec![],
+        },
+    ];
+    if tting_task_manager_slack::connected(cfg) {
+        out.push(on_app(
+            tting_task_manager_slack::MCP_NAME,
+            tting_task_manager_slack::MCP_PATH,
+        ));
+    }
+    out
+}
+
+/// `--mcp-config` 파일 내용. 헤더는 이 임시 파일에만 둔다.
+pub(crate) fn mcp_config(servers: &[Server]) -> Value {
+    let of = |s: &Server| {
+        let h: serde_json::Map<String, Value> = s
+            .headers
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+            .collect();
+        json!({"type": "http", "url": s.url, "headers": h})
+    };
+    let all: serde_json::Map<String, Value> = servers
         .iter()
-        .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+        .map(|s| (s.name.to_string(), of(s)))
         .collect();
-    json!({"mcpServers": {
-        APP_SERVER: {"type": "http", "url": format!("{app_url}/mcp"), "headers": h},
-        MEMORY_SERVER: {"type": "http", "url": memory_mcp},
-    }})
+    json!({"mcpServers": all})
 }
 
 /// 그림이 있으면 `content` 는 블록 배열(그림 먼저)이다.

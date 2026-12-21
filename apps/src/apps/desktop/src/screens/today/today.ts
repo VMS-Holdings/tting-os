@@ -32,6 +32,9 @@ export function page<T>(list: T[], shown: number): { head: T[]; rest: number } {
 /** 이번에 닫은 「끝낼까요?」는 빼고 */
 export const openTurns = (items: TurnItem[] | undefined, dismissed: readonly string[]): TurnItem[] => (items ?? []).filter((i) => !dismissed.includes(i.subject))
 
+/** 「내 차례」의 메신저 메시지가 나갈 곳: `kakaotalk` · `slack` */
+export const messengerOf = (i: TurnItem): string => i.subject.split(':')[0]!
+
 /** 일정이 지났는가 (끝이 없으면 시작 시각) */
 export const isPast = (e: AgendaItem, now = Date.now()): boolean => !e.all_day && new Date(e.end ?? e.start).getTime() <= now
 

@@ -312,6 +312,17 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// Slack 도구는 따로 낸다. 읽기만 하는 것은 정해진 이름이고(앱 안 작업이 묻지 않고 쓴다), 나머지는 보내기 하나다.
+#[tokio::test]
+async fn slack_tools_are_one_small_server() {
+    let t = TestCtx::sqlite("{}").await;
+    let reg = crate::build_slack_tools(&t.ctx).unwrap();
+    let names: BTreeSet<&str> = reg.tools().iter().map(|t| t.name.as_str()).collect();
+    let mut want: BTreeSet<&str> = tting_task_manager_slack::READ_TOOLS.into();
+    want.insert("send_slack_message");
+    assert_eq!(names, want);
+}
+
 struct Servers {
     t: TestCtx,
     rpc: Arc<Rpc>,

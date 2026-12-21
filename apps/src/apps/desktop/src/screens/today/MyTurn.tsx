@@ -3,12 +3,12 @@ import { Button, Card, Dot, EmptyState, IconButton, ListRow, Section, SkeletonLi
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import * as React from 'react'
 import type { TurnItem, TurnKind } from '../../api-types'
-import { ago, type MsgKey, useT } from '../../i18n'
+import { ago, type MsgKey, tKey, useT } from '../../i18n'
 import { DecideButtons, ReceivedDialog } from '../../parts/received'
 import { LiveBadge, sourceName } from '../../parts/task'
 import { fromTarget, go } from '../../shell/nav'
 import { approvalTitle } from '../rooms/approval'
-import { page, TURN_SHOWN } from './today'
+import { messengerOf, page, TURN_SHOWN } from './today'
 
 /** 승인 · 질문 · 결과 확인은 다른 화면과 같은 표시(LiveBadge)를 붙이고, 나머지는 무엇인지 글로 적는다 */
 type Asked = Exclude<TurnKind, 'approval' | 'question' | 'result'>
@@ -34,6 +34,7 @@ const UNTITLED: Record<TurnKind, MsgKey> = {
 }
 
 const INTAKE = 'intake:'
+const serviceOf = (i: TurnItem) => (i.kind === 'message' ? { service: tKey(`server.provider.${messengerOf(i)}`) } : undefined)
 
 export interface KnowledgeCount {
   total: number
@@ -65,7 +66,7 @@ export function MyTurnSection({
   }
   /** 무엇인지 · 덧붙는 한마디 · 얼마나 됐는지 */
   const about = (i: TurnItem): string => {
-    const parts: (string | null)[] = isLive(i.kind) ? [] : [t(KIND[i.kind])]
+    const parts: (string | null)[] = isLive(i.kind) ? [] : [t(KIND[i.kind], serviceOf(i))]
     // 설명이 없으면 도구 이름만 온다. 이름 그대로 보이지 않고 무엇을 묻는지로 바꾼다
     if (i.kind === 'approval' && i.detail) parts.push(/^[\w.-]+$/.test(i.detail) ? approvalTitle(i.detail, t) : i.detail)
     if (i.kind === 'request' && i.detail) parts.push(sourceName(i.detail.replace(/^plugin:/, '')))
@@ -96,7 +97,7 @@ export function MyTurnSection({
             key={i.subject}
             data-turn={i.kind}
             leading={<Dot tone="accent" />}
-            title={i.title ?? t(UNTITLED[i.kind])}
+            title={i.title ?? t(UNTITLED[i.kind], serviceOf(i))}
             subtitle={about(i)}
             meta={isLive(i.kind) ? <LiveBadge kind={i.kind} /> : undefined}
             actions={
