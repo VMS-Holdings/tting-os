@@ -1183,7 +1183,7 @@ export interface AccountConnection {
 }
 
 /** 이 컴퓨터에 깔린 앱으로 읽는 메신저 */
-export type LocalApp = 'kakaotalk' | 'teams'
+export type LocalApp = 'kakaotalk' | 'teams' | 'line' | 'whatsapp' | 'apple_messages'
 /** `local_app.status`: 그 앱을 지금 쓸 수 있는가 */
 export interface LocalAppStatus {
   state: ConnectionStatus

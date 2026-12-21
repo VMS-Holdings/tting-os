@@ -1,4 +1,4 @@
-// 고정 자료: 이 컴퓨터의 카카오톡 · Teams. 처음에는 허락이 없고, 시스템 설정을 열면 조금 뒤 허락된 것으로 본다. `?seed=kakaotalk` · `?seed=teams` 는 연결을 마친 상태다.
+// 고정 자료: 이 컴퓨터의 카카오톡 · Teams · LINE · WhatsApp · Apple 메시지. 처음에는 허락이 없고, 시스템 설정을 열면 조금 뒤 허락된 것으로 본다. `?seed=kakaotalk` · `?seed=teams` 는 연결을 마친 상태다.
 import type { LocalApp, LocalAppStatus, TurnItem } from '../api-types'
 import { changed } from './changed'
 import { FIGMA, iso, KAKAOTALK, SLACK, TEAMS } from './data'
@@ -11,11 +11,16 @@ const STATE: { apps: Record<LocalApp, LocalAppStatus>; messages: TurnItem[] } = 
   apps: {
     kakaotalk: { state: KAKAOTALK ? 'connected' : 'needs_permission', accessibility: KAKAOTALK, full_disk: false, sends: true },
     teams: { state: TEAMS ? 'connected' : 'needs_permission', accessibility: false, full_disk: TEAMS, sends: true },
+    line: { state: 'needs_permission', accessibility: false, full_disk: false, sends: false },
+    whatsapp: { state: 'needs_permission', accessibility: false, full_disk: false, sends: false },
+    apple_messages: { state: 'needs_permission', accessibility: false, full_disk: false, sends: false },
   },
   messages: [],
 }
 /** 읽는 데 꼭 필요한 허락 */
-const NEEDS: Record<LocalApp, 'accessibility' | 'full_disk'> = { kakaotalk: 'accessibility', teams: 'full_disk' }
+const NEEDS: Record<LocalApp, 'accessibility' | 'full_disk'> = { kakaotalk: 'accessibility', teams: 'full_disk', line: 'full_disk', whatsapp: 'full_disk', apple_messages: 'full_disk' }
+/** 허락한 뒤의 상태. 메시지 앱은 이미 로그인되어 있다 */
+const NEXT: Record<LocalApp, LocalAppStatus['state']> = { kakaotalk: 'logged_out', teams: 'logged_out', line: 'not_running', whatsapp: 'logged_out', apple_messages: 'connected' }
 const message = (id: string, room: string, text: string, mins: number, more: Partial<TurnItem> = {}, service = 'kakaotalk'): TurnItem => ({
   kind: 'message',
   subject: `${service}:${id}`,
@@ -63,7 +68,7 @@ export const sendMessage = (id: string) => {
 export default {
   'local_app.status': ({ app }) => ({ ...STATE.apps[app] }),
   'local_app.permit': ({ app, pane }) => {
-    later(app, { [pane]: true, ...(pane === NEEDS[app] ? { state: 'logged_out' } : {}) })
+    later(app, { [pane]: true, ...(pane === NEEDS[app] ? { state: NEXT[app] } : {}) })
     return { ok: true }
   },
   'local_app.launch': ({ app }) => {

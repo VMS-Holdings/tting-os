@@ -1,10 +1,11 @@
-//! 이 컴퓨터에 깔린 앱을 읽는 연결(카카오톡 · Teams). 비밀이 없고, 상태는 그때그때 앱과 OS 허락에서 읽는다.
+//! 이 컴퓨터에 깔린 앱을 읽는 연결(카카오톡 · Teams · LINE · WhatsApp · 메시지). 비밀이 없고, 상태는 그때그때 앱과 OS 허락에서 읽는다.
 
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_chats::{self as chats, App, Chats};
 use tting_task_manager_config::{AccountConfig, Config, EditOp};
 use tting_task_manager_kakaotalk::{self as kakaotalk, KakaoTalk};
 use tting_task_manager_platform::ax::{self, Pane};
@@ -18,10 +19,20 @@ use crate::store::{self, AccountEntry, Identity, Save};
 use crate::{collect_now, names};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(try_from = "String")]
 pub enum LocalApp {
     Kakaotalk,
     Teams,
+    /// 읽기만 하는 앱
+    Chats(App),
+}
+
+impl TryFrom<String> for LocalApp {
+    type Error = String;
+
+    fn try_from(source: String) -> Result<Self, String> {
+        Self::of(&source).ok_or_else(|| format!("app: {source}"))
+    }
 }
 
 /// 앱을 지금 쓸 수 있는가. `state` 는 연결 목록의 상태이기도 하다.
@@ -64,6 +75,7 @@ const CONNECTED: &str = "connected";
 const NEEDS_PERMISSION: &str = "needs_permission";
 const LOGGED_OUT: &str = "logged_out";
 const NOT_RUNNING: &str = "not_running";
+const NOT_INSTALLED: &str = "not_installed";
 const UNSUPPORTED: &str = "unsupported";
 
 impl LocalApp {
@@ -71,7 +83,7 @@ impl LocalApp {
         match source {
             kakaotalk::SOURCE => Some(Self::Kakaotalk),
             teams::SOURCE => Some(Self::Teams),
-            _ => None,
+            other => App::of(other).map(Self::Chats),
         }
     }
 
@@ -102,12 +114,29 @@ impl LocalApp {
                         State::NoPermission => NEEDS_PERMISSION,
                         State::LoggedOut => LOGGED_OUT,
                         State::NotRunning => NOT_RUNNING,
-                        State::NotInstalled => "not_installed",
+                        State::NotInstalled => NOT_INSTALLED,
                         State::Unsupported => UNSUPPORTED,
                     },
                     accessibility: s.accessibility,
                     full_disk: !matches!(s.state, State::NoPermission | State::Unsupported),
                     sends: s.sends,
+                }
+            }
+            Self::Chats(app) => {
+                use chats::State;
+                let state = chats::here().state(app).await;
+                LocalStatus {
+                    state: match state {
+                        State::Ready => CONNECTED,
+                        State::NoPermission => NEEDS_PERMISSION,
+                        State::LoggedOut => LOGGED_OUT,
+                        State::NotRunning => NOT_RUNNING,
+                        State::NotInstalled => NOT_INSTALLED,
+                        State::Unsupported => UNSUPPORTED,
+                    },
+                    accessibility: false,
+                    full_disk: !matches!(state, State::NoPermission | State::Unsupported),
+                    sends: false,
                 }
             }
         }
@@ -117,6 +146,7 @@ impl LocalApp {
         match self {
             Self::Kakaotalk => ax::launch(kakaotalk::BUNDLE_ID),
             Self::Teams => teams::launch(),
+            Self::Chats(app) => app.launch(),
         }
     }
 }
@@ -181,6 +211,9 @@ pub(crate) async fn connect(
             connect_kakaotalk(ctx, kakaotalk::app().as_ref(), p, setup, req).await
         }
         Some(LocalApp::Teams) => connect_teams(ctx, teams::app().as_ref(), p, setup, req).await,
+        Some(LocalApp::Chats(app)) => {
+            connect_chats(ctx, chats::here().as_ref(), app, p, setup, req).await
+        }
         None => Err(AppError::invalid(format!(
             "{}: not an app on this computer",
             p.id
@@ -226,6 +259,29 @@ pub async fn connect_teams(
         ..Default::default()
     };
     save(ctx, p, setup, req, identity, &list(&|a| &a.name))
+}
+
+/// 앱이 로그인한 계정을 적어 두지 않으면 앱 이름으로 저장한다.
+pub async fn connect_chats(
+    ctx: &Arc<Ctx>,
+    here: &dyn Chats,
+    app: App,
+    p: &Provider,
+    setup: &Setup,
+    req: &Request,
+) -> AppResult<Outcome> {
+    here.state(app).await.check(app)?;
+    let accounts = here.accounts(app).await?;
+    let label = match accounts.is_empty() {
+        true => app.name().to_string(),
+        false => accounts.join(", "),
+    };
+    let identity = Identity {
+        id: label.clone(),
+        label,
+        ..Default::default()
+    };
+    save(ctx, p, setup, req, identity, app.name())
 }
 
 /// 비밀 없이 저장한다. 다른 사람으로 다시 로그인했어도 같은 연결을 잇는다.

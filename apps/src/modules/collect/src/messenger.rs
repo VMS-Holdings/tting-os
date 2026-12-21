@@ -1,4 +1,4 @@
-//! 이 컴퓨터에 깔린 메신저(카카오톡 · Teams)를 읽는 MCP 도구. 바깥 에이전트의 도구 수에 한도가 있어 앱마다 내지 않고 `app` 으로 고른다.
+//! 이 컴퓨터에 깔린 메신저(카카오톡 · Teams · LINE · WhatsApp · 메시지)를 읽는 MCP 도구. 바깥 에이전트의 도구 수에 한도가 있어 앱마다 내지 않고 `app` 으로 고른다.
 //! 보내는 도구는 outputs 가 낸다.
 
 use std::sync::Arc;
@@ -6,16 +6,23 @@ use std::sync::Arc;
 use chrono::{DateTime, Local, Utc};
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_chats::App;
 use tting_task_manager_mcp::{
     ToolRegistry, arg, boolean, enumeration, limit_arg, req, require_str, str_arg, string,
 };
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_store::items::Item;
 
-use crate::{kakaotalk, teams};
+use crate::{chats, kakaotalk, line, teams};
 
-pub const APPS: [&str; 2] = [kakaotalk::SOURCE, teams::SOURCE];
-/// 두 앱의 방 종류. 앱에 없는 종류는 걸리는 방이 없다.
+pub const APPS: [&str; 5] = [
+    kakaotalk::SOURCE,
+    teams::SOURCE,
+    line::SOURCE,
+    App::Whatsapp.source(),
+    App::AppleMessages.source(),
+];
+/// 앱들의 방 종류. 앱에 없는 종류는 걸리는 방이 없다.
 const KINDS: [&str; 6] = ["direct", "group", "open", "meeting", "channel", "me"];
 
 /// 무엇을 읽을지. 준 인자로 정한다.
@@ -72,7 +79,11 @@ pub fn tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             match require_str(&a, "app")? {
                 kakaotalk::SOURCE => kakaotalk::read(&c, &a).await,
                 teams::SOURCE => teams::read(&c, &a).await,
-                other => Err(AppError::invalid(format!("app: {other}"))),
+                line::SOURCE => line::read(&c, &a).await,
+                other => match App::of(other) {
+                    Some(app) => chats::read(&c, app, &a).await,
+                    None => Err(AppError::invalid(format!("app: {other}"))),
+                },
             }
         },
     )

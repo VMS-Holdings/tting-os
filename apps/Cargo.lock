@@ -6841,6 +6841,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tting-task-manager-base",
+ "tting-task-manager-chats",
  "tting-task-manager-config",
  "tting-task-manager-db",
  "tting-task-manager-feed",
@@ -7046,6 +7047,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tting-task-manager-chats"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "plist",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-task-manager-base",
+ "tting-task-manager-chats",
+ "tting-task-manager-db",
+ "tting-task-manager-platform",
+ "url",
+]
+
+[[package]]
 name = "tting-task-manager-cli"
 version = "0.1.0"
 dependencies = [
@@ -7086,6 +7107,7 @@ dependencies = [
  "tting-task-manager-accounts",
  "tting-task-manager-base",
  "tting-task-manager-calendar",
+ "tting-task-manager-chats",
  "tting-task-manager-collect",
  "tting-task-manager-config",
  "tting-task-manager-db",
@@ -7361,13 +7383,12 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "plist",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "tting-task-manager-base",
- "tting-task-manager-db",
+ "tting-task-manager-chats",
  "tting-task-manager-platform",
 ]
 
