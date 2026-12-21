@@ -256,8 +256,9 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
             if p.event() == PageLoadEvent::Finished {
                 // 포커스를 가져가지 않고 보인 뒤에야 포커스를 받을 수 있게 한다. 그래야 위젯을 누를 때 위젯이 key · main 창이 되어
                 // macOS 가 앱을 활성화하면서 tting-task-manager 창을 앞으로 가져오지 않는다
-                let _ = w.set_ignore_cursor_events(true);
+                // Linux 는 보인 적 없는 창에 클릭 통과를 걸면 창 이벤트 루프가 죽는다 (tao)
                 let _ = w.show();
+                let _ = w.set_ignore_cursor_events(true);
                 let _ = w.set_focusable(true);
             }
         })
@@ -355,9 +356,10 @@ fn pass_clicks(app: &AppHandle, w: &WebviewWindow, desk: &Desk) {
             ))
         })()
         .unwrap_or(false);
-    let mut was = desk.through.lock().expect("through");
-    if *was != Some(through) && w.set_ignore_cursor_events(through).is_ok() {
-        *was = Some(through);
+    // 보이는지는 메인 스레드에 묻는다: 메인 스레드(`make`)도 이 잠금을 잡으므로 쥔 채 묻지 않는다
+    let changed = *desk.through.lock().expect("through") != Some(through);
+    if changed && w.is_visible().unwrap_or(false) && w.set_ignore_cursor_events(through).is_ok() {
+        *desk.through.lock().expect("through") = Some(through);
     }
 }
 
