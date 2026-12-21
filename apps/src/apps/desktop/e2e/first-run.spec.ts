@@ -81,7 +81,7 @@ test('with no tasks the Task screen connects services in place and says how far 
   await guide(page).locator('[data-service="notion"]').getByRole('button', { name: 'Connect' }).click()
   await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
   await expect(guide(page).locator('[data-task-mcp]', { hasText: 'Notion' })).toContainText('Reading')
-  await expect(guide(page).getByRole('button', { name: 'Add database links' })).toHaveCount(0)
+  await expect(guide(page).getByRole('button', { name: 'Add file links' })).toHaveCount(0)
 
   await guide(page).getByRole('button', { name: 'Guide: bring in your tasks' }).click()
   await expect(page).toHaveURL(/#\/help\?doc=get-tasks&tab=docs$/)

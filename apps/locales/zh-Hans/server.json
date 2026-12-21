@@ -219,7 +219,6 @@
   "error.task_mcp_unsupported": "这个连接不能用作 Task MCP。如有需要，请提交 GitHub issue。",
   "error.task_link_invalid": "无法读取此链接：{url}",
   "error.task_links_too_many": "最多 {max} 个链接。",
-  "error.task_links_required": "请至少添加一个要读取的链接。",
   "error.task_notion_no_status": "Notion 数据库“{name}”没有状态或复选框属性。",
   "error.task_notion_no_me": "没有你的 Notion 用户 ID。请在“人员”中你的信息里填写。",
   "error.task_not_judged": "无法判断是否为任务：{reason}",

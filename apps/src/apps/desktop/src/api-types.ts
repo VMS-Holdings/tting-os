@@ -1198,9 +1198,9 @@ export interface LocalAppStatus {
 export interface TaskMcp {
   account: string
   enabled: boolean
-  /** 볼 파일을 링크로 골라야 읽을 것이 생긴다 */
-  needs_links: boolean
   links: string[]
+  /** 앱이 찾아 보고 있는 파일 수 (Figma) */
+  files: number | null
   workspace: string | null
   /** 할 일인지 판정하는 것이 온다 */
   judges: boolean

@@ -11,6 +11,9 @@ static PATH: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("figma path")
 });
+static LINK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"https://(?:www\.)?figma\.com/[^\s<>|"'()\[\]\\]+"#).expect("figma link")
+});
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Place {
@@ -52,6 +55,12 @@ pub fn place_of(link: &str) -> Option<Place> {
             .filter(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
             .map(str::to_string),
     })
+}
+
+/// 글에 적힌 링크가 가리키는 파일의 키.
+pub fn files_in(text: &str) -> impl Iterator<Item = String> + '_ {
+    let links = LINK.find_iter(text);
+    links.filter_map(|l| Some(place_of(l.as_str())?.file))
 }
 
 /// 링크나 파일 키.
@@ -105,6 +114,10 @@ mod tests {
         ] {
             assert_eq!(place_of(&bad), None, "{bad}");
         }
+        let text = format!(
+            "<https://www.figma.com/design/{KEY}/Home?node-id=1-2|시안> · [가지](https://figma.com/file/{KEY}/branch/{branch}) \"https://www.figma.com/files/team/1\""
+        );
+        assert_eq!(files_in(&text).collect::<Vec<_>>(), [KEY, branch]);
         assert!(is_key(KEY) && !is_key("Home"));
         let nested = Place::url(KEY, Some("I1:2;3:4"), None);
         assert_eq!(place_of(&nested).unwrap().node.as_deref(), Some("I1:2;3:4"));

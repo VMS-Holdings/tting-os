@@ -219,7 +219,6 @@
   "error.task_mcp_unsupported": "この接続は Task MCP として使えません。必要な場合は GitHub issue に書いてください。",
   "error.task_link_invalid": "読み込めないリンクです: {url}",
   "error.task_links_too_many": "リンクは {max} 件までです。",
-  "error.task_links_required": "読み込むリンクを 1 つ以上入れてください。",
   "error.task_notion_no_status": "Notion データベース「{name}」にステータスかチェックボックスのプロパティがありません。",
   "error.task_notion_no_me": "自分の Notion ユーザー ID がありません。「人」の自分の情報に入れてください。",
   "error.task_not_judged": "タスクかどうかを判定できませんでした: {reason}",

@@ -196,7 +196,6 @@ const taskRows = (): TaskMcp[] =>
     .map((a) => ({
       account: a.name,
       enabled: false,
-      needs_links: a.source === 'figma',
       links: [],
       workspace: null,
       judges: !['jira', 'trello'].includes(a.source ?? ''),
@@ -204,6 +203,7 @@ const taskRows = (): TaskMcp[] =>
       open: 0,
       last: null,
       ...TASKS.get(a.name),
+      files: a.source === 'figma' && TASKS.get(a.name)?.last ? (STATE.connections.some((c) => ['slack', 'linear'].includes(c.provider)) ? 4 : 0) : null,
       unsure: TASKS.get(a.name)?.enabled ? RECEIVED.filter((r) => r.account === a.name && r.verdict === 'unsure').length : 0,
     }))
 

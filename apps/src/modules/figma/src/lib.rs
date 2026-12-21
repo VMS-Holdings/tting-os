@@ -8,8 +8,8 @@ mod link;
 mod node;
 mod tools;
 
-pub use api::Api;
+pub use api::{Api, is_busy};
 pub use comments::{Comment, comments, thread_of};
-pub use link::{Place, node_id, place, place_of};
+pub use link::{Place, files_in, node_id, place, place_of};
 pub use tools::{MCP_NAME, MCP_PATH, READ_TOOLS, account, connected, tools};
 pub use tting_task_manager_accounts::figma::{API, PROVIDER as SOURCE, handle};

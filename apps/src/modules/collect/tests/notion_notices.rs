@@ -138,7 +138,7 @@ accounts: {{{account}: {{source: notion, connection: n, mcp_url: 'https://mcp.no
     let cfg: Config = tting_task_manager_config::parse(&yml).unwrap();
     let tokens = FakeTokens::default().with(account, "tok");
     let acc = Account::from_config(account, &cfg.accounts[account]);
-    read(http, &tokens, &cfg, &acc, known, None).await
+    read(http, &tokens, &cfg, None, &acc, known, None).await
 }
 
 #[tokio::test]

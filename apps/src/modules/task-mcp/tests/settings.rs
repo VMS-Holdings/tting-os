@@ -50,8 +50,8 @@ accounts: {default_notion: {source: notion, connection: n, mcp_url: 'http://127.
     let row = &rows["items"][0];
     assert_eq!(row["enabled"], true);
     assert_eq!(
-        (&row["needs_links"], &row["judges"]),
-        (&json!(false), &json!(true))
+        (&row["files"], &row["judges"]),
+        (&json!(null), &json!(true))
     );
 }
 
@@ -74,8 +74,7 @@ async fn turns_a_connection_into_a_task_mcp() {
     );
 
     let on = json!({"account": "default_figma", "enabled": true});
-    let e = call(&t, "task_mcp.set", on).await.unwrap_err();
-    assert_eq!(e, Some("server.error.task_links_required"));
+    call(&t, "task_mcp.set", on).await.unwrap();
     let bad = json!({"account": "default_figma", "links": ["https://figma.com/files/team/1"]});
     let e = call(&t, "task_mcp.set", bad).await.unwrap_err();
     assert_eq!(e, Some("server.error.task_link_invalid"));

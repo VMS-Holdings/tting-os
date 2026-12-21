@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { TaskMcp } from '../../api-types'
 import { guideState } from './guide'
 
-const row = (over: Partial<TaskMcp> = {}): TaskMcp => ({ account: 'a', enabled: true, needs_links: false, links: [], workspace: null, judges: true, criteria: null, open: 0, unsure: 0, last: { at: '2026-12-21T00:00:00Z', error: null }, ...over })
+const row = (over: Partial<TaskMcp> = {}): TaskMcp => ({ account: 'a', enabled: true, links: [], files: null, workspace: null, judges: true, criteria: null, open: 0, unsure: 0, last: { at: '2026-12-21T00:00:00Z', error: null }, ...over })
 
 describe('할 일이 없을 때의 안내', () => {
   it('읽을 수 있는 계정이 없으면 연결을 권한다', () => {
     expect(guideState([])).toBe('connect')
     expect(guideState([row({ enabled: false })])).toBe('connect')
-    expect(guideState([row({ needs_links: true, last: null })])).toBe('connect')
+    expect(guideState([row({ files: 0 })])).toBe('connect')
   })
   it('하나라도 처음 읽는 중이면 가져오는 중이다', () => {
     expect(guideState([row(), row({ last: null })])).toBe('reading')
