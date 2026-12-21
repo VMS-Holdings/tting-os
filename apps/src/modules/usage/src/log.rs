@@ -82,7 +82,7 @@ pub(crate) struct Log {
     front: bool,
     screen: Option<Screen>,
     session: Option<Session>,
-    /// 한 번만 셀 기능을 마지막으로 센 시각.
+    /// 잇달아 해도 한 번만 셀 기능을 마지막으로 한 시각.
     seen: HashMap<&'static str, Time>,
     queue: VecDeque<Event>,
 }
@@ -345,9 +345,11 @@ mod tests {
         l.act(search(), at(80));
         assert_eq!(
             l.queue.len(),
-            2,
+            1,
             "마지막으로 센 때가 아니라 마지막으로 친 때부터 잰다"
         );
+        l.act(search(), at(140));
+        assert_eq!(l.queue.len(), 2);
         for i in 0..QUEUE_MAX as i64 + 10 {
             l.act(Action::new("start_run"), at(100 + i));
         }
