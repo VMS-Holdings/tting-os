@@ -1,0 +1,613 @@
+{
+  "schema": 1,
+  "serial": 17,
+  "generated_at": "2026-12-21T01:26:07.353Z",
+  "repo": "VMS-Holdings/tting-task-manager-plugin",
+  "languages": [
+    "en",
+    "ja",
+    "zh-Hans",
+    "ko",
+    "es",
+    "fr",
+    "pt-BR"
+  ],
+  "plugins": [
+    {
+      "id": "daily_article",
+      "channel": "stable",
+      "category": "productivity",
+      "publisher": "tting official",
+      "name": {
+        "en": "Daily Article",
+        "ja": "デイリー記事",
+        "zh-Hans": "每日文章",
+        "ko": "데일리 아티클",
+        "es": "Artículo diario",
+        "fr": "Article du jour",
+        "pt-BR": "Artigo do dia"
+      },
+      "description": {
+        "en": "Turns new posts from the blogs you follow into a short read and a one-minute vertical video in your language.",
+        "ja": "フォロー中のブログの新しい記事を、あなたの言語の短い記事と1分の縦型動画にします。",
+        "zh-Hans": "把你关注的博客的新文章变成你所用语言的短文和一分钟竖屏视频。",
+        "ko": "구독하는 블로그의 새 글을 내 언어의 짧은 글과 1분 세로 영상으로 만들어 둡니다.",
+        "es": "Convierte las entradas nuevas de los blogs que sigues en una lectura breve y un video vertical de un minuto en tu idioma.",
+        "fr": "Transforme les nouveaux articles des blogs que vous suivez en une lecture courte et une vidéo verticale d’une minute dans votre langue.",
+        "pt-BR": "Transforma os posts novos dos blogs que você segue em uma leitura curta e um vídeo vertical de um minuto no seu idioma."
+      },
+      "versions": [
+        {
+          "version": "0.2.2",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.2/daily_article-0.2.2-linux-arm64.tar.gz",
+              "sha256": "7ba37808f216314bae4e5a22ef81b142591932c3d4d812b223aa5a432b60b1c0",
+              "size": 4965379
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.2/daily_article-0.2.2-linux-x64.tar.gz",
+              "sha256": "745e7ca57329e24c815f9ca0f9da5865b826d6f11fefed02513e8b1673246aed",
+              "size": 5258149
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.2/daily_article-0.2.2-macos-arm64.tar.gz",
+              "sha256": "f956a84c6277e71ec0b64ee22dff809d52ef598b63aa8c10604f73e7ffa7661c",
+              "size": 4570343
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.2/daily_article-0.2.2-macos-x64.tar.gz",
+              "sha256": "5f43934448cd7ef13818342e0716a9306edd5b95f4138eb5dcc41ad8e3dd78ac",
+              "size": 4948613
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.2/daily_article-0.2.2-windows-x64.tar.gz",
+              "sha256": "ab0fc602577547b56dc60505637ffa33bc015a80bf50676b99809c5c67b60b07",
+              "size": 5068479
+            }
+          }
+        },
+        {
+          "version": "0.2.1",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.1/daily_article-0.2.1-linux-arm64.tar.gz",
+              "sha256": "81fffc405d2845353b6431bf0d5e80605c1f2250902e44b462c555ecc1502ef8",
+              "size": 4965539
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.1/daily_article-0.2.1-linux-x64.tar.gz",
+              "sha256": "e7bc4dd0c3339a9d5b01f87ab6a533a95dc013e34b9d50aef4d987d9e599461f",
+              "size": 5258548
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.1/daily_article-0.2.1-macos-arm64.tar.gz",
+              "sha256": "e6162be765cb129bb09450076dccfb4297d4fca011e216eab14ae93cb806564f",
+              "size": 4570489
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.1/daily_article-0.2.1-macos-x64.tar.gz",
+              "sha256": "a776f8963c82e73d87823aacc18a9033d7026c4a16e2f70f669d30249ad9524b",
+              "size": 4949114
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.1/daily_article-0.2.1-windows-x64.tar.gz",
+              "sha256": "3a3685477df2202963c68e21ea1eec742e2cafaa0cda11f135e4b55a5839f5e5",
+              "size": 5069683
+            }
+          }
+        },
+        {
+          "version": "0.2.0",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.0/daily_article-0.2.0-linux-arm64.tar.gz",
+              "sha256": "778a13ad537136a97d082ccf5171d9f06d071a6dd28c46c2f4264f7a06cced7f",
+              "size": 4965109
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.0/daily_article-0.2.0-linux-x64.tar.gz",
+              "sha256": "e8ba5bcebb960351b40c425283f91096b3998cc56958222a5852f14e806769f9",
+              "size": 5260685
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.0/daily_article-0.2.0-macos-arm64.tar.gz",
+              "sha256": "2f7d80f2c33086c33845d2ee3642ed03f557a9fa3c3b621a310e33eb8cb099a8",
+              "size": 4570766
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.0/daily_article-0.2.0-macos-x64.tar.gz",
+              "sha256": "d2b76e26ba97bba47eb42d64978225423d47ba87bc567b97ddef846787958444",
+              "size": 4948744
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.2.0/daily_article-0.2.0-windows-x64.tar.gz",
+              "sha256": "6d63a6f90e5571d265c71c31c7d739ff58dcea4f88626f14215db423e6bb8d02",
+              "size": 5068452
+            }
+          }
+        },
+        {
+          "version": "0.1.1",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.1/daily_article-0.1.1-linux-arm64.tar.gz",
+              "sha256": "d282345cf17e3e19a7390c9a2cb3dd365b20c417f2fb6ae95bb0eb966c51750d",
+              "size": 3942526
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.1/daily_article-0.1.1-linux-x64.tar.gz",
+              "sha256": "234c03d47e8c452d5c0efc00edc21d5025e5dd8043ae046f2836f49e5ccf7e0d",
+              "size": 4219345
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.1/daily_article-0.1.1-macos-arm64.tar.gz",
+              "sha256": "e0aabb51361716d0815ec7538b1a74c1002991416a576ac9af9d98cdd8fbdeb1",
+              "size": 3653749
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.1/daily_article-0.1.1-macos-x64.tar.gz",
+              "sha256": "ecad0c4d5b1a7ab65a492abd18a61bc923bdf044936cfef67a23f38db6b33b28",
+              "size": 3967399
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.1/daily_article-0.1.1-windows-x64.tar.gz",
+              "sha256": "d28120913fd46468cf35ca4d429f41f2e06f1926b915251c82afbf8ad407b572",
+              "size": 4115489
+            }
+          }
+        },
+        {
+          "version": "0.1.0",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.0/daily_article-0.1.0-linux-arm64.tar.gz",
+              "sha256": "7020be0301d0ca29d0b1a0d7bdd79a493c30eea9eac0d6d538c59d1548f60aa8",
+              "size": 3944835
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.0/daily_article-0.1.0-linux-x64.tar.gz",
+              "sha256": "c9b78a73b27755a1d3cb11398ec2dfababccfd90cc767f4488702ce27979350d",
+              "size": 4222189
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.0/daily_article-0.1.0-macos-arm64.tar.gz",
+              "sha256": "6f5b6950cdf25b7046a984208520308ee63c8d488ef171309cd72c3b2a92d9ec",
+              "size": 3656632
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.0/daily_article-0.1.0-macos-x64.tar.gz",
+              "sha256": "5cf043828321f959e4c6af13de60bbc34c31d83f1620a631ac4a321dc98c48c0",
+              "size": 3970580
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/daily_article-v0.1.0/daily_article-0.1.0-windows-x64.tar.gz",
+              "sha256": "81455d930d15cf38c814057f497c68eacffc89400f6dfb20ea3ba9b09fde5049",
+              "size": 4118719
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hello",
+      "channel": "stable",
+      "category": "developer",
+      "publisher": "tting official",
+      "name": {
+        "en": "Hello",
+        "ja": "ハロー",
+        "zh-Hans": "你好",
+        "ko": "헬로",
+        "es": "Hola",
+        "fr": "Bonjour",
+        "pt-BR": "Olá"
+      },
+      "description": {
+        "en": "The smallest tting-task-manager plugin: a greeting command, a screen and an MCP tool.",
+        "ja": "いちばん小さな tting-task-manager プラグインです。あいさつのコマンド、画面、MCP ツールがあります。",
+        "zh-Hans": "最小的 tting-task-manager 插件：一个问候命令、一个页面和一个 MCP 工具。",
+        "ko": "가장 작은 tting-task-manager 플러그인입니다. 인사 명령, 화면, MCP 도구가 하나씩 있습니다.",
+        "es": "El plugin de tting-task-manager más pequeño: un comando de saludo, una pantalla y una herramienta MCP.",
+        "fr": "Le plus petit plugin tting-task-manager : une commande de salutation, un écran et un outil MCP.",
+        "pt-BR": "O menor plugin do tting-task-manager: um comando de saudação, uma tela e uma ferramenta MCP."
+      },
+      "versions": [
+        {
+          "version": "0.2.3",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.3/hello-0.2.3-linux-arm64.tar.gz",
+              "sha256": "0a842729d1b83fa7ff3c50f2673c981d24ed0e14198989850e2eba03d953aa50",
+              "size": 1278772
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.3/hello-0.2.3-linux-x64.tar.gz",
+              "sha256": "e9be0e72f48fd0a956d6b20a13e4f0de9e8e243f38df1c770b8d84d09a21e1db",
+              "size": 1328407
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.3/hello-0.2.3-macos-arm64.tar.gz",
+              "sha256": "8957ba3193c8b8789276d7e57f41a1e9d7a769991d3ee0724149b6e1416f95be",
+              "size": 1126122
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.3/hello-0.2.3-macos-x64.tar.gz",
+              "sha256": "6256e72f16610f5ce314784dc70faf08f0f2a400643e48892c4560d92db62812",
+              "size": 1206961
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.3/hello-0.2.3-windows-x64.tar.gz",
+              "sha256": "940e03be096b660fd4d4511a3074bd49f24f701464bc974445b4dc3691352fab",
+              "size": 1107783
+            }
+          }
+        },
+        {
+          "version": "0.2.2",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.2/hello-0.2.2-linux-arm64.tar.gz",
+              "sha256": "a35dea627ec8b7a15e527138203fcd7340f99b6cae460d72023801dc2e14fd93",
+              "size": 1279453
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.2/hello-0.2.2-linux-x64.tar.gz",
+              "sha256": "d6d086640681b66d5ad6926c7b7ef5c1c6ff0399e187fe942389d83373a60641",
+              "size": 1328753
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.2/hello-0.2.2-macos-arm64.tar.gz",
+              "sha256": "007dd8042eaef2c61c043bae54412c85a09756991c1d7d12ac1401289c7b1a48",
+              "size": 1126378
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.2/hello-0.2.2-macos-x64.tar.gz",
+              "sha256": "45b006d06fb2236fb3c6fb286916a3562cecdce08dfe7be8b5430151842519fe",
+              "size": 1207104
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.2/hello-0.2.2-windows-x64.tar.gz",
+              "sha256": "536b66f2af7c56f4266a911092f2eb7267dc748f435dafa028f591b8ca880135",
+              "size": 1108033
+            }
+          }
+        },
+        {
+          "version": "0.2.1",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.1/hello-0.2.1-linux-arm64.tar.gz",
+              "sha256": "204617edcebdfa0d515ade1a11190a661a0bab9f76999b8853dae765eb73dfc9",
+              "size": 1278659
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.1/hello-0.2.1-linux-x64.tar.gz",
+              "sha256": "85e27ad99a5f2be31d276e5303e309c4f32b755f03114f6eb025b5c89d171b2c",
+              "size": 1328255
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.1/hello-0.2.1-macos-arm64.tar.gz",
+              "sha256": "4a1d9dd9286e68ae5a2fff74bee6a69499e84e208468551b1f2f2ae2d1e8a05f",
+              "size": 1126018
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.1/hello-0.2.1-macos-x64.tar.gz",
+              "sha256": "5dd7bcdeda35aeb2c80440c21da2bc8fff2042fa84509c3fc062b52db5105d4b",
+              "size": 1206629
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.1/hello-0.2.1-windows-x64.tar.gz",
+              "sha256": "2ae538936a385e2e63841557d5654438e9ff1a58bc1feb4dc44a5a44867cd5fe",
+              "size": 1107801
+            }
+          }
+        },
+        {
+          "version": "0.2.0",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.0/hello-0.2.0-linux-arm64.tar.gz",
+              "sha256": "9b5c67aab93f29990b402215815af173ec9d71028b63586e5fd5d07d5c179e83",
+              "size": 1278742
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.0/hello-0.2.0-linux-x64.tar.gz",
+              "sha256": "04168d604a26c37c4a2df52b5ff0e20a2097cbc2356554f2488bfd9055816017",
+              "size": 1328664
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.0/hello-0.2.0-macos-arm64.tar.gz",
+              "sha256": "5803ba54d2828e69210be5e807a53bc17d31b64db851cf639197eee0278d72ec",
+              "size": 1126055
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.0/hello-0.2.0-macos-x64.tar.gz",
+              "sha256": "0b67d99eac946f0729a8d536f091489a01943891ff846880b1047313f2384342",
+              "size": 1206684
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.2.0/hello-0.2.0-windows-x64.tar.gz",
+              "sha256": "23ea4643255562148d7f057496b3be8ffdde8ad978690f68306c51b27021d915",
+              "size": 1107832
+            }
+          }
+        },
+        {
+          "version": "0.1.1",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.1/hello-0.1.1-linux-arm64.tar.gz",
+              "sha256": "dce92f9e8749b5fc783848ef4824a3c67d427875aa6d83ea1fcec9e5d7094038",
+              "size": 258837
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.1/hello-0.1.1-linux-x64.tar.gz",
+              "sha256": "32e0d7c67d5f1e9e391aeaef8b56a847bb489d840cdf57fc12038d84d903c01c",
+              "size": 275493
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.1/hello-0.1.1-macos-arm64.tar.gz",
+              "sha256": "7b063fde83dc0ac29b0d06367a5b1379b17d39945449bdffb1f8d72a70cca596",
+              "size": 211423
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.1/hello-0.1.1-macos-x64.tar.gz",
+              "sha256": "3a2709ab2377914e0df69fff5074de962d353b7bceeed3e559fa80c39f4cf048",
+              "size": 227661
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.1/hello-0.1.1-windows-x64.tar.gz",
+              "sha256": "305aa9dffb0c1003c2b64541791f724712e520d0a36f75793a22f2190bb14eee",
+              "size": 154581
+            }
+          }
+        },
+        {
+          "version": "0.1.0",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.0/hello-0.1.0-linux-arm64.tar.gz",
+              "sha256": "76cdf985df25db68e3f41cb967a5655d40fd73fdabedce18b6128a4e3ac9f22c",
+              "size": 257040
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.0/hello-0.1.0-linux-x64.tar.gz",
+              "sha256": "fb1d9a2338b066bdda8db933c7dbc0f5f4efe85449f2479c28ddf52e4841cfa4",
+              "size": 274072
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.0/hello-0.1.0-macos-arm64.tar.gz",
+              "sha256": "2c4e2e49e49cc71144b69d2a87525e5759f6581b978d6d5307bdad6744fea230",
+              "size": 209952
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.0/hello-0.1.0-macos-x64.tar.gz",
+              "sha256": "23c44ae82679988080326c25b5bdde0a734eb387ae4fb1811d6e1d80d11f5678",
+              "size": 226256
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.0/hello-0.1.0-windows-x64.tar.gz",
+              "sha256": "01107dd4b1ef598f3aecc21b4a976ef2f02f05300b53c18fbe3c84911dfbbc95",
+              "size": 153153
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "stock_quant_investing",
+      "channel": "stable",
+      "category": "other",
+      "publisher": "tting official",
+      "name": {
+        "en": "Stock Quant Investing",
+        "ja": "株式クオンツ投資",
+        "zh-Hans": "股票量化投资",
+        "ko": "주식 퀀트 투자",
+        "es": "Inversión cuantitativa en acciones",
+        "fr": "Investissement quantitatif en actions",
+        "pt-BR": "Investimento quantitativo em ações"
+      },
+      "description": {
+        "en": "A daily report on the largest stocks in Korea and the US, scored on six signals, with quant models trading on paper.",
+        "ja": "韓国と米国の時価総額上位銘柄を6つのシグナルで毎日評価し、クオンツモデルでペーパートレードを行います。",
+        "zh-Hans": "每天用六类信号为韩国和美国市值最大的股票打分，并用量化模型进行模拟交易。",
+        "ko": "국내·미국 시가총액 상위 종목을 여섯 가지 신호로 매일 평가하고, 퀀트 모델로 모의투자를 합니다.",
+        "es": "Informe diario de las mayores acciones de Corea y EE. UU., puntuadas con seis señales, con modelos cuantitativos que operan solo en simulación.",
+        "fr": "Un rapport quotidien sur les plus grandes capitalisations de Corée et des États-Unis, notées sur six signaux, avec des modèles quantitatifs qui négocient uniquement en simulation.",
+        "pt-BR": "Relatório diário das maiores ações da Coreia e dos EUA, avaliadas por seis sinais, com modelos quantitativos que operam só em simulação."
+      },
+      "versions": [
+        {
+          "version": "0.2.3",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.3/stock_quant_investing-0.2.3-linux-arm64.tar.gz",
+              "sha256": "0f158478284881056fac12c11727e60162dbc4de982dbfa448378d16fa01513d",
+              "size": 2530384
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.3/stock_quant_investing-0.2.3-linux-x64.tar.gz",
+              "sha256": "854f59f1c089e74fc0f62b2e752b74fe8b263be535854dec827bdd39fe9ff87d",
+              "size": 2677563
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.3/stock_quant_investing-0.2.3-macos-arm64.tar.gz",
+              "sha256": "8b94b52f6b4430caac05619ed94556eb8ab5ce8654af5cfca9cd7f30eab8b273",
+              "size": 2344707
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.3/stock_quant_investing-0.2.3-macos-x64.tar.gz",
+              "sha256": "5411c43448ef6da5f91b2eb469ac1e3439c04635c2adfd406f4dfeee8235308b",
+              "size": 2530708
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.3/stock_quant_investing-0.2.3-windows-x64.tar.gz",
+              "sha256": "a6c91a748d020919677e732b76b3b8a389885dec5e47abfbb01d750e0ee1d0b4",
+              "size": 2504268
+            }
+          }
+        },
+        {
+          "version": "0.2.2",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.2/stock_quant_investing-0.2.2-linux-arm64.tar.gz",
+              "sha256": "02c86ef5b38e928b27a793854e5ea1a3251a72ed18444fc1c4efff6ed17efb10",
+              "size": 2530667
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.2/stock_quant_investing-0.2.2-linux-x64.tar.gz",
+              "sha256": "bb372988e9bc4b67724a714bb434c4a60b9b5f16a08a5315e35c1ede7a0db9a3",
+              "size": 2677800
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.2/stock_quant_investing-0.2.2-macos-arm64.tar.gz",
+              "sha256": "5e8d07b803812b7e709320c78d09fe0254b68622ca0e3fafb0ac1bf012cc4f17",
+              "size": 2345738
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.2/stock_quant_investing-0.2.2-macos-x64.tar.gz",
+              "sha256": "724a93dba23f772dd7da4c2a2bb17a60afb40bb7edec790134622ff3c7af0f26",
+              "size": 2531190
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.2/stock_quant_investing-0.2.2-windows-x64.tar.gz",
+              "sha256": "541330b38eaef225899d5d34c4d0170bf8cec2ecb7368ee7530c76f4478f23ba",
+              "size": 2504779
+            }
+          }
+        },
+        {
+          "version": "0.2.1",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.1/stock_quant_investing-0.2.1-linux-arm64.tar.gz",
+              "sha256": "6bc77d53ce1cda1f43ef07ae0354adc5501f73347257be9eb9d89dbcb453f70c",
+              "size": 2530686
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.1/stock_quant_investing-0.2.1-linux-x64.tar.gz",
+              "sha256": "c0cfd6450b5289dc4f8506fdfdd0cac6347a1f71a9f3c5c0fd1564b057b24a17",
+              "size": 2675856
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.1/stock_quant_investing-0.2.1-macos-arm64.tar.gz",
+              "sha256": "fdaa387fa0e8c5f37571a9b76445072ff71da5d7a3650b22a2575508eb6b46f8",
+              "size": 2345064
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.1/stock_quant_investing-0.2.1-macos-x64.tar.gz",
+              "sha256": "e0fe32c2c5e20f0af43655f834fe80a324ab1f242b82536e2879ee56435204c7",
+              "size": 2530360
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.1/stock_quant_investing-0.2.1-windows-x64.tar.gz",
+              "sha256": "451f30d4d97ed10944eaa7ad98aaf7e49981acbeccdb345dd781bbcd7d6e4b9d",
+              "size": 2504282
+            }
+          }
+        },
+        {
+          "version": "0.2.0",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.0/stock_quant_investing-0.2.0-linux-arm64.tar.gz",
+              "sha256": "6f90c3be6b455b9a787e83199ead754663eb819e7a7c609f6187a489be7b1f28",
+              "size": 2530795
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.0/stock_quant_investing-0.2.0-linux-x64.tar.gz",
+              "sha256": "4b509cc75d79fb42c75015d36127dc209419b56e1c95d2cd5ab50e89ae91f09b",
+              "size": 2675715
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.0/stock_quant_investing-0.2.0-macos-arm64.tar.gz",
+              "sha256": "fb528ac5b1e0a133d7374430a08e233b88f97a4e092ebb2665da452e3e7110b0",
+              "size": 2344689
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.0/stock_quant_investing-0.2.0-macos-x64.tar.gz",
+              "sha256": "fed256baee4d21419da13545b350c653fcabeccad9a57d0a31457d3976707afb",
+              "size": 2530238
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.2.0/stock_quant_investing-0.2.0-windows-x64.tar.gz",
+              "sha256": "fea65265e0b6f694a4d876e41ce20f18fd5aa0f2f3ab2ffa9c3e26fa94a9f1bc",
+              "size": 2504211
+            }
+          }
+        },
+        {
+          "version": "0.1.0",
+          "manifestVersion": 1,
+          "minAppVersion": "0.1.0",
+          "assets": {
+            "linux-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.1.0/stock_quant_investing-0.1.0-linux-arm64.tar.gz",
+              "sha256": "591f32916109fa99be7d2eac9058b76d7a3f361befa8ec05f6cbb0f952a14ac6",
+              "size": 1510443
+            },
+            "linux-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.1.0/stock_quant_investing-0.1.0-linux-x64.tar.gz",
+              "sha256": "a8ac8b89e768997f887c17e9e01c03e7f9b3ad806f0877abc90ea5801936220f",
+              "size": 1634542
+            },
+            "macos-arm64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.1.0/stock_quant_investing-0.1.0-macos-arm64.tar.gz",
+              "sha256": "02ad88a6f116883a71111d925ad109bffe68a9e45b4f6aa422d8993da79ca637",
+              "size": 1427472
+            },
+            "macos-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.1.0/stock_quant_investing-0.1.0-macos-x64.tar.gz",
+              "sha256": "58372247ed85cfb3748774ee391e14b1428536ad202091d21349a006bec7b5ad",
+              "size": 1548758
+            },
+            "windows-x64": {
+              "url": "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/stock_quant_investing-v0.1.0/stock_quant_investing-0.1.0-windows-x64.tar.gz",
+              "sha256": "c0727d0e83add1767d5e5f7f4dec7383377e4fdfe247da575e8a9e251d9067c1",
+              "size": 1550227
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "delisted": [
+    {
+      "id": "folders",
+      "reason": "removed"
+    }
+  ]
+}

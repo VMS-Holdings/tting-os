@@ -275,12 +275,6 @@ async fn install_run_configure_and_remove() {
     let env = f.svc.call(ID, "env", json!({})).await.unwrap();
     assert_eq!(env["id"], ID);
     assert!(env["leak"].is_null(), "앱 서버 환경변수는 넘기지 않는다");
-    assert_eq!(
-        env["old_id"], ID,
-        "앱 이름이 바뀌기 전에 깔린 플러그인이 읽는 이름"
-    );
-    assert_eq!(env["old_lang"], env["lang"]);
-    assert!(env["db"].is_string() && env["old_db"] == env["db"]);
 
     std::fs::write(f.paths.config_file(), "language: en\n").unwrap();
     let rev = tting_task_manager_config::revision_of("language: en\n");

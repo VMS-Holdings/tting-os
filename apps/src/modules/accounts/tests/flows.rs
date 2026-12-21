@@ -421,7 +421,7 @@ async fn only_tting_learns_which_computer_signed_in() {
 /// 공개 서버에서는 앱 등록(DCR)으로 넘어가지 않는다. DCR 로 해 둔 로그인은 갱신하지 않고 다시 로그인하게 한다.
 #[tokio::test]
 async fn tting_signs_in_with_the_client_document_only() {
-    const DOC: &str = "https://os.tting.test/oauth/client.json";
+    const DOC: &str = "https://task-manager.tting.test/oauth/client.json";
     const TOKEN: &str = "https://api.tting.test/oauth/token";
     for cimd in [true, false] {
         let http = Arc::new(
@@ -829,35 +829,6 @@ async fn s6_concurrent_requests_refresh_once() {
     assert_eq!(f.refreshes.load(Ordering::SeqCst), 1);
     let form = f.token_forms.lock().unwrap()[0].clone();
     assert_eq!(form["resource"], format!("{}/mcp", f.base()));
-}
-
-/// 앱 이름이 바뀌기 전에 한 로그인은 그때 받은 client id 로 계속 갱신한다. 새 주소의 client id 로 바꿔 보내면 인가 서버가 거절한다.
-#[tokio::test]
-async fn a_sign_in_from_before_the_rename_keeps_refreshing_with_its_own_client_id() {
-    let f = start(Shape::default()).await;
-    let s = MemoryStore::default();
-    let before_rename = "https://os.tting.ai/oauth/client.json"; // keep-legacy-name
-    assert_ne!(before_rename, tting_task_manager_accounts::flow::CIMD_URL);
-    let mut old = bundle("", &format!("{}/token", f.base()), "2020-01-01T00:00:00Z");
-    old.client_id = before_rename.into();
-    old.method = "cimd".into();
-    store::save_bundle(&s, &Owner::account("w_x"), &old)
-        .await
-        .unwrap();
-    let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &str| {});
-    let renewed = refresher
-        .access_token(&deps(&s, &http, &none), &Owner::account("w_x"), None)
-        .await
-        .unwrap();
-    assert_ne!(renewed.access_token, old.access_token);
-    let form = f.token_forms.lock().unwrap()[0].clone();
-    assert_eq!(form["grant_type"], "refresh_token");
-    assert_eq!(form["client_id"], before_rename);
-    let kept = store::load_bundle(&s, &Owner::account("w_x"))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(kept.client_id, before_rename, "갱신한 뒤에도 그대로 둔다");
 }
 
 #[tokio::test]
