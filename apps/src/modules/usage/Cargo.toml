@@ -25,3 +25,4 @@ tting-task-manager-usage = { path = ".", features = ["testing"] }
 tting-task-manager-settings.workspace = true
 tting-task-manager-testkit.workspace = true
 axum.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
