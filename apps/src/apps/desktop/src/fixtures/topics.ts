@@ -97,7 +97,7 @@ if (TOPICS_SEED) {
     FILES.push({ id, session: 'S3003', path: `${DIR}/${name}`, created: true, seq: m.seq, size: more.text?.length ?? 3_273, minAgo: 18 - i, ...more })
   })
   push('S3003', 'assistant', 'Done. The script is `dedupe.py`, and the report is in `report.md` with HTML and PDF copies.', {}, 14)
-  push('S3003', 'assistant', `The PDF to send is ${DIR}/report.pdf.`, {}, 13)
+  push('S3003', 'assistant', `The PDF to send is ${DIR}/report.pdf. The web copy is acme/report.html.`, {}, 13)
 
   push('S3010', 'user', 'List index candidates for the impressions table', { auto: 'delegate' }, 29)
   const note = step('S3010', 'ic1', 'Write', `${DIR}/index-candidates.md`, 13, { file_path: `${DIR}/index-candidates.md` })

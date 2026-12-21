@@ -3,7 +3,7 @@ import * as React from 'react'
 import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '../lib/cn'
-import { type FileRef, fileUrl, parseFileRef, splitFileRefs } from '../lib/file-links'
+import { type FileRef, fileUrl, type FindFile, parseFileRef, splitFileRefs } from '../lib/file-links'
 
 export interface MarkdownProps {
   children: string
@@ -21,6 +21,8 @@ export interface MarkdownProps {
   lines?: boolean
   /** 주면 글 · 인라인 코드 · 링크 속 로컬 파일 경로(`/…` · `~/…` · `file://`)가 눌리는 링크가 된다 */
   onFile?: (ref: FileRef) => void
+  /** 상대 경로(`src/app.ts:42`)가 가리키는 파일. 답한 것만 링크가 된다. 그리는 동안 부른다 */
+  findFile?: FindFile
   /** 파일 링크의 풍선 도움말 */
   fileTitle?: (path: string) => string
 }
@@ -42,18 +44,18 @@ const fileLink = (ref: FileRef, children: MdNode[]): MdNode => ({
 })
 
 /** 링크 밖의 글 · 인라인 코드에서 파일 경로를 찾아 링크로 감싼다 */
-function remarkFileLinks() {
+function remarkFileLinks({ find }: { find?: FindFile }) {
   const walk = (node: MdNode) => {
     if (!node.children || node.type === 'link' || node.type === 'linkReference') return
     const next: MdNode[] = []
     for (const c of node.children) {
       if (c.type === 'text' && c.value) {
-        for (const seg of splitFileRefs(c.value)) {
+        for (const seg of splitFileRefs(c.value, find)) {
           next.push(typeof seg === 'string' ? { type: 'text', value: seg } : fileLink(seg.ref, [{ type: 'text', value: seg.text }]))
         }
         continue
       }
-      const ref = c.type === 'inlineCode' && c.value ? parseFileRef(c.value, 'code') : null
+      const ref = c.type === 'inlineCode' && c.value ? parseFileRef(c.value, 'code', find) : null
       if (ref) {
         next.push(fileLink(ref, [c]))
         continue
@@ -87,12 +89,12 @@ const linesOf = (node: Positioned): { 'data-lines'?: string } => {
 
 const safeHref = (href: string | undefined) => (href && /^(https?:|mailto:|#|\.{0,2}\/|[\w-]+\/)/.test(href) ? href : undefined)
 
-export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText, lines, onFile, fileTitle }: MarkdownProps) {
+export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText, lines, onFile, findFile, fileTitle }: MarkdownProps) {
   const at = (node: Positioned) => (lines ? linesOf(node) : {})
   const components: Components = React.useMemo(
     () => ({
       a: ({ node, href, children: c }) => {
-        const ref = onFile ? (refOf(node?.properties?.dataFileRef) ?? (href ? parseFileRef(href, 'href') : null)) : null
+        const ref = onFile ? (refOf(node?.properties?.dataFileRef) ?? (href ? parseFileRef(href, 'href', findFile) : null)) : null
         if (ref && onFile) {
           return (
             <a
@@ -170,7 +172,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
         : {}),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onLink, resolveImage, renderImage, lines, onFile, fileTitle],
+    [onLink, resolveImage, renderImage, lines, onFile, findFile, fileTitle],
   )
   return (
     <div
@@ -184,7 +186,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
       )}
     >
       <ReactMarkdown
-        remarkPlugins={onFile ? [remarkGfm, remarkFileLinks] : [remarkGfm]}
+        remarkPlugins={onFile ? [remarkGfm, [remarkFileLinks, { find: findFile }]] : [remarkGfm]}
         urlTransform={onFile ? keepFileUrls : defaultUrlTransform}
         skipHtml={!htmlAsText}
         components={components}

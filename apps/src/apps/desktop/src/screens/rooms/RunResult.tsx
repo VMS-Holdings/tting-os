@@ -9,6 +9,7 @@ import { useDraft } from '../../parts/draft'
 import { openChatPath } from '../../parts/files'
 import { act } from '../../shell/data'
 import { firstLine, type Report } from './blocks'
+import { useWrittenFiles } from './written-files'
 
 export const hasResult = (run: Run) => !!run.summary || !!run.draft_body || run.questions.length > 0
 
@@ -22,13 +23,14 @@ export function RunResult({ run, report, onReplied }: { run: Run; report: Report
   const t = useT()
   const draft = isDraft(run, report)
   const fileTitle = React.useCallback((path: string) => t('chat.path_open', { path }), [t])
+  const findFile = useWrittenFiles(run.session_id)
   const text = draft ? run.draft_body : run.summary
   return (
     <div className="flex flex-col gap-2">
       {text ? (
         <div data-testid="run-result" className="rounded-md border border-line bg-bg px-3 py-2">
           {onReplied ? <div className="mb-1 text-meta font-semibold text-ink2">{(draft && run.draft_title) || t('chat.result')}</div> : null}
-          <Markdown compact onLink={(h) => void openUrl(h)} onFile={openRef} fileTitle={fileTitle}>
+          <Markdown compact onLink={(h) => void openUrl(h)} onFile={openRef} findFile={findFile()} fileTitle={fileTitle}>
             {text}
           </Markdown>
         </div>

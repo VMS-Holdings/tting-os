@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileUrl, parseFileRef, splitFileRefs, type FileRef } from '../src/lib/file-links'
+import { fileUrl, parseFileRef, splitFileRefs, type FileRef, type FileRefSource } from '../src/lib/file-links'
 
 const KO = '/Users/jin/.tting/workspace/out/자금조달계획서_조용진.pdf'
 
@@ -111,6 +111,86 @@ describe('fileUrl', () => {
   })
 })
 
+// ── 상대 경로: `find` 가 답한 것만 ──
+
+/** 물어본 것은 모두 있다고 답한다 */
+const FOUND = (p: string) => `/found/${p}`
+const WIN = (p: string) => `C:\\w\\${p.replaceAll('/', '\\')}`
+
+// pairwise: source × shape × find × suffix × lookalike (27 묶음). 기대값이 null 이면 글 그대로다
+describe('상대 경로 — pairwise', () => {
+  const cases: [FileRefSource, string, ((p: string) => string) | undefined, FileRef | null][] = [
+    ['code', 'src/app.ts', FOUND, { path: '/found/src/app.ts' }],
+    ['code', './example.com/a.html:3', undefined, null],
+    ['code', '../src/app:3:7', WIN, null],
+    ['code', '.github/v1.2#L42', undefined, null],
+    ['code', '문서/@팀/설계.md:3:7', undefined, null],
+    ['text', 'src/app:3', undefined, null],
+    ['text', './src/app.ts#L42', WIN, null],
+    ['text', '../example.com/a.html', undefined, null],
+    ['text', '.cache/example.com/a.html:3:7', FOUND, { path: '/found/.cache/example.com/a.html', line: 3, col: 7 }],
+    ['text', '문서/v1.2:3', WIN, null],
+    ['href', 'example.com/a.html:3:7', WIN, null],
+    ['href', './@acme/ui.css:3', FOUND, { path: '/found/./@acme/ui.css', line: 3 }],
+    ['href', '../src/app.ts:3', undefined, null],
+    ['href', '.github/CODEOWNERS', WIN, null],
+    ['href', '%EB%AC%B8%EC%84%9C/%EC%84%A4%EA%B3%84#L42', FOUND, null],
+    ['text', '../@acme/ui.css#L42', FOUND, null],
+    ['href', './feat/v1.2', FOUND, null],
+    ['code', 'example.com/a.html#L42', FOUND, null],
+    ['code', './src/app.ts:3:7', FOUND, { path: '/found/./src/app.ts', line: 3, col: 7 }],
+    ['code', '.github/workflows/ci.yml:3', FOUND, { path: '/found/.github/workflows/ci.yml', line: 3 }],
+    ['code', '문서/설계.md', FOUND, { path: '/found/문서/설계.md' }],
+    ['code', 'feat/v1.2:3:7', FOUND, null],
+    ['code', '@acme/ui.css', WIN, null],
+    ['code', './src/app', FOUND, null],
+    ['code', '../feat/v1.2', FOUND, null],
+    ['code', '.cache/@acme/ui.css', FOUND, { path: '/found/.cache/@acme/ui.css' }],
+    ['code', '예시.com/보고서.html', FOUND, null],
+  ]
+  it.each(cases)('%s · %s', (from, raw, find, want) => {
+    if (from === 'text') expect(splitFileRefs(`see ${raw} now`, find).filter((s) => typeof s !== 'string')).toEqual(want ? [{ text: raw, ref: want }] : [])
+    else expect(parseFileRef(raw, from, find)).toEqual(want)
+  })
+})
+
+describe('상대 경로 — 자세히', () => {
+  it('찾지 못한 파일은 글 그대로다', () => {
+    const only = (p: string) => (p === 'src/app.ts' ? '/w/src/app.ts' : undefined)
+    expect(parseFileRef('src/gone.ts', 'code', only)).toBeNull()
+    expect(splitFileRefs('src/gone.ts, src/app.ts', only)).toEqual(['src/gone.ts, ', { text: 'src/app.ts', ref: { path: '/w/src/app.ts' } }])
+  })
+  it('줄 번호 · 조사 · 문장부호 · 괄호를 뗀 경로로 묻는다', () => {
+    const asked: string[] = []
+    const find = (p: string) => (asked.push(p), FOUND(p))
+    const ref = { path: '/found/src/app.ts', line: 42 }
+    expect(splitFileRefs('수정한 src/app.ts:42에 있어요.', find)).toEqual(['수정한 ', { text: 'src/app.ts:42', ref }, '에 있어요.'])
+    expect(splitFileRefs('(src/app.ts:42), ok', find)).toEqual(['(', { text: 'src/app.ts:42', ref }, '), ok'])
+    expect(parseFileRef('src/app.ts#L42', 'href', find)).toEqual(ref)
+    expect(asked).toEqual(['src/app.ts', 'src/app.ts', 'src/app.ts'])
+  })
+  it('마크다운 링크의 #L줄 은 줄 번호다 (절대 경로도)', () => {
+    expect(parseFileRef('src/app.ts#L42-L51', 'href', FOUND)).toEqual({ path: '/found/src/app.ts', line: 42 })
+    expect(parseFileRef('/w/a.ts#L3', 'href')).toEqual({ path: '/w/a.ts', line: 3 })
+  })
+  it('명령 · 할당 · 옵션 · 목록 · 주소 · 분수 · 한 마디 이름은 묻지도 않는다', () => {
+    const never = (p: string): string => {
+      throw new Error(`asked ${p}`)
+    }
+    for (const s of ['cat src/a.ts', 'OUT=dist/a.js', '--out=dist/a.js', '-o/dist/a.js', 'a/b.ts,c/d.ts', 'https://h/a.ts', 'localhost:3000/a.js', 'www.example.com/a.html', '3/4.5mm', 'app.ts', 'app.ts:42', 'src/**/*.ts', 'src//a.ts', 'src/', 'and/or', 'a@b.com/x.y'])
+      expect(parseFileRef(s, 'code', never), s).toBeNull()
+    const text = 'see https://example.com/a/b.pdf, localhost:3000/a.js and/or src/'
+    expect(splitFileRefs(text, never)).toEqual([text])
+  })
+  it('절대 경로 · ~/ 는 묻지 않고 그대로다', () => {
+    const never = (p: string): string => {
+      throw new Error(`asked ${p}`)
+    }
+    expect(parseFileRef(KO, 'code', never)).toEqual({ path: KO })
+    expect(parseFileRef('~/a.md:3', 'code', never)).toEqual({ path: '~/a.md', line: 3 })
+  })
+})
+
 // ── 속성 시험 (고정 씨앗의 무작위 입력) ──
 
 function rng(seed: number) {
@@ -205,6 +285,32 @@ describe('properties', () => {
       const p = genPath(r)
       for (const scheme of ['http://h', 'https://h', 'mailto:a@b'])
         expect(parseFileRef(`${scheme}${encodeURI(p)}`, 'href')).toBeNull()
+    }
+  })
+
+  it('round-trip: 상대 경로로 적고 줄 번호를 붙여도 물은 경로는 적은 그대로다', () => {
+    const r = rng(77)
+    const seg = () => ['src', 'lib', '문서', 'a-b', 'x_1', '(group)', '[slug]', '.cfg'][Math.floor(r() * 8)]!
+    for (let i = 0; i < RUNS; i++) {
+      const up = Math.floor(r() * 4)
+      const tail = [...Array.from({ length: 1 + Math.floor(r() * 3) }, seg), `f${i}.ts`].join('/')
+      const rel = up ? `${'../'.repeat(up)}${tail}` : r() < 0.5 ? `./${tail}` : tail
+      const line = 1 + Math.floor(r() * 999)
+      expect(parseFileRef(`${rel}:${line}`, 'code', FOUND), rel).toEqual({ path: `/found/${rel}`, line })
+    }
+  })
+
+  it('invariant: 조각을 이으면 원래 글이고, 물은 것만 상대 경로 링크가 된다. find 가 없거나 늘 모르면 링크가 없던 때와 같다', () => {
+    const r = rng(4321)
+    const words = ['src/app.ts:42', './a/b.md', '../../x/y.json', 'and/or', 'example.com/a.html', 'feat/v1.2', '@s/p.js', '에', '있어요.', '(', ')', ',', '/w/z/c.pdf', '~/a/b.md:3', 'https://h/a/b.ts', '\n', '//', '..', './', '문서/설계.md에']
+    for (let i = 0; i < RUNS; i++) {
+      const text = Array.from({ length: 1 + Math.floor(r() * 9) }, () => words[Math.floor(r() * words.length)]!).join(r() < 0.6 ? ' ' : '')
+      const asked = new Set<string>()
+      const out = splitFileRefs(text, (p) => (asked.add(FOUND(p)), FOUND(p)))
+      expect(out.map((s) => (typeof s === 'string' ? s : s.text)).join(''), text).toBe(text)
+      const relative = out.flatMap((s) => (typeof s === 'string' || /^(\/|~\/)/.test(s.text) ? [] : [s.ref.path]))
+      expect(new Set(relative), text).toEqual(asked)
+      expect(splitFileRefs(text, () => undefined), text).toEqual(splitFileRefs(text))
     }
   })
 })

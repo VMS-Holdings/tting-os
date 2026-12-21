@@ -84,6 +84,8 @@ interface Methods {
   'chat.resume': [{ session: string }, Ok]
   'chat.leave_interrupted': [{ session: string }, Ok]
   'chat.files': [{ session: string }, { items: T.ChatFile[] }]
+  /** 대화가 글로 적은 상대 경로가 가리키는 파일. 찾은 것만 온다 */
+  'chat.find_files': [{ session: string; paths: { seq: number | null; path: string }[] }, { items: { seq: number | null; path: string; file: string }[] }]
   'chat.file': [{ id: string }, T.ChatFileContent]
   'chat.file_data': [{ id: string }, { url: string }]
   'chat.file_path': [{ id: string }, { path: string }]

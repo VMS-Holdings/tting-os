@@ -104,6 +104,13 @@ push(
   {},
   179,
 )
+push(
+  'S3003',
+  'assistant',
+  'The dedupe step is `acme/src/dedupe.ts:42`, its test is ./acme/test/dedupe.test.ts:7에 있어요, and ../notes/rules.md explains why. The window is in [the config](acme/config.yml#L7). Use day and/or hour. The old acme/src/dedupe-old.ts is gone. Not files: example.com/a.html, feat/v1.2, `@acme/ui.css`.',
+  {},
+  178,
+)
 
 push('S3005', 'user', 'Can you look into why pnpm test is slow?', {}, 330)
 tool('S3005', 'tm1', 'Bash', 'pnpm vitest --reporter=verbose (38s)', 328)
@@ -201,4 +208,17 @@ export function simulateReply(session: string, reply: string): void {
     chat({ type: 'done', sessionId: sid, text: reply, costUsd: 0.04, isError: false, subtype: 'success', continues: false })
     changed('chat')
   })
+}
+
+/** 글로 적은 상대 경로 → 있는 파일 (`chat.find_files`) */
+const ACME = '/Users/alex/.tting/workspace/acme'
+export const WRITTEN: Record<string, Record<string, string>> = {
+  S3003: {
+    'acme/src/dedupe.ts': `${ACME}/src/dedupe.ts`,
+    './acme/test/dedupe.test.ts': `${ACME}/test/dedupe.test.ts`,
+    '../notes/rules.md': '/Users/alex/.tting/notes/rules.md',
+    'acme/config.yml': `${ACME}/config.yml`,
+    'acme/report.html': `${ACME}/report.html`,
+  },
+  S3103: { 'src/rate-card.tsx': `${ACME}/web/git/runs/r4003/src/rate-card.tsx` },
 }

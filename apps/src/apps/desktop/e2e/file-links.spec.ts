@@ -36,7 +36,7 @@ test('http links in the same message stay plain web links', async ({ page }) => 
   await expect(web).not.toHaveAttribute('data-file-link', /.*/)
 })
 
-test('paths that are not files (routes, globs, relative names) stay text', async ({ page }) => {
+test('code that is not a path stays text', async ({ page }) => {
   await page.goto(`${APP}/#/chats?session=S3003`)
   const other = page.locator('[data-screen="chats"]').getByText('Apply').locator('xpath=ancestor::div[contains(@class,"min-w-0")][1]')
   await expect(other.locator('[data-file-link]')).toHaveCount(0)
@@ -52,4 +52,55 @@ test('a file this chat made opens in the file pane beside it, not in another app
   await expect(files.getByTestId('file-pdf')).toBeVisible()
   await expect(files.getByRole('tab', { name: /report\.pdf/ })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByText('Files open in the desktop app.')).toHaveCount(0)
+})
+
+const WORK = '/Users/alex/.tting/workspace'
+const relative = (page: Page) => page.locator('[data-screen="chats"]').getByText('The dedupe step is').locator('xpath=ancestor::div[contains(@class,"min-w-0")][1]')
+
+test('relative paths that name a real file are links, and the full path is shown before and after the click', async ({ page }) => {
+  await page.goto(`${APP}/#/chats?session=S3003`)
+  const links = relative(page).locator('[data-file-link]')
+  await expect(links).toHaveCount(4)
+  for (const [i, [text, path]] of (
+    [
+      ['acme/src/dedupe.ts:42', `${WORK}/acme/src/dedupe.ts`],
+      ['./acme/test/dedupe.test.ts:7', `${WORK}/acme/test/dedupe.test.ts`],
+      ['../notes/rules.md', '/Users/alex/.tting/notes/rules.md'],
+      ['the config', `${WORK}/acme/config.yml`],
+    ] as const
+  ).entries()) {
+    await expect(links.nth(i)).toHaveText(text)
+    await expect(links.nth(i)).toHaveAttribute('data-file-link', path)
+    await expect(links.nth(i)).toHaveAttribute('title', `Open ${path}`)
+  }
+  await links.first().click()
+  await expect(page.getByText('Files open in the desktop app.')).toBeVisible()
+  await expect(page.getByText(`${WORK}/acme/src/dedupe.ts`, { exact: true })).toBeVisible()
+})
+
+test('a file that is gone and words that only look like paths stay text', async ({ page }) => {
+  await page.goto(`${APP}/#/chats?session=S3003`)
+  const m = relative(page)
+  await expect(m).toContainText('Use day and/or hour. The old acme/src/dedupe-old.ts is gone. Not files: example.com/a.html, feat/v1.2, @acme/ui.css.')
+  for (const text of ['and/or', 'dedupe-old.ts', 'example.com', 'feat/v1.2', '@acme/ui.css']) await expect(m.locator('a').filter({ hasText: text })).toHaveCount(0)
+})
+
+test('a relative path to a file this chat made opens in the file pane', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 960 })
+  await page.goto(`${APP}/?seed=topics#/chats?session=S3003`)
+  const link = page.locator('[data-file-link$="/acme/report.html"]')
+  await expect(link).toHaveText('acme/report.html')
+  await link.click()
+  const files = page.getByTestId('files-pane')
+  await expect(files.getByRole('tab', { name: /report\.html/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('Files open in the desktop app.')).toHaveCount(0)
+})
+
+test('a relative path in a Run result opens the file of that Run', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await page.getByText('Transcript', { exact: true }).click()
+  const link = page.getByTestId('run-result').locator('[data-file-link]')
+  await expect(link).toHaveText('src/rate-card.tsx:18')
+  await expect(link).toHaveAttribute('data-file-link', '/Users/alex/.tting/workspace/acme/web/git/runs/r4003/src/rate-card.tsx')
 })

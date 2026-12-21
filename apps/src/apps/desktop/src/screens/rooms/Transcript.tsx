@@ -14,6 +14,7 @@ import { act, useLatest } from '../../shell/data'
 import { approvalView } from './approval'
 import { autoOf, blocksOf, cardSlots, type Made } from './blocks'
 import { stepOf, traceView } from './steps'
+import { useWrittenFiles } from './written-files'
 
 /** 부모 단계 id → 자식 단계 */
 function childrenOf(lines: Message[]): Map<string, Message[]> {
@@ -125,6 +126,7 @@ export function Transcript<T extends Made>({
     if (!inApp.current?.(ref.path)) void openChatPath(ref.path)
   }, [])
   const fileTitle = React.useCallback((path: string) => t('chat.path_open', { path }), [t])
+  const findFile = useWrittenFiles(session)
   const answeredBy = answerer ?? t('common.app.name')
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
@@ -198,21 +200,21 @@ export function Transcript<T extends Made>({
                   {commentsOf(m) ? (
                     <>
                       {typeof m.meta.said === 'string' && m.meta.said.trim() ? (
-                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} fileTitle={fileTitle}>
+                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                           {m.meta.said}
                         </Markdown>
                       ) : null}
                       <SentComments items={commentsOf(m)!} />
                     </>
                   ) : m.text ? (
-                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} fileTitle={fileTitle}>
+                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                       {m.text}
                     </Markdown>
                   ) : null}
                   {filesOf(m).length ? <SentFiles files={filesOf(m)} have={have} /> : null}
                 </div>
               ) : (
-                <Markdown compact onLink={(h) => void openUrl(h)} onFile={onFile} fileTitle={fileTitle}>
+                <Markdown compact onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                   {m.text ?? ''}
                 </Markdown>
               )}

@@ -50,4 +50,22 @@ describe('Markdown onFile', () => {
   it('href 는 한글 · 공백을 인코딩한 file URL', () => {
     expect(html('`/Users/jin/a b/보고.pdf`')).toContain(`href="${attr('file:///Users/jin/a%20b/%EB%B3%B4%EA%B3%A0.pdf')}"`)
   })
+
+  it('findFile 이 답한 상대 경로만 링크가 되고, 풍선 도움말은 전체 경로다', () => {
+    const asked: string[] = []
+    const find = (p: string) => (asked.push(p), p === 'src/gone.ts' ? undefined : `/w/${p}`)
+    const md = '`src/app.ts:42` · src/b.ts에 · [설정](config/a.yml#L7) · src/gone.ts · [홈](docs/) · and/or\n\n```\nsrc/in-block.ts\n```'
+    const at = (findFile?: typeof find) => renderToStaticMarkup(<Markdown onFile={() => {}} fileTitle={(p) => `Open ${p}`} findFile={findFile}>{md}</Markdown>)
+    const out = at(find)
+    expect(out.match(/data-file-link="[^"]*"/g)).toEqual(['data-file-link="/w/src/app.ts"', 'data-file-link="/w/src/b.ts"', 'data-file-link="/w/config/a.yml"'])
+    expect(out).toContain('title="Open /w/src/app.ts"')
+    expect(out).toContain('href="file:///w/src/app.ts"')
+    expect([...new Set(asked)].sort()).toEqual(['config/a.yml', 'src/app.ts', 'src/b.ts', 'src/gone.ts'])
+    expect(at()).not.toContain('data-file-link')
+  })
+
+  it('Windows 의 절대 경로로 답해도 경로를 잃지 않는다', () => {
+    const out = renderToStaticMarkup(<Markdown onFile={() => {}} findFile={() => 'C:\\w\\src\\app.ts'}>{'`src/app.ts`'}</Markdown>)
+    expect(out).toContain('data-file-link="C:\\w\\src\\app.ts"')
+  })
 })
