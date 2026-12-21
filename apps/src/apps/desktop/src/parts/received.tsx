@@ -15,7 +15,7 @@ const VERDICT: Record<ReceivedItem['verdict'], MsgKey> = {
   unsure: 'tasks.received_unsure',
 }
 
-const BY: Partial<Record<NonNullable<ReceivedItem['by']>, MsgKey>> = { me: 'tasks.received_by_me', thread: 'tasks.received_by_thread' }
+const BY: Partial<Record<NonNullable<ReceivedItem['by']>, MsgKey>> = { me: 'tasks.received_by_me', thread: 'tasks.received_by_thread', digest: 'tasks.received_by_digest' }
 
 export function useVerdict(): (r: ReceivedItem) => string {
   const t = useT()

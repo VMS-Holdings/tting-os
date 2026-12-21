@@ -74,6 +74,7 @@
   "received_unsure": "Needs your choice",
   "received_by_me": "Your choice",
   "received_by_thread": "Added as a comment to the task from the same conversation",
+  "received_by_digest": "A digest of changes",
   "received_make_task": "Make it a task",
   "received_original": "Open the original",
   "live_interrupted": "Cut off"

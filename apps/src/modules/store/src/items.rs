@@ -10,6 +10,7 @@ use tting_task_manager_base::text::clip_line;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_db::{Json, Ms, Op, Store, all, db_err, first, outbox};
 
+use crate::notices::FROM_PEOPLE;
 use crate::rel::check_rel;
 
 pub const ITEM_COLS: &str = "id, kind, title, body, source, source_id, account, url, status, priority, due, tags, meta, content_hash, created_at, updated_at, done_at, observed_at, invalid_at";
@@ -908,7 +909,7 @@ pub async fn open_asks(store: &Store, person_id: Option<&str>, limit: i64) -> Ap
         .await
 }
 
-/// `account` 로 `me` 에게 온 글: 나를 부른 메시지 · 사람이 보낸 메일. 최근 것부터.
+/// `account` 로 `me` 에게 온 글: 나를 부른 메시지 · 사람이 보낸 메일 · Notion 알림 메일. 최근 것부터.
 /// `keep` 에 든 `source_id` 는 오래됐어도 낸다.
 pub async fn calls_to(
     store: &Store,
@@ -927,7 +928,7 @@ pub async fn calls_to(
                 &format!(
                     "SELECT {ITEM_COLS} FROM items
                      WHERE account = ?1 AND invalid_at IS NULL AND kind IN ('message', 'mail')
-                       AND COALESCE(json_extract(meta, '$.automated'), 0) = 0
+                       AND {FROM_PEOPLE}
                        AND json_extract(meta, '$.sent') IS NULL
                        AND NOT EXISTS (SELECT 1 FROM links WHERE src = items.id AND rel = 'from' AND dst = ?2)
                        AND (kind = 'mail' OR EXISTS (SELECT 1 FROM links WHERE src = items.id AND rel = 'mentions' AND dst = ?2))

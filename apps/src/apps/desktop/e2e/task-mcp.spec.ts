@@ -12,6 +12,7 @@ test('a connection is turned on as a Task MCP after picking what to read', async
   await toggle(page, 'default_notion').click()
   const dialog = page.getByRole('dialog', { name: 'Task MCP settings' })
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await expect(dialog).toContainText('turn on “Always send email notifications”')
   await dialog.getByLabel('Database links').fill('https://example.com/tasks')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('unreadable link')).toBeVisible()
@@ -81,7 +82,10 @@ test('the received list shows why, takes a change, and keeps the criteria', asyn
   // 단추의 「1 to check」는 첫 묶음만 센다. 이미 정해진 것은 아래 묶음에 따로 보인다
   const group = (name: string) => list.locator('section', { has: page.getByRole('heading', { name, exact: true }) })
   await expect(group('To check').locator('[data-received]')).toHaveCount(1)
-  await expect(group('Decided').locator('[data-received]')).toHaveCount(2)
+  await expect(group('Decided').locator('[data-received]')).toHaveCount(4)
+  const digest = list.locator('[data-received]', { hasText: 'made updates in Acme' })
+  await expect(digest).toContainText('Not a task · A digest of changes')
+  await expect(digest.getByRole('button', { name: 'Make it a task' })).toBeVisible()
   const quote = list.locator('[data-received]', { hasText: 'Review the revised quote' })
   await expect(group('Decided')).toContainText('Review the revised quote')
   await expect(quote).toContainText('Added as a task · Asks for a review by Friday')
@@ -89,7 +93,7 @@ test('the received list shows why, takes a change, and keeps the criteria', asyn
   await expect(quote).toContainText('Not a task · Your choice')
   await list.locator('[data-received="unsure"]').getByRole('button', { name: 'Not a task' }).click()
   await expect(group('To check')).toHaveCount(0)
-  await expect(group('Decided').locator('[data-received]')).toHaveCount(3)
+  await expect(group('Decided').locator('[data-received]')).toHaveCount(5)
   await page.keyboard.press('Escape')
   await expect(line(page, 'default_imap').getByRole('button', { name: 'Received' })).toBeVisible()
 

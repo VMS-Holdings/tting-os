@@ -1,10 +1,11 @@
-//! 모아 둔 메시지 · 메일 가운데 나에게 온 것: 나를 부른 메시지와 사람이 보낸 메일. memory 쪽이 읽어 할 일 쪽에 준다.
+//! 모아 둔 메시지 · 메일 가운데 나에게 온 것: 나를 부른 메시지와 사람이 보낸 메일 · Notion 알림 메일. memory 쪽이 읽어 할 일 쪽에 준다.
 
 use serde_json::{Value, json};
 use tting_task_manager_base::AppResult;
 use tting_task_manager_base::text::clip_line;
 use tting_task_manager_db::Store;
 use tting_task_manager_store::items::{self, Item};
+use tting_task_manager_store::notices;
 
 use super::{Comment, Known, Work, called_since, is_open};
 
@@ -50,6 +51,7 @@ pub async fn mine(store: &Store, account: &str, known: &[Known]) -> AppResult<Ve
             status,
             due: ask.and_then(|a| a.due),
             judge: true,
+            digest: notices::is_digest(&m),
             from,
             thread: m.meta_str("thread_key").map(str::to_string),
             created_at: m.created_at,

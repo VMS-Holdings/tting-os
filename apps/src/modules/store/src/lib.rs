@@ -4,6 +4,7 @@
 //! 원문·활동 삭제 메서드는 두지 않는다 (append-only, 시험이 소스를 훑어 막는다).
 
 pub mod items;
+pub mod notices;
 pub mod ops;
 pub mod query;
 mod rel;

@@ -74,6 +74,7 @@
   "received_unsure": "Decide tú",
   "received_by_me": "Elección tuya",
   "received_by_thread": "Añadido como comentario a la tarea de la misma conversación",
+  "received_by_digest": "Resumen de cambios",
   "received_make_task": "Convertir en tarea",
   "received_original": "Abrir el original",
   "live_interrupted": "Interrumpida"
