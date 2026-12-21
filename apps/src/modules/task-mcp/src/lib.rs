@@ -363,14 +363,20 @@ async fn judge(ctx: &Arc<Ctx>, name: &str, place: Arc<Place>) -> AppResult<Round
     let account = account_of(&cfg, name)?;
     let criteria = Account::from_config(name, account).extra_str(CRITERIA);
     let judged = intake::judge(ctx, &LiveModel, &place, criteria.as_deref()).await;
-    judged.map_err(|e| {
+    let mut round = judged.map_err(|e| {
         let why = tting_task_manager_scrub::scrubbed_line(e.text(), 200);
         AppError::unavailable(format!("not judged: {why}")).keyed(
             "server.error.task_not_judged",
             "reason",
             why,
         )
-    })
+    })?;
+    match intake::rewrite(ctx, &LiveModel, &place).await {
+        Ok(r) => round += r,
+        // 옛 언어의 글이 보일 뿐이라 다음 회차에 다시 한다
+        Err(e) => tracing::warn!(account = %name, error = %e, "task text not rewritten"),
+    }
+    Ok(round)
 }
 
 async fn read_and_apply(ctx: &Arc<Ctx>, name: &str) -> AppResult<(Round, Arc<Place>)> {

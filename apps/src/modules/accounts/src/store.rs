@@ -64,6 +64,11 @@ impl Owner {
         &self.base
     }
 
+    /// 연결의 키, 연결이 없으면 계정 이름
+    pub(crate) fn name(&self) -> &str {
+        self.base.split_once('/').map_or(&self.base, |(_, n)| n)
+    }
+
     pub(crate) fn key(&self, kind: &str) -> AppResult<SecretKey> {
         SecretKey::parse(&format!("{}/{kind}", self.base))
     }
@@ -257,7 +262,7 @@ pub(crate) struct Save<'a> {
     pub accounts: Vec<AccountEntry<'a>>,
 }
 
-/// 이미 이 사람으로 연결한 것. API 키로 만든 연결은 브라우저 로그인이 이어받는다. 사용자 지정 MCP 는 주소까지 같아야 한다.
+/// 이미 이 사람으로 연결한 것. API 키로 만든 연결은 브라우저 로그인이나 개인 토큰이 이어받는다. 사용자 지정 MCP 는 주소까지 같아야 한다.
 pub(crate) fn existing_connection(
     cfg: &Config,
     provider: &str,
@@ -266,7 +271,8 @@ pub(crate) fn existing_connection(
     id: &str,
 ) -> Option<String> {
     let same_setup = |s: Option<&str>| {
-        s == Some(setup) || (setup == providers::OAUTH && s == Some(providers::API_KEY))
+        let takes_over = matches!(setup, providers::OAUTH | providers::PERSONAL_TOKEN);
+        s == Some(setup) || (takes_over && s == Some(providers::API_KEY))
     };
     cfg.connections
         .iter()

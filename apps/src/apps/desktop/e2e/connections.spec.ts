@@ -69,12 +69,10 @@ test('GitHub shows a code to enter in the browser and closes it when the sign-in
   await expect(page.locator('[data-connection]', { hasText: 'GitHub' })).toBeVisible()
 })
 
-test('services that do not take a browser sign-in yet have nothing to press', async ({ page }) => {
+test('a service that does not take a browser sign-in yet has nothing to press', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=connections`)
-  for (const id of ['figma', 'microsoft']) {
-    await expect(service(page, id)).toContainText('Browser sign-in is not supported yet')
-    await expect(service(page, id).getByRole('button')).toHaveCount(0)
-  }
+  await expect(service(page, 'microsoft')).toContainText('Browser sign-in is not supported yet')
+  await expect(service(page, 'microsoft').getByRole('button')).toHaveCount(0)
 })
 
 test('mail and calendar are listed by service and product, and each one takes more accounts', async ({ page }) => {

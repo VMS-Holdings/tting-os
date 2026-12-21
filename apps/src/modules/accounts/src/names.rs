@@ -142,6 +142,27 @@ pub fn pick<'a>(
     })
 }
 
+/// 이 소스를 연결했는가.
+pub fn connected(cfg: &Config, source: &str) -> bool {
+    cfg.accounts.values().any(|a| a.source == source)
+}
+
+/// 연결 이름으로 고른 이 소스의 계정. 하나뿐이면 이름을 비워도 된다.
+pub fn of_source(cfg: &Config, source: &str, name: Option<&str>) -> AppResult<String> {
+    if let Some(n) = name {
+        return Ok(pick(cfg, n, |_, a| a.source == source)?.0.clone());
+    }
+    let mut mine = cfg.accounts.iter().filter(|(_, a)| a.source == source);
+    let first = mine
+        .next()
+        .ok_or_else(|| crate::client::not_connected(source))?;
+    if mine.next().is_some() {
+        // 다른 곳을 읽거나 거기로 보내지 않게 고르게 한다
+        pick(cfg, "", |_, a| a.source == source)?;
+    }
+    Ok(first.0.clone())
+}
+
 /// 도구 결과의 `account` 값(내부 키)을 이름으로 바꾼다.
 pub fn relabel(cfg: &Config, v: &mut Value) {
     match v {

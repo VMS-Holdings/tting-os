@@ -212,7 +212,7 @@ pub async fn hurry(source: &str, account: &str) {
 pub fn accepts_link(source: &str, url: &str) -> bool {
     match source {
         "notion" => notion::link_id(url).is_some(),
-        "figma" => figma::file_key(url).is_some(),
+        "figma" => tting_task_manager_figma::place_of(url).is_some(),
         _ => false,
     }
 }

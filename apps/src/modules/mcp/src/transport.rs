@@ -32,6 +32,8 @@ pub trait Http: Send + Sync {
         headers: &[(String, String)],
         body: Option<Body>,
     ) -> AppResult<Exchange>;
+    /// 그림 같은 파일 하나. 로그인 헤더를 싣지 않는다.
+    async fn bytes(&self, url: &str) -> AppResult<Vec<u8>>;
 }
 
 #[derive(Debug, Clone, Default)]
@@ -129,5 +131,15 @@ impl Http for LiveHttp {
             headers,
             body,
         })
+    }
+
+    async fn bytes(&self, url: &str) -> AppResult<Vec<u8>> {
+        // 받는 주소가 서명을 담고 있을 수 있어 오류에 적지 않는다
+        let failed = |e: reqwest::Error| AppError::unavailable(e.without_url().to_string());
+        let r = self.0.get(url).send().await.map_err(failed)?;
+        if !r.status().is_success() {
+            return Err(AppError::unavailable(format!("download: {}", r.status())));
+        }
+        Ok(r.bytes().await.map_err(failed)?.to_vec())
     }
 }

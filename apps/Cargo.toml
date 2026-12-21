@@ -52,6 +52,7 @@ tting-task-manager-kakaotalk = { path = "src/modules/kakaotalk" }
 tting-task-manager-slack = { path = "src/modules/slack" }
 tting-task-manager-teams = { path = "src/modules/teams" }
 tting-task-manager-mail = { path = "src/modules/mail" }
+tting-task-manager-figma = { path = "src/modules/figma" }
 tting-task-manager-feed = { path = "src/modules/feed" }
 tting-task-manager-plugins = { path = "src/modules/plugins" }
 tting-task-manager-tting = { path = "src/modules/tting" }

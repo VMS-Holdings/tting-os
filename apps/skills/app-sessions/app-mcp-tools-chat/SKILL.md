@@ -17,13 +17,13 @@ Connection name from `list_accounts`. Empty means the first connection of that s
 Hand a separate piece of work to a new conversation that runs beside this one. Use it in a general chat when parts of a request can be done independently (looking into two options, measuring something while you write). There is no limit on how many run at once, but each is a separate AI process, so split only where the parts are really independent. A delegated conversation can delegate again. Their answers come back here together when all have finished, so end your turn after delegating. In a task conversation use `run_request` instead.
 
 ## delegate.args.title
-Short name of the job, shown in the conversation list (under 60 characters, in the language I write in).
+Short name of the job, shown in the conversation list (under 60 characters, in the app language).
 
 ## delegate.args.message
-The whole job, self-contained: goal, scope, what the answer must contain, and any paths or facts it needs. The new conversation does not see this one.
+The whole job, self-contained: goal, scope, what the answer must contain, and any paths or facts it needs, in the app language. The new conversation does not see this one.
 
 ## delegate.args.role
-Role shown next to the job, such as "research" or "analysis", in the language I write in.
+Role shown next to the job, such as "research" or "analysis", in the app language.
 
 ## delegate.args.model
 Model to run it with. Leave empty to use the model of this conversation.

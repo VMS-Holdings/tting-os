@@ -1,7 +1,7 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
 import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, LocalApp, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
 import { tKey } from '../i18n'
-import { EMPTY, KAKAOTALK, SLACK, TEAMS } from './data'
+import { EMPTY, FIGMA, KAKAOTALK, SLACK, TEAMS } from './data'
 import { statusOf } from './messenger'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
@@ -63,7 +63,7 @@ const PROVIDERS = [
   tool('trello', 'https://mcp.trello.com/v1'),
   tool('github', 'https://api.githubcopilot.com/mcp/', 'gh'),
   provider('slack', [setup('messenger', 'own_app', 'slack', [['slack', 'rest', RW, null]], { new_app_url: 'https://api.slack.com/apps?new_app=1' })]),
-  provider('figma', []),
+  provider('figma', [setup('tool', 'personal_token', 'figma', [['figma', 'rest', RW, null]])]),
   provider('microsoft', []),
   provider('google', [
     mail('gmail', ['gmail.com'], 'imap.gmail.com:993', 'smtp.gmail.com:465', [step('two_step', 'https://myaccount.google.com/signinoptions/two-step-verification'), step('app_password', 'https://myaccount.google.com/apppasswords')]),
@@ -175,6 +175,11 @@ if (TEAMS) {
 }
 if (SLACK) {
   const c = connection('slack', 'own_app', 'Slack', 'Acme · alex@acme.test')
+  c.accounts[0]!.write = true
+  STATE.connections.unshift(c)
+}
+if (FIGMA) {
+  const c = connection('figma', 'personal_token', 'Figma', 'Alex Morgan · alex@acme.test')
   c.accounts[0]!.write = true
   STATE.connections.unshift(c)
 }

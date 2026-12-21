@@ -458,5 +458,14 @@
   "task_mcp.rule_teams": "1 対 1 のメッセージと、グループやチャネルで自分をメンションしたメッセージ",
   "general.usage": "利用情報の共有",
   "general.usage_hint": "どの画面や機能を使っているかを Google Analytics に送信します。タスク・チャット・メールの内容や名前は送信しません。",
-  "task_mcp.add_links": "データベースのリンクを追加"
+  "task_mcp.add_links": "データベースのリンクを追加",
+  "connections.desc.figma": "ファイルとコメントを読み取り、確認したコメントを自分の名前で投稿します",
+  "connections.cap.comment": "コメントを投稿",
+  "connections.token": "トークン",
+  "connections.token_hint": "誰のトークンかを一度確認し、このコンピューターにのみ暗号化して保存します。",
+  "connections.figma_intro": "Figma でトークンを作成し、ここに貼り付けてください。トークンは最長 90 日間使え、期限の 1 週間前にお知らせします。",
+  "connections.figma_open": "Figma を開く",
+  "connections.step.figma_settings": "Figma の左上にある自分の名前をクリックして「Settings」を選び、「Security」タブを開いてください。",
+  "connections.step.figma_generate": "「Personal access tokens」で「Generate new token」をクリックしてください。名前は自由に入力し、期間は 90 日、権限は次のすべてを選びます。",
+  "connections.step.figma_copy": "「Generate token」、続けて「Copy this token」をクリックし、下に貼り付けてください。Figma がトークンを表示するのは一度だけです。"
 }

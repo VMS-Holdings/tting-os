@@ -1,7 +1,7 @@
 // 고정 자료: 이 컴퓨터의 카카오톡 · Teams. 처음에는 허락이 없고, 시스템 설정을 열면 조금 뒤 허락된 것으로 본다. `?seed=kakaotalk` · `?seed=teams` 는 연결을 마친 상태다.
 import type { LocalApp, LocalAppStatus, TurnItem } from '../api-types'
 import { changed } from './changed'
-import { iso, KAKAOTALK, SLACK, TEAMS } from './data'
+import { FIGMA, iso, KAKAOTALK, SLACK, TEAMS } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const GRANT_MS = 1500
@@ -34,6 +34,7 @@ if (KAKAOTALK)
   )
 
 if (SLACK) STATE.messages.push(message('S1', '#ads-billing', '@Sam Carter the June totals are fixed. Please check the report again.', 6, {}, 'slack'))
+if (FIGMA) STATE.messages.push(message('F1', 'Billing page · Invoice table', 'The row height is 48 here and 44 on the other pages. Which one should we use?', 6, {}, 'figma'))
 if (TEAMS)
   STATE.messages.push(
     message('T1', 'Mina Park', 'The draft is in the shared folder.\nCould you look at page 3 before Friday?', 4, {}, 'teams'),

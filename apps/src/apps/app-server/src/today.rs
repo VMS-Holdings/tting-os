@@ -237,7 +237,7 @@ pub(crate) async fn asked(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResul
         detail: Some(provider),
         ..Turn::new(
             TurnKind::Reauth,
-            format!("account:{key}:reauth"),
+            tting_task_manager_accounts::reauth_subject(&key),
             Some(name),
             json!({"screen": "settings", "tab": "connections"}),
         )

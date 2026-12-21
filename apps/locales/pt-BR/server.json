@@ -291,5 +291,14 @@
   "notice.slack_waiting": "A IA escreveu uma mensagem de Slack para {room}. Confira em Hoje e envie você mesmo.",
   "notice.slack_not_sent": "A mensagem de Slack para {room} não foi enviada. Ela voltou para Hoje.",
   "notice.slack_uncertain": "Não foi possível saber se a mensagem de Slack para {room} foi enviada. Confira no Slack.",
-  "notice.agent_cli_replaced": "Não dá para usar o {cli}; o trabalho segue com o {used}. Veja em Configurações → Modelos."
+  "notice.agent_cli_replaced": "Não dá para usar o {cli}; o trabalho segue com o {used}. Veja em Configurações → Modelos.",
+  "error.figma_token": "O Figma não aceitou este token. Copie de novo ou gere outro.",
+  "error.figma_scope": "Falta uma permissão no token do Figma. Gere um novo com todas as permissões e informe em Configurações → Conexões.",
+  "error.figma_busy": "O Figma está limitando as solicitações. Tente de novo depois de {at}.",
+  "error.figma_busy_view": "Seu assento de visualização do Figma não tem mais leituras de arquivos. Tente de novo depois de {at}.",
+  "error.figma_write_off": "Os comentários no Figma estão desativados. Ative “Publicar comentários” em Configurações → Conexões.",
+  "notice.figma_waiting": "A IA escreveu um comentário do Figma em {room}. Confira em Hoje e publique você mesmo.",
+  "notice.figma_not_sent": "O comentário do Figma em {room} não foi publicado. Ele voltou para Hoje.",
+  "notice.figma_uncertain": "Não foi possível saber se o comentário do Figma em {room} foi publicado. Confira no Figma.",
+  "notice.account_token_ending": "O token de {account} expira em {date}. Gere um novo e troque em Configurações → Conexões."
 }

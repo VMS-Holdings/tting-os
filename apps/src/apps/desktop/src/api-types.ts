@@ -1147,7 +1147,7 @@ export interface UpdateStatus {
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
 /** my_app · api_key 는 앞선 버전에서 만든 연결에만 있다 */
-export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'my_app' | 'api_key'
+export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'my_app' | 'personal_token' | 'api_key'
 /** 뒤의 다섯은 이 컴퓨터의 앱을 읽는 연결(local_app)에만 있다 */
 type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing' | 'needs_permission' | 'logged_out' | 'not_running' | 'not_installed' | 'unsupported'
 /** 할 수 있는 일. 쓰기 쪽은 계정마다 켠다 */
@@ -1303,7 +1303,7 @@ export interface ConnectionSetup {
   id: string
   kind: 'tool' | 'mail' | 'calendar' | 'messenger'
   name_key: string
-  auth: 'browser' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'own_app'
+  auth: 'browser' | 'gh' | 'app_password' | 'secret_url' | 'local_app' | 'own_app' | 'personal_token'
   /** 설정이 채워진 「앱 만들기」 페이지 (own_app) */
   new_app_url: string | null
   /** 먼저 설치해야 하는 프로그램 */
