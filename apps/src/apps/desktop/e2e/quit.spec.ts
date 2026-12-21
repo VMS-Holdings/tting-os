@@ -39,6 +39,7 @@ test('quitting while answers are being written asks first, and Enter keeps the a
 test('choosing Quit quits, and closing the question does nothing', async ({ page }) => {
   await askToQuit(page, 1)
   const dialog = page.getByRole('dialog', { name: '1 job is still working' })
+  await expect(dialog.getByRole('button', { name: 'Keep in tray' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   expect(await answers(page)).toEqual([])

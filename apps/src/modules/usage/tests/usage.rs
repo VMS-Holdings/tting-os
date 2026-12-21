@@ -149,16 +149,19 @@ async fn turning_it_off_drops_what_waits_and_the_id() {
     assert_ne!(again[0]["clientId"], first);
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_failed_send_waits_and_goes_again_and_a_refused_one_is_dropped() {
     let a = App::new().await;
     a.share(true).await;
     *a.cloud.answer.lock().unwrap() = Some(StatusCode::SERVICE_UNAVAILABLE);
     flush(&a.t.ctx).await;
     *a.cloud.answer.lock().unwrap() = None;
+    // 보내는 동안 시계를 멈춰 두면 시계가 저절로 넘어가 요청이 시간 초과가 된다
+    tokio::time::pause();
     flush(&a.t.ctx).await;
     assert!(a.cloud.take().is_empty(), "쉬는 동안은 보내지 않는다");
     tokio::time::advance(std::time::Duration::from_secs(61)).await;
+    tokio::time::resume();
     flush(&a.t.ctx).await;
     assert_eq!(names(&a.cloud.take()[0]), ["share_usage"]);
 
