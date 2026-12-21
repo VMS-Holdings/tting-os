@@ -657,6 +657,7 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
     let items = live("default").await;
     assert_eq!(items.len(), 1, "{items:?}");
     assert_eq!(items[0]["kind"], "working");
+    assert_eq!(items[0]["review"], false);
     assert_eq!(items[0]["ref"], format!("#{t}"));
     assert_eq!(items[0]["title"], "정산 보고서");
 
@@ -669,6 +670,10 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["kind"], "result");
     assert_eq!(items[0]["run"], a.id);
+    // 화면은 검토에 두지만 저장된 상태는 그대로다
+    assert_eq!(items[0]["review"], true);
+    let item = tting_task_manager_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t);
+    assert_ne!(item.await.unwrap().status.as_deref(), Some("in_review"));
 
     assert!(live("acme").await.is_empty());
 

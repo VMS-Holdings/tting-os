@@ -165,6 +165,11 @@ export function ChatBox({
           docked={pane.many || viewOnly}
           outputs={cards}
           renderOutput={(f) => <MadeCard file={f} icon={kindIcon(f.kind)} onOpen={() => onFile(f.id, 'right')} />}
+          openInApp={(path) => {
+            const made = files.data?.items.find((f) => f.path === path && f.exists && f.kind !== 'other')
+            if (made) onFile(made.id, 'right')
+            return !!made
+          }}
           afterSteps={(steps) => {
             const made = steps.flatMap((m) => handed.get(m.seq) ?? [])
             return made.length ? <DelegateCard items={made} live={(x) => liveUnder(rooms ?? [], live, x)} now={now} isOpen={isOpen} onOpen={(x) => onOpen(x, side)} /> : null

@@ -28,6 +28,9 @@ function setState(r: Run, state: Run['state']) {
 
 
 
+/** 합치기 전의 한 줄 (서버 live.rs 의 `Live`) */
+type LiveRow = Omit<LiveTask, 'review'>
+
 const LIVE_STATES: Run['state'][] = ['queued', 'planning', 'working', 'waiting']
 const URGENCY: LiveKind[] = ['working', 'answered', 'interrupted', 'result', 'question', 'approval']
 
@@ -39,8 +42,8 @@ function kindOf(r: Run, asking: boolean): LiveKind | null {
 }
 
 /** 살아 있는 Run 과 기다리는 승인 전부 (서버 live.rs 의 rows) */
-function liveRows(workspace: string | undefined): LiveTask[] {
-  const out: LiveTask[] = []
+function liveRows(workspace: string | undefined): LiveRow[] {
+  const out: LiveRow[] = []
   for (const r of RUNS) {
     const kind = kindOf(r, false)
     if (!kind) continue
@@ -57,7 +60,7 @@ function liveRows(workspace: string | undefined): LiveTask[] {
 }
 
 /** 지금 답하고 있는 방의 대화 (서버 live.rs 의 chatting) */
-const chatting = (workspace: string | undefined): LiveTask[] =>
+const chatting = (workspace: string | undefined): LiveRow[] =>
   [...ANSWERING].flatMap((sid) => {
     const s = SESSIONS.find((x) => x.id === sid)
     if (!s || s.kind === 'run' || APPROVALS.get(sid)?.length || (workspace && workspaceOf(s.task_id) !== workspace)) return []
@@ -65,7 +68,7 @@ const chatting = (workspace: string | undefined): LiveTask[] =>
   })
 
 /** 안 읽은 답이 있는 대화 (서버 live.rs 의 answered). 답하고 있거나 승인을 기다리는 방은 뺀다 */
-const answered = (workspace: string | undefined): LiveTask[] =>
+const answered = (workspace: string | undefined): LiveRow[] =>
   [...UNSEEN].flatMap((sid) => {
     const s = SESSIONS.find((x) => x.id === sid)
     const task = s?.task_id ? findTask(s.task_id) : undefined
@@ -74,7 +77,7 @@ const answered = (workspace: string | undefined): LiveTask[] =>
   })
 
 /** 답이 끊긴 대화 (서버 live.rs 의 interrupted) */
-const interrupted = (workspace: string | undefined): LiveTask[] =>
+const interrupted = (workspace: string | undefined): LiveRow[] =>
   SESSIONS.filter((s) => s.interrupted_at && !ANSWERING.has(s.id) && (!workspace || workspaceOf(s.task_id) === workspace)).map((s) => ({
     ref: s.task_ref ?? null,
     title: (s.task_id && findTask(s.task_id)?.title) || s.title,
@@ -90,24 +93,26 @@ const interrupted = (workspace: string | undefined): LiveTask[] =>
 
 /** 서버 `runs.live` 와 같은 규칙: 할 일마다 가장 급한 것 하나, 최근 순 */
 function live(workspace: string | undefined): LiveTask[] {
-  const by = new Map<string, LiveTask>()
-  for (const l of [...liveRows(workspace), ...chatting(workspace), ...answered(workspace), ...interrupted(workspace)]) {
+  const by = new Map<string, LiveRow>()
+  const rows = [...liveRows(workspace), ...chatting(workspace), ...answered(workspace), ...interrupted(workspace)]
+  const review = new Set(rows.filter((l) => l.kind === 'approval' || l.kind === 'result').map((l) => l.ref))
+  for (const l of rows) {
     const key = l.ref ?? l.session ?? ''
     const cur = by.get(key)
     if (!cur) by.set(key, { ...l })
     else if (URGENCY.indexOf(l.kind) > URGENCY.indexOf(cur.kind)) by.set(key, { ...l, at: l.at > cur.at ? l.at : cur.at })
     else if (l.at > cur.at) cur.at = l.at
   }
-  return [...by.values()].sort((a, b) => b.at.localeCompare(a.at))
+  return [...by.values()].map((l) => ({ ...l, review: !!l.ref && review.has(l.ref) })).sort((a, b) => b.at.localeCompare(a.at))
 }
 
-const roomOf = (l: LiveTask): LiveItem['route'] =>
+const roomOf = (l: LiveRow): LiveItem['route'] =>
   l.ref ? { screen: 'rooms', task: l.ref, ...(l.run ? { run: l.run } : {}) } : { screen: 'chats', session: l.session ?? undefined }
 
 const GROUPS: LiveGroup[] = ['mine', 'broken', 'done', 'working', 'seen']
 const groupOf = (k: LiveKind): LiveGroup => (k === 'working' ? 'working' : k === 'interrupted' ? 'broken' : k === 'answered' ? 'done' : 'mine')
 
-const nowOf = (l: LiveTask): string | null => {
+const nowOf = (l: LiveRow): string | null => {
   if (l.approval) return l.approval.description ?? l.approval.tool
   const r = l.run ? RUNS.find((x) => x.id === l.run) : undefined
   if (l.kind === 'question') return r?.questions[0]?.question ?? null
@@ -115,7 +120,7 @@ const nowOf = (l: LiveTask): string | null => {
   return l.kind === 'working' && l.session ? ((MESSAGES[l.session] ?? []).filter((m) => m.role === 'tool').at(-1)?.text ?? null) : null
 }
 
-const lineOf = (kind: LiveItem['kind'], l: LiveTask, more: Partial<LiveItem> = {}): LiveItem => ({
+const lineOf = (kind: LiveItem['kind'], l: LiveRow, more: Partial<LiveItem> = {}): LiveItem => ({
   kind,
   state: l.kind,
   group: groupOf(l.kind),

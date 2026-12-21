@@ -2,6 +2,7 @@
 import type { LiveKind, Run, Session, TaskStatus, Topic } from '../../api-types'
 import type { LiveKinds } from '../../parts/live'
 import { urgent } from '../../parts/live-order'
+import { NO_WAITS, shownStatus, type Waits } from '../../parts/shown-status'
 
 /** `title`: 할 일 방이면 그 할 일의 제목, 자유 대화면 처음 보낸 글 */
 export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at' | 'from_free' | 'project' | 'topic_id' | 'parent_session_id' | 'role'>
@@ -114,14 +115,20 @@ const STATUS_GROUPS: [GroupStatus, (TaskStatus | null)[]][] = [
 ]
 export const RECENT_DAYS = 7
 
-/** 할 일 방 묶음: 최근 7일(오늘 포함)은 상태별, 그 밖의 최근 방은 날짜별, 더 오래된 방은 주(월~일)별. 모두 새것부터 */
-export function roomGroups(rooms: Room[], now = new Date()): RoomGroup[] {
+/**
+ * 할 일 방 묶음: 최근 7일(오늘 포함)은 상태별, 그 밖의 최근 방은 날짜별, 더 오래된 방은 주(월~일)별. 모두 새것부터.
+ * 내 승인 · 결과 확인을 기다리는 방(`waits`)은 오래됐어도 접힌 주가 아니라 In Review 에 둔다.
+ */
+export function roomGroups(rooms: Room[], now = new Date(), waits: Waits = NO_WAITS): RoomGroup[] {
   const since = ymd(shift(now, 1 - RECENT_DAYS))
   const sorted = [...rooms].sort((a, b) => b.last_at.localeCompare(a.last_at))
-  const recent = sorted.filter((r) => day(r.last_at) >= since)
+  const waiting = (r: Room) => !!r.task_ref && waits.has(r.task_ref)
+  const shown = (r: Room) => shownStatus(r.task_status ?? null, waiting(r))
+  const isRecent = (r: Room) => day(r.last_at) >= since || (waiting(r) && shown(r) === 'in_review')
+  const recent = sorted.filter(isRecent)
   const out: RoomGroup[] = []
   for (const [status, has] of STATUS_GROUPS) {
-    const list = recent.filter((r) => has.includes(r.task_status ?? null))
+    const list = recent.filter((r) => has.includes(shown(r)))
     if (list.length) out.push({ kind: 'status', key: `status:${status}`, status, rooms: list })
   }
   const grouped = new Set(out.flatMap((g) => g.rooms))
@@ -132,7 +139,7 @@ export function roomGroups(rooms: Room[], now = new Date()): RoomGroup[] {
   }
   for (const r of recent) if (!grouped.has(r)) push({ kind: 'day', key: `day:${day(r.last_at)}`, day: day(r.last_at), rooms: [r] }, r)
   const until = ymd(shift(now, -RECENT_DAYS))
-  for (const r of sorted.filter((x) => day(x.last_at) < since)) {
+  for (const r of sorted.filter((x) => !isRecent(x))) {
     const d = new Date(r.last_at)
     const monday = shift(d, -((d.getDay() + 6) % 7))
     const sunday = ymd(shift(monday, 6))

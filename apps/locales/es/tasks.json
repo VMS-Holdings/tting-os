@@ -39,6 +39,7 @@
   "tidy_again": "Ordenar de nuevo",
   "tidy_waiting_hint": "La IA está reescribiendo el título y la descripción. Este título es provisional.",
   "tidy_failed_hint": "El título sigue siendo lo que escribiste. {reason}",
+  "move_held": "Esta tarea sigue en «{review}» mientras espera tu respuesta. Después pasará a «{status}».",
   "add_here": "Tarea",
   "add_placeholder": "Escribe una tarea y pulsa Enter",
   "created": "Tarea creada: {title}",

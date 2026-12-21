@@ -55,6 +55,25 @@ impl Ran {
         })
     }
 
+    /// 저장된 도구 줄로 다시 따라간다. 입력이 크면 명령은 줄 글(`이름: 명령`)에만 남는다.
+    pub(crate) fn replay(
+        tool: &str,
+        text: Option<&str>,
+        input: &Value,
+        cwd: &Path,
+        at: &mut PathBuf,
+    ) -> Option<Self> {
+        Self::start(tool, input, cwd, at).or_else(|| {
+            let key = TOOLS.iter().find(|(name, _)| *name == tool)?.1;
+            let command = text?.strip_prefix(tool)?.strip_prefix(": ")?;
+            Self::start(tool, &serde_json::json!({ key: command }), cwd, at)
+        })
+    }
+
+    pub(crate) fn dirs(&self) -> &[PathBuf] {
+        &self.dirs
+    }
+
     pub(crate) fn since(&self) -> SystemTime {
         self.since
     }
@@ -120,7 +139,7 @@ fn moves(command: &str) -> Vec<String> {
         .collect()
 }
 
-fn place(name: &str, dir: &Path) -> PathBuf {
+pub(crate) fn place(name: &str, dir: &Path) -> PathBuf {
     let p = match name.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
             tting_task_manager_platform::user_home().join(rest.trim_start_matches(['/', '\\']))

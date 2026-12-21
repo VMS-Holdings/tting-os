@@ -35,6 +35,15 @@ describe('task filter shared by the shell and the window views', () => {
     expect(inTab(v, 'done').map((i) => i.ref)).toEqual(['#2'])
   })
 
+  it('승인 · 결과 확인을 기다리는 할 일은 검토 탭에 들고, 끝난 할 일은 그대로다', () => {
+    const waits = new Set(['#1', '#2'])
+    const refs = (tab: Parameters<typeof inTab>[1]) => inTab(all, tab, waits).map((i) => i.ref)
+    expect(refs('in_review')).toEqual(['#1'])
+    expect(refs('todo')).toEqual(['#4'])
+    expect(refs('done')).toEqual(['#2'])
+    expect(refs('all')).toHaveLength(all.length)
+  })
+
   it('belongs in its project, or in its topic when it has none', () => {
     const t = item('#5', 'todo', 'x', 'auth')
     expect(belongsIn(t)).toBe('auth')

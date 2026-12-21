@@ -19,7 +19,8 @@ test('recent task rooms are grouped by status, then by day, and older rooms sit 
   for (const w of titles.slice(5)) expect(w).toMatch(WEEK)
 
   await expect(group(page, 'In Review')).toContainText('Conversion pixel fires twice')
-  await expect(group(page, 'In Progress')).toContainText('Automate ad billing report')
+  // 승인을 기다리는 할 일은 진행 중이어도 In Review 에 있다
+  await expect(group(page, 'In Review')).toContainText('Automate ad billing report')
   await expect(group(page, 'In Progress')).toContainText('Campaign dashboard mockup')
   await expect(group(page, 'Todo')).toContainText('Scope down Slack alert bot permissions')
   await expect(group(page, 'Todo')).toContainText('Measure Neo4j index rebuild time')

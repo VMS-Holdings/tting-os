@@ -63,6 +63,20 @@ describe('할 일 방 묶음', () => {
       ['day:2026-12-17', ['b']],
     ])
   })
+  it('승인 · 결과 확인을 기다리는 방은 상태 · 날짜와 상관없이 In Review 에 있고, 답하면 원래 묶음으로 돌아간다', () => {
+    const rooms = [room('todo', 'todo', 0), room('wip', 'in_progress', -1), room('new', null, -2), room('done', 'done', -3), room('old', 'todo', -20), room('gone', 'done', -20)]
+    const at = (waits: Set<string>) => roomGroups(rooms, now, waits).map((g) => [g.key, g.rooms.map((r) => r.id)])
+    const before = at(new Set())
+    expect(before.map(([k]) => k)).not.toContain('status:in_review')
+    const all = at(new Set(rooms.map((r) => r.task_ref!)))
+    expect(all.slice(0, 2)).toEqual([
+      ['status:in_review', ['todo', 'wip', 'new', 'old']],
+      ['status:done', ['done']],
+    ])
+    expect(all[2]![1]).toEqual(['gone'])
+    expect(at(new Set())).toEqual(before)
+  })
+
   it('7일보다 오래된 방은 상태와 상관없이 월~일 주로 묶고, 최근 7일에 걸친 주는 그 전날까지로 적는다', () => {
     const groups = roomGroups([room('w1', 'in_review', -7), room('w2', 'done', -11), room('w3', 'in_progress', -12), room('w4', 'todo', -40)], now)
     expect(groups.map((g) => [g.key, g.rooms.map((r) => r.id)])).toEqual([

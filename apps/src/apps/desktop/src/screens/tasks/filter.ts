@@ -2,6 +2,7 @@
 import { TASK_STATUSES, type Item, type TaskStatus } from '../../api-types'
 import { isOverdue, localToday } from '../../parts/due'
 import { belongsTo } from '../../parts/people'
+import { NO_WAITS, shownOf, type Waits } from '../../parts/shown-status'
 import { projectOf, topicOf } from '../../parts/task-source'
 
 /** Today 의 「요청 N」이 여는 거르기 (`#/tasks?tab=requests`) */
@@ -56,4 +57,5 @@ export function matchTasks(items: Item[], f: TaskFilter, today = localToday()): 
   )
 }
 
-export const inTab = (items: Item[], tab: TaskTab) => (tab === 'all' ? items : items.filter((i) => i.status === tab))
+/** 탭 · 칸은 저장된 상태가 아니라 보이는 칸으로 나눈다 */
+export const inTab = (items: Item[], tab: TaskTab, waits: Waits = NO_WAITS) => (tab === 'all' ? items : items.filter((i) => shownOf(i, waits) === tab))

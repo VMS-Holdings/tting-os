@@ -1,7 +1,7 @@
 // 대화 · Run 트랜스크립트 씨앗 (chat · runs 묶음 공용)
 import { emitLocal } from '../api'
 import type { Approval, ChatEvent, Message, Meta } from '../api-types'
-import { EMPTY, iso, LINKED, SESSIONS } from './data'
+import { EMPTY, iso, LINKED, SESSIONS, WAITS } from './data'
 import { changed } from './changed'
 
 export const MESSAGES: Record<string, Message[]> = {}
@@ -67,6 +67,12 @@ export const APPROVALS = new Map<string, Approval[]>([
   ],
 ])
 if (EMPTY) APPROVALS.clear()
+if (WAITS) {
+  push('S3301', 'user', 'Which scopes can go?', {}, 7)
+  push('S3301', 'assistant', 'Only `chat:write` is used. I can ask the channel owner before removing the rest.', {}, 6)
+  APPROVALS.set('S3301', [{ request_id: 'ap-31', tool: 'queue_output', input: { kind: 'slack_dm', to: '#ads-alerts', text: 'Removing users:read from the alert bot' }, description: 'Tell #ads-alerts about the scope change.' }])
+  APPROVALS.set('S3306', [{ request_id: 'ap-36', tool: 'queue_output', input: { kind: 'slack_dm', to: '#ads-report', text: 'The index is in' }, description: 'Tell #ads-report the index is in.' }])
+}
 
 push('S3002', 'user', 'Which direction is the conversion rate card mockup going?', {}, 90)
 push('S3002', 'assistant', 'The mockup Run made two card variants (big number · sparkline). Open **Results** in the Run to take a look and leave comments.', {}, 88)
@@ -97,6 +103,20 @@ push(
 )
 push('S3003', 'user', 'How do I exclude duplicate impressions?', {}, 182)
 push('S3003', 'assistant', 'Apply `DISTINCT ON` over `(advertiser_id, user_key, creative_id, minute)`, then sum. This is separate from the conversion pixel duplicates.', {}, 180)
+push(
+  'S3003',
+  'assistant',
+  'Saved the filled form to `/Users/alex/.tting/workspace/out/자금조달계획서_조용진.pdf`.\n\nThe query is at /Users/alex/.tting/workspace/out/billing.sql:12에 있어요. Rates are in [the Q1 sheet](<file:///Users/alex/My%20Files/rates%20Q1.xlsx>) and the spec is on [the docs site](https://example.com/spec.pdf).',
+  {},
+  179,
+)
+push(
+  'S3003',
+  'assistant',
+  'The dedupe step is `acme/src/dedupe.ts:42`, its test is ./acme/test/dedupe.test.ts:7에 있어요, and ../notes/rules.md explains why. The window is in [the config](acme/config.yml#L7). Use day and/or hour. The old acme/src/dedupe-old.ts is gone. Not files: example.com/a.html, feat/v1.2, `@acme/ui.css`.',
+  {},
+  178,
+)
 
 push('S3005', 'user', 'Can you look into why pnpm test is slow?', {}, 330)
 tool('S3005', 'tm1', 'Bash', 'pnpm vitest --reporter=verbose (38s)', 328)
@@ -195,3 +215,37 @@ export function simulateReply(session: string, reply: string): void {
     changed('chat')
   })
 }
+
+/** 글로 적은 상대 경로 → 있는 파일 (`chat.find_files`) */
+const ACME = '/Users/alex/.tting/workspace/acme'
+export const WRITTEN: Record<string, Record<string, string>> = {
+  S3003: {
+    'acme/src/dedupe.ts': `${ACME}/src/dedupe.ts`,
+    './acme/test/dedupe.test.ts': `${ACME}/test/dedupe.test.ts`,
+    '../notes/rules.md': '/Users/alex/.tting/notes/rules.md',
+    'acme/config.yml': `${ACME}/config.yml`,
+    'acme/report.html': `${ACME}/report.html`,
+  },
+  S3103: { 'src/rate-card.tsx': `${ACME}/web/git/runs/r4003/src/rate-card.tsx` },
+}
+
+/** 시험이 대화를 이어 쓴다 (`tting-task-manager-fixture:work`): 도구 단계 · 답을 n 줄 더하거나, 쓰는 중인 글을 보낸다 */
+export interface Work {
+  session: string
+  steps?: number
+  answers?: number
+  text?: string
+}
+
+if (typeof window !== 'undefined')
+  window.addEventListener('tting-task-manager-fixture:work', (e) => {
+    const { session, steps = 0, answers = 0, text } = (e as CustomEvent<Work>).detail
+    const every = answers ? Math.max(1, Math.floor((steps + answers) / answers)) : 0
+    for (let i = 1; i <= steps + answers; i++) {
+      const n = (MESSAGES[session]?.length ?? 0) + 1
+      if (every && i % every === 0) push(session, 'assistant', `Note ${n}\n\nChecked the totals once more.`)
+      else tool(session, `w${n}`, 'Bash', `step ${n}`)
+    }
+    if (text) chat({ type: 'text', sessionId: session, text })
+    else chat({ type: 'tool', sessionId: session, id: `w${MESSAGES[session]?.length ?? 0}`, name: 'Bash', input: {}, parent: null })
+  })

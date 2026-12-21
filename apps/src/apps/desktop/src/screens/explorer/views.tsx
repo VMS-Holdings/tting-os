@@ -80,7 +80,7 @@ function useLook(m: Model, archived: number, projects: Map<string, ProjectInfo>)
   const t = useT()
   return (e) => {
     if (e.type === 'task') {
-      const s = e.task.status ?? 'todo'
+      const s = m.shown(e.task)
       return {
         label: e.task.title ?? t('explorer.untitled'),
         sub: statusLabel(s),
@@ -96,7 +96,7 @@ function useLook(m: Model, archived: number, projects: Map<string, ProjectInfo>)
         sub: t('explorer.sub_tasks', { n: e.tasks.length }),
         kind: t('explorer.kind_group'),
         glyph: (small) => (small ? <Mark>{<StatusIcon status="in_progress" />}</Mark> : <FolderGlyph mark={<StatusIcon status="in_progress" />} />),
-        review: e.tasks.filter((x) => x.status === 'in_review').length,
+        review: e.tasks.filter((x) => m.shown(x) === 'in_review').length,
         updated: null,
       }
     if (e.type === 'archive')
@@ -118,7 +118,7 @@ function useLook(m: Model, archived: number, projects: Map<string, ProjectInfo>)
       sub: waiting ? t(waiting) : open ? t('explorer.sub_tasks', { n: open }) : f.kind === 'folder' || f.kind === 'project' ? t('explorer.sub_empty') : kind,
       kind,
       glyph: (small) => (small && m.emojiOf(f) ? <Mark>{m.emojiOf(f)}</Mark> : <FolderGlyph small={small} mark={m.emojiOf(f)} />),
-      review: under.filter((x) => x.status === 'in_review').length,
+      review: under.filter((x) => m.shown(x) === 'in_review').length,
       updated: new Date(f.updated_at).toISOString(),
     }
   }
@@ -280,6 +280,7 @@ export function ListView(p: Shared) {
                 <TaskRow
                   item={e.task}
                   live={p.live.get(e.task.ref)}
+                  waits={p.m.waits.has(e.task.ref)}
                   trail={updated}
                   merge={pick ? { checked: pick.on, keep: false, onToggle: pick.toggle } : undefined}
                   {...row}

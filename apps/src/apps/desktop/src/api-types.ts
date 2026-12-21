@@ -782,6 +782,8 @@ export interface LiveTask {
   title: string | null
   project: string | null
   kind: LiveKind
+  /** 승인이나 결과 확인을 기다린다: 할 일을 「검토」에 보인다. 더 급한 질문이 `kind` 를 차지해도 남는다 */
+  review: boolean
   at: string
   since: string | null
   model: string | null

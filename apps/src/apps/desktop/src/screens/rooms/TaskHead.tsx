@@ -36,6 +36,7 @@ import { go } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
 import { ActivityList } from '../../parts/activity'
 import { FilesButton } from '../../parts/files'
+import { shownStatus } from '../../parts/shown-status'
 import { assigneeOf } from '../../parts/people'
 import { LiveBadge, moveTask, PriorityName, statusLabel, StatusIcon, StatusName, TaskRef, TidyBadge, tidyAgain, tidyOf, updateTask } from '../../parts/task'
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
@@ -49,6 +50,7 @@ const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause
 export function TaskHead({
   detail,
   live,
+  waits = false,
   error,
   reload,
   compact,
@@ -59,6 +61,8 @@ export function TaskHead({
 }: {
   detail?: ItemDetail
   live?: LiveKind
+  /** 승인 · 결과 확인을 기다린다 */
+  waits?: boolean
   error: string | null
   reload: () => void
   compact?: boolean
@@ -111,7 +115,8 @@ export function TaskHead({
   // 소속은 프로젝트, 없으면 주제 (task-source 의 belongsIn)
   const topic = projectOf(item) ? null : topicOf(item)
 
-  const move = (status: TaskStatus) => void moveTask(item, status).then(reload)
+  const shown = shownStatus(item.status, waits)
+  const move = (status: TaskStatus) => void moveTask(item, status, waits).then(reload)
   const save = (patch: FieldPatch) => void updateTask(item, patch).then(reload)
 
   return (
@@ -125,7 +130,7 @@ export function TaskHead({
         <div className={cn('flex flex-col', fill && 'min-h-full')}>
           <div ref={about} className="px-4 pb-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink2">
-              <StatusName status={item.status} />
+              <StatusName status={shown} />
               <PriorityName priority={item.priority_level} />
               <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
                 <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
@@ -182,7 +187,7 @@ export function TaskHead({
           <MenuContent align="start">
             <MenuLabel>{t('common.move_to')}</MenuLabel>
             {TASK_STATUSES.map((s) => (
-              <MenuItem key={s} disabled={s === item.status} onSelect={() => move(s)}>
+              <MenuItem key={s} disabled={s === shown} onSelect={() => move(s)}>
                 <StatusIcon status={s} />
                 {statusLabel(s)}
               </MenuItem>

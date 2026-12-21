@@ -39,6 +39,7 @@
   "tidy_again": "もう一度整理",
   "tidy_waiting_hint": "AI がタイトルと説明を書き直しています。今のタイトルは仮のものです。",
   "tidy_failed_hint": "タイトルは書いたままです。{reason}",
+  "move_held": "確認待ちの間は「{review}」に表示されます。確認が終わると「{status}」に移ります。",
   "add_here": "タスク",
   "add_placeholder": "タスクを書いて Enter",
   "created": "タスクを作成しました: {title}",

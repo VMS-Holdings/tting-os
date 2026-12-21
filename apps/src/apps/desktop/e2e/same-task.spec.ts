@@ -65,7 +65,7 @@ const marks = async (l: Locator) => ({
 })
 
 for (const [ref, title, want] of [
-  ['T1001', 'Automate ad billing report — clean up daily aggregation query', { status: 'in_progress', live: 'Needs approval' }],
+  ['T1001', 'Automate ad billing report — clean up daily aggregation query', { status: 'in_review', live: 'Needs approval' }],
   ['T1002', 'Campaign dashboard mockup — conversion rate card layout', { status: 'in_progress', live: 'Question waiting' }],
   ['T1006', 'Conversion pixel fires twice', { status: 'in_review', live: null }],
 ] as const)

@@ -1,10 +1,10 @@
 // 대화 기록 그리기: 말 · 도구 단계(서브에이전트 트리) · 승인 카드
-import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, Markdown, Spinner, StepRow, type Tone } from '@tting-task-manager/ui'
+import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, type FileRef, Markdown, Spinner, StepRow, type Tone } from '@tting-task-manager/ui'
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import type { Approval, Message, SentComment, SentFile } from '../../api-types'
-import { SentFiles } from '../../parts/files'
+import { openChatPath, SentFiles } from '../../parts/files'
 import { SentComments } from '../../parts/preview/cards'
 import { runRequestTask } from '../../parts/place'
 import { WorkPlaceLine } from '../../parts/work-place'
@@ -12,8 +12,9 @@ import { hhmm, useT } from '../../i18n'
 import { roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { approvalView } from './approval'
-import { autoOf, blocksOf, cardSlots, type Made } from './blocks'
+import { autoOf, type Block, blocksOf, cardSlots, type Made } from './blocks'
 import { stepOf, traceView } from './steps'
+import { useWrittenFiles } from './written-files'
 
 /** 부모 단계 id → 자식 단계 */
 function childrenOf(lines: Message[]): Map<string, Message[]> {
@@ -95,6 +96,7 @@ export function Transcript<T extends Made>({
   outputs,
   renderOutput,
   afterSteps,
+  openInApp,
 }: {
   /** 답한 쪽의 이름. 비우면 앱 이름 */
   answerer?: string
@@ -111,35 +113,47 @@ export function Transcript<T extends Made>({
   outputs?: T[]
   renderOutput?: (p: T) => React.ReactNode
   afterSteps?: (steps: Message[]) => React.ReactNode
+  /** 앱 안에서 볼 수 있는 파일이면 열고 true. 아니면 OS 의 기본 앱으로 연다 */
+  openInApp?: (path: string) => boolean
 }) {
   const t = useT()
+  // 메시지 속 로컬 파일 경로 링크 (마크다운 부품을 다시 만들지 않게 고정한다)
+  const inApp = React.useRef(openInApp)
+  React.useEffect(() => {
+    inApp.current = openInApp
+  })
+  const onFile = React.useCallback((ref: FileRef) => {
+    if (!inApp.current?.(ref.path)) void openChatPath(ref.path)
+  }, [])
+  const fileTitle = React.useCallback((path: string) => t('chat.path_open', { path }), [t])
+  const findFile = useWrittenFiles(session)
   const answeredBy = answerer ?? t('common.app.name')
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
   const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, T[]>()), [blocks, outputs, renderOutput])
-  const withCards = (i: number, el: React.ReactNode) =>
-    slots.has(i) ? (
-      <React.Fragment key={`c${i}`}>
-        {el}
-        <div className="flex flex-col pl-1">{slots.get(i)!.map((p) => <React.Fragment key={p.id}>{renderOutput!(p)}</React.Fragment>)}</div>
-      </React.Fragment>
-    ) : (
-      el
-    )
+  // 키는 첫 줄의 순번이다: 몇 번째 묶음인지로 달면 앞이 바뀔 때 뒤의 기록이 모두 새로 그려져 스크롤이 튄다
+  const withCards = (b: Block, i: number, el: React.ReactNode) => (
+    <React.Fragment key={b.kind === 'steps' ? b.items[0]!.seq : b.m.seq}>
+      {el}
+      {slots.has(i) ? <div className="flex flex-col pl-1">{slots.get(i)!.map((p) => <React.Fragment key={p.id}>{renderOutput!(p)}</React.Fragment>)}</div> : null}
+    </React.Fragment>
+  )
   // 지운 첨부는 지웠다고 보인다
   const withFiles = messages.some((m) => filesOf(m).length)
   const kept = useLatest('files.list', { session }, { skip: !withFiles, scopes: ['files', 'chat'] }).data
   const have = React.useMemo(() => (kept ? new Set(kept.items.map((f) => f.id)) : null), [kept])
   const hlRef = React.useRef<HTMLDivElement>(null)
+  // 찾아온 말이 그려질 때 한 번만 간다: 새 줄이 올 때마다 가면 읽던 자리를 잃는다
+  const found = highlightSeq !== undefined && messages.some((m) => m.seq === highlightSeq)
   React.useEffect(() => {
-    hlRef.current?.scrollIntoView({ block: 'center' })
-  }, [highlightSeq, messages.length])
+    if (found) hlRef.current?.scrollIntoView({ block: 'center' })
+  }, [highlightSeq, found])
   return (
     <div className="flex flex-col gap-3">
-      {blocks.map((b, i) => withCards(i, (() => {
+      {blocks.map((b, i) => withCards(b, i, (() => {
         if (b.kind === 'steps')
           return (
-            <div key={`s${i}`} className="flex flex-col">
+            <div className="flex flex-col">
               {b.items.map((m) => (
                 <StepLine key={m.seq} m={m} kids={kids} session={session} live={!!running} />
               ))}
@@ -149,32 +163,32 @@ export function Transcript<T extends Made>({
         const m = b.m
         if (m.meta.loop_break === true)
           return (
-            <ChatMessage key={m.seq} role="system">
+            <ChatMessage role="system">
               {t('chat.loop_break')}
             </ChatMessage>
           )
         const auto = autoOf(m)
         if (auto === 'resume' || auto === 'delegated')
           return (
-            <ChatMessage key={m.seq} role="system">
+            <ChatMessage role="system">
               {t(auto === 'resume' ? 'chat.auto_resume' : 'chat.auto_delegated', { n: Array.isArray(m.meta.children) ? m.meta.children.length : 1 })}
             </ChatMessage>
           )
         if (m.role === 'system')
           return (
-            <ChatMessage key={m.seq} role="system">
+            <ChatMessage role="system">
               {m.text}
             </ChatMessage>
           )
         if (m.role === 'assistant' && m.meta.is_error === true)
           return (
-            <ErrorLine key={m.seq} className="px-1">
+            <ErrorLine className="px-1">
               {m.text}
             </ErrorLine>
           )
         const hl = highlightSeq === m.seq
         return (
-          <div key={m.seq} ref={hl ? hlRef : undefined}>
+          <div ref={hl ? hlRef : undefined}>
             <ChatMessage
               role={m.role === 'user' ? 'user' : 'assistant'}
               author={auto === 'delegate' ? t('chat.auto_delegate') : m.role === 'user' ? t('chat.me') : answeredBy}
@@ -186,21 +200,21 @@ export function Transcript<T extends Made>({
                   {commentsOf(m) ? (
                     <>
                       {typeof m.meta.said === 'string' && m.meta.said.trim() ? (
-                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
+                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                           {m.meta.said}
                         </Markdown>
                       ) : null}
                       <SentComments items={commentsOf(m)!} />
                     </>
                   ) : m.text ? (
-                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
+                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                       {m.text}
                     </Markdown>
                   ) : null}
                   {filesOf(m).length ? <SentFiles files={filesOf(m)} have={have} /> : null}
                 </div>
               ) : (
-                <Markdown compact onLink={(h) => void openUrl(h)}>
+                <Markdown compact onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                   {m.text ?? ''}
                 </Markdown>
               )}

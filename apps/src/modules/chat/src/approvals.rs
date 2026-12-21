@@ -7,15 +7,8 @@ use crate::claude::APP_SERVER;
 /// (도구, 고르는 인자, 카드를 띄우는 값). 인자가 비면 늘 띄운다.
 type Rule = (&'static str, &'static str, &'static [&'static str]);
 
-/// 결과 반영. Run 은 스스로 끝까지 하므로 대화방에서만 띄운다.
-const IN_CHATS: [Rule; 6] = [
-    ("queue_output", "", &[]),
-    ("review_knowledge", "", &[]),
-    ("resolve_conflict", "", &[]),
-    ("report", "kind", &["done"]),
-    ("decide", "action", &["done"]),
-    (IMPORT, "", &[]),
-];
+/// 바깥으로 보내기와 데이터 가져오기. Run 은 스스로 끝까지 하므로 대화방에서만 띄운다.
+const IN_CHATS: [Rule; 2] = [("queue_output", "", &[]), (IMPORT, "", &[])];
 
 /// 되돌릴 수 없거나, 돈이 들거나, 앞으로 혼자 돌 일을 만들거나, 카드를 대신 누른다. Run 에서도 띄운다.
 const EVERYWHERE: [Rule; 11] = [
@@ -177,25 +170,105 @@ pub(crate) fn needs_card(in_chat: bool, tool: &str, input: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
     use serde_json::json;
 
+    fn full(tool: &str) -> String {
+        format!("mcp__{APP_SERVER}__{tool}")
+    }
+
     fn chat(tool: &str, input: Value) -> bool {
-        needs_card(true, &format!("mcp__{APP_SERVER}__{tool}"), &input)
+        needs_card(true, &full(tool), &input)
     }
 
     fn run(tool: &str, input: Value) -> bool {
-        needs_card(false, &format!("mcp__{APP_SERVER}__{tool}"), &input)
+        needs_card(false, &full(tool), &input)
+    }
+
+    const FREE: [&str; 4] = ["review_knowledge", "resolve_conflict", "report", "decide"];
+
+    const KEYS: [&str; 5] = ["action", "kind", "verdict", "resolution", "method"];
+
+    fn any_tool() -> impl Strategy<Value = &'static str> {
+        let ruled = IN_CHATS.iter().chain(&EVERYWHERE).map(|(t, ..)| *t);
+        prop::sample::select(ruled.chain(FREE).chain(["capture"]).collect::<Vec<_>>())
+    }
+
+    fn any_input() -> impl Strategy<Value = Value> {
+        let ruled = EVERYWHERE.iter().flat_map(|(.., v)| *v).copied();
+        let words: Vec<&str> = ruled
+            .chain([
+                "done",
+                "confirm",
+                "keep_a",
+                "undo",
+                "app.item",
+                "app.delete",
+            ])
+            .collect();
+        let word = prop::sample::select(words).prop_map(|w| json!(w));
+        let args = prop::collection::btree_map(prop::sample::select(&KEYS), word, 0..5);
+        (args, prop::option::of(any::<bool>())).prop_map(|(args, dry)| {
+            let mut v = json!(args);
+            if let Some(d) = dry {
+                v["dry_run"] = json!(d);
+            }
+            v
+        })
+    }
+
+    proptest! {
+        /// 앱 안의 결과 반영은 무엇을 넣어도 묻지 않는다.
+        #[test]
+        fn free_tools_never_ask(tool in prop::sample::select(&FREE), input in any_input(), in_chat: bool) {
+            prop_assert!(!needs_card(in_chat, &full(tool), &input));
+        }
+
+        /// Run 에서 묻는 것은 대화에서도 묻고, 묻는 것은 엔진에 준 목록에 있으며, 다시 봐도 같다.
+        #[test]
+        fn cards_agree_with_the_engine_list(tool in any_tool(), input in any_input()) {
+            let (c, r) = (chat(tool, input.clone()), run(tool, input.clone()));
+            prop_assert!(!r || c);
+            prop_assert!(!c || ask_rules().contains(&full(tool)));
+            prop_assert_eq!((c, r), (chat(tool, input.clone()), run(tool, input)));
+        }
+    }
+
+    /// 왕복: 엔진에 준 이름은 모두 이 앱의 도구로 되읽혀 카드가 뜨는 입력이 있다.
+    #[test]
+    fn every_listed_tool_can_ask() {
+        for (tool, key, values) in IN_CHATS.iter().chain(&EVERYWHERE) {
+            let input = values.first().map_or(json!({}), |v| json!({ *key: v }));
+            assert!(ask_rules().contains(&full(tool)));
+            assert!(chat(tool, input), "{tool}");
+        }
     }
 
     #[test]
-    fn applying_results_asks_in_chats_but_not_in_runs() {
+    fn applying_results_inside_the_app_never_asks() {
+        for (tool, input) in [
+            ("review_knowledge", json!({"verdict": "confirm"})),
+            ("review_knowledge", json!({"verdict": "reject"})),
+            ("review_knowledge", json!({"verdict": "pin"})),
+            ("resolve_conflict", json!({"resolution": "keep_a"})),
+            ("resolve_conflict", json!({"resolution": "dismiss"})),
+            ("report", json!({"kind": "done"})),
+            ("report", json!({"kind": "progress"})),
+            ("decide", json!({"action": "done"})),
+            ("decide", json!({"action": "tomorrow"})),
+        ] {
+            assert!(!chat(tool, input.clone()), "{tool} {input}");
+            assert!(!run(tool, input.clone()), "{tool} {input}");
+            assert!(!ask_rules().contains(&full(tool)), "{tool}");
+        }
+    }
+
+    #[test]
+    fn sending_out_and_importing_ask_in_chats_but_not_in_runs() {
         for (tool, input, asks) in [
             ("queue_output", json!({}), true),
-            ("report", json!({"kind": "done"}), true),
-            ("report", json!({"kind": "progress"}), false),
-            ("decide", json!({"action": "done"}), true),
-            ("decide", json!({"action": "tomorrow"}), false),
             ("import_data", json!({"path": "/a"}), true),
+            ("import_data", json!({"path": "/a", "dry_run": false}), true),
             ("import_data", json!({"path": "/a", "dry_run": true}), false),
         ] {
             assert_eq!(chat(tool, input.clone()), asks, "{tool} {input}");

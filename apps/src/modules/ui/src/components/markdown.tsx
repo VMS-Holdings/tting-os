@@ -1,8 +1,9 @@
 // 안전한 마크다운: 원시 HTML 은 버리거나 글자로 보이고, 링크는 셸이 연다.
 import * as React from 'react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import ReactMarkdown, { type Components, defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '../lib/cn'
+import { type FileRef, fileUrl, type FindFile, parseFileRef, splitFileRefs } from '../lib/file-links'
 
 export interface MarkdownProps {
   children: string
@@ -18,6 +19,65 @@ export interface MarkdownProps {
   htmlAsText?: boolean
   /** 문단 · 제목 · 목록 줄 · 표 · 코드에 원문 줄 `data-lines="L3-5"` 를 단다 (결과물 코멘트) */
   lines?: boolean
+  /** 주면 글 · 인라인 코드 · 링크 속 로컬 파일 경로(`/…` · `~/…` · `file://`)가 눌리는 링크가 된다 */
+  onFile?: (ref: FileRef) => void
+  /** 상대 경로(`src/app.ts:42`)가 가리키는 파일. 답한 것만 링크가 된다. 그리는 동안 부른다 */
+  findFile?: FindFile
+  /** 파일 링크의 풍선 도움말 */
+  fileTitle?: (path: string) => string
+}
+
+/** mdast 의 필요한 만큼만 */
+interface MdNode {
+  type: string
+  value?: string
+  url?: string
+  children?: MdNode[]
+  data?: { hProperties?: Record<string, string> }
+}
+
+const fileLink = (ref: FileRef, children: MdNode[]): MdNode => ({
+  type: 'link',
+  url: fileUrl(ref.path) ?? ref.path,
+  children,
+  data: { hProperties: { dataFileRef: JSON.stringify(ref) } },
+})
+
+/** 링크 밖의 글 · 인라인 코드에서 파일 경로를 찾아 링크로 감싼다 */
+function remarkFileLinks({ find }: { find?: FindFile }) {
+  const walk = (node: MdNode) => {
+    if (!node.children || node.type === 'link' || node.type === 'linkReference') return
+    const next: MdNode[] = []
+    for (const c of node.children) {
+      if (c.type === 'text' && c.value) {
+        for (const seg of splitFileRefs(c.value, find)) {
+          next.push(typeof seg === 'string' ? { type: 'text', value: seg } : fileLink(seg.ref, [{ type: 'text', value: seg.text }]))
+        }
+        continue
+      }
+      const ref = c.type === 'inlineCode' && c.value ? parseFileRef(c.value, 'code', find) : null
+      if (ref) {
+        next.push(fileLink(ref, [c]))
+        continue
+      }
+      walk(c)
+      next.push(c)
+    }
+    node.children = next
+  }
+  return (tree: MdNode) => walk(tree)
+}
+
+/** 파일 링크를 살리면 `file:` 주소도 지우지 않는다 */
+const keepFileUrls = (url: string) => (/^file:/i.test(url) ? url : defaultUrlTransform(url))
+
+function refOf(tagged: unknown): FileRef | null {
+  if (typeof tagged !== 'string') return null
+  try {
+    return JSON.parse(tagged) as FileRef
+  } catch {
+    return null
+  }
 }
 
 type Positioned = { position?: { start: { line: number }; end: { line: number } } } | undefined
@@ -29,11 +89,35 @@ const linesOf = (node: Positioned): { 'data-lines'?: string } => {
 
 const safeHref = (href: string | undefined) => (href && /^(https?:|mailto:|#|\.{0,2}\/|[\w-]+\/)/.test(href) ? href : undefined)
 
-export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText, lines }: MarkdownProps) {
+export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText, lines, onFile, findFile, fileTitle }: MarkdownProps) {
   const at = (node: Positioned) => (lines ? linesOf(node) : {})
+  // 부르는 쪽이 함수를 그릴 때마다 새로 만들어도 부품은 그대로다: 부품이 바뀌면 글 전체가 새로 그려져 스크롤이 튄다
+  const link = React.useRef(onLink)
+  link.current = onLink
+  // `findFile` 은 파일을 찾을 때마다 바뀐다
+  const file = React.useRef({ onFile, findFile, fileTitle })
+  file.current = { onFile, findFile, fileTitle }
   const components: Components = React.useMemo(
     () => ({
-      a: ({ href, children: c }) => {
+      a: ({ node, href, children: c }) => {
+        const f = file.current
+        const ref = f.onFile ? (refOf(node?.properties?.dataFileRef) ?? (href ? parseFileRef(href, 'href', f.findFile) : null)) : null
+        if (ref) {
+          return (
+            <a
+              href={fileUrl(ref.path) ?? '#'}
+              data-file-link={ref.path}
+              title={f.fileTitle?.(ref.path)}
+              onClick={(e) => {
+                e.preventDefault()
+                file.current.onFile?.(ref)
+              }}
+              className="cursor-pointer text-ink underline decoration-accent underline-offset-4 hover:decoration-2"
+            >
+              {c}
+            </a>
+          )
+        }
         const h = safeHref(href)
         return (
           <a
@@ -41,7 +125,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
             onClick={(e) => {
               if (!h) return
               e.preventDefault()
-              if (onLink) onLink(h)
+              if (link.current) link.current(h)
               else if (/^https?:/.test(h)) window.open(h, '_blank', 'noopener')
             }}
             className="cursor-pointer text-ink underline decoration-accent underline-offset-4 hover:decoration-2"
@@ -95,7 +179,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
         : {}),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onLink, resolveImage, renderImage, lines],
+    [resolveImage, renderImage, lines],
   )
   return (
     <div
@@ -108,7 +192,12 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml={!htmlAsText} components={components}>
+      <ReactMarkdown
+        remarkPlugins={onFile ? [remarkGfm, [remarkFileLinks, { find: findFile }]] : [remarkGfm]}
+        urlTransform={onFile ? keepFileUrls : defaultUrlTransform}
+        skipHtml={!htmlAsText}
+        components={components}
+      >
         {children}
       </ReactMarkdown>
     </div>

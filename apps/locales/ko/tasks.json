@@ -39,6 +39,7 @@
   "tidy_again": "다시 정리",
   "tidy_waiting_hint": "AI 가 제목과 설명을 다시 쓰고 있어요. 지금 제목은 임시예요.",
   "tidy_failed_hint": "제목은 적은 그대로예요. {reason}",
+  "move_held": "내 확인을 기다리는 동안은 「{review}」에 있어요. 확인이 끝나면 「{status}」 칸으로 가요.",
   "add_here": "할 일",
   "add_placeholder": "할 일을 적고 Enter",
   "created": "할 일을 만들었어요: {title}",
