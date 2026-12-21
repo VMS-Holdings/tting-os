@@ -317,23 +317,17 @@ export function TaskCard({
   waits,
   merge,
   ops = shellTaskOps,
-  onDragStart,
-  onDragEnd,
 }: {
   item: Item
   live?: LiveKind
   waits?: boolean
   merge?: MergeCard
   ops?: TaskOps
-  onDragStart?: () => void
-  onDragEnd?: () => void
 }) {
   return (
     <KanbanCard
       data-task-card
       dragRef={merge ? undefined : item.ref}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
       title={titleNode(item)}
       selected={merge?.keep}
       meta={<TaskMeta item={item} />}

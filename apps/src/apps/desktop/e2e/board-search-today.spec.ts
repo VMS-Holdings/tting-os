@@ -1,6 +1,11 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
+const center = async (l: Locator) => {
+  await expect(l).toBeVisible()
+  const b = (await l.boundingBox())!
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+}
 
 test('a card dropped inside the board leaves no drop targets behind', async ({ page }) => {
   await page.goto(`${APP}/#/board`)
@@ -18,13 +23,29 @@ test('dragging a row out of the list offers the statuses and moves it there', as
   await page.goto(`${APP}/#/tasks`)
   await page.locator('[data-tasks-bar]').getByRole('radio', { name: 'List' }).click()
   const list = page.frameLocator('[data-screen="tasks"] iframe')
-  const row = list.locator('[draggable="true"]', { hasText: 'Share agency API key rotation schedule' })
-  await expect(row).toBeVisible()
-  await row.evaluate((el) => el.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: new DataTransfer() })))
-  await expect(page.locator('[data-drop-status]')).toHaveCount(6)
-  await page.locator('[data-drop-status="in_review"]').dispatchEvent('drop')
-  await row.evaluate((el) => el.dispatchEvent(new DragEvent('dragend', { bubbles: true })))
+  const row = list.locator('[data-pane-drag]', { hasText: 'Share agency API key rotation schedule' })
+  const from = await center(row)
+  const grab = async () => {
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + 20, from.y - 20, { steps: 4 })
+    await expect(page.locator('[data-drop-status]')).toHaveCount(6)
+    await expect(page.locator('[data-pane-ghost]')).toHaveText('Share agency API key rotation schedule')
+    const to = await center(page.locator('[data-drop-status="in_review"]'))
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    await expect(page.locator('[data-drop-status="in_review"]')).toHaveClass(/bg-selected/)
+  }
+  // Esc 로 그만두면 놓을 곳 위였어도 옮기지 않는다
+  await grab()
+  await page.keyboard.press('Escape')
   await expect(page.locator('[data-drop-status]')).toHaveCount(0)
+  await page.mouse.up()
+  await expect(list.locator('section', { has: page.getByRole('heading', { name: 'In Review' }) }).getByText('Share agency API key rotation schedule')).toHaveCount(0)
+
+  await grab()
+  await page.mouse.up()
+  await expect(page.locator('[data-drop-status]')).toHaveCount(0)
+  await expect(page.locator('[data-pane-ghost]')).toHaveCount(0)
   const review = list.locator('section', { has: page.getByRole('heading', { name: 'In Review' }) })
   await expect(review.getByText('Share agency API key rotation schedule')).toBeVisible()
 })
