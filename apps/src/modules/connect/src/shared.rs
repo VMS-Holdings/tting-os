@@ -389,9 +389,6 @@ fn forwards() -> Vec<Forward> {
             vec![arg("id", string())],
             |_| "Marked as read".into(),
         ),
-        ("list_workspaces", "projects.list", vec![], |v| {
-            format!("{} workspaces", count(v))
-        }),
         (
             "search_market",
             "market.search",
@@ -612,6 +609,20 @@ pub fn shared_tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> App
                 "top-level pages"
             };
             Ok(ToolOutput::new(format!("{} {what}", count(&v)), v))
+        },
+    )?;
+    reg.define_with(
+        &c,
+        &skills,
+        "list_workspaces",
+        vec![],
+        |c, a, _| async move {
+            let mut v = c.rpc.call("projects.list", a).await?;
+            // 설정에 workspace 가 없으면 할 일이 들어가는 기본 하나가 있는 것이다 (화면의 `workspaces.list` 와 같다)
+            if count(&v) == 0 {
+                v["items"] = json!([{"name": v["default"], "projects": []}]);
+            }
+            Ok(ToolOutput::new(format!("{} workspaces", count(&v)), v))
         },
     )?;
     reg.define_with(

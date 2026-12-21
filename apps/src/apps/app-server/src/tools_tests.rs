@@ -527,7 +527,6 @@ async fn reading_tools_answer_on_an_empty_app() {
         ("list_task_intake", json!({})),
         ("list_notices", json!({})),
         ("list_vaults", json!({"check": true})),
-        ("list_workspaces", json!({})),
         ("list_pending_knowledge", json!({})),
         ("list_people", json!({})),
         ("list_calendars", json!({})),
@@ -538,6 +537,8 @@ async fn reading_tools_answer_on_an_empty_app() {
     ] {
         s.call(tool, args).await;
     }
+    let ws = s.call("list_workspaces", json!({})).await;
+    assert_eq!(ws["items"], json!([{"name": "default", "projects": []}]));
     s.call(
         "edit_person",
         json!({"action": "set_group", "handle": "jin", "group": "Home"}),
