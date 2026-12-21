@@ -244,6 +244,7 @@ export interface ItemActivity extends ActivityBy {
   action: 'create' | 'update' | 'move' | 'decide' | 'undo' | 'finish' | 'delete' | 'report' | 'memo' | 'mail'
   detail: {
     fields?: string[]
+    tidy?: boolean
     /** 담당자 · 기한 · 프로젝트가 바뀌었으면 앞뒤 값 */
     changes?: Partial<Record<'assignee' | 'due' | 'project', { from: string | null; to: string | null }>>
     from?: TaskStatus

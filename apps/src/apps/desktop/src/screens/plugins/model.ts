@@ -70,6 +70,7 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
   'tasks:write': [
     'app.capture',
     'app.to_task',
+    'app.tidy',
     'app.update',
     'app.move',
     'app.decide',

@@ -120,6 +120,7 @@
   "activity_move": "{from} → {to}",
   "activity_decided_date": "Snoozed to {date}",
   "activity_undo": "Undone",
+  "activity_tidy": "Tidied up: {fields}",
   "activity_finish": "Finished",
   "activity_delete": "Deleted",
   "activity_by_app": "App screen",

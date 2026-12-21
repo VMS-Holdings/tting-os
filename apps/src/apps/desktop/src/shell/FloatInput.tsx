@@ -103,7 +103,7 @@ export function FloatInput({ route }: { route: Route }) {
     const ids = await upload()
     if (!ids) return setBusy(false)
     const extra = bodyOf(body)
-    const draft: NewTask = { title: name, ...(extra ? { body: extra } : {}), ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) }
+    const draft: NewTask = { title: name, ...(extra ? { body: extra } : {}), ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}), ...(body ? { text: body } : {}), ...(ids.length ? { files: ids } : {}) }
     const item = await (place ? place.create(draft) : act('app.capture', { kind: 'task', status: 'todo', ...draft }))
     if (!item) return setBusy(false)
     setText('')

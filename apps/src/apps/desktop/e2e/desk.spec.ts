@@ -118,6 +118,31 @@ test('the widget hides while the tting-task-manager window is in front', async (
   await expect(assistant(page)).toHaveCount(0)
 })
 
+test('a press counted before the app came to the front does not add up with one after, and presses meant for the app are not counted here', async ({ page }) => {
+  await tap(page)
+  await desk(page, { kind: 'shown', shown: false })
+  await desk(page, { kind: 'shown', shown: true })
+  await tap(page)
+  await page.waitForTimeout(500)
+  await expect(character(page)).toBeVisible()
+  await expect(assistant(page)).toHaveCount(0)
+
+  // 데스크톱이 앱 창에 보낸 누름은 위젯 창에도 닿는다
+  for (const on of ['down', 'up', 'down', 'up']) await desk(page, { kind: 'app_hold', on, ms: 90 })
+  await page.waitForTimeout(300)
+  await expect(assistant(page)).toHaveCount(0)
+})
+
+test('the assistant on the desktop stays out when told that it came out', async ({ page }) => {
+  await tap(page)
+  await tap(page)
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
+  // 앱 창에 보낸 「위젯의 비서가 나왔다」 는 위젯 창에도 닿는다
+  await desk(page, { kind: 'widget_out' })
+  await page.waitForTimeout(300)
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
+})
+
 test('Settings → AI assistant turns the desktop widget on and off', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 840 })
   await page.goto(`${APP}/#/settings?tab=assistant`)

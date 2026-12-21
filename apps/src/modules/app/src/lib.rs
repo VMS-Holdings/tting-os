@@ -17,6 +17,7 @@ mod people;
 mod scrum;
 mod search;
 pub mod tasks;
+pub mod tidy;
 mod to_task;
 mod tools;
 pub mod transfer;
@@ -104,6 +105,11 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             }
             activity::record(pool, &id, "update", &a.via.who(), detail).await?;
         }
+        c.events.changed("tasks");
+        Ok(it.to_json())
+    });
+    r.handle(&ctx, "app.tidy", |c, a: RefArgs| async move {
+        let it = tidy::again(c.app_sqlite()?, &parse_ref(&a.r)?).await?;
         c.events.changed("tasks");
         Ok(it.to_json())
     });

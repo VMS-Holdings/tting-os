@@ -304,6 +304,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
         &["chat.find_files"],
     ),
     (
+        "사람이 적은 글을 앱이 정리한다. AI 는 `update_task` 로 제목과 본문을 직접 고친다",
+        &["app.tidy"],
+    ),
+    (
         "앱이 주기로 스스로 한다",
         &[
             "doctor.run",

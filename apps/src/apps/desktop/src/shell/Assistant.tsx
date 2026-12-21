@@ -13,7 +13,7 @@ import { useSettings } from '../screens/settings/useSettings'
 import { dismiss, setMode, setMood, talkIn, useAssistantMode, useAssistantMood, useAssistantSession } from './assistant-state'
 import { AssistantLook } from './AssistantLook'
 import { act } from './data'
-import { deskOpenApp } from './desk'
+import { deskOpenApp, deskOut } from './desk'
 import { chatRoute, go } from './nav'
 import { isDownloadError, onVoice, percentOf, voiceDownload, voiceError, voiceStart, voiceStatus, voiceStop } from './voice'
 import { useWorkspace } from './workspace'
@@ -41,6 +41,12 @@ export function Assistant({ desk = false }: { desk?: boolean }) {
   const mode = useAssistantMode()
   const session = useAssistantSession()
   const mood = useAssistantMood()
+  const out = mode !== 'idle'
+  React.useEffect(() => {
+    deskOut(out)
+    // 위젯이 숨으면 이 칸이 통째로 내려간다
+    if (out) return () => deskOut(false)
+  }, [out])
   React.useEffect(() => {
     if (mode === 'idle') return
     // 비서가 나와 있으면 Esc 는 비서만 닫는다 (설정에서 나가기 같은 화면의 Esc 까지 가지 않게 먼저 받는다)

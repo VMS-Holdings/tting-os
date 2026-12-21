@@ -79,6 +79,7 @@ impl Item {
         if let Value::Object(m) = &mut v {
             m.insert("ref".into(), Value::String(self.r#ref()));
         }
+        crate::tidy::shown(&mut v["meta"]);
         v
     }
 
@@ -115,6 +116,8 @@ pub struct NewTask {
     pub kind: Option<String>,
     /// 원본에서 만든 시각. 비우면 지금이고, 지금보다 뒤일 수 없다.
     pub created_at: Option<DateTime<Utc>>,
+    /// 사용자가 적은 글이면 뒤에서 제목과 본문을 정리한다 (할 일만).
+    pub tidy: Option<crate::tidy::Ask>,
 }
 
 pub fn check_status(s: &str) -> AppResult<()> {
@@ -226,6 +229,10 @@ pub fn insert(tx: &Transaction<'_>, t: NewTask) -> AppResult<Item> {
             && let Value::Object(m) = &mut meta
         {
             m.insert("links".into(), serde_json::json!(found));
+        }
+        if let (Some(ask), Value::Object(m)) = (t.tidy, &mut meta) {
+            let mark = crate::tidy::mark(ask, title, body.as_deref());
+            m.insert(crate::tidy::KEY.into(), serde_json::json!(mark));
         }
     }
     let now = Utc::now();
@@ -454,26 +461,35 @@ pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
         )?
         .ok_or_else(|| task_not_found(&id))?;
         touched(tx, &id)?;
-        // 본문이 바뀌면 링크 목록도 다시 본다.
-        if item.kind == "task" && text_changed {
-            let found = crate::links::extract(&format!(
-                "{}\n{}",
-                item.title.as_deref().unwrap_or(""),
-                item.body.as_deref().unwrap_or("")
-            ));
-            let cur: Vec<String> = item
-                .meta
-                .get("links")
-                .and_then(|v| serde_json::from_value(v.clone()).ok())
-                .unwrap_or_default();
-            if !found.is_empty() && found != cur {
-                set_meta_in(tx, &id, "links", Some(&serde_json::json!(found)))?;
-                return get_in(tx, &id);
-            }
+        if crate::tidy::taken_over(&item) {
+            set_meta_in(tx, &id, crate::tidy::KEY, None)?;
+            return relink(tx, get_in(tx, &id)?, text_changed);
         }
-        Ok(item)
+        relink(tx, item, text_changed)
     })
     .await
+}
+
+fn relink(tx: &Transaction<'_>, item: Item, text_changed: bool) -> AppResult<Item> {
+    if item.kind != "task" || !text_changed {
+        return Ok(item);
+    }
+    let found = crate::links::extract(&format!(
+        "{}\n{}",
+        item.title.as_deref().unwrap_or(""),
+        item.body.as_deref().unwrap_or("")
+    ));
+    let found = crate::tidy::watched(&item, found);
+    let cur: Vec<String> = item
+        .meta
+        .get("links")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    if found.is_empty() || found == cur {
+        return Ok(item);
+    }
+    set_meta_in(tx, &item.id, "links", Some(&serde_json::json!(found)))?;
+    get_in(tx, &item.id)
 }
 
 /// 원본에서 바뀐 칸 (Task MCP). 바깥 `None` 은 그대로 둔다.

@@ -24,14 +24,43 @@ pub unsafe fn hide_window_buttons(ns_window: *mut std::ffi::c_void) {
 }
 
 #[cfg(target_os = "macos")]
-pub fn front_app() -> Option<i32> {
+fn front_pid() -> Option<i32> {
     let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
-    Some(app.processIdentifier()).filter(|pid| *pid > 0 && *pid as u32 != std::process::id())
+    Some(app.processIdentifier()).filter(|pid| *pid > 0)
+}
+
+/// 맨 앞에 있는 다른 앱. 이 앱이 앞이거나 알 수 없으면(macOS 가 아니면 늘) None
+#[cfg(target_os = "macos")]
+pub fn front_app() -> Option<i32> {
+    front_pid().filter(|pid| *pid as u32 != std::process::id())
 }
 
 #[cfg(not(target_os = "macos"))]
 pub fn front_app() -> Option<i32> {
     None
+}
+
+/// 이 앱이 맨 앞인가. 창이 포커스를 잃어도 앱은 앞일 수 있다(메뉴 · 대화상자 · 포커스를 받는 다른 창).
+/// macOS 가 아니면 알 수 없어 늘 false 다: 창의 포커스로 판단한다.
+#[cfg(target_os = "macos")]
+pub fn is_front() -> bool {
+    front_pid().is_some_and(|pid| pid as u32 == std::process::id())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn is_front() -> bool {
+    false
+}
+
+/// 창이 화면에 조금이라도 보이는가. 숨김 · 최소화뿐 아니라 다른 Space 에 있거나 다른 창에 다 가려도 false 다.
+///
+/// # Safety
+/// `ns_window` 는 살아 있는 `NSWindow` 여야 하고 메인 스레드에서 불러야 한다.
+#[cfg(target_os = "macos")]
+pub unsafe fn window_seen(ns_window: *mut std::ffi::c_void) -> bool {
+    use objc2_app_kit::{NSWindow, NSWindowOcclusionState};
+    unsafe { ns_window.cast::<NSWindow>().as_ref() }
+        .is_some_and(|w| w.occlusionState().contains(NSWindowOcclusionState::Visible))
 }
 
 /// 메인 스레드에서 부른다. macOS 14 부터는 앞에 있는 이 앱이 차례를 넘겨야 다른 앱이 앞으로 온다(cooperative activation).

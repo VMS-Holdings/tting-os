@@ -300,5 +300,12 @@
   "notice.figma_waiting": "A IA escreveu um comentário do Figma em {room}. Confira em Hoje e publique você mesmo.",
   "notice.figma_not_sent": "O comentário do Figma em {room} não foi publicado. Ele voltou para Hoje.",
   "notice.figma_uncertain": "Não foi possível saber se o comentário do Figma em {room} foi publicado. Confira no Figma.",
-  "notice.account_token_ending": "O token de {account} expira em {date}. Gere um novo e troque em Configurações → Conexões."
+  "notice.account_token_ending": "O token de {account} expira em {date}. Gere um novo e troque em Configurações → Conexões.",
+  "tidy.goal": "Objetivo",
+  "tidy.todo": "O que fazer",
+  "tidy.done": "Concluída quando",
+  "tidy.open": "A decidir",
+  "tidy.references": "Referências",
+  "tidy.original": "O que escrevi",
+  "tidy.source": "Texto original"
 }

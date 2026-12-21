@@ -38,6 +38,7 @@ const ops: TaskOps = {
   update: async (i, patch) => {
     if ((await hostAct('app.update', { ref: i.ref, ...patch })) !== undefined) bridge.undoable(t('common.saved'), i.ref)
   },
+  tidy: async (i) => void (await hostAct('app.tidy', { ref: i.ref })),
 }
 
 const mergeVia = async (keep: string, merge: string[]) => {
