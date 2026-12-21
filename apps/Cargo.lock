@@ -7129,6 +7129,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
  "tting-task-manager-app",
  "tting-task-manager-base",
  "tting-task-manager-chat",
@@ -7501,6 +7502,7 @@ dependencies = [
  "tokio",
  "tting-task-manager-base",
  "tting-task-manager-config",
+ "tting-task-manager-i18n",
  "tting-task-manager-platform",
  "tting-task-manager-scrub",
 ]

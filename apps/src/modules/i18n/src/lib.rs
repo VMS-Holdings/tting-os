@@ -63,6 +63,21 @@ pub fn resolve_language(configured: Option<&str>, system: Option<&str>) -> Strin
         .unwrap_or_else(|| BASE.to_string())
 }
 
+/// 모델에게 알려 줄 언어 이름 (예: Korean (`ko`)). 코드만 주면 덜 따른다.
+pub fn language_label(code: &str) -> String {
+    let name = match code {
+        "ko" => "Korean",
+        "ja" => "Japanese",
+        "zh-Hans" => "Simplified Chinese",
+        "es" => "Spanish",
+        "fr" => "French",
+        "pt-BR" => "Brazilian Portuguese",
+        "en" => "English",
+        other => return format!("the language with code `{other}`"),
+    };
+    format!("{name} (`{code}`)")
+}
+
 /// 문구 카탈로그. 키는 `<이름공간>.<점 경로>`.
 pub struct Catalog {
     // lang → key → 원문
@@ -149,6 +164,18 @@ mod tests {
         assert_eq!(resolve_language(None, Some("de")), "en");
         assert_eq!(resolve_language(Some("ja"), Some("ko")), "ja");
         assert_eq!(resolve_language(Some(""), Some("fr-CA")), "fr");
+    }
+
+    #[test]
+    fn every_supported_language_has_a_name() {
+        for code in supported() {
+            let label = language_label(&code);
+            assert!(
+                label.ends_with(&format!("(`{code}`)")),
+                "{code} has no name: {label}"
+            );
+        }
+        assert_eq!(language_label("ko"), "Korean (`ko`)");
     }
 
     #[test]

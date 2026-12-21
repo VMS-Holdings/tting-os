@@ -145,7 +145,7 @@ pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
             "ref" => to_ref(&run.task_id),
             "workspace" => paths.workspaces_root().to_string_lossy().to_string(),
             "projects" => ctx.config().project_refs().join(", "),
-            "language" => ctx.lang(),
+            "language" => ctx.lang_label(),
         },
     )?];
     if let Some(role) = &run.role {

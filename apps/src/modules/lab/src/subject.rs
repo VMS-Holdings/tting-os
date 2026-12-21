@@ -270,7 +270,7 @@ impl Subject {
         slots! {
             "today" => today_kst().to_string(),
             "me" => cfg.me().map(|p| p.handle.clone()),
-            "language" => ctx.lang(),
+            "language" => ctx.lang_label(),
             "ref" => "#sample",
             "run" => "sample",
             "workspace" => ctx.paths.workspaces_root().to_string_lossy().to_string(),
