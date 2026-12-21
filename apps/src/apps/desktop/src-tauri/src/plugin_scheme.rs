@@ -1,5 +1,5 @@
 //! `tting-task-manager-plugin://<id>/<path>` — 플러그인 정적 UI. 플러그인마다 출처가 따로라 앱 렌더러 · 서버 RPC 에 닿지 못한다.
-//! Windows WebView2 는 `http://tting-task-manager-plugin.localhost/<id>/<path>` 로 들어온다.
+//! Windows WebView2 는 `http://tting-task-manager-plugin.localhost/<id>/<path>` 를 열고, wry 가 `tting-task-manager-plugin://localhost/<id>/<path>` 로 바꿔 넘긴다.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -25,7 +25,7 @@ pub(crate) fn handle<R: tauri::Runtime>(
 pub(crate) fn split(uri: &tauri::http::Uri) -> Option<(String, String)> {
     let host = uri.host()?;
     let path = uri.path().trim_start_matches('/');
-    let (id, rest) = if host == format!("{SCHEME}.localhost") {
+    let (id, rest) = if host == "localhost" {
         let (id, rest) = path.split_once('/').unwrap_or((path, ""));
         (id.to_string(), rest.to_string())
     } else {
@@ -116,7 +116,7 @@ mod tests {
             .parse()
             .unwrap();
         assert_eq!(split(&u), Some(("hello".into(), "index.html".into())));
-        let u: tauri::http::Uri = "http://tting-task-manager-plugin.localhost/hello/a/b.js"
+        let u: tauri::http::Uri = "tting-task-manager-plugin://localhost/hello/a/b.js?v=0.1.1"
             .parse()
             .unwrap();
         assert_eq!(split(&u), Some(("hello".into(), "a/b.js".into())));
