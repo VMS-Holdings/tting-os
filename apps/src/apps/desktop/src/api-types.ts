@@ -389,6 +389,8 @@ export interface Session {
   cwd?: string | null
   /** 일반 대화로 시작했다가 그 대화에서 할 일이 생겨 할 일에 붙은 대화: 일반 대화 목록에도 남는다 */
   from_free?: boolean
+  /** AI 비서가 연 대화: 답한 쪽의 이름은 비서 이름이다 */
+  assistant?: boolean
 }
 
 export interface Approval {

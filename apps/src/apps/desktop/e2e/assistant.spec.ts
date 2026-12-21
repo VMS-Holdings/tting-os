@@ -79,6 +79,26 @@ test('what I tell the assistant is a general chat', async ({ page }) => {
   await expect(page.locator('[data-screen="chats"]').getByRole('heading', { name: 'Make a task to draft the weekly report' })).toBeVisible()
 })
 
+test('the assistant answers under its own name, and other chats keep the app name', async ({ page }) => {
+  const chats = page.locator('[data-screen="chats"]')
+  await open(page, 'today')
+  await expect(float(page)).toBeVisible()
+  await twice(page)
+  const input = assistant(page).locator('[data-rich-input]')
+  await input.fill('Make a task to draft the weekly report')
+  await input.press('Enter')
+  await expect(assistant(page).getByText('Tting', { exact: true })).toBeVisible()
+  await expect(assistant(page).getByText('tting-task-manager', { exact: true })).toHaveCount(0)
+
+  await assistant(page).getByRole('button', { name: 'Open in Free chats' }).click()
+  await expect(chats.getByText('Tting', { exact: true })).toBeVisible()
+  await expect(chats.getByText('tting-task-manager', { exact: true })).toHaveCount(0)
+
+  await open(page, 'chats?session=S3003')
+  await expect(chats.getByText('tting-task-manager', { exact: true }).first()).toBeVisible()
+  await expect(chats.getByText('Tting', { exact: true })).toHaveCount(0)
+})
+
 test('the name comes from Settings, and calling by key can be turned off', async ({ page }) => {
   await open(page, 'settings?tab=assistant')
   const settings = page.locator('[data-screen="settings"]')
