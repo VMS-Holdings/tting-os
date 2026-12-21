@@ -239,7 +239,7 @@ fn period_runs(
         c,
         "SELECT r.task_id, COALESCE(r.draft_title, i.title, substr(r.note, 1, 80)) AS title, r.summary, r.pr_url, r.finished_at
          FROM runs r LEFT JOIN items i ON i.id = r.task_id
-         WHERE r.state = 'done' AND r.finished_at >= ?1 AND r.finished_at < ?2
+         WHERE r.state = 'done' AND r.deleted_at IS NULL AND r.finished_at >= ?1 AND r.finished_at < ?2
            AND (?3 IS NULL OR i.workspace = ?3)
          ORDER BY r.finished_at LIMIT 2000",
         params![start, end, workspace],

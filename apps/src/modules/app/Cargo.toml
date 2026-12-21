@@ -19,6 +19,7 @@ tting-task-manager-transfer.workspace = true
 tting-task-manager-vault.workspace = true
 tting-task-manager-note.workspace = true
 tting-task-manager-outputs.workspace = true
+tting-task-manager-chat.workspace = true
 chrono.workspace = true
 regex.workspace = true
 serde_yaml.workspace = true

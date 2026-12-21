@@ -8,6 +8,7 @@ import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
 import { holdFromFrame } from '../shell/hold'
 import { closeTurn } from './closed-turns'
+import { deletedWith } from './delete'
 import { PLUGIN_TASK, setPluginDrag, useFileDrag } from './plugin-drag'
 import type { SlotViewsApi } from './slot-views'
 import { FrameLink } from './post-message'
@@ -207,14 +208,19 @@ export function PluginFrame({
           const method = String(m.method ?? '')
           // 내장 window 화면은 앱 화면이라 자기 확인 창을 쓴다. 외부 플러그인의 지우기만 셸이 묻는다
           const ask = info.builtin ? undefined : CONFIRM[method]
-          if (ask)
+          const show = (body?: string) =>
+            ask &&
             setConfirm({
               seq: m.seq,
               title: t(ask),
+              body,
               confirm: t('common.delete'),
               danger: true,
               then: () => void hostCall(m.seq, method, m.args ?? {}),
             })
+          const target = (m.args as { ref?: unknown } | undefined)?.ref
+          if (ask && method === 'app.delete' && typeof target === 'string') void deletedWith(target).then((body) => show(body || undefined))
+          else if (ask) show()
           else void hostCall(m.seq, method, m.args ?? {})
           break
         }

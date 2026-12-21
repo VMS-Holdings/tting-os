@@ -40,6 +40,8 @@ pub(crate) struct Preview {
     pub updated_at: DateTime<Utc>,
 }
 
+const ALIVE: &str =
+    "(run_id IS NULL OR run_id NOT IN (SELECT id FROM runs WHERE deleted_at IS NOT NULL))";
 const P_COLS: &str =
     "id, task_id, run_id, session_id, path, kind, origin, seq, created_at, updated_at";
 
@@ -345,7 +347,7 @@ pub(crate) async fn list(ctx: &Arc<Ctx>, task: &str) -> AppResult<Value> {
             all(
                 c,
                 &format!(
-                    "SELECT {P_COLS} FROM previews WHERE task_id = ?1 ORDER BY created_at, id"
+                    "SELECT {P_COLS} FROM previews WHERE task_id = ?1 AND {ALIVE} ORDER BY created_at, id"
                 ),
                 [&task_id],
                 Preview::from_row,
@@ -497,7 +499,8 @@ pub(crate) async fn comments_of(ctx: &Arc<Ctx>, a: &CommentsArgs) -> AppResult<V
         .read(move |c| {
             all(
                 c,
-                &format!("SELECT {C_COLS} FROM preview_comments WHERE {sql} ORDER BY n"),
+                &format!("SELECT {C_COLS} FROM preview_comments WHERE {sql} AND {ALIVE}
+                       AND (preview_id IS NULL OR preview_id IN (SELECT id FROM previews WHERE {ALIVE})) ORDER BY n"),
                 [&key],
                 Comment::from_row,
             )
@@ -776,7 +779,7 @@ async fn previews_of(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<HashMap<String,
         .read(move |c| {
             all(
                 c,
-                &format!("SELECT {P_COLS} FROM previews WHERE task_id = ?1"),
+                &format!("SELECT {P_COLS} FROM previews WHERE task_id = ?1 AND {ALIVE}"),
                 [&task],
                 Preview::from_row,
             )
@@ -998,7 +1001,7 @@ pub(crate) async fn task_of_session(ctx: &Arc<Ctx>, session: &str) -> AppResult<
     pool.read(move |c| {
         scalar(
             c,
-            "SELECT task_id FROM runs WHERE session_id = ?1 ORDER BY started_at DESC LIMIT 1",
+            "SELECT task_id FROM runs WHERE session_id = ?1 AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 1",
             [&sid],
         )
     })
@@ -1012,7 +1015,7 @@ pub(crate) async fn run_of_session(ctx: &Arc<Ctx>, session: &str) -> AppResult<O
         .read(move |c| {
             first(
                 c,
-                "SELECT id FROM runs WHERE session_id = ?1 ORDER BY started_at DESC LIMIT 1",
+                "SELECT id FROM runs WHERE session_id = ?1 AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 1",
                 [&sid],
                 |r| r.get::<_, String>(0),
             )

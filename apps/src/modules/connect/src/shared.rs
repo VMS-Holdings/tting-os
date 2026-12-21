@@ -59,6 +59,8 @@ const TASK_ACTS: &[Act] = &[
     ("merge", "app.merge", &["ref", "merge"]),
     ("undo", "app.undo", &["ref"]),
     ("from_source", "app.to_task", &["source", "key"]),
+    ("delete_run", "runs.delete", &["run"]),
+    ("undelete_run", "runs.undelete", &["run"]),
 ];
 const FILE_ACTS: &[Act] = &[
     ("attach", "files.attach", &["task", "path"]),
@@ -257,6 +259,7 @@ fn edits() -> Vec<Edit> {
             acts: TASK_ACTS,
             args: vec![
                 arg("ref", string()),
+                arg("run", string()),
                 arg("merge", array_of(string())),
                 arg("source", enumeration(&["memo", "mail", "note"])),
                 arg("key", string()),

@@ -40,7 +40,7 @@ const APP_TABLES: &[Table] = &[
         name: "items",
         select: "SELECT id, kind, coalesce(title, ''), coalesce(body, ''),
                         coalesce(updated_at, created_at, inserted_at), 'work'
-                   FROM items WHERE 1 = 1",
+                   FROM items WHERE invalid_at IS NULL",
         key_expr: "id",
         embed: true,
         links: None,
@@ -49,7 +49,7 @@ const APP_TABLES: &[Table] = &[
         name: "runs",
         select: "SELECT id, 'run', coalesce(draft_title, note, ''),
                         trim(coalesce(summary, '') || ' ' || coalesce(plan, '')), updated_at, 'episode'
-                   FROM runs WHERE 1 = 1",
+                   FROM runs WHERE deleted_at IS NULL",
         key_expr: "id",
         embed: false,
         links: None,

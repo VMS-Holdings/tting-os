@@ -126,7 +126,7 @@ fn run_rows(c: &Connection, ws: &str) -> AppResult<Vec<Live>> {
         c,
         "SELECT r.id, r.task_id, r.session_id, r.state, r.pending_result, r.updated_at, i.title, i.project, r.started_at, r.model, r.waiting_for
          FROM runs r JOIN items i ON i.id = r.task_id
-         WHERE (r.state IN ('queued','planning','working','waiting') OR r.pending_result = 1)
+         WHERE r.deleted_at IS NULL AND (r.state IN ('queued','planning','working','waiting') OR r.pending_result = 1)
            AND i.invalid_at IS NULL AND i.workspace = ?1",
         [ws],
         |r| {
@@ -170,9 +170,9 @@ fn session_rows(c: &Connection, ids: &[String]) -> AppResult<HashMap<String, Ses
         &format!(
             "SELECT s.id, COALESCE(s.task_id, ru.task_id), COALESCE(i.title, s.title), i.project, COALESCE(i.workspace, s.workspace), ru.id, s.model, s.last_at
              FROM chat_sessions s
-             LEFT JOIN runs ru ON ru.session_id = s.id
+             LEFT JOIN runs ru ON ru.session_id = s.id AND ru.deleted_at IS NULL
              LEFT JOIN items i ON i.id = COALESCE(s.task_id, ru.task_id)
-             WHERE s.id IN ({marks})"
+             WHERE s.deleted_at IS NULL AND s.id IN ({marks})"
         ),
         params_from_iter(ids.iter().map(|s| SqlValue::Text(s.clone()))),
         |r| {
@@ -423,7 +423,7 @@ fn ended_runs(c: &Connection, ws: &str, since: DateTime<Utc>) -> AppResult<Vec<E
         "SELECT r.id, r.task_id, r.session_id, r.state, r.last_error, r.finished_at, r.model, i.title, i.project,
                 r.seen_at IS NOT NULL AND r.seen_at >= r.finished_at AS seen
          FROM runs r JOIN items i ON i.id = r.task_id
-         WHERE r.state IN ('done','failed','stopped') AND r.pending_result = 0 AND r.finished_at >= ?2
+         WHERE r.deleted_at IS NULL AND r.state IN ('done','failed','stopped') AND r.pending_result = 0 AND r.finished_at >= ?2
            AND i.invalid_at IS NULL AND i.workspace = ?1",
         tting_task_manager_db::rusqlite::params![ws, Ms(since)],
         |r| {
@@ -517,7 +517,7 @@ pub async fn details(ctx: &Arc<Ctx>, rows: &[&Live]) -> AppResult<Vec<Detail>> {
             )?;
             let asked: Vec<(String, Asked)> = all(
                 c,
-                "SELECT id, questions ->> '$[0].question', summary FROM runs WHERE id IN (SELECT value FROM json_each(?1))",
+                "SELECT id, questions ->> '$[0].question', summary FROM runs WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))",
                 [Json(&runs)],
                 |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))),
             )?;

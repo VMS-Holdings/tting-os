@@ -692,7 +692,17 @@ async fn tree_of(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> 
         .app_sqlite()?
         .write(move |tx| {
             sync_projects(tx, &ws, &projects)?;
-            tree(tx, &ws)
+            let mut v = tree(tx, &ws)?;
+            let gone: Vec<String> = all(
+                tx,
+                "SELECT i.id FROM window_task_folders t JOIN items i ON i.id = t.task_id WHERE i.invalid_at IS NOT NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            if let Some(links) = v["links"].as_array_mut() {
+                links.retain(|l| !gone.iter().any(|id| l["task_id"] == id.as_str()));
+            }
+            Ok(v)
         })
         .await?;
     if let Some(n) = imported {
@@ -756,7 +766,18 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
     });
     r.handle(ctx, "folders.delete", |c, a: IdArgs| async move {
         c.app_sqlite()?
-            .write(move |tx| delete_folder(tx, &a.id))
+            .write(move |tx| {
+                // 지운 할 일만 든 폴더는 빈 폴더다
+                for f in subtree(tx, &a.id)? {
+                    exec(
+                        tx,
+                        "DELETE FROM window_task_folders WHERE folder_id = ?1
+                               AND task_id IN (SELECT id FROM items WHERE invalid_at IS NOT NULL)",
+                        [f],
+                    )?;
+                }
+                delete_folder(tx, &a.id)
+            })
             .await?;
         c.events.changed(SCOPE);
         Ok(json!({"ok": true}))

@@ -5,6 +5,7 @@ import {
   Button,
   Dot,
   DragTabs,
+  IconButton,
   KeyValue,
   type PaneControl,
   PaneHead,
@@ -12,7 +13,7 @@ import {
   Status,
   toast,
 } from '@tting-task-manager/ui'
-import { ArrowLeft, Check, FileStack, MessageSquareText, RotateCcw, RotateCw, Square } from 'lucide-react'
+import { ArrowLeft, Check, FileStack, MessageSquareText, RotateCcw, RotateCw, Square, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import type { Preview, Run } from '../../api-types'
@@ -26,6 +27,7 @@ import { WorkPlaceLine } from '../../parts/work-place'
 import { act } from '../../shell/data'
 import { lastReport, resultPlace, seqAt } from './blocks'
 import { ChatPane } from './ChatPane'
+import { DeleteRunDialog } from './DeleteRun'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
 import type { RunDrag } from './RunList'
@@ -84,6 +86,7 @@ export function RunBench({
   const mode = picked ?? (mine.length && run.waiting_for && !outputsOpen ? 'preview' : 'chat')
   const [file, setFile] = React.useState<string | null>(null)
   const [discard, setDiscard] = React.useState(false)
+  const [deleting, setDeleting] = React.useState(false)
   // 연 뒤에 끝난 것도 보고 있으면 본 것이다
   const unseen = !run.seen_at || (!!run.finished_at && run.seen_at < run.finished_at)
   React.useEffect(() => {
@@ -209,6 +212,9 @@ export function RunBench({
                 </Button>
               </>
             ) : null}
+            <IconButton label={t('chat.delete_run')} size="sm" onClick={() => setDeleting(true)}>
+              <Trash2 />
+            </IconButton>
           </div>
         </div>
         {narrow && switcher ? <div className="self-start">{switcher}</div> : null}
@@ -265,6 +271,14 @@ export function RunBench({
         cancelLabel={t('common.cancel')}
         danger
         onConfirm={() => void doAct('runs.discard', t('chat.discarded'))}
+      />
+      <DeleteRunDialog
+        run={deleting ? run : null}
+        onClose={() => setDeleting(false)}
+        onDeleted={() => {
+          onBack?.()
+          reload()
+        }}
       />
     </div>
   )

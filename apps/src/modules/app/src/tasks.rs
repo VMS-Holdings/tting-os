@@ -176,7 +176,7 @@ pub fn check_workspace_name(s: &str) -> AppResult<()> {
 pub fn get_in(c: &Connection, id: &str) -> AppResult<Item> {
     first(
         c,
-        &format!("SELECT {ITEM_COLUMNS} FROM items WHERE id = ?1"),
+        &format!("SELECT {ITEM_COLUMNS} FROM items WHERE id = ?1 AND invalid_at IS NULL"),
         [id],
         Item::from_row,
     )?
@@ -633,7 +633,7 @@ pub fn is_external(source: &str) -> bool {
     !matches!(source, "manual" | "agent" | "watch")
 }
 
-/// 지우기. 원문이 있으면 `task_tombstones` 를 남긴다. Run·인계가 걸려 있으면 지우지 않고 숨긴다.
+/// 지우기. 원문이 있으면 `task_tombstones` 를 남긴다. 할 일은 대화 · Run 과 함께 지움 표시를 하고, 메모 · 댓글은 줄을 없앤다.
 pub async fn delete(db: &Store, id: &str) -> AppResult<&'static str> {
     let id = id.to_owned();
     db.write(move |tx| delete_in(tx, &id)).await
@@ -648,43 +648,32 @@ pub fn delete_in(tx: &Transaction<'_>, id: &str) -> AppResult<&'static str> {
             [&item.source, &item.source_id],
         )?;
     }
-    let held: bool = scalar(
-        tx,
-        "SELECT EXISTS (SELECT 1 FROM runs WHERE task_id = ?1)
-             OR EXISTS (SELECT 1 FROM slack_handoffs WHERE task_id = ?1)
-             OR EXISTS (SELECT 1 FROM run_triggers WHERE task_id = ?1)",
-        [id],
-    )?;
-    if held {
-        exec(
-            tx,
-            "UPDATE items SET invalid_at = ?2, updated_at = ?2, meta = json_set(meta, '$.deleted', json('true')) WHERE id = ?1",
-            params![id, Ms::now()],
-        )?;
-        touched(tx, id)?;
-        Ok("hidden")
+    if item.kind == "task" {
+        crate::removal::delete_task(tx, id)?;
     } else {
         exec(tx, "DELETE FROM items WHERE id = ?1", [id])?;
         removed(tx, id)?;
-        Ok("deleted")
     }
+    Ok("deleted")
 }
 
-/// 지운 것을 없던 일로 한다. 숨긴 할 일이 있으면 다시 보인다.
+/// 지운 것을 없던 일로 한다. 지운 할 일이 있으면 되살린다.
 pub fn undelete_in(tx: &Transaction<'_>, source: &str, source_id: &str) -> AppResult<()> {
     exec(
         tx,
         "DELETE FROM task_tombstones WHERE source = ?1 AND source_id = ?2",
         [source, source_id],
     )?;
-    let hidden: Option<String> = first(
+    let id: Option<String> = first(
         tx,
-        "UPDATE items SET invalid_at = NULL, updated_at = ?3, meta = json_remove(meta, '$.deleted')
-         WHERE source = ?1 AND source_id = ?2 AND kind = 'task' AND meta ->> '$.deleted' = 1 RETURNING id",
-        params![source, source_id, Ms::now()],
+        "SELECT id FROM items WHERE source = ?1 AND source_id = ?2 AND invalid_at IS NOT NULL",
+        [source, source_id],
         |r| r.get(0),
     )?;
-    hidden.map_or(Ok(()), |id| touched(tx, &id))
+    match id {
+        Some(id) => crate::removal::restore_in(tx, &id).map(drop),
+        None => Ok(()),
+    }
 }
 
 /// 상태 문자열 (없으면 할 일은 todo).

@@ -111,7 +111,7 @@ pub(crate) fn runs_of(c: &Connection, task_id: &str) -> AppResult<Vec<RunRow>> {
         c,
         "SELECT id, state, role, kind, model, note, draft_title, summary, pr_url, ticket_ref, waiting_for,
                 pending_result, merged_from, started_at, updated_at, finished_at
-         FROM runs WHERE task_id = ?1 ORDER BY started_at DESC LIMIT 200",
+         FROM runs WHERE task_id = ?1 AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 200",
         [task_id],
         RunRow::from_row,
     )

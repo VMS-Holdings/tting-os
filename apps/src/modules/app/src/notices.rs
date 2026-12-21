@@ -94,16 +94,30 @@ fn insert(c: &Connection, n: &Notice) -> AppResult<usize> {
     exec(c, "DELETE FROM notices WHERE created_at < ?1", [old])
 }
 
+/// 지운 할 일 · Run · 대화의 것이 아닌 알림. 보낼 것의 알림은 `<서비스>:<outputs id>` 로 찾는다.
+const ALIVE: &str = "COALESCE(substr(route ->> '$.task', 2), '') NOT IN (SELECT id FROM items WHERE invalid_at IS NOT NULL)
+     AND COALESCE(route ->> '$.run', '') NOT IN (SELECT id FROM runs WHERE deleted_at IS NOT NULL)
+     AND COALESCE(subject, '') NOT IN (
+       SELECT 'run:' || id || s.column1 FROM runs, (VALUES (':waiting'), (':result')) s WHERE deleted_at IS NOT NULL)
+     AND COALESCE(substr(subject, length('approval:') + 1, 26), '') NOT IN (SELECT id FROM chat_sessions WHERE deleted_at IS NOT NULL)
+     AND COALESCE(substr(subject, instr(subject, ':') + 1), '') NOT IN (
+       SELECT o.id FROM outputs o LEFT JOIN items i ON i.id = o.task_id LEFT JOIN runs r ON r.id = o.run_id
+        WHERE i.invalid_at IS NOT NULL OR r.deleted_at IS NOT NULL)";
+
 pub async fn list(db: &Store, limit: Option<i64>) -> AppResult<Value> {
     let limit = limit.unwrap_or(LIST_DEFAULT).clamp(1, LIST_MAX);
     db.read(move |c| {
         let items = all(
             c,
-            "SELECT id, kind, key, vars, level, route, subject, created_at, read_at FROM notices ORDER BY created_at DESC, id DESC LIMIT ?1",
+            &format!("SELECT id, kind, key, vars, level, route, subject, created_at, read_at FROM notices WHERE {ALIVE} ORDER BY created_at DESC, id DESC LIMIT ?1"),
             [limit],
             Notice::from_row,
         )?;
-        let unread: i64 = scalar(c, "SELECT count(*) FROM notices WHERE read_at IS NULL", [])?;
+        let unread: i64 = scalar(
+            c,
+            &format!("SELECT count(*) FROM notices WHERE read_at IS NULL AND {ALIVE}"),
+            [],
+        )?;
         Ok(json!({"items": items, "unread": unread}))
     })
     .await
@@ -137,15 +151,15 @@ async fn resolve(db: &Store, subject: String) -> AppResult<usize> {
 const STILL_OPEN: [(&str, &str); 8] = [
     (
         "run:%:waiting",
-        "SELECT 1 FROM runs r WHERE notices.subject = 'run:' || r.id || ':waiting' AND r.state = 'waiting'",
+        "SELECT 1 FROM runs r WHERE notices.subject = 'run:' || r.id || ':waiting' AND r.state = 'waiting' AND r.deleted_at IS NULL",
     ),
     (
         "run:%:result",
-        "SELECT 1 FROM runs r WHERE notices.subject = 'run:' || r.id || ':result' AND r.pending_result",
+        "SELECT 1 FROM runs r WHERE notices.subject = 'run:' || r.id || ':result' AND r.pending_result AND r.deleted_at IS NULL",
     ),
     (
         "task:%:finish",
-        "SELECT 1 FROM items i WHERE notices.subject = 'task:' || i.id || ':finish' AND json_extract(i.meta, '$.finish_ask') IS NOT NULL",
+        "SELECT 1 FROM items i WHERE notices.subject = 'task:' || i.id || ':finish' AND json_extract(i.meta, '$.finish_ask') IS NOT NULL AND i.invalid_at IS NULL",
     ),
     (
         "mail:%",

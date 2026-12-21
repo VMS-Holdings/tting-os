@@ -28,6 +28,9 @@ pub(crate) async fn tool(ctx: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<Tool
         .ok_or_else(|| AppError::invalid("delegate works only inside a conversation"))?;
     let pool = ctx.app_sqlite()?;
     let parent = store::get(pool, caller).await?;
+    if parent.deleted_at.is_some() {
+        return Err(AppError::conflict("the conversation was deleted"));
+    }
     if parent.kind != "app" || parent.task_id.is_some() {
         return Err(AppError::invalid(
             "this conversation belongs to a task; hand the work to a Run with run_request",

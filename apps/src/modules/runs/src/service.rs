@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use tting_task_manager_app::removal;
 use tting_task_manager_app::tasks::{self, Item};
 use tting_task_manager_base::chat_models::can_switch_model;
 use tting_task_manager_base::{AppError, AppResult, refs::to_ref};
@@ -301,41 +302,35 @@ impl RunService {
             .and_then(|n| n.lines().find(|l| !l.trim().is_empty()))
             .map(|l| clip(l.trim(), 60));
         let (dir, place) = crate::projects::start_dir(&self.ctx, &task, run).await?;
-        let s = tting_task_manager_chat::store::create(
-            &pool,
-            tting_task_manager_chat::NewSession {
-                kind: "run".into(),
-                task_id: Some(run.task_id.clone()),
-                title: title.or_else(|| task.title.clone()),
-                cwd: Some(dir.to_string_lossy().to_string()),
-                project: place["project"].as_str().map(String::from),
-                model: Some(model_id),
-                ..Default::default()
-            },
-        )
-        .await?;
-        if place.as_object().is_some_and(|o| !o.is_empty()) {
-            model::patch(&pool, &run.id, &place).await?;
-        }
-        let prev = run
-            .prev_status
-            .clone()
-            .unwrap_or_else(|| tasks::status_of(&task).to_string());
-        model::patch(
-            &pool,
-            &run.id,
-            &json!({"session_id": s.id, "prev_status": prev}),
-        )
-        .await?;
-        let run = model::set_state(&pool, &run.id, "planning", None).await?;
-        if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {
-            tting_task_manager_app::finish::move_to(&pool, &task.id, "in_progress").await?;
-        }
-        tasks::set_meta(&pool, &task.id, "finish_ask", None).await?;
+        let session = tting_task_manager_chat::NewSession {
+            kind: "run".into(),
+            task_id: Some(run.task_id.clone()),
+            title: title.or_else(|| task.title.clone()),
+            cwd: Some(dir.to_string_lossy().to_string()),
+            project: place["project"].as_str().map(String::from),
+            model: Some(model_id),
+            ..Default::default()
+        };
+        let mut patch = if place.is_object() { place } else { json!({}) };
+        patch["prev_status"] = json!(
+            run.prev_status
+                .as_deref()
+                .unwrap_or_else(|| tasks::status_of(&task))
+        );
+        let worktree = Run {
+            project: patch["project"].as_str().map(String::from),
+            worktree: patch["worktree"].as_str().map(String::from),
+            ..run.clone()
+        };
+        let Some(run) = model::begin(&pool, &run.id, session, patch).await? else {
+            crate::workspace::cleanup_if_clean(&self.ctx, &worktree);
+            return Ok(());
+        };
+        let sid = run.session_id.clone().unwrap_or_default();
         let msg = self.start_message(&run, &task, &dir).await?;
         self.emit(&run);
         self.driver()
-            .send(&s.id, &msg, json!({"auto": "run_start", "run": run.id}))
+            .send(&sid, &msg, json!({"auto": "run_start", "run": run.id}))
             .await
     }
 
@@ -732,26 +727,140 @@ impl RunService {
         model::patch(pool, &run.id, &json!({"pending_result": false})).await?;
         crate::workspace::cleanup(&self.ctx, &r);
         self.release_task(&r).await?;
-        // 끝난 다른 Run 이 결과를 기다리고 있었다면 이제 정리한다
-        if model::other_live(pool, &r.task_id, &r.id).await? == 0 {
-            let waiting: Vec<Run> = model::list(
-                pool,
-                &model::ListFilter {
-                    task: Some(r.task_id.clone()),
-                    state: Some("done".into()),
-                    limit: Some(100),
-                },
-            )
-            .await?
-            .into_iter()
-            .filter(|x| x.pending_result)
-            .collect();
-            if let Some(last) = waiting.first() {
-                self.settle(&last.id).await?;
-            }
-        }
+        self.settle_waiting(&r.task_id).await?;
         self.emit(&r);
         Ok(r)
+    }
+
+    /// 도는 Run 이 더 없는데 결과를 기다리던 Run 이 있으면 이제 그 결과로 묻는다.
+    async fn settle_waiting(&self, task_id: &str) -> AppResult<()> {
+        let runs = model::list(
+            self.ctx.app_sqlite()?,
+            &model::ListFilter {
+                task: Some(task_id.into()),
+                ..Default::default()
+            },
+        )
+        .await?;
+        if runs.iter().any(Run::is_live) {
+            return Ok(());
+        }
+        if let Some(last) = runs.iter().find(|r| r.state == "done" && r.pending_result) {
+            self.settle(&last.id).await?;
+        }
+        Ok(())
+    }
+
+    /// Run 하나와 그 기록을 지운다. 할 일 · 할 일 대화 · 다른 Run 은 남는다. 도는 중이면 멈춘다.
+    pub async fn delete(&self, run_id: &str) -> AppResult<()> {
+        let pool = self.ctx.app_sqlite()?;
+        let id = run_id.to_owned();
+        // 표시한 뒤 멈춘다: 멈추며 끝난 턴이 지운 Run 을 이어 가지 않는다
+        let (run, asked, sessions) = pool
+            .write(move |tx| {
+                let run = model::get_in(tx, &id)?;
+                let asked = removal::asks_about(&tasks::get_in(tx, &run.task_id)?, &id);
+                let at = removal::stamp_in(tx)?;
+                let sessions = match &run.session_id {
+                    Some(s) => tting_task_manager_chat::store::soft_delete_in(tx, s, at)?,
+                    None => vec![],
+                };
+                removal::delete_run_in(tx, &id, at, asked)?;
+                if asked {
+                    tasks::set_meta_in(tx, &run.task_id, "finish_ask", None)?;
+                }
+                Ok((run, asked, sessions))
+            })
+            .await?;
+        for s in &sessions {
+            self.driver().stop(s);
+        }
+        crate::workspace::cleanup_if_clean(&self.ctx, &run);
+        // 끝난 지 오래된 Run 은 할 일의 지금 상태와 상관없다
+        if run.is_live() || asked {
+            match self.beside(&run).await? {
+                Some(other) if asked => drop(self.settle(&other).await?),
+                _ => self.release_task(&run).await?,
+            }
+            self.settle_waiting(&run.task_id).await?;
+        }
+        removal::emit_run(&self.ctx, &run.id, &run.task_id, removal::DELETED);
+        self.changed();
+        Ok(())
+    }
+
+    /// 이 Run 과 같은 때 돌아 결과를 함께 물었던, 끝난 다른 Run.
+    async fn beside(&self, run: &Run) -> AppResult<Option<String>> {
+        let done = model::list(
+            self.ctx.app_sqlite()?,
+            &model::ListFilter {
+                task: Some(run.task_id.clone()),
+                state: Some("done".into()),
+                ..Default::default()
+            },
+        )
+        .await?;
+        Ok(done
+            .into_iter()
+            .filter(|r| r.finished_at.is_some_and(|f| f >= run.started_at))
+            .max_by_key(|r| r.finished_at)
+            .map(|r| r.id))
+    }
+
+    /// 지운 Run 을 되살린다. 돌다 멈춘 Run 은 중단 상태로 돌아오고 다시 돌지 않는다.
+    pub async fn undelete(&self, run_id: &str) -> AppResult<Run> {
+        let id = run_id.to_owned();
+        let run = self
+            .ctx
+            .app_sqlite()?
+            .write(move |tx| {
+                let run = model::deleted_in(tx, &id)?;
+                tasks::get_in(tx, &run.0.task_id)?;
+                if let Some(s) = &run.0.session_id {
+                    tting_task_manager_chat::store::restore_in(tx, s, run.1)?;
+                }
+                removal::restore_run_in(tx, &id)?;
+                Ok(run.0)
+            })
+            .await?;
+        self.settle_waiting(&run.task_id).await?;
+        removal::emit_run(&self.ctx, &run.id, &run.task_id, removal::RESTORED);
+        self.changed();
+        model::get(self.ctx.app_sqlite()?, run_id).await
+    }
+
+    fn changed(&self) {
+        for scope in ["tasks", "runs", "chat", "outputs", "notices", "previews"] {
+            self.ctx.events.changed(scope);
+        }
+    }
+
+    /// 할 일과 함께 지우거나 되살린 Run 의 뒷정리 (app 의 `removal` 이 알린다).
+    pub async fn on_run_event(&self, ev: &Value) -> AppResult<()> {
+        let Some(id) = str_arg(ev, "run") else {
+            return Ok(());
+        };
+        match str_arg(ev, "state") {
+            Some(removal::DELETED) => {
+                let id = id.to_owned();
+                let gone = self
+                    .ctx
+                    .app_sqlite()?
+                    .read(move |c| model::deleted_in(c, &id))
+                    .await;
+                match gone {
+                    Ok((run, _)) => crate::workspace::cleanup_if_clean(&self.ctx, &run),
+                    Err(AppError::NotFound(_)) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            Some(removal::RESTORED) => {
+                let run = model::get(self.ctx.app_sqlite()?, id).await?;
+                self.settle_waiting(&run.task_id).await?;
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Run 의 모델 바꾸기. 시작 전이면 기록만 바꾼다. 일하는 중이거나 엔진이 다르면 지난 대화를 넘겨 새 모델로 옮기고,

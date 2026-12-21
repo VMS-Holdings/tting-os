@@ -166,6 +166,8 @@ interface Methods {
   'runs.restart_session': [{ run: string }, Ok]
   'runs.accept': [{ run: string }, Ok]
   'runs.discard': [{ run: string }, Ok]
+  'runs.delete': [{ run: string }, Ok]
+  'runs.undelete': [{ run: string }, T.Run]
   'runs.seen': [{ run: string }, Ok]
   'preview.list': [{ task: string }, { items: T.Preview[] }]
   'preview.get': [{ id: string }, T.PreviewContent]

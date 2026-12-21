@@ -184,19 +184,23 @@ pub async fn create_room(
     if !tting_task_manager_base::chat_models::is_valid_model_setting(&model) {
         return Err(AppError::invalid(format!("invalid model: {model}")));
     }
-    let s = store::create(
-        pool,
-        NewSession {
-            kind: "app".into(),
-            task_id,
-            title: title.map(String::from),
-            cwd: Some(ctx.paths.workspaces_root().to_string_lossy().to_string()),
-            workspace: workspace.filter(|w| !w.trim().is_empty()).map(String::from),
-            model: Some(model),
-            ..Default::default()
-        },
-    )
-    .await?;
+    let new = NewSession {
+        kind: "app".into(),
+        task_id,
+        title: title.map(String::from),
+        cwd: Some(ctx.paths.workspaces_root().to_string_lossy().to_string()),
+        workspace: workspace.filter(|w| !w.trim().is_empty()).map(String::from),
+        model: Some(model),
+        ..Default::default()
+    };
+    let s = pool
+        .write(move |tx| {
+            if store::task_deleted_in(tx, new.task_id.as_deref())? {
+                return Err(AppError::conflict("the task was deleted"));
+            }
+            store::insert(tx, &new)
+        })
+        .await?;
     ctx.events.changed("chat");
     Ok(s)
 }
@@ -261,9 +265,8 @@ pub async fn trace_of(ctx: &Arc<Ctx>, session: &str, tool_id: &str) -> AppResult
 
 /// 돌던 답을 멈추고 대화와 맡긴 일, 그 첨부를 지운다.
 pub async fn delete_room(ctx: &Arc<Ctx>, session: &str) -> AppResult<()> {
-    let gone = store::with_children(ctx.app_sqlite()?, session).await?;
     // 먼저 지운다: 멈추는 맡긴 일이 지울 대화에 답을 전하지 않는다
-    store::soft_delete(ctx.app_sqlite()?, session).await?;
+    let gone = store::soft_delete(ctx.app_sqlite()?, session).await?;
     for id in gone {
         engine(ctx).stop(&id);
         files::drop_session(ctx, &id).await?;

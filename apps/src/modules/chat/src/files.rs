@@ -291,7 +291,7 @@ pub(crate) async fn sweep(ctx: &Ctx) -> AppResult<()> {
             let ids = all(
                 c,
                 "SELECT id FROM files WHERE task_id IS NULL AND created_at < ?1
-                   AND (session_id IS NULL OR session_id IN (SELECT id FROM chat_sessions WHERE deleted_at IS NOT NULL))",
+                   AND (session_id IS NULL OR session_id IN (SELECT id FROM chat_sessions WHERE deleted_at < ?1))",
                 [before],
                 |r| r.get(0),
             )?;

@@ -47,7 +47,8 @@ pub fn page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Pag
     for mut v in rows {
         let tasks: Vec<String> = all(
             c,
-            "SELECT task_id FROM window_task_folders WHERE folder_id = ?1 ORDER BY task_id",
+            "SELECT t.task_id FROM window_task_folders t JOIN items i ON i.id = t.task_id
+             WHERE t.folder_id = ?1 AND i.invalid_at IS NULL ORDER BY t.task_id",
             [v["id"].as_str()],
             |r| r.get(0),
         )?;

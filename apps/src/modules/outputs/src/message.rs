@@ -12,7 +12,7 @@ use tting_task_manager_db::{Json, all, exec};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::NoticeLevel;
 
-use crate::{COLS, ERROR_CHARS, NewOutput, OutputRow, enqueue, get_in, set_state};
+use crate::{ALIVE, COLS, ERROR_CHARS, NewOutput, OutputRow, enqueue, get_in, set_state};
 
 const LIST_MAX: i64 = 100;
 
@@ -67,7 +67,7 @@ pub async fn waiting_messages(ctx: &Ctx) -> AppResult<Vec<WaitingMessage>> {
             all(
                 c,
                 &format!(
-                    "SELECT {COLS} FROM outputs WHERE kind IN (SELECT value FROM json_each(?1)) AND state IN ('held','failed') ORDER BY created_at DESC LIMIT ?2"
+                    "SELECT {COLS} FROM outputs WHERE kind IN (SELECT value FROM json_each(?1)) AND state IN ('held','failed') AND {ALIVE} ORDER BY created_at DESC LIMIT ?2"
                 ),
                 (Json(&kinds), LIST_MAX),
                 OutputRow::from_row,
@@ -140,7 +140,7 @@ pub(crate) async fn hold(ctx: &Ctx, s: &Service, d: Draft<'_>) -> AppResult<Stri
             all(
                 c,
                 &format!(
-                    "SELECT {COLS} FROM outputs WHERE kind = ?1 AND account = ?2 AND state = 'held'"
+                    "SELECT {COLS} FROM outputs WHERE kind = ?1 AND account = ?2 AND state = 'held' AND {ALIVE}"
                 ),
                 (kind, account),
                 OutputRow::from_row,
@@ -188,12 +188,17 @@ where
         .write(move |tx| {
             let n = exec(
                 tx,
-                "UPDATE outputs SET state = 'sending', attempts = attempts + 1, last_error = NULL, result = NULL
-                 WHERE id = ?1 AND state = 'held'",
+                &format!(
+                    "UPDATE outputs SET state = 'sending', attempts = attempts + 1, last_error = NULL, result = NULL
+                     WHERE id = ?1 AND state = 'held' AND {ALIVE}"
+                ),
                 [&key],
             )?;
             if n == 0 {
                 let now = get_in(tx, &key)?;
+                if now.state == "held" {
+                    return Err(crate::of_deleted());
+                }
                 return Err(AppError::conflict(format!("already {}", now.state)));
             }
             Ok(())

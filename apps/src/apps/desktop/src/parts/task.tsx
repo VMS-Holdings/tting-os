@@ -1,6 +1,5 @@
 // 할 일을 그리는 부품: 한 줄(TaskRow) · 카드(TaskCard) · 붙은 정보 · 표시 · 번호 · ⋯ 메뉴. 할 일은 어느 화면에서든 이것으로만 그린다
 import {
-  AlertDialog,
   Badge,
   Checkbox,
   IconButton,
@@ -28,6 +27,7 @@ import { act } from '../shell/data'
 import type { MergeCard } from './merge'
 import { go, taskRoute } from '../shell/nav'
 import { pushUndo, pushUndoRef } from '../shell/undo'
+import { DeleteTaskDialog } from './delete'
 import { isOverdue } from './due'
 import { assigneeOf, findPerson, usePeople } from './people'
 import { DueDialog, dueText, type FieldPatch, FieldMenus } from './task-fields'
@@ -229,11 +229,6 @@ export async function updateTask(item: Item, patch: FieldPatch): Promise<void> {
   if (r) pushUndo(t('common.saved'), () => act('app.update', { ref: item.ref, ...prev }))
 }
 
-async function deleteTask(item: Item): Promise<void> {
-  const r = await act('app.delete', { ref: item.ref })
-  if (r !== undefined) pushUndoRef(t('common.deleted'), item.ref)
-}
-
 /** 할 일 동작. 플러그인 보기 칸은 셸 메시지(host · open_task)로 바꿔 끼운다 */
 export interface TaskOps {
   open: (item: Pick<Item, 'ref'>) => void
@@ -289,16 +284,7 @@ export function TaskMenu({ item, waits = false, ops = shellTaskOps }: { item: It
           </MenuItem>
         </MenuContent>
       </Menu>
-      <AlertDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title={t('tasks.delete_title')}
-        description={item.title ?? ''}
-        confirmLabel={t('common.delete')}
-        cancelLabel={t('common.cancel')}
-        danger
-        onConfirm={() => void deleteTask(item)}
-      />
+      <DeleteTaskDialog item={confirm ? item : null} onClose={() => setConfirm(false)} />
       {picking ? <DueDialog value={item.due} onClose={() => setPicking(false)} onPick={(due) => void ops.update(item, { due })} /> : null}
     </>
   )

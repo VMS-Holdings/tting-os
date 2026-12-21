@@ -28,7 +28,14 @@ const COVERED: &[(&str, &[&str])] = &[
     ("search_all", &["app.search", "app.find"]),
     (
         "manage_task",
-        &["app.delete", "app.merge", "app.undo", "app.to_task"],
+        &[
+            "app.delete",
+            "app.merge",
+            "app.undo",
+            "app.to_task",
+            "runs.delete",
+            "runs.undelete",
+        ],
     ),
     ("list_folders", &["folders.tree"]),
     (
@@ -518,6 +525,20 @@ async fn tasks_are_filed_merged_and_deleted() {
     let memos = s.call("list_tasks", json!({"kind": "note"})).await;
     assert_eq!(titles(&memos).len(), 0, "메모가 할 일이 된다");
 
+    let run = json!({"task": a, "note": "Look at the logs"});
+    let run = s.call("start_run", run).await["id"].clone();
+    let runs = || s.call("list_runs", json!({"task": a}));
+    s.call("manage_task", json!({"action": "delete_run", "run": run}))
+        .await;
+    assert_eq!(runs().await["items"], json!([]));
+    s.call("manage_task", json!({"action": "undelete_run", "run": run}))
+        .await;
+    assert_eq!(runs().await["items"][0]["state"], "stopped");
+    s.call("manage_task", json!({"action": "delete", "ref": a}))
+        .await;
+    s.call("manage_task", json!({"action": "undo", "ref": a}))
+        .await;
+    assert_eq!(runs().await["items"][0]["id"], run);
     s.call("manage_task", json!({"action": "delete", "ref": a}))
         .await;
     let all = s.call("list_tasks", json!({})).await;

@@ -17,7 +17,7 @@ use tting_task_manager_server_kit::Rpc;
 use crate::model::{self, NewRun};
 use crate::service::service;
 
-const RUN_ACTIONS: [&str; 10] = [
+const RUN_ACTIONS: [&str; 12] = [
     "list",
     "of_task",
     "start",
@@ -28,6 +28,8 @@ const RUN_ACTIONS: [&str; 10] = [
     "approve",
     "accept",
     "discard",
+    "delete",
+    "undelete",
 ];
 const CHAT_ACTIONS: [&str; 10] = [
     "rooms",
@@ -213,6 +215,11 @@ async fn run_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
         "restart_session" => svc.restart_session(run()?).await?,
         "accept" => svc.accept(run()?).await?.to_json(),
         "discard" => svc.discard(run()?).await?.to_json(),
+        "delete" => {
+            svc.delete(run()?).await?;
+            json!({"ok": true})
+        }
+        "undelete" => svc.undelete(run()?).await?.to_json(),
         "approve" => {
             let r = model::get(pool, run()?).await?;
             let sid = r

@@ -6873,6 +6873,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tting-task-manager-base",
+ "tting-task-manager-chat",
  "tting-task-manager-config",
  "tting-task-manager-db",
  "tting-task-manager-index",

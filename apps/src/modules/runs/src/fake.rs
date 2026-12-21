@@ -16,6 +16,7 @@ pub struct FakeDriver {
     pub files: Mutex<Vec<String>>,
     pub restarts: Mutex<Vec<(String, Option<String>)>>,
     pub handoffs: Mutex<Vec<(String, String)>>,
+    pub stops: Mutex<Vec<String>>,
     pub busy: AtomicBool,
 }
 
@@ -42,7 +43,8 @@ impl Driver for FakeDriver {
             .push((session.into(), text.into()));
         Ok(())
     }
-    fn stop(&self, _session: &str) -> bool {
+    fn stop(&self, session: &str) -> bool {
+        self.stops.lock().expect("stops lock").push(session.into());
         true
     }
     fn is_busy(&self, _session: &str) -> bool {

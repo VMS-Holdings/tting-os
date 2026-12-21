@@ -1,6 +1,6 @@
 // TaskBench 오른쪽: + New run 폼 · 상태별 Run 카드
-import { Badge, Button, EmptyState, Field, MarkdownArea, type PaneControl, type PaneDragProps, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-task-manager/ui'
-import { Bot, Plus } from 'lucide-react'
+import { Badge, Button, EmptyState, Field, IconButton, MarkdownArea, type PaneControl, type PaneDragProps, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-task-manager/ui'
+import { Bot, Plus, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import type { Preview, Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
@@ -11,6 +11,7 @@ import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { act, useLatest } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
+import { DeleteRunDialog } from './DeleteRun'
 import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone, waitingKind } from './runs'
 
 const GROUPS: RunGroup[] = ['live', 'check', 'done', 'stopped']
@@ -44,6 +45,7 @@ export function RunList({
 }) {
   const t = useT()
   const [adding, setAdding] = React.useState(false)
+  const [deleting, setDeleting] = React.useState<Run | null>(null)
   const letters = React.useMemo(() => runLetters(runs ?? []), [runs])
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
@@ -77,6 +79,7 @@ export function RunList({
                   {list.map((r) => (
                     <RunCard
                       key={r.id}
+                      data-testid="run-card"
                       label={t('chat.run_label', { n: letters.get(r.id) ?? '' })}
                       title={runTitle(r)}
                       tone={runTone(r.state)}
@@ -102,6 +105,11 @@ export function RunList({
                         </>
                       }
                       error={r.last_error ?? undefined}
+                      corner={
+                        <IconButton label={t('chat.delete_run')} size="sm" onClick={() => setDeleting(r)}>
+                          <Trash2 />
+                        </IconButton>
+                      }
                     />
                   ))}
                 </Section>
@@ -110,6 +118,14 @@ export function RunList({
           )}
         </div>
       </ScrollArea>
+      <DeleteRunDialog
+        run={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={(r) => {
+          if (selected === r.id) go(taskRoute(taskRef))
+          onStarted()
+        }}
+      />
     </div>
   )
 }

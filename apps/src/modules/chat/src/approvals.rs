@@ -12,7 +12,7 @@ const IN_CHATS: [Rule; 2] = [("queue_output", "", &[]), (IMPORT, "", &[])];
 
 /// 되돌릴 수 없거나, 돈이 들거나, 앞으로 혼자 돌 일을 만들거나, 카드를 대신 누른다. Run 에서도 띄운다.
 const EVERYWHERE: [Rule; 11] = [
-    ("manage_task", "action", &["delete", "merge"]),
+    ("manage_task", "action", &["delete", "merge", "delete_run"]),
     ("edit_note", "action", &["purge", "empty_trash"]),
     ("edit_folder", "action", &["delete"]),
     ("edit_file", "action", &["remove"]),
@@ -24,7 +24,7 @@ const EVERYWHERE: [Rule; 11] = [
     ("edit_vault", "action", &["delete"]),
     ("edit_automation", "", &[]),
     ("work_chat_control", "action", &["delete", "approve"]),
-    ("work_run_control", "action", &["approve"]),
+    ("work_run_control", "action", &["approve", "delete"]),
     ("run_market_item", "", &[]),
     (CALL, "", &[]),
 ];
@@ -287,6 +287,8 @@ mod tests {
         for (tool, input, asks) in [
             ("manage_task", json!({"action": "delete"}), true),
             ("manage_task", json!({"action": "undo"}), false),
+            ("manage_task", json!({"action": "delete_run"}), true),
+            ("manage_task", json!({"action": "undelete_run"}), false),
             ("edit_note", json!({"action": "empty_trash"}), true),
             ("edit_note", json!({"action": "delete"}), false),
             (
@@ -297,6 +299,9 @@ mod tests {
             ("run_market_item", json!({"confirm": true}), true),
             ("work_run_control", json!({"action": "approve"}), true),
             ("work_run_control", json!({"action": "stop"}), false),
+            ("work_run_control", json!({"action": "delete"}), true),
+            ("work_run_control", json!({"action": "undelete"}), false),
+            ("work_call", json!({"method": "runs.delete"}), true),
             ("work_call", json!({"method": "app.item"}), false),
             ("work_call", json!({"method": "app.delete"}), true),
             ("work_call", json!({"method": "note.empty_trash"}), true),

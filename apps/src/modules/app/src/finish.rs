@@ -47,7 +47,7 @@ fn run_lines(c: &Connection, id: &str) -> AppResult<Vec<String>> {
     let rows: Vec<(Option<String>, Option<String>, Option<String>)> = all(
         c,
         "SELECT COALESCE(draft_title, substr(note, 1, 80)), summary, pr_url FROM runs
-         WHERE task_id = ?1 AND state = 'done' ORDER BY finished_at NULLS LAST LIMIT 20",
+         WHERE task_id = ?1 AND state = 'done' AND deleted_at IS NULL ORDER BY finished_at NULLS LAST LIMIT 20",
         [id],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;

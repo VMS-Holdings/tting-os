@@ -177,7 +177,7 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
                     .read(move |c| {
                         scalar(
                             c,
-                            "SELECT count(*) FROM runs WHERE schedule_id = ?1 AND state IN ('queued','planning','working','waiting')",
+                            "SELECT count(*) FROM runs WHERE schedule_id = ?1 AND deleted_at IS NULL AND state IN ('queued','planning','working','waiting')",
                             [&sid],
                         )
                     })

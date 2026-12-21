@@ -17,6 +17,8 @@ export function RunCard({
   onClick,
   actions,
   drag,
+  corner,
+  'data-testid': testId,
 }: {
   /** 끌어서 옆 칸에 연다 */
   drag?: PaneDragProps
@@ -35,11 +37,15 @@ export function RunCard({
   selected?: boolean
   onClick?: () => void
   actions?: React.ReactNode
+  /** 머리 줄 오른쪽 끝의 단추. 눌러도 카드는 열리지 않는다 */
+  corner?: React.ReactNode
+  'data-testid'?: string
 }) {
   return (
     <div
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
+      data-testid={testId}
       onClick={onClick}
       onKeyDown={(e) => {
         if (onClick && (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
@@ -64,6 +70,11 @@ export function RunCard({
         ) : null}
         <span className="flex-1" />
         {badges}
+        {corner ? (
+          <span className="-my-1 -mr-1.5 inline-flex" onClick={(e) => e.stopPropagation()}>
+            {corner}
+          </span>
+        ) : null}
       </div>
       <div className="line-clamp-2 text-sub text-ink">{title}</div>
       {meta ? <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-ink2">{meta}</div> : null}

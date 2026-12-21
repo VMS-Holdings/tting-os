@@ -1,8 +1,10 @@
-//! `runs` 표 (runs 크레이트만 쓴다).
+//! `runs` 표 (runs 크레이트만 쓴다. 지움 표시는 할 일과 한 트랜잭션이라 app 의 `removal` 이 적는다).
+//! 지운 Run 은 여기서 없는 것이다: 늦게 온 도구 호출 · 턴 끝이 지운 Run 을 다시 움직이지 못한다.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tting_task_manager_app::tasks;
 use tting_task_manager_base::{AppError, AppResult, ids::new_id, refs::to_ref};
 use tting_task_manager_db::rusqlite::types::Value as SqlValue;
 use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
@@ -123,6 +125,8 @@ pub(crate) fn touched(tx: &Transaction<'_>, id: &str) -> AppResult<()> {
 }
 
 pub fn insert_in(tx: &Transaction<'_>, n: &NewRun) -> AppResult<Run> {
+    // 할 일을 읽은 뒤 지웠을 수 있다
+    tasks::get_in(tx, &n.task_id)?;
     let now = Ms::now();
     let run = first(
         tx,
@@ -156,9 +160,19 @@ pub async fn insert(db: &Store, n: &NewRun) -> AppResult<Run> {
 pub fn get_in(c: &Connection, id: &str) -> AppResult<Run> {
     first(
         c,
-        &format!("SELECT {COLS} FROM runs WHERE id = ?1"),
+        &format!("SELECT {COLS} FROM runs WHERE id = ?1 AND deleted_at IS NULL"),
         [id],
         Run::from_row,
+    )?
+    .ok_or_else(|| not_found(id))
+}
+
+pub fn deleted_in(c: &Connection, id: &str) -> AppResult<(Run, Ms)> {
+    first(
+        c,
+        &format!("SELECT {COLS}, deleted_at FROM runs WHERE id = ?1 AND deleted_at IS NOT NULL"),
+        [id],
+        |r| Ok((Run::from_row(r)?, r.get("deleted_at")?)),
     )?
     .ok_or_else(|| not_found(id))
 }
@@ -174,7 +188,7 @@ pub async fn by_session(db: &Store, session_id: &str) -> AppResult<Option<Run>> 
         first(
             c,
             &format!(
-                "SELECT {COLS} FROM runs WHERE session_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT 1"
+                "SELECT {COLS} FROM runs WHERE session_id = ?1 AND deleted_at IS NULL ORDER BY started_at DESC, rowid DESC LIMIT 1"
             ),
             [&session_id],
             Run::from_row,
@@ -192,7 +206,7 @@ pub struct ListFilter {
 }
 
 pub fn list_in(c: &Connection, f: &ListFilter) -> AppResult<Vec<Run>> {
-    let mut sql = format!("SELECT {COLS} FROM runs WHERE 1");
+    let mut sql = format!("SELECT {COLS} FROM runs WHERE deleted_at IS NULL");
     let mut args: Vec<SqlValue> = Vec::new();
     if let Some(t) = f.task.as_deref().filter(|t| !t.is_empty()) {
         sql.push_str(" AND task_id = ?");
@@ -223,7 +237,7 @@ pub async fn other_live(db: &Store, task_id: &str, except: &str) -> AppResult<i6
     db.read(move |c| {
         scalar(
             c,
-            "SELECT count(*) FROM runs WHERE task_id = ?1 AND id <> ?2 AND state IN ('queued','planning','working','waiting')",
+            "SELECT count(*) FROM runs WHERE task_id = ?1 AND id <> ?2 AND deleted_at IS NULL AND state IN ('queued','planning','working','waiting')",
             [&task_id, &except],
         )
     })
@@ -239,7 +253,7 @@ pub async fn stuck_queued(db: &Store) -> AppResult<i64> {
     db.read(move |c| {
         scalar(
             c,
-            "SELECT count(*) FROM runs WHERE state = 'queued' AND COALESCE(start_after, ?1) < ?2",
+            "SELECT count(*) FROM runs WHERE state = 'queued' AND deleted_at IS NULL AND COALESCE(start_after, ?1) < ?2",
             params![now, before],
         )
     })
@@ -253,7 +267,7 @@ pub async fn due_queued(db: &Store) -> AppResult<Vec<Run>> {
         all(
             c,
             &format!(
-                "SELECT {COLS} FROM runs WHERE state = 'queued' AND (start_after IS NULL OR start_after <= ?1) ORDER BY started_at LIMIT 20"
+                "SELECT {COLS} FROM runs WHERE state = 'queued' AND deleted_at IS NULL AND (start_after IS NULL OR start_after <= ?1) ORDER BY started_at LIMIT 20"
             ),
             [now],
             Run::from_row,
@@ -267,10 +281,41 @@ pub async fn interrupted(db: &Store) -> AppResult<Vec<Run>> {
     db.read(|c| {
         all(
             c,
-            &format!("SELECT {COLS} FROM runs WHERE state IN ('planning','working') AND session_id IS NOT NULL ORDER BY started_at"),
+            &format!("SELECT {COLS} FROM runs WHERE state IN ('planning','working') AND deleted_at IS NULL AND session_id IS NOT NULL ORDER BY started_at"),
             [],
             Run::from_row,
         )
+    })
+    .await
+}
+
+/// 대기 중이던 Run 을 새 세션에 묶고 시작한 것으로 적는다. 그새 지우거나 멈췄으면 `None` 이고 세션도 만들지 않는다.
+pub async fn begin(
+    db: &Store,
+    id: &str,
+    session: tting_task_manager_chat::NewSession,
+    mut place: Value,
+) -> AppResult<Option<Run>> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        let waiting = match get_in(tx, &id) {
+            Ok(r) => r.state == "queued",
+            Err(AppError::NotFound(_)) => false,
+            Err(e) => return Err(e),
+        };
+        if !waiting {
+            return Ok(None);
+        }
+        let s = tting_task_manager_chat::store::insert(tx, &session)?;
+        place["session_id"] = json!(s.id);
+        let run = patch_in(tx, &id, &place)?;
+        // 할 일도 같은 트랜잭션에서 옮긴다: 그새 이 Run 을 지우면 할 일이 진행 중으로 남는다
+        let status = tasks::status_of(&tasks::get_in(tx, &run.task_id)?).to_owned();
+        if matches!(status.as_str(), "backlog" | "todo" | "in_review") {
+            tting_task_manager_app::finish::move_in(tx, &run.task_id, "in_progress")?;
+        }
+        tasks::set_meta_in(tx, &run.task_id, "finish_ask", None)?;
+        set_state_in(tx, &id, "planning", None).map(Some)
     })
     .await
 }
@@ -287,7 +332,7 @@ pub fn set_state_in(
         &format!(
             "UPDATE runs SET state = ?2, waiting_for = ?3, updated_at = ?4,
                finished_at = CASE WHEN ?2 IN ('done','failed','stopped') THEN ?4 ELSE NULL END
-             WHERE id = ?1 RETURNING {COLS}"
+             WHERE id = ?1 AND deleted_at IS NULL RETURNING {COLS}"
         ),
         params![id, state, waiting_for, Ms::now()],
         Run::from_row,
@@ -375,7 +420,9 @@ pub fn patch_in(tx: &Transaction<'_>, id: &str, patch: &Value) -> AppResult<Run>
         sql.push_str(&format!(", {k} = ?"));
         args.push(patch_value(k, v)?);
     }
-    sql.push_str(&format!(" WHERE id = ? RETURNING {COLS}"));
+    sql.push_str(&format!(
+        " WHERE id = ? AND deleted_at IS NULL RETURNING {COLS}"
+    ));
     args.push(id.to_string().into());
     let run =
         first(tx, &sql, params_from_iter(args), Run::from_row)?.ok_or_else(|| not_found(id))?;
@@ -394,7 +441,7 @@ pub async fn clear_pending(db: &Store, task_id: &str) -> AppResult<()> {
     db.write(move |tx| {
         let ids: Vec<String> = all(
             tx,
-            "UPDATE runs SET pending_result = 0 WHERE task_id = ?1 AND pending_result RETURNING id",
+            "UPDATE runs SET pending_result = 0 WHERE task_id = ?1 AND pending_result AND deleted_at IS NULL RETURNING id",
             [&task_id],
             |r| r.get(0),
         )?;
@@ -427,7 +474,7 @@ pub async fn past(
                 c,
                 "SELECT r.summary, r.pr_url, COALESCE(r.finished_at, r.updated_at) AS at, i.title
                  FROM runs r JOIN items i ON i.id = r.task_id
-                 WHERE r.id <> ?1 AND r.state = 'done' AND r.summary IS NOT NULL
+                 WHERE r.id <> ?1 AND r.state = 'done' AND r.deleted_at IS NULL AND r.summary IS NOT NULL
                    AND (?2 IS NULL OR r.schedule_id = ?2)
                  ORDER BY r.finished_at DESC NULLS LAST LIMIT ?3",
                 params![

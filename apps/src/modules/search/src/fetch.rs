@@ -99,13 +99,14 @@ const TABLES: [(&str, Bucket, &str); 3] = [
         "runs",
         Bucket::Episode,
         "SELECT id, coalesce(draft_title, substr(note, 1, 80)), substr(coalesce(summary, note, ''), 1, 200), state, updated_at
-           FROM runs WHERE id IN (SELECT value FROM json_each(?1))",
+           FROM runs WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))",
     ),
     (
         "chat_messages",
         Bucket::Chat,
         "SELECT session_id || '/' || seq, NULL, substr(coalesce(text, ''), 1, 200), role, at
-           FROM chat_messages WHERE session_id || '/' || seq IN (SELECT value FROM json_each(?1))",
+           FROM chat_messages WHERE session_id || '/' || seq IN (SELECT value FROM json_each(?1))
+            AND session_id NOT IN (SELECT id FROM chat_sessions WHERE deleted_at IS NOT NULL)",
     ),
 ];
 
@@ -240,7 +241,7 @@ pub async fn app_title_match(app: &Store, q: &str, limit: usize) -> AppResult<Ve
         (
             Bucket::Episode,
             "SELECT id, coalesce(draft_title, substr(note, 1, 80)), substr(coalesce(summary, note, ''), 1, 200), state, updated_at
-               FROM runs WHERE instr(lower(coalesce(draft_title, note, '')), ?1) > 0
+               FROM runs WHERE deleted_at IS NULL AND instr(lower(coalesce(draft_title, note, '')), ?1) > 0
               ORDER BY updated_at DESC LIMIT ?2",
         ),
     ];

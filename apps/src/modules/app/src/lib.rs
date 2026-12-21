@@ -14,6 +14,7 @@ pub mod merges;
 pub mod notes;
 pub mod notices;
 mod people;
+pub mod removal;
 mod scrum;
 mod search;
 pub mod tasks;
@@ -138,7 +139,14 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.undo", |c, a: RefArgs| async move {
         let (pool, id) = (c.app_sqlite()?, parse_ref(&a.r)?);
-        let it = decide::undo(pool, &id).await?;
+        let restored = removal::restore(pool, &id).await?;
+        if restored.is_some() {
+            removal::after(&c, &id).await?;
+        }
+        let it = match restored {
+            Some(it) => it,
+            None => decide::undo(pool, &id).await?,
+        };
         activity::record(pool, &id, "undo", &a.via.who(), json!({})).await?;
         c.events.changed("tasks");
         Ok(it.to_json())
@@ -147,7 +155,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         let (pool, id) = (c.app_sqlite()?, parse_ref(&a.r)?);
         let how = tasks::delete(pool, &id).await?;
         activity::record(pool, &id, "delete", &a.via.who(), json!({"result": how})).await?;
-        c.events.changed("tasks");
+        removal::after(&c, &id).await?;
         Ok(json!({"ok": true, "result": how}))
     });
     r.handle(&ctx, "app.finish", |c, a: FinishArgs| async move {

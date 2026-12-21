@@ -259,7 +259,7 @@ pub async fn run(
                 .prepare_cached(
                     "SELECT r.id, r.task_id, coalesce(r.draft_title, i.title, substr(r.note, 1, 80)), r.summary, r.pr_url, r.project, r.finished_at
                        FROM runs r LEFT JOIN items i ON i.id = r.task_id
-                      WHERE r.state = 'done' AND r.finished_at > ?1 ORDER BY r.finished_at DESC LIMIT 500",
+                      WHERE r.state = 'done' AND r.deleted_at IS NULL AND r.finished_at > ?1 ORDER BY r.finished_at DESC LIMIT 500",
                 )
                 .map_err(db_err)?;
             let rows = st
