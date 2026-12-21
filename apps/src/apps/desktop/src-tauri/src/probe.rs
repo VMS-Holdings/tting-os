@@ -148,7 +148,25 @@ async fn mouse(mode: &'static str, from: (f64, f64), to: (f64, f64)) {
     tokio::time::sleep(Duration::from_millis(1500)).await;
 }
 
-const STATE: &str = "return {panes:[...document.querySelectorAll('[data-pane]')].filter(e=>!e.hidden&&e.getBoundingClientRect().width>0).map(e=>[e.dataset.pane,...rect(e)]),d:window.__d,drops:document.querySelectorAll('[data-testid=pane-drop]').length,hash:location.hash}";
+/// 끄는 도중(놓기 직전)의 화면을 찍는다
+async fn drag_shot(name: &'static str, from: (f64, f64), to: (f64, f64)) {
+    let snap = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(2150));
+        shot(name);
+    });
+    mouse("drag", from, to).await;
+    let _ = snap.join();
+}
+
+const STATE: &str = "return {panes:[...document.querySelectorAll('[data-pane]')].filter(e=>!e.hidden&&e.getBoundingClientRect().width>0).map(e=>[e.dataset.pane,...rect(e)]),d:window.__d,menus:document.querySelectorAll('[role=menu]').length,ghost:document.querySelectorAll('[data-pane-ghost]').length,hash:location.hash}";
+const COUNT: &str = "window.__d={};for(const k of ['dragstart','pointerdown','pointerup','pointercancel','mousedown','click'])document.addEventListener(k,()=>{window.__d[k]=(window.__d[k]||0)+1},true);";
+
+fn center(sel: &str) -> String {
+    format!("(()=>{{const b={sel};if(!b)return null;const [x,y,w,h]=rect(b);return [x+w/2,y+h/2]}})()")
+}
+fn in_pane(pane: &str, fx: f64, fy: f64) -> String {
+    format!("(()=>{{const b=q('[data-pane=\"{pane}\"]');if(!b)return null;const [x,y,w,h]=rect(b);return [x+w*{fx},y+h*{fy}]}})()")
+}
 
 async fn panes(app: &AppHandle) {
     let w = main_window(app);
@@ -160,37 +178,62 @@ async fn panes(app: &AppHandle) {
     let _ = w.eval("if(!location.search.includes('seed=topics'))location.search='?seed=topics'");
     tokio::time::sleep(Duration::from_secs(6)).await;
     let _ = w.set_focus();
-    js(app, "open", "location.hash='#/chats?session=S3003';await until(()=>q('[data-pane=\"chat:S3003\"]'));await sleep(800);window.__d={};for(const k of ['dragstart','dragenter','dragover','drop','dragend','pointerdown','pointerup','mousedown'])document.addEventListener(k,()=>{window.__d[k]=(window.__d[k]||0)+1},true);return {ua:navigator.userAgent,href:location.href,inner:[innerWidth,innerHeight],fixture:!!q('[data-testid=fixture-badge]')||document.body.innerText.includes('Sample')}").await;
+    js(app, "open", &format!("location.hash='#/chats?session=S3003';await until(()=>q('[data-pane=\"chat:S3003\"]'));await sleep(800);{COUNT}return {{ua:navigator.userAgent,inner:[innerWidth,innerHeight]}}")).await;
     js(app, "before", STATE).await;
-    shot("0-open");
 
     // A. 목록의 대화 줄을 끌어 칸 아래 가장자리에 놓는다
-    let from = at(app, "row", "(()=>{const b=[...document.querySelectorAll('[data-tour=rooms-list] [draggable=true]')].find(e=>/Neo4j index question/.test(e.textContent));if(!b)return null;const [x,y,w,h]=rect(b);return [x+40,y+h/2]})()").await;
-    let to = at(app, "edge", "(()=>{const [x,y,w,h]=rect(q('[data-pane=\"chat:S3003\"]'));return [x+w*0.3,y+h*0.9]})()").await;
-    mouse("drag", from, to).await;
+    let from = at(app, "row", "(()=>{const b=[...document.querySelectorAll('[data-tour=rooms-list] [data-pane-drag]')].find(e=>/Neo4j index question/.test(e.textContent));if(!b)return null;const [x,y,w,h]=rect(b);return [x+40,y+h/2]})()").await;
+    let to = at(app, "edge", &in_pane("chat:S3003", 0.3, 0.9)).await;
+    drag_shot("1-list-to-edge", from, to).await;
     js(app, "A_list_to_edge", STATE).await;
-    shot("1-list-to-edge");
-
-    // 칸이 둘이 아니면 「나누기」 메뉴로 연다
-    let two = js(app, "count", "return document.querySelectorAll('[data-pane^=\"chat:\"]').length").await;
-    if two.as_i64().unwrap_or(0) < 2 {
-        let b = at(app, "split_btn", "(()=>{const b=q('[data-pane=\"chat:S3003\"] [data-testid=pane-split]');if(!b)return null;const [x,y,w,h]=rect(b);return [x+w/2,y+h/2]})()").await;
-        mouse("click", b, b).await;
-        let m = at(app, "split_item", "(()=>{const b=[...document.querySelectorAll('[role=menuitem]')].find(e=>/Neo4j index question/.test(e.textContent));if(!b)return null;const [x,y,w,h]=rect(b);return [x+w/2,y+h/2]})()").await;
-        mouse("click", m, m).await;
-        js(app, "after_menu", STATE).await;
-    }
 
     // B. 칸 제목 줄을 끌어 다른 칸 가운데에 놓는다 (자리 바꾸기)
     let from = at(app, "head", "(()=>{const b=q('[data-pane=\"chat:S3006\"] [data-pane-head]');if(!b)return null;const [x,y,w,h]=rect(b);return [x+60,y+h/2]})()").await;
-    let to = at(app, "center", "(()=>{const [x,y,w,h]=rect(q('[data-pane=\"chat:S3003\"]'));return [x+w*0.35,y+h*0.5]})()").await;
-    mouse("drag", from, to).await;
+    let to = at(app, "center", &in_pane("chat:S3003", 0.35, 0.5)).await;
+    drag_shot("2-head-to-center", from, to).await;
     js(app, "B_head_to_center", STATE).await;
-    shot("2-head-to-center");
 
-    // C. 경계를 끈다 (포인터 이벤트: 마우스가 먹는지 보는 대조군)
+    // C. 끌고 난 직후 첫 누르기: 「나누기」 메뉴가 열린다
+    let b = at(app, "split_btn", &center("q('[data-pane=\"chat:S3003\"] [data-testid=pane-split]')")).await;
+    mouse("click", b, b).await;
+    js(app, "C_menu_after_drag", STATE).await;
+    shot("3-menu");
+    js(app, "close_menu", "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await sleep(400);return document.querySelectorAll('[role=menu]').length").await;
+
+    // D. 다시 끌고 난 직후 경계를 끈다
+    let from = at(app, "head2", "(()=>{const b=q('[data-pane=\"chat:S3006\"] [data-pane-head]');if(!b)return null;const [x,y,w,h]=rect(b);return [x+60,y+h/2]})()").await;
+    let to = at(app, "center2", &in_pane("chat:S3003", 0.35, 0.5)).await;
+    mouse("drag", from, to).await;
+    js(app, "D_swapped_back", STATE).await;
     let from = at(app, "sep", "(()=>{const b=q('[data-panes] [role=separator]');if(!b)return null;const [x,y,w,h]=rect(b);return [x+Math.min(w/2,200),y+Math.min(h/2,200)]})()").await;
     mouse("drag", from, (from.0 + 50.0, from.1 + 50.0)).await;
-    js(app, "C_border", STATE).await;
-    shot("3-border");
+    js(app, "D_border_after_drag", STATE).await;
+
+    // E. 대화가 만든 파일 카드를 끌어 놓는다
+    let from = at(app, "card", "(()=>{const b=[...document.querySelectorAll('[data-pane=\"chat:S3003\"] [data-testid=output-card]')].find(e=>{const r=e.getBoundingClientRect();const p=e.closest('[data-pane]').getBoundingClientRect();return r.top>p.top+60&&r.bottom<p.bottom-20});if(!b)return null;const [x,y,w,h]=rect(b);return [x+60,y+h/2]})()").await;
+    let to = at(app, "into", &in_pane("chat:S3006", 0.4, 0.5)).await;
+    drag_shot("4-file-card", from, to).await;
+    js(app, "E_file_card", STATE).await;
+
+    // F. 할 일 방: Run 탭을 떼어 칸 아래에 놓는다. 그 뒤 탭을 눌러 본다
+    js(app, "room", &format!("location.hash='#/rooms?task=%23T1001&run=R4001';await until(()=>q('[data-pane=\"run:R4001\"]'));await sleep(1000);{COUNT}return true")).await;
+    js(app, "F_before", STATE).await;
+    let from = at(app, "tab", &center("[...document.querySelectorAll('[data-pane=\"run:R4001\"] [role=tab]')].find(e=>/Run B/.test(e.textContent))")).await;
+    let to = at(app, "below", &in_pane("run:R4001", 0.3, 0.9)).await;
+    drag_shot("5-run-tab", from, to).await;
+    js(app, "F_tab_torn", STATE).await;
+    let b = at(app, "close", &center("q('[data-pane=\"run:R4002\"] [data-testid=pane-close]')")).await;
+    mouse("click", b, b).await;
+    js(app, "F_closed", STATE).await;
+    let b = at(app, "tab2", &center("[...document.querySelectorAll('[data-pane=\"run:R4001\"] [role=tab]')].find(e=>/Run B/.test(e.textContent))")).await;
+    mouse("click", b, b).await;
+    js(app, "F_tab_clicked", STATE).await;
+
+    // G. Run 목록에서 Run 카드를 끌어 놓는다
+    js(app, "list", "location.hash='#/rooms?task=%23T1004';await sleep(300);location.hash='#/rooms?task=%23T1001';await sleep(300);const back=q('[data-testid=back-runs]');back?.click();await until(()=>q('[data-pane=list]'));await sleep(800);return true").await;
+    js(app, "G_before", STATE).await;
+    let from = at(app, "run_card", "(()=>{const b=[...document.querySelectorAll('[data-pane=list] [data-pane-drag]')].find(e=>/Run B/.test(e.textContent));if(!b)return null;const [x,y,w,h]=rect(b);return [x+60,y+h/2]})()").await;
+    let to = at(app, "list_edge", &in_pane("list", 0.5, 0.92)).await;
+    drag_shot("6-run-card", from, to).await;
+    js(app, "G_run_card", STATE).await;
 }
