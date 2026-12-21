@@ -23,7 +23,7 @@ use crate::{send, set_state};
 
 pub(crate) const REPO: &str = "VMS-Holdings/tting-task-manager";
 const TARGET: &str = "tting";
-const KIND: &str = "os_feedback";
+const KIND: &str = "task_manager_feedback";
 /// AI 가 잘못 알아들어 쏟아 내지 않게 막는 이 컴퓨터의 하루 상한. 모두 합친 상한(99)은 tting.ai 가 센다.
 const DAILY_LIMIT: i64 = 5;
 /// 이보다 오래 `sending` 이면 앱이 보내다 꺼진 것으로 보고 다시 보낸다.
@@ -431,8 +431,8 @@ fn prepare(a: &Value) -> AppResult<(Value, String)> {
     related.dedup();
     related.truncate(RELATED_MAX);
     let key = match issue {
-        Some(n) => format!("feedback:{n}:{}", &sha256_hex(&body)[..24]),
-        None => format!("feedback:{}", &sha256_hex(title.to_lowercase())[..24]),
+        Some(n) => format!("{KIND}:{n}:{}", &sha256_hex(&body)[..24]),
+        None => format!("{KIND}:{}", &sha256_hex(title.to_lowercase())[..24]),
     };
     let mut payload = json!({
         "kind": kind,

@@ -189,7 +189,10 @@ pub(crate) async fn slack_self_dm(token: &str, me: &str, text: &str) -> AppResul
 /// tting.ai 의 tting-task-manager 불만 받기(로그인 없음). 팀 Slack 으로 넘어간다. 하루 전체 상한은 서버가 센다.
 pub(crate) async fn tting_task_manager_feedback(api: &str, payload: &Value) -> AppResult<Value> {
     let r = CLIENT
-        .post(format!("{}/v1/os/feedback", api.trim_end_matches('/')))
+        .post(format!(
+            "{}/v1/task-manager/feedback",
+            api.trim_end_matches('/')
+        ))
         .json(payload)
         .send()
         .await
