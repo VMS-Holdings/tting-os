@@ -328,8 +328,29 @@ fn is_shim_dir(dir: &Path) -> bool {
     dir.ends_with("mise/shims") || dir.ends_with(".asdf/shims")
 }
 
+fn is_mise_node_bin(dir: &Path) -> bool {
+    dir.ends_with("bin")
+        && dir
+            .ancestors()
+            .nth(2)
+            .is_some_and(|d| d.ends_with("mise/installs/node"))
+}
+
+/// 홈 폴더에서 mise 가 이 도구의 버전을 고를 수 있는가 (전역 버전이 있다).
+fn mise_picks(shim: &Path) -> bool {
+    let (Ok(mise), Some(name)) = (std::fs::canonicalize(shim), shim.file_name()) else {
+        return false;
+    };
+    let mut cmd = std::process::Command::new(mise);
+    cmd.arg("which").arg(name);
+    if let Some(home) = dirs::home_dir() {
+        cmd.current_dir(home);
+    }
+    cmd.output().is_ok_and(|o| o.status.success())
+}
+
 /// PATH 에서 실행 파일을 찾는다 (Windows 는 `.exe` · `.cmd` 도 본다). 못 찾으면 이름 그대로.
-/// shim 은 실물이 없을 때만 쓴다: mise 는 shim 으로 띄운 프로그램의 PATH 에서 설치 폴더를 빼서, 그 안의 `env node` 가 실패한다.
+/// shim 은 다른 설치가 없을 때만 쓴다. mise 가 전역 버전을 모르면 shim 이 실패하므로 node 폴더의 실물을 바로 쓴다.
 pub fn resolve_bin(name: &str) -> PathBuf {
     find_bin(name, &user_path(std::env::var_os("PATH").as_deref()))
 }
@@ -340,17 +361,21 @@ fn find_bin(name: &str, path: &OsStr) -> PathBuf {
     } else {
         &[""]
     };
-    let (shims, dirs): (Vec<PathBuf>, Vec<PathBuf>) =
+    let (shims, rest): (Vec<PathBuf>, Vec<PathBuf>) =
         std::env::split_paths(path).partition(|d| is_shim_dir(d));
-    for dir in dirs.iter().chain(&shims) {
-        for ext in exts {
-            let p = dir.join(format!("{name}{ext}"));
-            if p.is_file() {
-                return p;
-            }
-        }
-    }
-    PathBuf::from(name)
+    let (node_bins, dirs): (Vec<PathBuf>, Vec<PathBuf>) =
+        rest.into_iter().partition(|d| is_mise_node_bin(d));
+    let first = |dirs: &[PathBuf]| {
+        dirs.iter()
+            .flat_map(|d| exts.iter().map(move |ext| d.join(format!("{name}{ext}"))))
+            .find(|p| p.is_file())
+    };
+    first(&dirs)
+        .or_else(|| match (first(&shims), first(&node_bins)) {
+            (Some(shim), Some(real)) => Some(if mise_picks(&shim) { shim } else { real }),
+            (shim, real) => shim.or(real),
+        })
+        .unwrap_or_else(|| PathBuf::from(name))
 }
 
 /// 다른 앱의 설정에 적어 두는 명령 한 줄. 앱을 지운 뒤에는 조용히 아무 일도 하지 않는다.
@@ -499,6 +524,15 @@ mod tests {
         put(node.join("22.23.1/bin"), "node");
         std::os::unix::fs::symlink(node.join("9.11.0"), node.join("lts")).unwrap();
         assert_eq!(find_bin("tool-x", &path()), newest_with_it);
+
+        // 전역 버전이 있으면 mise 가 고르는 대로 shim 을 쓴다
+        std::fs::write(
+            &shim,
+            "#!/bin/sh\n[ \"$1\" = which ] && [ \"$2\" = tool-x ]\n",
+        )
+        .unwrap();
+        set_executable(&shim).unwrap();
+        assert_eq!(find_bin("tool-x", &path()), shim);
 
         let dirs = extra_bin_dirs(Some(home.path()));
         let at = |d: PathBuf| dirs.iter().position(|x| *x == d).unwrap();
