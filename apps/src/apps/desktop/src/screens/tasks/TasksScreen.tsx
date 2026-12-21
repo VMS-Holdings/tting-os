@@ -17,6 +17,7 @@ import {
   Segmented,
   SkeletonList,
   cn,
+  usePaneDrop,
 } from '@tting-task-manager/ui'
 import { ChevronDown, Folder, KanbanSquare, ListChecks, ListFilter, Puzzle, Search } from 'lucide-react'
 import * as React from 'react'
@@ -24,7 +25,7 @@ import { fixtureMode } from '../../api'
 import { TASK_STATUSES, type PluginView, type TaskStatus } from '../../api-types'
 import { localDay, useT } from '../../i18n'
 import { belongsTo, usePeople } from '../../parts/people'
-import { usePluginDrag } from '../../parts/plugin-drag'
+import { PLUGIN_TASK, usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
 import { TaskScreen } from '../../parts/screen'
 import { StatusName, statusLabel } from '../../parts/task'
@@ -329,7 +330,8 @@ function MoreFilters({ label, filters }: { label: string; filters: Filter[] }) {
 function StatusDrop({ status }: { status: TaskStatus }) {
   const t = useT()
   const drag = usePluginDrag()
-  const [over, setOver] = React.useState(false)
+  // 바깥 플러그인은 브라우저의 끌어 놓기로, 내장 보기는 자리를 알려 주는 끌기로 온다
+  const [dragged, setOver] = React.useState(false)
   const drop = async () => {
     setOver(false)
     if (!drag?.ref) return
@@ -338,8 +340,11 @@ function StatusDrop({ status }: { status: TaskStatus }) {
     if (r === undefined) return
     pushUndo(t('common.moved', { status: statusLabel(status) }), () => act('plugins.host_call', { id: plugin, method: 'app.undo', args: { ref } }))
   }
+  const { ref: place, zone } = usePaneDrop<HTMLDivElement>(true, () => void drop(), (_at, d) => (d.open.startsWith(PLUGIN_TASK) ? status : null))
+  const over = dragged || zone !== null
   return (
     <div
+      ref={place}
       data-drop-status={status}
       className={cn('flex h-7 min-w-0 flex-1 items-center justify-center rounded-sm px-2 text-meta text-ink outline-1 outline-dashed outline-line', over && 'bg-selected outline-ring')}
       onDragOver={(e) => {

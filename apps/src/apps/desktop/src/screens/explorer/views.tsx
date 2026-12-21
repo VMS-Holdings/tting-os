@@ -1,5 +1,5 @@
 // Explorer 폴더 화면의 두 보기: 아이콘 칸 격자와 목록. 고르기 · 열기 · 끌기 · 우클릭 · 화살표 키를 같이 쓴다.
-import { Card, Checkbox, CountBadge, FileGlyph, FolderGlyph, IconGrid, IconTile, ListRow, iconCell, type FileTone } from '@tting-task-manager/ui'
+import { Card, Checkbox, CountBadge, type DragPoint, FileGlyph, FolderGlyph, IconGrid, IconTile, ListRow, type PaneDrag, paneDragProps, iconCell, type FileTone } from '@tting-task-manager/ui'
 import { Archive } from 'lucide-react'
 import * as React from 'react'
 import type { FolderRow, FolderTree, ProjectInfo, TaskStatus } from '../../api-types'
@@ -20,12 +20,15 @@ export interface Picking {
   has: (ref: string) => boolean
   toggle: (ref: string) => void
 }
-type DragHandlers = Pick<React.ComponentProps<'div'>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
 
-const DRAG_TYPE = 'application/x-tting-task-manager-explorer'
-let dragging: Drag | null = null
-/** 지금 끄는 것 (dragover 에서는 dataTransfer 내용을 읽을 수 없다) */
-export const currentDrag = () => dragging
+const ENTRY = 'entry:'
+/** 끄는 것이 폴더 화면의 것이면 무엇인지 */
+export const entryDrag = (d: PaneDrag): Drag | null => {
+  const [type, id] = d.open.startsWith(ENTRY) ? d.open.slice(ENTRY.length).split(/:(.*)/s) : []
+  return (type === 'folder' || type === 'task') && id ? { type, id } : null
+}
+/** 격자의 빈자리에 놓을 때 그 자리를 정한다. 놓을 것이 이 폴더에 없으면 거짓 */
+export type CellDrop = (d: Drag, at: DragPoint) => (() => void) | null
 
 interface Shared {
   m: Model
@@ -45,8 +48,6 @@ interface Shared {
   onMenu: (e: React.MouseEvent, entry: Entry | null) => void
   onRename: (f: FolderRow) => void
   onArchive: (e: Entry) => void
-  targetOf: (e: Entry) => DropTarget | null
-  dropProps: (key: string, target: DropTarget | null) => DragHandlers
   /** 화살표 키가 갈 곳을 보기마다 정해 건다 */
   mover: React.RefObject<(dir: Dir) => string | null>
 }
@@ -133,20 +134,9 @@ const dragOf = (e: Entry, loc: Loc): Drag | null =>
         ? { type: 'folder', id: e.folder.id }
         : null
 
-function dragProps(e: Entry, loc: Loc, picking: Picking | null): Pick<React.ComponentProps<'div'>, 'draggable' | 'onDragStart' | 'onDragEnd'> {
+function dragProps(e: Entry, title: string, loc: Loc, picking: Picking | null) {
   const d = picking ? null : dragOf(e, loc)
-  if (!d) return {}
-  return {
-    draggable: true,
-    onDragStart: (ev) => {
-      dragging = d
-      ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify(d))
-      ev.dataTransfer.effectAllowed = 'move'
-    },
-    onDragEnd: () => {
-      dragging = null
-    },
-  }
+  return d ? paneDragProps(`${ENTRY}${d.type}:${d.id}`, { title }) : null
 }
 
 const ARROWS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
@@ -177,7 +167,7 @@ export function onKeys(e: React.KeyboardEvent, p: Keys) {
   e.preventDefault()
 }
 
-export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (entry: string, x: number, y: number) => void }) {
+export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (entry: string, x: number, y: number) => void; cellDrop: React.RefObject<CellDrop | null> }) {
   const look = useLook(p.m, p.archived, p.projects)
   const container = containerKey(p.loc)
   const saved = React.useMemo(() => new Map(p.saved.filter((c) => c.container === container).map((c) => [c.entry, { x: c.x, y: c.y }])), [p.saved, container])
@@ -186,32 +176,29 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
   const keys = p.entries.map((e) => e.key)
   p.mover.current = (dir) => step(placed.current.cells, p.selected, dir)
 
-  const onDropCell = (e: React.DragEvent) => {
-    const d = currentDrag()
-    const grid = wrap.current?.firstElementChild
-    const key = d ? `${d.type}:${d.id}` : ''
-    if (!grid || !placed.current.cells.has(key)) return
-    e.preventDefault()
-    const r = grid.getBoundingClientRect()
-    const size = iconCell(grid)
-    const x = Math.min(placed.current.columns - 1, Math.max(0, Math.floor((e.clientX - r.left) / size.width)))
-    p.onCell(key, x, Math.max(0, Math.floor((e.clientY - r.top) / size.height)))
-  }
+  React.useEffect(() => {
+    p.cellDrop.current = (d, at) => {
+      const grid = wrap.current?.firstElementChild
+      const key = `${d.type}:${d.id}`
+      if (!grid || !placed.current.cells.has(key)) return null
+      const r = grid.getBoundingClientRect()
+      const size = iconCell(grid)
+      const x = Math.min(placed.current.columns - 1, Math.max(0, Math.floor((at.x - r.left) / size.width)))
+      return () => p.onCell(key, x, Math.max(0, Math.floor((at.y - r.top) / size.height)))
+    }
+    return () => {
+      p.cellDrop.current = null
+    }
+  })
 
   return (
-    <div
-      ref={wrap}
-      className="min-h-full px-4 pt-3 pb-16"
-      onDragOver={(e) => currentDrag() && e.preventDefault()}
-      onDrop={onDropCell}
-    >
+    <div ref={wrap} className="min-h-full px-4 pt-3 pb-16">
       <IconGrid data-icon-grid>
         {(columns) => {
           const cells = layout(keys, saved, columns)
           placed.current = { cells, columns }
           return p.entries.map((e, i) => {
             const l = look(e)
-            const target = p.targetOf(e)
             const pick = p.picking && e.type === 'task' ? { on: p.picking.has(e.task.ref), toggle: () => p.picking?.toggle(e.task.ref) } : null
             const live = e.type === 'task' ? p.live.get(e.task.ref) : undefined
             const tidy = e.type === 'task' ? tidyOf(e.task) : null
@@ -237,8 +224,8 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
                 onFocus={() => p.selected !== e.key && p.onSelect(e.key)}
                 onDoubleClick={() => !pick && p.onOpen(e)}
                 onContextMenu={(ev) => (p.picking ? ev.preventDefault() : p.onMenu(ev, e))}
-                {...dragProps(e, p.loc, p.picking)}
-                {...p.dropProps(e.key, target)}
+                data-drop-key={e.key}
+                {...dragProps(e, l.label, p.loc, p.picking)}
               />
             )
           })
@@ -272,10 +259,12 @@ export function ListView(p: Shared) {
             onClick: () => (pick ? (p.onSelect(e.key), pick.toggle()) : p.onSelect(e.key)),
             onDoubleClick: () => !pick && p.onOpen(e),
             onContextMenu: (ev: React.MouseEvent) => (p.picking ? ev.preventDefault() : p.onMenu(ev, e)),
+            'data-drop-key': e.key,
+            ...dragProps(e, l.label, p.loc, p.picking),
           }
           const updated = <span className="w-16 text-right">{l.updated ? ago(l.updated) : ''}</span>
           return (
-            <div key={e.key} {...dragProps(e, p.loc, p.picking)} {...p.dropProps(e.key, p.targetOf(e))}>
+            <div key={e.key}>
               {e.type === 'task' ? (
                 <TaskRow
                   item={e.task}

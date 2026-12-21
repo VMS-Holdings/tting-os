@@ -1,5 +1,5 @@
 // Explorer 탭의 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다. 아래에 떠 있는 입력으로 적은 할 일은 지금 보는 폴더에 들어가고, 할 일 합치기도 이 화면에서 한다.
-import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-task-manager/ui'
+import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb, type DragPoint, type PaneDrag, usePaneDrop } from '@tting-task-manager/ui'
 import { FolderGit2, FolderOpen, FolderPlus, Plus, SquaresUnite } from 'lucide-react'
 import * as React from 'react'
 import { revealPath } from '../../api'
@@ -19,7 +19,7 @@ import { useWorkspace } from '../../shell/workspace'
 import { useSettings } from '../settings/useSettings'
 import { FolderDialogs, type FolderDialog, type FolderOps } from './dialogs'
 import { containerKey, isGrouped, isOpen, locOf, Model, type Dir, type Entry, type Loc, type Place } from './model'
-import { currentDrag, IconsView, ListView, onKeys, type Drag, type DropTarget } from './views'
+import { type CellDrop, entryDrag, IconsView, ListView, onKeys, type Drag, type DropTarget } from './views'
 
 const TASKS_LIMIT = 2000
 const VIEW_KEY = 'tting-task-manager.explorer.view'
@@ -50,7 +50,13 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const [menu, setMenu] = React.useState<MenuAt | null>(null)
   const [dialog, setDialog] = React.useState<FolderDialog | null>(null)
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
-  const [over, setOver] = React.useState<string | null>(null)
+  const cellDrop = React.useRef<CellDrop | null>(null)
+  const landing = React.useRef<(d: PaneDrag, at: DragPoint) => { key: string; land: () => void } | null>(() => null)
+  const { ref: dropArea, zone: over } = usePaneDrop<HTMLDivElement>(
+    true,
+    (_key, d, at) => landing.current(d, at)?.land(),
+    (at, d) => landing.current(d, at)?.key ?? null,
+  )
   const merge = useMerge()
   const live = useLiveKinds(active)
 
@@ -297,34 +303,28 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
       }
     return null
   }
-  const dropProps = (key: string, target: DropTarget | null) =>
-    target
-      ? {
-          onDragOver: (e: React.DragEvent) => {
-            const d = currentDrag()
-            if (!d || !target.accepts(d)) return
-            e.preventDefault()
-            e.stopPropagation()
-            e.dataTransfer.dropEffect = 'move'
-            if (over !== key) setOver(key)
-          },
-          onDragLeave: () => setOver((o) => (o === key ? null : o)),
-          onDrop: (e: React.DragEvent) => {
-            const d = currentDrag()
-            setOver(null)
-            if (!d || !target.accepts(d)) return
-            e.preventDefault()
-            e.stopPropagation()
-            target.drop(d)
-          },
-        }
-      : {}
+  const CRUMB = 'crumb:'
+  const targetAt = (key: string): DropTarget | null => {
+    if (key.startsWith(CRUMB)) return intoPlace(key === `${CRUMB}top` ? null : key.slice(CRUMB.length))
+    const e = entries.find((x) => x.key === key)
+    return e ? targetOf(e) : null
+  }
+  landing.current = (drag, at) => {
+    const d = entryDrag(drag)
+    if (!d) return null
+    const under = document.elementFromPoint(at.x, at.y)
+    const key = under?.closest<HTMLElement>('[data-drop-key]')?.dataset.dropKey
+    const target = key ? targetAt(key) : null
+    if (key && target?.accepts(d)) return { key, land: () => target.drop(d) }
+    const land = under && body.current?.contains(under) ? cellDrop.current?.(d, at) : null
+    return land ? { key: 'cell', land } : null
+  }
 
   const path = m.path(loc.folder)
   const crumbs: Crumb[] = [
-    { key: 'top', label: tree.data?.workspace ?? workspace ?? '', onClick: () => go(routeOf({ folder: null, view: 'folder' })), place: null as Place },
-    ...path.map((f) => ({ key: f.id, label: f.name, onClick: () => go(routeOf({ folder: f.id, view: 'folder' })), place: f.id as Place })),
-  ].map(({ place, ...c }) => ({ ...c, drop: { ...dropProps(`crumb:${c.key}`, intoPlace(place)), over: over === `crumb:${c.key}` } }))
+    { key: 'top', label: tree.data?.workspace ?? workspace ?? '', onClick: () => go(routeOf({ folder: null, view: 'folder' })) },
+    ...path.map((f) => ({ key: f.id, label: f.name, onClick: () => go(routeOf({ folder: f.id, view: 'folder' })) })),
+  ].map((c) => ({ ...c, drop: { key: `${CRUMB}${c.key}`, over: over === `${CRUMB}${c.key}` } }))
   if (loc.view === 'active') crumbs.push({ key: 'active', label: t('explorer.active'), onClick: () => {} })
   if (loc.view === 'archive') crumbs.push({ key: 'archive', label: t('explorer.archive'), onClick: () => {} })
 
@@ -372,13 +372,12 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
       if (e.type === 'task') void closeTask(e.task, 'finish')
       else if (e.type === 'folder' && e.folder.kind !== 'project') archiveFolder(e.folder)
     },
-    targetOf,
-    dropProps,
     mover,
   }
 
   return (
     <TaskScreen
+      ref={dropArea}
       data-explorer={containerKey(loc)}
       data-explorer-view={loc.view}
       title={t('shell.view_explorer')}
@@ -436,7 +435,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
         ) : mode === 'list' ? (
           <ListView {...shared} />
         ) : (
-          <IconsView {...shared} saved={tree.data?.cells ?? []} onCell={setCell} />
+          <IconsView {...shared} saved={tree.data?.cells ?? []} onCell={setCell} cellDrop={cellDrop} />
         )}
       </div>
       {menu ? (

@@ -5,7 +5,7 @@ export * from './lib/contrast'
 export * from './lib/highlight'
 export * from './lib/file-links'
 export * from './lib/pane-tree'
-export { type DropZone, endPaneDrag, type PaneDrag, paneDragProps, type PaneDragProps, usePaneDrag, usePaneDragging, usePaneDrop } from './lib/pane-drag'
+export { type DragPoint, type DropZone, endPaneDrag, type PaneDrag, paneDragProps, type PaneDragProps, remoteDrag, usePaneDrag, usePaneDragging, usePaneDrop, watchPaneDrag } from './lib/pane-drag'
 export * from './plugin-css'
 
 export * from './components/button'
