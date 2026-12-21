@@ -195,7 +195,7 @@ struct ToolRow {
 }
 
 /// 도구 줄의 경로: 입력의 `file_path`, 없으면 줄 글 `이름: 경로`.
-fn tool_path(name: &str, text: Option<&str>, input: &Value) -> Option<String> {
+pub(crate) fn tool_path(name: &str, text: Option<&str>, input: &Value) -> Option<String> {
     if let Some(p) = input["file_path"].as_str().filter(|p| !p.is_empty()) {
         return Some(p.to_owned());
     }
