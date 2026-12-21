@@ -894,7 +894,16 @@
       "chat.pane_dragging",
       "chat.pane_drag_open",
       "chat.pane_drop_to_topic",
-      "chat.pane_drop_no_topic"
+      "chat.pane_drop_no_topic",
+      "tasks.delete_with_chat",
+      "tasks.delete_with_runs",
+      "tasks.delete_with_both",
+      "tasks.delete_with_live",
+      "tasks.delete_with_any",
+      "chat.delete_run",
+      "chat.delete_run_title",
+      "chat.delete_run_body",
+      "chat.delete_run_live"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1787,7 +1796,16 @@
       "chat.pane_dragging",
       "chat.pane_drag_open",
       "chat.pane_drop_to_topic",
-      "chat.pane_drop_no_topic"
+      "chat.pane_drop_no_topic",
+      "tasks.delete_with_chat",
+      "tasks.delete_with_runs",
+      "tasks.delete_with_both",
+      "tasks.delete_with_live",
+      "tasks.delete_with_any",
+      "chat.delete_run",
+      "chat.delete_run_title",
+      "chat.delete_run_body",
+      "chat.delete_run_live"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2671,7 +2689,16 @@
       "chat.pane_dragging",
       "chat.pane_drag_open",
       "chat.pane_drop_to_topic",
-      "chat.pane_drop_no_topic"
+      "chat.pane_drop_no_topic",
+      "tasks.delete_with_chat",
+      "tasks.delete_with_runs",
+      "tasks.delete_with_both",
+      "tasks.delete_with_live",
+      "tasks.delete_with_any",
+      "chat.delete_run",
+      "chat.delete_run_title",
+      "chat.delete_run_body",
+      "chat.delete_run_live"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3556,7 +3583,16 @@
       "chat.pane_dragging",
       "chat.pane_drag_open",
       "chat.pane_drop_to_topic",
-      "chat.pane_drop_no_topic"
+      "chat.pane_drop_no_topic",
+      "tasks.delete_with_chat",
+      "tasks.delete_with_runs",
+      "tasks.delete_with_both",
+      "tasks.delete_with_live",
+      "tasks.delete_with_any",
+      "chat.delete_run",
+      "chat.delete_run_title",
+      "chat.delete_run_body",
+      "chat.delete_run_live"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4441,7 +4477,16 @@
       "chat.pane_dragging",
       "chat.pane_drag_open",
       "chat.pane_drop_to_topic",
-      "chat.pane_drop_no_topic"
+      "chat.pane_drop_no_topic",
+      "tasks.delete_with_chat",
+      "tasks.delete_with_runs",
+      "tasks.delete_with_both",
+      "tasks.delete_with_live",
+      "tasks.delete_with_any",
+      "chat.delete_run",
+      "chat.delete_run_title",
+      "chat.delete_run_body",
+      "chat.delete_run_live"
     ]
   }
 }

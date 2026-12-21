@@ -1,8 +1,8 @@
 // 고정 자료: app.* (search/notes/timeline 제외) + knowledge 중복 검사 · 대기 지식
-import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskDraft, TaskOrigin, TaskStatus } from '../api-types'
+import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, Run, Session, TaskDraft, TaskOrigin, TaskStatus } from '../api-types'
 import { connections } from './accounts'
 import { CLIS } from './clis'
-import { CONNECTIONS, day, EMPTY, findTask, iso, MANY, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
+import { CONNECTIONS, day, EMPTY, findTask, iso, MANY, MEMOS, newId, PEOPLE, RUNS, SESSIONS, stopRun, TASKS, WAITING } from './data'
 import { hasProject } from './system'
 import { receivedMail } from './mail'
 import { noteMadeTask, notePageOfTask, noteTaskRefs, noteTitle } from './note'
@@ -12,6 +12,8 @@ import { changed } from './changed'
 
 // 되돌리기용 직전 상태
 const snapshots = new Map<string, { item: Item; where: 'tasks' | 'memos'; index: number }>()
+// 할 일과 함께 지운 대화 · Run, 일반 대화로 남긴 대화
+const gone = new Map<string, { runs: Run[]; rooms: Session[]; left: Session[] }>()
 const activity = new Map<string, ItemActivity[]>()
 type Via = { _via?: { plugin?: string; origin?: 'screen' | 'process' } }
 function log(ref: string, action: ItemActivity['action'], args: unknown, detail: ItemActivity['detail'] = {}) {
@@ -485,6 +487,15 @@ const handlers = {
     log(ref, 'undo', args)
     const id = ref.replace(/^#/, '')
     const s = snapshots.get(id)
+    const with_ = gone.get(id)
+    if (with_) {
+      gone.delete(id)
+      RUNS.push(...with_.runs)
+      SESSIONS.push(...with_.rooms)
+      for (const s of with_.left) Object.assign(s, { task_id: id, task_ref: ref })
+      changed('runs')
+      changed('chat')
+    }
     decisions.delete(id)
     if (s) {
       const list = s.where === 'tasks' ? TASKS : MEMOS
@@ -504,6 +515,18 @@ const handlers = {
     snapshot(ref)
     const { list, index, where } = locate(ref)
     list.splice(index, 1)
+    if (where === 'tasks') {
+      const id = ref.replace(/^#/, '')
+      const take = <T>(from: T[], hit: (x: T) => boolean) => from.filter(hit).map((x) => from.splice(from.indexOf(x), 1)[0]!)
+      const runs = take(RUNS, (r) => r.task_id === id)
+      const rooms = take(SESSIONS, (s) => s.task_id === id && !s.from_free)
+      const left = SESSIONS.filter((s) => s.task_id === id)
+      runs.forEach(stopRun)
+      for (const s of left) Object.assign(s, { task_id: null, task_ref: null })
+      gone.set(id, { runs, rooms, left })
+      changed('runs')
+      changed('chat')
+    }
     changed(where)
     return { ok: true }
   },

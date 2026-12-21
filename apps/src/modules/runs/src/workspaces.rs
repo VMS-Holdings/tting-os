@@ -102,7 +102,7 @@ fn counts(c: &Connection, ws: &str, default: &str) -> AppResult<Counts> {
         )?,
         live_runs: scalar(
             c,
-            &format!("SELECT count(*) FROM runs r JOIN items i ON i.id = r.task_id WHERE i.workspace = ?1 AND r.state IN {LIVE}"),
+            &format!("SELECT count(*) FROM runs r JOIN items i ON i.id = r.task_id WHERE i.workspace = ?1 AND r.deleted_at IS NULL AND r.state IN {LIVE}"),
             [ws],
         )?,
     })

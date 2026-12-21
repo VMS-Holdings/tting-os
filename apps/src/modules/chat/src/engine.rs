@@ -309,6 +309,10 @@ fn area_of(s: &Session) -> tting_task_manager_config::WorkArea {
     tting_task_manager_config::WorkArea::of_session(&s.kind, s.task_id.is_some())
 }
 
+fn gone() -> AppError {
+    AppError::conflict("the conversation was deleted")
+}
+
 /// 엔진 CLI. `TTING_TASK_MANAGER_CLAUDE_BIN` · `TTING_TASK_MANAGER_AGY_BIN` 이 있으면 그것(시험 · 다른 설치 경로).
 pub fn cli_bin(engine: Engine) -> std::path::PathBuf {
     let (var, name) = match engine {
@@ -508,7 +512,7 @@ impl ChatEngine {
         let pool = self.ctx.app_sqlite()?.clone();
         let s = store::get(&pool, session_id).await?;
         if s.deleted_at.is_some() {
-            return Err(AppError::conflict("the conversation was deleted"));
+            return Err(gone());
         }
         let files = files::claim(&pool, file_ids, Some(session_id), s.task_id.as_deref()).await?;
         let images = self.images_of(&files);
@@ -849,6 +853,9 @@ impl ChatEngine {
         self.cut_and_wait(session_id).await;
         let pool = self.ctx.app_sqlite()?.clone();
         let s = store::get(&pool, session_id).await?;
+        if s.deleted_at.is_some() {
+            return Err(gone());
+        }
         let x = self.extras(&s).await?;
         let wanted = x.model.clone().unwrap_or_else(|| self.default_model(&s));
         let list = tting_task_manager_model::catalog::current();
@@ -948,6 +955,11 @@ impl ChatEngine {
             .lock()
             .expect("running lock")
             .insert(s.id.clone(), r.clone());
+        // 지우기는 표시한 뒤 멈춘다: 띄우는 사이에 지웠으면 그 멈춤은 이 프로세스를 못 봤다
+        if store::get(&pool, session_id).await?.deleted_at.is_some() {
+            self.stop(session_id);
+            return Err(gone());
+        }
         if engine == Engine::Agy
             && let Err(e) = self
                 .acp_handshake(&r, &s, &cwd, &model, x.rules.as_deref(), &servers)
@@ -1720,14 +1732,27 @@ impl ChatEngine {
         );
     }
 
+    pub async fn stop_deleted(&self) -> AppResult<()> {
+        let ids = self.processes().into_iter().map(|p| p.session).collect();
+        for id in store::deleted_of(self.ctx.app_sqlite()?, ids).await? {
+            self.stop(&id);
+        }
+        Ok(())
+    }
+
     /// 멈춤. 맵에서 즉시 떼고 끊는다 (`error`/`done` 은 내지 않는다).
     pub fn stop(&self, session_id: &str) -> bool {
         match self.detach(session_id) {
             Some(r) => {
-                {
+                let asked: Vec<String> = {
                     let mut st = r.st.lock().expect("st lock");
                     st.cut = true;
                     st.queue.clear();
+                    st.approvals.keys().cloned().collect()
+                };
+                for id in asked {
+                    let subject = approval_subject(session_id, &id);
+                    self.ctx.events.resolved(&subject);
                 }
                 r.kill(Why::Stop);
                 true

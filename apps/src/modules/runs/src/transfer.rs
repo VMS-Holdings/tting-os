@@ -19,7 +19,9 @@ pub fn page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Pag
     loop {
         let rows = all(
             c,
-            &format!("SELECT rowid, {COLS} FROM runs WHERE rowid > ?1 ORDER BY rowid LIMIT ?2"),
+            &format!(
+                "SELECT rowid, {COLS} FROM runs WHERE rowid > ?1 AND deleted_at IS NULL ORDER BY rowid LIMIT ?2"
+            ),
             (row, ROWS),
             |r| Ok((r.get::<_, i64>("rowid")?, Run::from_row(r)?)),
         )?;
@@ -141,7 +143,7 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
          ON CONFLICT (id) DO UPDATE SET state = excluded.state, note = excluded.note, model = excluded.model, role = excluded.role,
            kind = excluded.kind, plan = excluded.plan, branch = excluded.branch, ticket_ref = excluded.ticket_ref, ticket_url = excluded.ticket_url,
            pr_url = excluded.pr_url, draft_title = excluded.draft_title, draft_body = excluded.draft_body, summary = excluded.summary,
-           questions = excluded.questions, last_error = excluded.last_error, updated_at = excluded.updated_at, finished_at = excluded.finished_at",
+           questions = excluded.questions, last_error = excluded.last_error, updated_at = excluded.updated_at, finished_at = excluded.finished_at, deleted_at = NULL",
         params![
             id, task, chat, state, r.origin.as_deref().unwrap_or("import"), r.note, r.model, r.role, r.kind,
             r.estimate_minutes, r.plan, r.project, r.branch, r.ticket_ref, r.ticket_url, r.pr_url, r.draft_title,
@@ -165,7 +167,8 @@ pub fn comments_page(c: &Connection, after: Option<&str>, budget: usize) -> AppR
         let rows = all(
             c,
             "SELECT c.rowid AS at, c.*, p.path, p.kind AS file_kind, p.session_id FROM preview_comments c
-             LEFT JOIN previews p ON p.id = c.preview_id WHERE c.rowid > ?1 ORDER BY c.rowid LIMIT ?2",
+             LEFT JOIN previews p ON p.id = c.preview_id JOIN items i ON i.id = c.task_id
+             WHERE c.rowid > ?1 AND i.invalid_at IS NULL ORDER BY c.rowid LIMIT ?2",
             (row, ROWS),
             |r| Ok((r.get::<_, i64>("at")?, comment(r)?)),
         )?;

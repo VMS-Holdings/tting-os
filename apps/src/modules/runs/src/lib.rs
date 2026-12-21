@@ -202,6 +202,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "runs.discard", |c, a: RunArgs| async move {
         Ok(service(&c).discard(&a.run).await?.to_json())
     });
+    r.handle(&ctx, "runs.delete", |c, a: RunArgs| async move {
+        service(&c).delete(&a.run).await?;
+        Ok(json!({"ok": true}))
+    });
+    r.handle(&ctx, "runs.undelete", |c, a: RunArgs| async move {
+        Ok(service(&c).undelete(&a.run).await?.to_json())
+    });
     r.handle(&ctx, "runs.restart_session", |c, a: RunArgs| async move {
         service(&c).restart_session(&a.run).await
     });
@@ -413,6 +420,11 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
                             tracing::warn!(error = %e, "handle chat event for run failed");
                         }
                     });
+                }
+                Ok(ev) if ev.kind == "run" => {
+                    if let Err(e) = s.on_run_event(&ev.data).await {
+                        tracing::warn!(error = %e, "clean up after a deleted run failed");
+                    }
                 }
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {

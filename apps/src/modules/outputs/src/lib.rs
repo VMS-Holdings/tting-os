@@ -148,6 +148,10 @@ impl OutputRow {
 }
 
 const COLS: &str = "id, target, kind, task_id, run_id, account, payload, state, idempotency_key, attempts, last_error, result, created_at, sent_at";
+/// 지운 할 일 · Run 의 것이 아닌 줄. 되살리면 다시 기다리는 것이 되도록 취소하지 않고 거른다.
+pub const ALIVE: &str =
+    "NOT EXISTS (SELECT 1 FROM items i WHERE i.id = outputs.task_id AND i.invalid_at IS NOT NULL)
+     AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.id = outputs.run_id AND r.deleted_at IS NOT NULL)";
 const STATES: [&str; 6] = ["held", "queued", "sending", "sent", "failed", "canceled"];
 /// 일시 오류 재시도 상한.
 const MAX_ATTEMPTS: i64 = 5;
@@ -172,7 +176,7 @@ pub async fn list(db: &Store, state: Option<&str>, limit: i64) -> AppResult<Vec<
         all(
             c,
             &format!(
-                "SELECT {COLS} FROM outputs WHERE (?1 IS NULL OR state = ?1) ORDER BY created_at DESC LIMIT ?2"
+                "SELECT {COLS} FROM outputs WHERE (?1 IS NULL OR state = ?1) AND (state IN ('sent','canceled') OR ({ALIVE})) ORDER BY created_at DESC LIMIT ?2"
             ),
             params![state, limit.clamp(1, LIST_MAX)],
             OutputRow::from_row,
@@ -210,11 +214,15 @@ pub async fn stuck_queued(ctx: &Ctx) -> AppResult<i64> {
         .read(move |c| {
             scalar(
                 c,
-                "SELECT count(*) FROM outputs WHERE state = 'queued' AND created_at < ?1",
+                &format!("SELECT count(*) FROM outputs WHERE state = 'queued' AND created_at < ?1 AND {ALIVE}"),
                 [Ms(before)],
             )
         })
         .await
+}
+
+pub(crate) fn of_deleted() -> AppError {
+    AppError::conflict("its task or run was deleted")
 }
 
 /// 24시간 안에 실패한 것 수 (진단).
@@ -323,7 +331,7 @@ impl Outbox {
                 all(
                     c,
                     &format!(
-                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target NOT IN ('mail', 'kakaotalk', 'teams', 'figma') ORDER BY created_at LIMIT ?1"
+                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target NOT IN ('mail', 'kakaotalk', 'teams', 'figma') AND {ALIVE} ORDER BY created_at LIMIT ?1"
                     ),
                     [TICK_BATCH],
                     OutputRow::from_row,
@@ -352,7 +360,7 @@ impl Outbox {
                 .write(move |tx| {
                     exec(
                         tx,
-                        "UPDATE outputs SET state = 'sending', attempts = attempts + 1 WHERE id = ?1 AND state = 'queued'",
+                        &format!("UPDATE outputs SET state = 'sending', attempts = attempts + 1 WHERE id = ?1 AND state = 'queued' AND {ALIVE}"),
                         [&id],
                     )
                 })

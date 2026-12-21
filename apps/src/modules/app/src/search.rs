@@ -361,12 +361,12 @@ fn search_in(
         };
         const RUN_COLS: &str = "SELECT r.id, r.task_id, COALESCE(r.draft_title, i.title) AS title,
                     concat_ws(' · ', r.summary, r.note, r.plan) AS text
-             FROM runs r LEFT JOIN items i ON i.id = r.task_id";
+             FROM runs r LEFT JOIN items i ON i.id = r.task_id WHERE r.deleted_at IS NULL";
         let rows = match keys("runs") {
             Some(k) => {
                 let rows = all(
                     c,
-                    &format!("{RUN_COLS} WHERE r.id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR i.workspace = ?2)"),
+                    &format!("{RUN_COLS} AND r.id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR i.workspace = ?2)"),
                     params![Json(k), ws],
                     run_hit,
                 )?;
@@ -375,7 +375,7 @@ fn search_in(
             None => all(
                 c,
                 &format!("{RUN_COLS}
-             WHERE (r.note LIKE ?1 ESCAPE '\\' OR r.summary LIKE ?1 ESCAPE '\\' OR r.draft_title LIKE ?1 ESCAPE '\\'
+             AND (r.note LIKE ?1 ESCAPE '\\' OR r.summary LIKE ?1 ESCAPE '\\' OR r.draft_title LIKE ?1 ESCAPE '\\'
                 OR r.plan LIKE ?1 ESCAPE '\\' OR r.draft_body LIKE ?1 ESCAPE '\\') AND (?3 IS NULL OR i.workspace = ?3)
              ORDER BY r.updated_at DESC LIMIT ?2"),
                 params![like_pattern(q), limit, ws],

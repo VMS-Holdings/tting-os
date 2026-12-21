@@ -218,6 +218,14 @@ pub fn insert(tx: &Transaction<'_>, s: &NewSession) -> AppResult<Session> {
     .ok_or_else(|| AppError::internal("insert returned no row"))
 }
 
+pub(crate) fn task_deleted_in(c: &Connection, task: Option<&str>) -> AppResult<bool> {
+    scalar(
+        c,
+        "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?1 AND invalid_at IS NOT NULL)",
+        [task],
+    )
+}
+
 pub async fn create(db: &Store, s: NewSession) -> AppResult<Session> {
     db.write(move |tx| insert(tx, &s)).await
 }
@@ -957,31 +965,46 @@ pub async fn set_done(db: &Store, id: &str, done: bool) -> AppResult<()> {
 /// `?1` 과 그 아래 맡긴 일 모두 (여러 단계). 맡긴 일이 할 일이 됐으면 그 할 일의 것이라 뺀다.
 pub(crate) const TREE: &str = "WITH RECURSIVE tree (id) AS (SELECT ?1 UNION SELECT s.id FROM chat_sessions s JOIN tree t ON s.parent_session_id = t.id WHERE s.task_id IS NULL)";
 
-pub(crate) async fn with_children(db: &Store, id: &str) -> AppResult<Vec<String>> {
+/// 대화와 그 아래 맡긴 일(여러 단계)에 지움 표시를 하고, 이번에 지운 것을 돌려준다.
+/// 답을 못 전한 맡긴 일은 전한 것으로 친다: 되살린 뒤 앱을 켤 때 멈춘 일을 다시 시작하지 않는다.
+pub fn soft_delete_in(tx: &Transaction<'_>, root: &str, at: Ms) -> AppResult<Vec<String>> {
+    all(
+        tx,
+        &format!(
+            "{TREE} UPDATE chat_sessions SET deleted_at = ?2, turn_started_at = NULL, draft = NULL,
+               reported_at = CASE WHEN parent_session_id IS NOT NULL THEN COALESCE(reported_at, ?2) END
+             WHERE id IN (SELECT id FROM tree) AND deleted_at IS NULL RETURNING id"
+        ),
+        params![root, at],
+        |r| r.get(0),
+    )
+}
+
+/// `at` 에 함께 지운 것만 되살린다.
+pub fn restore_in(tx: &Transaction<'_>, root: &str, at: Ms) -> AppResult<()> {
+    exec(
+        tx,
+        &format!(
+            "{TREE} UPDATE chat_sessions SET deleted_at = NULL WHERE id IN (SELECT id FROM tree) AND deleted_at = ?2"
+        ),
+        params![root, at],
+    )?;
+    Ok(())
+}
+
+pub async fn soft_delete(db: &Store, id: &str) -> AppResult<Vec<String>> {
     let id = id.to_owned();
+    db.write(move |tx| soft_delete_in(tx, &id, Ms::now())).await
+}
+
+pub async fn deleted_of(db: &Store, ids: Vec<String>) -> AppResult<Vec<String>> {
     db.read(move |c| {
         all(
             c,
-            &format!("{TREE} SELECT id FROM chat_sessions WHERE id IN (SELECT id FROM tree) AND deleted_at IS NULL"),
-            [&id],
+            "SELECT id FROM chat_sessions WHERE deleted_at IS NOT NULL AND id IN (SELECT value FROM json_each(?1))",
+            [Json(ids)],
             |r| r.get(0),
         )
-    })
-    .await
-}
-
-/// 맡긴 일도 함께 지운다 (`with_children` 과 같은 범위).
-pub async fn soft_delete(db: &Store, id: &str) -> AppResult<()> {
-    let id = id.to_owned();
-    db.write(move |tx| {
-        exec(
-            tx,
-            &format!(
-                "{TREE} UPDATE chat_sessions SET deleted_at = ?2 WHERE id IN (SELECT id FROM tree)"
-            ),
-            (id, Ms::now()),
-        )?;
-        Ok(())
     })
     .await
 }

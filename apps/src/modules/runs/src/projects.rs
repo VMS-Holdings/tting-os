@@ -329,7 +329,7 @@ async fn check_idle(ctx: &Ctx, project: &str) -> AppResult<()> {
             scalar(
                 c,
                 "SELECT count(*) FROM runs r JOIN items i ON i.id = r.task_id
-                 WHERE r.state IN ('queued','planning','working','waiting') AND (r.project = ?1 OR i.project = ?1)",
+                 WHERE r.deleted_at IS NULL AND r.state IN ('queued','planning','working','waiting') AND (r.project = ?1 OR i.project = ?1)",
                 [&p],
             )
         })

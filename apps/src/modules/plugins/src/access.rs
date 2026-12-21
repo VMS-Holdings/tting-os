@@ -322,6 +322,16 @@ mod tests {
         }
     }
 
+    /// Run 을 움직이거나 지우는 RPC 는 사람이 누른 화면에서 와도 플러그인에 열지 않는다
+    #[test]
+    fn runs_are_never_changed_by_plugins() {
+        for m in ["runs.delete", "runs.undelete", "runs.discard", "runs.stop"] {
+            assert_eq!(scope_of(m), None, "{m}");
+            let d = decide(&declared(), &BTreeMap::new(), m, Origin::Screen);
+            assert!(matches!(d, Decision::Deny(_)), "{m}");
+        }
+    }
+
     /// 에이전트 폴더에 쓰는 「스킬」 화면 RPC 는 어느 범위로도 열지 않는다
     #[test]
     fn skillhub_is_never_open_to_plugins() {

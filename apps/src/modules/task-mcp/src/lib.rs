@@ -221,11 +221,17 @@ async fn decide(ctx: &Arc<Ctx>, a: DecideArgs) -> AppResult<Shown> {
     let cfg = ctx.config();
     let place = place(&cfg, &account, account_of(&cfg, &account)?);
     let now = Utc::now();
+    let id = a.id.clone();
+    let before = db.read(move |c| intake::one(c, &id)).await?.task;
     let shown = db
         .write(move |tx| intake::decide(tx, &place, &a.id, a.task, now))
         .await?;
     ctx.events.changed("accounts");
     ctx.events.changed("tasks");
+    if let Some(task) = before.as_ref().or(shown.task.as_ref()) {
+        let id = tting_task_manager_base::refs::parse_ref(task)?;
+        tting_task_manager_app::removal::after(ctx, &id).await?;
+    }
     Ok(owned(&cfg, shown))
 }
 

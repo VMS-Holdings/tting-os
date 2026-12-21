@@ -58,7 +58,7 @@ pub fn merge_items(tx: &Transaction<'_>, keep: &Item, merged: &Item) -> AppResul
     )?;
     let runs: i64 = scalar(
         tx,
-        "SELECT count(*) FROM runs WHERE task_id = ?1 AND merged_from = ?2",
+        "SELECT count(*) FROM runs WHERE task_id = ?1 AND merged_from = ?2 AND deleted_at IS NULL",
         [keep_id, &title],
     )?;
     exec(

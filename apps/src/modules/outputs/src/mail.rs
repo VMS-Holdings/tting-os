@@ -25,7 +25,7 @@ use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, NoticeLevel, Rpc, require_screen};
 
 use crate::deliver::{Job, Route, deliver, route};
-use crate::{COLS, NewOutput, OutputRow, enqueue_in, get, get_in, set_state};
+use crate::{ALIVE, COLS, NewOutput, OutputRow, enqueue_in, get, get_in, set_state};
 
 pub(crate) const TARGET: &str = "mail";
 pub(crate) const KIND: &str = "mail_send";
@@ -596,11 +596,14 @@ pub(crate) async fn release(ctx: &Arc<Ctx>, a: &ReleaseArgs) -> AppResult<()> {
             if !(now.state == "held" || (again && now.state == "failed")) {
                 return Err(not_editable(&now));
             }
-            exec(
+            let n = exec(
                 tx,
-                "UPDATE outputs SET state = 'sending', attempts = attempts + 1, last_error = NULL WHERE id = ?1",
+                &format!("UPDATE outputs SET state = 'sending', attempts = attempts + 1, last_error = NULL WHERE id = ?1 AND {ALIVE}"),
                 [&id],
             )?;
+            if n == 0 {
+                return Err(crate::of_deleted());
+            }
             Ok(now)
         })
         .await?;
@@ -804,7 +807,7 @@ async fn list(ctx: &Ctx) -> AppResult<Vec<MailRow>> {
             all(
                 c,
                 &format!(
-                    "SELECT {COLS} FROM outputs WHERE target = 'mail' AND state <> 'canceled'
+                    "SELECT {COLS} FROM outputs WHERE target = 'mail' AND state <> 'canceled' AND (state = 'sent' OR ({ALIVE}))
                      ORDER BY COALESCE(sent_at, created_at) DESC LIMIT {LIST_MAX}"
                 ),
                 [],
@@ -826,7 +829,7 @@ async fn waiting(ctx: &Ctx) -> AppResult<i64> {
         .read(|c| {
             first(
                 c,
-                &format!("SELECT count(*) FROM outputs WHERE {WAITING}"),
+                &format!("SELECT count(*) FROM outputs WHERE {WAITING} AND {ALIVE}"),
                 [],
                 |r| r.get(0),
             )
@@ -854,7 +857,7 @@ pub async fn waiting_mails(ctx: &Ctx) -> AppResult<Vec<WaitingMail>> {
             all(
                 c,
                 &format!(
-                    "SELECT {COLS} FROM outputs WHERE {WAITING} ORDER BY created_at DESC LIMIT {LIST_MAX}"
+                    "SELECT {COLS} FROM outputs WHERE {WAITING} AND {ALIVE} ORDER BY created_at DESC LIMIT {LIST_MAX}"
                 ),
                 [],
                 OutputRow::from_row,

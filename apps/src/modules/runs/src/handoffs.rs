@@ -137,7 +137,7 @@ async fn run_handoff(
         .read(move |c| {
             let found = first(
                 c,
-                "SELECT id FROM items WHERE source = 'slack' AND source_id = ?1 AND kind = 'task'",
+                "SELECT id FROM items WHERE source = 'slack' AND source_id = ?1 AND kind = 'task' AND invalid_at IS NULL",
                 [&sid],
                 |r| r.get(0),
             )?;

@@ -7,10 +7,13 @@ description: Tool descriptions for the rest of tting-task-manager's data - folde
 One tool reads a kind of data and one changes it. The changing tool takes `action`, and each action uses only the arguments its description names. Tasks are referenced as `#<id>`. Do what cannot be undone only when the user asked for it.
 
 ## manage_task
-Task actions the other task tools do not have. `delete`: deletes the task `ref`. `merge`: moves the bodies, references, Runs and attachments of the tasks in `merge` into `ref` and deletes them; it cannot be undone. `undo`: takes back the last disposition decision on `ref` (tomorrow · date · today · ignore). `from_source`: makes tasks from a memo, a received mail or a Note page and keeps the link to it; a memo leaves the inbox.
+Task actions the other task tools do not have. `delete`: deletes the task `ref` with its chat, delegated chats and all its Runs; whatever is running stops. A chat that started as a general chat stays in the general chat list. `merge`: moves the bodies, references, Runs and attachments of the tasks in `merge` into `ref` and deletes them; it cannot be undone. `undo`: brings back a deleted `ref` with what was deleted together (stopped Runs stay stopped), or else takes back the last disposition decision on it (tomorrow · date · today · ignore). `from_source`: makes tasks from a memo, a received mail or a Note page and keeps the link to it; a memo leaves the inbox. `delete_run`: stops the Run `run` if it is going and deletes it with its transcript; the task, its chat and the other Runs stay, and so do a working folder with uncommitted changes, the branch, and anything already sent (PR, issue, message). `undelete_run`: brings a deleted Run back; one that was going comes back stopped.
 
 ## manage_task.args.action
-`delete` · `merge` · `undo` · `from_source`.
+`delete` · `merge` · `undo` · `from_source` · `delete_run` · `undelete_run`.
+
+## manage_task.args.run
+`delete_run` · `undelete_run`: Run id.
 
 ## manage_task.args.ref
 Task reference (`#<id>`). With `merge`, the task that stays.

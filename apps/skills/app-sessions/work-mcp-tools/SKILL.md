@@ -49,13 +49,13 @@ Run id or chat session id.
 Model to hand off to (usually `agy:<id>`).
 
 ## work_run_control
-Run control: `list` · `of_task` · `start` · `reply` · `stop` · `restart` · `restart_session` · `approve` · `accept` · `discard`.
+Run control: `list` · `of_task` · `start` · `reply` · `stop` · `restart` · `restart_session` · `approve` · `accept` · `discard` · `delete` (stops and deletes the Run; the task and other Runs stay) · `undelete`.
 
 ## work_run_control.args.action
 Action to perform.
 
 ## work_run_control.args.run
-Target Run id (reply·stop·restart·restart_session·approve·accept·discard).
+Target Run id (reply·stop·restart·restart_session·approve·accept·discard·delete·undelete).
 
 ## work_run_control.args.task
 Task reference (`of_task` · `start`).

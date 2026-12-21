@@ -254,6 +254,12 @@ const run = (id: string, task_id: string, session_id: string, state: Run['state'
   ...o,
 })
 
+/** 도는 Run 이면 중단으로 (지우기) */
+export function stopRun(r: Run): void {
+  if (!['queued', 'planning', 'working', 'waiting'].includes(r.state)) return
+  Object.assign(r, { state: 'stopped', waiting_for: null, finished_at: iso(0) })
+}
+
 export const RUNS: Run[] = [
   run('R4001', 'T1001', 'S3101', 'working', {
     note: 'Write the daily ad billing aggregation query and register it as a batch job. Done when: 1 PR + a capture of the run output.',

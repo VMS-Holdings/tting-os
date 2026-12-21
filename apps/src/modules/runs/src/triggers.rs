@@ -214,7 +214,7 @@ async fn on_activity(
         .read(move |c| {
             let found = tting_task_manager_db::first(
                 c,
-                "SELECT id FROM items WHERE source = ?1 AND source_id = ?2 AND kind = 'task'",
+                "SELECT id FROM items WHERE source = ?1 AND source_id = ?2 AND kind = 'task' AND invalid_at IS NULL",
                 [&key.0, &key.1],
                 |r| r.get(0),
             )?;

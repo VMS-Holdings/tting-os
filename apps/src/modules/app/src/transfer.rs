@@ -188,7 +188,7 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode, workspace: &str) -> A
     let id = resolve(tx, Kind::Task, &t.id)?;
     let ours = first(
         tx,
-        &format!("SELECT {ITEM_COLUMNS} FROM items WHERE id = ?1"),
+        &format!("SELECT {ITEM_COLUMNS} FROM items WHERE id = ?1 AND invalid_at IS NULL"),
         [&id],
         Item::from_row,
     )?;

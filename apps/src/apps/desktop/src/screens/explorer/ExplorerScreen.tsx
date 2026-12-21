@@ -5,6 +5,7 @@ import * as React from 'react'
 import { revealPath } from '../../api'
 import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
+import { DeleteTaskDialog } from '../../parts/delete'
 import { useLive } from '../../parts/live'
 import { MergeBar, useMerge } from '../../parts/merge'
 import { HEAD_LABEL, TaskScreen } from '../../parts/screen'
@@ -57,6 +58,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     (_key, d, at) => landing.current(d, at)?.land(),
     (at, d) => landing.current(d, at)?.key ?? null,
   )
+  const [deleting, setDeleting] = React.useState<Item | null>(null)
   const merge = useMerge()
   const { kinds: live, waits } = useLive(active)
 
@@ -224,7 +226,6 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
       run: () => void act('projects.delete', { project }).then((ok) => (reload(), ok && toast(t('explorer.project_deleted', { name: name(f) }), { level: 'ok' }))),
     })
   }
-  const deleteTask = (task: Item) => setConfirm({ title: t('tasks.delete_title'), label: t('common.delete'), run: () => void act('app.delete', { ref: task.ref }).then(reload) })
 
   const kindFor = async (kind: string, fresh: string | null, emoji: string | null) =>
     fresh ? (await act('folders.kind_create', { name: fresh, emoji: emoji ?? '📁' }))?.id : kind
@@ -459,11 +460,12 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
             onArchiveFolder={archiveFolder}
             onClose={(task, how) => void closeTask(task, how)}
             onRestore={(e) => (e.type === 'folder' ? void restoreFolder(e.folder) : e.type === 'task' ? void restoreTask(e.task) : undefined)}
-            onDelete={(e) => (e.type === 'folder' ? deleteFolder(e.folder) : e.type === 'task' ? deleteTask(e.task) : undefined)}
+            onDelete={(e) => (e.type === 'folder' ? deleteFolder(e.folder) : e.type === 'task' ? setDeleting(e.task) : undefined)}
           />
         </PointMenu>
       ) : null}
       <FolderDialogs dialog={dialog} m={m} ops={ops} projects={projects} onClose={() => setDialog(null)} />
+      <DeleteTaskDialog item={deleting} onClose={() => setDeleting(null)} onDeleted={reload} />
       {confirm ? (
         <AlertDialog
           open

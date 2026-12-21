@@ -7,7 +7,7 @@ import { HISTORY, JOBS, SEEN_JOBS } from './jobs'
 import { madeBy } from './topics'
 import { connections, toConfirm } from './accounts'
 import { CANDIDATES, CONFLICTS, requestsIn } from './app'
-import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
+import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, stopRun, taskOf, TASKS, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { waitingMails } from './mail'
 import { waitingMessages } from './messenger'
@@ -19,12 +19,18 @@ const get = (id: string): Run => {
   return r
 }
 
+const DELETED = new Map<string, Run>()
+
+function announce(r: Run, state: Run['state'] | 'deleted' | 'restored') {
+  emitLocal({ kind: 'run', data: { run: r.id, task: `#${r.task_id}`, state: state as Run['state'] } })
+  emitLocal({ kind: 'changed', data: { scope: 'runs' } })
+}
+
 function setState(r: Run, state: Run['state']) {
   r.state = state
   r.updated_at = new Date().toISOString()
   if (state === 'done' || state === 'stopped' || state === 'failed') r.finished_at = r.updated_at
-  emitLocal({ kind: 'run', data: { run: r.id, task: `#${r.task_id}`, state } })
-  emitLocal({ kind: 'changed', data: { scope: 'runs' } })
+  announce(r, state)
 }
 
 
@@ -331,6 +337,22 @@ export default {
     r.pending_result = false
     setState(r, 'stopped')
     return { ok: true }
+  },
+  'runs.delete': ({ run }) => {
+    const r = get(run)
+    stopRun(r)
+    DELETED.set(run, r)
+    RUNS.splice(RUNS.indexOf(r), 1)
+    announce(r, 'deleted')
+    return { ok: true }
+  },
+  'runs.undelete': ({ run }) => {
+    const r = DELETED.get(run)
+    if (!r) throw new FixtureError('not_found', `Run ${run}`)
+    DELETED.delete(run)
+    RUNS.push(r)
+    announce(r, 'restored')
+    return r
   },
   'runs.seen': ({ run }) => {
     get(run).seen_at = new Date().toISOString()

@@ -1,7 +1,6 @@
 // 할 일 작업대 왼쪽 위: 제목 · 지금 표시, 붙은 정보(TaskMeta 와 같은 차례, 여기서는 고칠 수 있다), 설명과 그 밖의 탭, 끝낼지 묻는 배너, 동작 줄.
 // 제목 · 배너 · 동작 줄은 늘 보이고 그 사이만 스크롤한다
 import {
-  AlertDialog,
   Banner,
   Button,
   Dialog,
@@ -33,8 +32,8 @@ import { type Item, type ItemDetail, type LiveKind, TASK_STATUSES, type TaskOrig
 import { ago, type MsgKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
-import { pushUndoRef } from '../../shell/undo'
 import { ActivityList } from '../../parts/activity'
+import { DeleteTaskDialog } from '../../parts/delete'
 import { FilesButton } from '../../parts/files'
 import { shownStatus } from '../../parts/shown-status'
 import { assigneeOf } from '../../parts/people'
@@ -223,22 +222,7 @@ export function TaskHead({
         </IconButton>
       </div>
       <EditDialog open={editing} onOpenChange={setEditing} detail={detail} onSaved={reload} />
-      <AlertDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={t('chat.delete_title')}
-        description={item.title ?? ''}
-        confirmLabel={t('common.delete')}
-        cancelLabel={t('common.cancel')}
-        danger
-        onConfirm={() =>
-          void act('app.delete', { ref }).then((r) => {
-            if (!r) return
-            go({ screen: 'rooms' })
-            pushUndoRef(t('common.deleted'), ref)
-          })
-        }
-      />
+      <DeleteTaskDialog item={confirmDelete ? item : null} onClose={() => setConfirmDelete(false)} onDeleted={() => go({ screen: 'rooms' })} />
     </div>
   )
 }

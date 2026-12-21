@@ -268,4 +268,34 @@ mod tests {
             Some("default")
         );
     }
+    #[test]
+    fn runs_of_already_hidden_tasks_count_as_deleted_with_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = list(DbFile::App);
+        let at = all
+            .iter()
+            .position(|m| m.name.starts_with("0032_"))
+            .unwrap();
+        let mut c = conn();
+        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
+        c.execute_batch(
+            "INSERT INTO items (id, kind, source, source_id, workspace, invalid_at) VALUES
+               ('T1', 'task', 'app', 'T1', 'w', 7), ('T2', 'task', 'app', 'T2', 'w', NULL);
+             INSERT INTO runs (id, task_id, state, started_at, updated_at, finished_at) VALUES
+               ('R1', 'T1', 'working', 1, 2, NULL), ('R2', 'T1', 'done', 1, 2, 3), ('R3', 'T2', 'working', 1, 2, NULL);",
+        )
+        .unwrap();
+        apply(&mut c, DbFile::App, &all[..=at], dir.path()).unwrap();
+        let of = |id: &str| -> (String, Option<i64>, Option<i64>) {
+            c.query_row(
+                "SELECT state, deleted_at, finished_at FROM runs WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(of("R1"), ("stopped".into(), Some(7), Some(2)));
+        assert_eq!(of("R2"), ("done".into(), Some(7), Some(3)));
+        assert_eq!(of("R3"), ("working".into(), None, None));
+    }
 }
