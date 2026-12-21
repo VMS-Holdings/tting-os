@@ -221,17 +221,38 @@ mod tests {
             let r = send(w, Some(&page(w)), INVOKE_KEY, "open_local_path", body());
             assert_eq!(r, Some(Ok(())), "{}", w.label());
         }
-        for (w, origin) in [
-            (&main, Some(PLUGIN)),
-            (&quick, Some(PLUGIN)),
-            (&main, Some("null")),
-            (&main, None),
-        ] {
+        let refused = |w: &WebviewWindow<MockRuntime>, origin: Option<&str>| {
             let r = send(w, origin, INVOKE_KEY, "open_local_path", body());
             let Some(Err(e)) = r else {
                 panic!("{} {origin:?}: {r:?}", w.label())
             };
-            assert_eq!(e["code"], "forbidden", "{e}");
+            e
+        };
+        for w in [&main, &quick, &desk] {
+            for origin in [Some("null"), None] {
+                let e = refused(w, origin);
+                assert_eq!(e["code"], "forbidden", "{} {origin:?}: {e}", w.label());
+            }
+            // Tauri 가 앱과 같은 출처로 치는 꼴은 OS 마다 다르다: `scheme://…`, Windows 는 `http://<scheme>.localhost`.
+            // 그 꼴은 여기서 막고, 나머지는 Tauri 가 먼저 막는다.
+            let from_plugin = [
+                PLUGIN,
+                "http://tting-task-manager-plugin.localhost",
+                "http://tting-task-manager-plugin.hello.localhost",
+            ]
+            .map(|o| refused(w, Some(o)));
+            for e in &from_plugin {
+                assert!(
+                    e["code"] == "forbidden" || e.to_string().contains("not allowed"),
+                    "{}: {e}",
+                    w.label()
+                );
+            }
+            assert!(
+                from_plugin.iter().any(|e| e["code"] == "forbidden"),
+                "{}: {from_plugin:?}",
+                w.label()
+            );
         }
     }
 
