@@ -88,6 +88,7 @@ test('an update waiting for a restart sits right of the bell and restarts into t
   const card = page.getByTestId('update-card')
   await expect(card).toContainText('tting-task-manager 0.1.50 is ready. Restart to start using it.')
   await expect(card).toContainText('Current version 0.1.49')
+  await expect(card.getByTestId('update-keeps')).toHaveText(/^\d+ answers? in progress keeps? going while the app restarts\.$/)
   await expect(card.getByTestId('update-interrupts')).toHaveText(/^\d+ tasks? in progress will be interrupted\.$/)
   await card.getByTestId('update-restart').click()
   await expect(pill).toHaveCount(0)

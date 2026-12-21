@@ -87,6 +87,7 @@
   "update_restart": "Redémarrer",
   "update_restarting": "Redémarrage…",
   "update_interrupts": "{n, plural, one {# travail en cours sera interrompu.} other {# travaux en cours seront interrompus.}}",
+  "update_keeps": "{n, plural, one {# réponse en cours se poursuit pendant le redémarrage.} other {# réponses en cours se poursuivent pendant le redémarrage.}}",
   "legacy_data_found": "Les données d’une ancienne version sont toujours dans ~/.tting/data/pg et n’ont pas été déplacées. Pour les garder, installez la version 0.1.12, lancez-la une fois, puis mettez à jour à nouveau.",
   "view.label": "Vues",
   "view_chatting": "Discussions",

@@ -87,6 +87,7 @@
   "update_restart": "Restart",
   "update_restarting": "Restarting…",
   "update_interrupts": "{n, plural, one {# task in progress will be interrupted.} other {# tasks in progress will be interrupted.}}",
+  "update_keeps": "{n, plural, one {# answer in progress keeps going while the app restarts.} other {# answers in progress keep going while the app restarts.}}",
   "legacy_data_found": "Data from an older version is still in ~/.tting/data/pg and was not moved. To keep it, install version 0.1.12, start it once, then update again.",
   "view.label": "Views",
   "view_chatting": "Chatting",
