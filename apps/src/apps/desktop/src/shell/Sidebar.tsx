@@ -8,6 +8,7 @@ import { shellAction } from './actions'
 import { assistantName } from './Assistant'
 import { AssistantLook } from './AssistantLook'
 import { useLatest } from './data'
+import { keyText } from './hotkey'
 import { go, type Route, type ScreenId } from './nav'
 import { setRail, useRail } from './rail'
 import { EXPLORER_HOME, SIDE_EXPLORER, SIDE_EXTENSIONS, sideRoute } from './views'
@@ -92,12 +93,12 @@ export function Sidebar({ route, counts, windowButtons, hidden }: SidebarProps) 
       <div className="shrink-0 border-t border-line px-2 py-1.5">
         <WorkspacePicker rail={rail} />
         <div data-tour="help" className="flex flex-col">
-          <SidebarItem icon={<CircleHelp />} active={at === 'help'} shortcut="⌘/" onClick={() => go({ screen: 'help' })}>
+          <SidebarItem icon={<CircleHelp />} active={at === 'help'} shortcut={keyText('⌘/')} onClick={() => go({ screen: 'help' })}>
             {t('shell.nav_help')}
           </SidebarItem>
         </div>
         <div data-tour="settings" className="flex flex-col">
-          <SidebarItem icon={<Settings />} shortcut="⌘," onClick={() => go({ screen: 'settings' })}>
+          <SidebarItem icon={<Settings />} shortcut={keyText('⌘,')} onClick={() => go({ screen: 'settings' })}>
             {t('shell.nav_settings')}
           </SidebarItem>
         </div>

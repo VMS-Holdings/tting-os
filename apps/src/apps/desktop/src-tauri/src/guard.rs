@@ -184,7 +184,7 @@ mod tests {
                 (&main, Some(PLUGIN.to_string())),
                 (
                     &main,
-                    Some("http://tting-task-manager-plugin.localhost".into()),
+                    Some("http://tting-task-manager-plugin.hello.localhost".into()),
                 ),
                 (&main, None),
                 (&quick, Some(page(&quick))),
@@ -221,7 +221,8 @@ mod tests {
             let w = window(&app, label);
             for frame in [
                 PLUGIN,
-                "http://tting-task-manager-plugin.localhost",
+                "http://tting-task-manager-plugin.hello.localhost",
+                "http://tting-task-manager-plugin.customer_service.localhost",
                 "tting-task-manager-page://file",
                 "http://tting-task-manager-page.localhost",
                 "null",

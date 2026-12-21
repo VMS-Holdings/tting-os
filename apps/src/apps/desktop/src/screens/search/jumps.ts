@@ -1,5 +1,6 @@
 // ⌘K 「바로 가기」: 화면 · 설정 메뉴 · 플러그인 화면을 이름으로 찾는다. 이름은 화면 언어와 상관없이 모든 언어로 맞춘다.
 import type { MsgKey } from '../../i18n'
+import { keyText } from '../../shell/hotkey'
 import type { Route } from '../../shell/nav'
 import { PLACES, type PlaceId, SIDE_EXPLORER, SIDE_EXTENSIONS } from '../../shell/views'
 import { MENU_IDS } from '../settings/menus'
@@ -33,8 +34,8 @@ export const JUMPS: Jump[] = [
   { id: 'schedules', route: { screen: 'trigger', tab: 'scheduler' }, label: 'trigger.scheduler', also: ['shell.nav_trigger', 'trigger.batch_alias', 'batch.schedules', 'batch.jobs'], group: 'screen' },
   { id: 'loops', route: { screen: 'trigger', tab: 'loops' }, label: 'batch.loops', also: ['shell.nav_trigger'], group: 'screen' },
   { id: 'docs', route: { screen: 'help', tab: 'docs' }, label: 'shell.nav_docs', group: 'screen' },
-  { id: 'help', route: { screen: 'help' }, label: 'shell.nav_help', key: '⌘/', group: 'screen' },
-  { id: 'settings', route: { screen: 'settings' }, label: 'shell.nav_settings', key: '⌘,', group: 'screen' },
+  { id: 'help', route: { screen: 'help' }, label: 'shell.nav_help', key: keyText('⌘/'), group: 'screen' },
+  { id: 'settings', route: { screen: 'settings' }, label: 'shell.nav_settings', key: keyText('⌘,'), group: 'screen' },
   ...MENU_IDS.map((m): Jump => ({ id: `settings:${m}`, route: { screen: 'settings', tab: m }, label: `settings.menu.${m}`, also: ['shell.nav_settings'], group: 'settings' })),
 ]
 

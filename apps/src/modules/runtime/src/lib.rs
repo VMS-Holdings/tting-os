@@ -1,8 +1,8 @@
 //! 서버 실행 맥락. 모든 도메인 크레이트는 `Arc<Ctx>` 를 받아
 //! `rpc(ctx) -> Rpc`, `tools(ctx, &mut ToolRegistry)`, `spawn_loops(ctx)` 를 내놓는다.
 
-use std::sync::{Arc, OnceLock, RwLock, Weak};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
+use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 use tting_task_manager_base::{AppError, AppResult};
@@ -21,6 +21,8 @@ pub struct Ctx {
     pub stores: Stores,
     pub skills: SharedSkills,
     pub events: EventBus,
+    /// 보내기 루프가 보내기 시작한 때. 스위치가 꺼져 있거나 루프가 아직 돌지 않았으면 `None`
+    pub sending_since: Mutex<Option<SystemTime>>,
     plugin_namer: OnceLock<PluginNamer>,
     rpc: OnceLock<Weak<Rpc>>,
 }
@@ -81,6 +83,7 @@ impl Ctx {
             stores,
             skills,
             events: EventBus::new(),
+            sending_since: Mutex::new(None),
             plugin_namer: OnceLock::new(),
             rpc: OnceLock::new(),
         })

@@ -315,9 +315,9 @@ async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     count_check(
         out,
         "stuck outputs",
-        tting_task_manager_outputs::stuck_queued(pool).await,
+        tting_task_manager_outputs::stuck_queued(ctx).await,
         0,
-        "Settings → Outputs (check outputs.enabled)",
+        "Settings → Outputs",
     );
     count_check(
         out,

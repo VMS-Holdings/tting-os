@@ -2,6 +2,7 @@
 import * as React from 'react'
 import { fromFiles, LANGS, resolveLanguage, translate, type Lang, type Vars } from '@tting-task-manager/i18n'
 import { setErrorTranslator, setRequestLanguage, shell } from './api'
+import { keyText } from './shell/hotkey'
 import type en_assistant from '../../../../locales/en/assistant.json'
 import type en_batch from '../../../../locales/en/batch.json'
 import type en_chat from '../../../../locales/en/chat.json'
@@ -30,7 +31,7 @@ import type en_voice from '../../../../locales/en/voice.json'
 import type en_work from '../../../../locales/en/work.json'
 
 const files = import.meta.glob<Record<string, string>>('../../../../locales/*/*.json', { eager: true, import: 'default' })
-const messages = fromFiles(files)
+const messages = fromFiles(files, keyText)
 
 let current: Lang = resolveLanguage(null, navigator.language)
 const subs = new Set<() => void>()

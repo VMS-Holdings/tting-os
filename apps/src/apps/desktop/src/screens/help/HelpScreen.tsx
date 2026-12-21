@@ -4,7 +4,7 @@ import { GraduationCap } from 'lucide-react'
 import { useT } from '../../i18n'
 import { Screen } from '../../parts/screen'
 import { go, type ScreenProps } from '../../shell/nav'
-import { keycaps } from '../../shell/hotkey'
+import { keycaps, keyText } from '../../shell/hotkey'
 import { SHORTCUT_GROUPS, SHORTCUTS } from '../../shell/shortcuts'
 import { startTutorial } from '../../shell/tour'
 import { Docs } from '../docs/DocsScreen'
@@ -16,7 +16,7 @@ export default function HelpScreen({ route }: ScreenProps) {
   const t = useT()
   const settings = useSettings().data
   const version = settings?.version
-  const keysOf = (s: (typeof SHORTCUTS)[number]) => (s.setting && settings ? keycaps(settings.shortcuts[s.setting], settings.platform.startsWith('macos')) : s.keys)
+  const keysOf = (s: (typeof SHORTCUTS)[number]) => (s.setting && settings ? keycaps(settings.shortcuts[s.setting], settings.platform.startsWith('macos')) : s.keys.map((k) => keyText(k)))
   const tab = route.tab === DOCS ? DOCS : 'keys'
   return (
     <Screen

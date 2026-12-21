@@ -7,6 +7,7 @@ import type { Item } from '../../api-types'
 import { useT } from '../../i18n'
 import { useDuplicates } from '../../parts/duplicate'
 import { act } from '../../shell/data'
+import { keyText } from '../../shell/hotkey'
 import { go, taskRoute } from '../../shell/nav'
 import { useWorkspace } from '../../shell/workspace'
 import { mentioned, usePeople, withoutMention } from '../../parts/people'
@@ -85,7 +86,7 @@ export function TaskComposer({
           }}
           placeholder={t('today.composer_placeholder')}
           icon={<Plus />}
-          trailing={<Kbd>⌘↵</Kbd>}
+          trailing={<Kbd>{keyText('⌘↵')}</Kbd>}
           aria-label={t('today.composer_placeholder')}
         />
         <Button variant="primary" disabled={!title.trim() || busy} onClick={() => void submit(false)}>

@@ -16,6 +16,7 @@ import { useCliReady } from './CliReady'
 import { modelReady } from './clis'
 import { act, useLatest } from './data'
 import { closeFloat, FLOAT_SCREENS, focusDone, type NewTask, startNewTask, useFloat } from './float'
+import { keyText } from './hotkey'
 import { go, peekRoute, type Route, taskRoute } from './nav'
 import { bodyOf, titleOf } from './new-task'
 import { useWorkspace } from './workspace'
@@ -238,7 +239,7 @@ export function FloatInput({ route }: { route: Route }) {
           ) : // 대화 화면에서는 Enter 로도 그 방이 열린다
           room || route.screen === 'rooms' ? undefined : (
             <>
-              <Kbd>⌘↵</Kbd>
+              <Kbd>{keyText('⌘↵')}</Kbd>
               <span>{t('shell.float_open_hint')}</span>
             </>
           )
