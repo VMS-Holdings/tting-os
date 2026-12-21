@@ -13,6 +13,7 @@ import { isMenu } from '../screens/settings/menus'
 import { SettingsNav } from '../screens/settings/SettingsNav'
 import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
+import { MessageDialog } from '../screens/today/MessageDialog'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { Assistant } from './Assistant'
 import { isCallOn, setCallOn, summon, useAssistantMode } from './assistant-state'
@@ -24,7 +25,7 @@ import { Heading } from './Heading'
 import { watchHold } from './hold'
 import { LiveWork } from './LiveWork'
 import { MergeDialog } from './MergeDialog'
-import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from './nav'
+import { back, forward, fromTarget, go, peekRoute, replace, type Route, useRoute } from './nav'
 import { NewProjectDialog } from './NewProjectDialog'
 import { Notices } from './Notices'
 import { canOpen, type NoticeTarget, openNotice } from './open-notice'
@@ -74,6 +75,8 @@ export function App() {
     </TooltipProvider>
   )
 }
+
+const closeMessage = () => replace({ screen: 'today' })
 
 type FrameScreen = Exclude<Route['screen'], 'settings'>
 
@@ -274,6 +277,7 @@ function Shell() {
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} />
       <NewProjectDialog open={projectOpen} onOpenChange={setProjectOpen} />
+      {route.screen === 'today' && route.key ? <MessageDialog key={route.key} id={route.key} onClose={closeMessage} /> : null}
       <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
     </>
   )

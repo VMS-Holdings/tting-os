@@ -74,5 +74,10 @@
   "setup_folder": "Pick a work folder",
   "setup_folder_desc": "The folder AI uses when it works with files or code. It becomes one project.",
   "setup_folder_go": "Pick a folder",
-  "turn_intake": "Is this a task?"
+  "turn_intake": "Is this a task?",
+  "turn_message": "KakaoTalk message",
+  "turn_message_title": "Send this message on KakaoTalk?",
+  "turn_message_to": "Chat: {room}",
+  "turn_message_failed": "not sent",
+  "turn_message_uncertain": "It is not clear whether this message was sent. Check the chat in KakaoTalk, then delete it here."
 }

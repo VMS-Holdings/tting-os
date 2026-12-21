@@ -16,6 +16,7 @@ const isLive = (k: TurnKind): k is Exclude<TurnKind, Asked> => k === 'approval' 
 const KIND: Record<Asked, MsgKey> = {
   finish: 'today.finish_ask',
   mail: 'today.turn_mail',
+  message: 'today.turn_message',
   reauth: 'today.turn_reauth',
   request: 'today.turn_request',
   intake: 'today.turn_intake',
@@ -26,13 +27,13 @@ const UNTITLED: Record<TurnKind, MsgKey> = {
   result: 'tasks.untitled',
   finish: 'tasks.untitled',
   mail: 'today.turn_mail',
+  message: 'today.turn_message',
   reauth: 'today.turn_reauth',
   request: 'tasks.untitled',
   intake: 'tasks.untitled',
 }
 
 const INTAKE = 'intake:'
-
 
 export interface KnowledgeCount {
   total: number
@@ -73,6 +74,12 @@ export function MyTurnSection({
       if (i.detail) parts.push(t('today.turn_to', { names: i.detail }))
       if (i.author && i.author !== 'app') parts.push(t('today.turn_by_ai'))
       if (i.uncertain) parts.push(t('today.turn_uncertain'))
+    }
+    if (i.kind === 'message') {
+      if (i.detail) parts.push(t('today.turn_message_to', { room: i.detail }))
+      parts.push(t('today.turn_by_ai'))
+      if (i.uncertain) parts.push(t('today.turn_uncertain'))
+      else if (i.error) parts.push(t('today.turn_message_failed'))
     }
     parts.push(ago(i.at))
     return parts.filter(Boolean).join(' · ')

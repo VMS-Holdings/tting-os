@@ -253,5 +253,19 @@
   "scrum.blockers": "Blockers",
   "scrum.done_today": "Done today",
   "scrum.in_progress": "In progress",
-  "scrum.tomorrow": "Tomorrow"
+  "scrum.tomorrow": "Tomorrow",
+  "provider.kakaotalk": "KakaoTalk",
+  "error.kakaotalk_permission": "KakaoTalk needs the Accessibility permission. Turn it on in Settings → Connections.",
+  "error.kakaotalk_not_running": "KakaoTalk is not open on this computer. Open it and try again.",
+  "error.kakaotalk_logged_out": "KakaoTalk is signed out on this computer. Sign in to KakaoTalk and try again.",
+  "error.kakaotalk_unsupported": "KakaoTalk can be read only on a Mac for now.",
+  "error.kakaotalk_screen": "Could not read the KakaoTalk window. A KakaoTalk update may have changed it. Update tting-task-manager and try again.",
+  "error.kakaotalk_no_room": "There is no KakaoTalk chat named “{room}”.",
+  "error.kakaotalk_same_name": "More than one KakaoTalk chat is named “{room}”, so it is not clear which one to use. Rename one in KakaoTalk.",
+  "error.kakaotalk_busy": "A KakaoTalk menu is open. Close it and try again.",
+  "error.kakaotalk_draft": "That chat already has text you were writing. Send or clear it in KakaoTalk and try again.",
+  "error.kakaotalk_write_off": "Sending is off for KakaoTalk. Turn on “Send messages” in Settings → Connections.",
+  "notice.kakaotalk_waiting": "AI wrote a KakaoTalk message to {room}. Check it on Today and send it yourself.",
+  "notice.kakaotalk_not_sent": "KakaoTalk message not sent to {room}. It is back on Today.",
+  "notice.kakaotalk_uncertain": "Could not tell whether the KakaoTalk message to {room} was sent. Check the chat in KakaoTalk."
 }

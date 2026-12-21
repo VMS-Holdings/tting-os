@@ -1,7 +1,8 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
 import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
 import { tKey } from '../i18n'
-import { EMPTY } from './data'
+import { EMPTY, KAKAOTALK } from './data'
+import { status as kakaotalk } from './kakaotalk'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
@@ -13,7 +14,7 @@ const BROWSER_LOGIN_MS = 3000
 const LOGIN_WAIT_MS = 15 * 60_000
 
 /** 끝점 하나: [소스, 전송, 할 일, 서버나 MCP 주소] */
-type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics', caps: Cap[], address: string | null]
+type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'local_app', caps: Cap[], address: string | null]
 interface Setup extends ConnectionSetup {
   endpoints: Endpoint[]
 }
@@ -75,6 +76,7 @@ const PROVIDERS = [
   provider('imap', [mail('imap', [], null, null)]),
   provider('caldav', [setup('calendar', 'app_password', 'caldav', [['caldav', 'cal_dav', CAL, null]])]),
   provider('ics', [address('ics', [step('microsoft_ics', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars')])]),
+  provider('kakaotalk', [setup('messenger', 'local_app', 'kakaotalk', [['kakaotalk', 'local_app', RW, null]])]),
 ]
 
 const WRITES: readonly Cap[] = ['write', 'mail_send', 'cal_write']
@@ -89,6 +91,7 @@ const accounts = (s: Setup, server: string | null = null): ConnectedAccount[] =>
     mcp_url: transport === 'mcp' ? address : null,
     caps,
     write: false,
+    open_rooms: false,
   }))
 
 const connection = (id: string, auth: ConnectionSetup['auth'], name: string, identity: string, extra: Partial<AccountConnection> = {}): AccountConnection => {
@@ -149,8 +152,17 @@ const STATE = {
 }
 STATE.connections[1]!.accounts[1]!.write = true
 if (EMPTY) STATE.connections.length = 0
+const ME = 'Alex Morgan'
+if (KAKAOTALK) {
+  const c = connection('kakaotalk', 'local_app', ME, ME)
+  c.accounts[0]!.write = true
+  STATE.connections.unshift(c)
+}
+/** 카카오톡 연결의 상태는 저장하지 않고 그때그때 앱에서 읽는다 */
+const LOCAL_STATUS = { ready: 'connected', no_permission: 'needs_permission', not_running: 'not_running', logged_out: 'logged_out', unsupported: 'unsupported' } as const
+const listed = () => STATE.connections.map((c) => (c.method === 'local_app' ? { ...c, status: LOCAL_STATUS[kakaotalk().state] } : c))
 
-const TASK_SOURCES = ['linear', 'jira', 'github', 'trello', 'notion', 'figma', 'slack', 'imap', 'gmail', 'outlook']
+const TASK_SOURCES = ['linear', 'jira', 'github', 'trello', 'notion', 'figma', 'slack', 'kakaotalk', 'imap', 'gmail', 'outlook']
 const TASKS = new Map<string, Partial<TaskMcp>>([['default_imap', { enabled: true, open: 2, last: { at: new Date(Date.now() - 4 * 60_000).toISOString(), error: null } }]])
 const taskRows = (): TaskMcp[] =>
   STATE.connections
@@ -226,7 +238,7 @@ const unused = (base: string) => {
 
 export default {
   'accounts.catalog': () => ({ items: PROVIDERS, custom_name_key: 'server.provider.custom' }),
-  'accounts.list': () => ({ items: STATE.connections, logins: LOGINS.filter((l) => l.provider !== 'tting') }),
+  'accounts.list': () => ({ items: listed(), logins: LOGINS.filter((l) => l.provider !== 'tting') }),
   'accounts.login_url': ({ id }) => {
     const l = LOGINS[login(id)]
     if (!l) throw new FixtureError('invalid', 'unknown or expired state')
@@ -243,8 +255,10 @@ export default {
     const s = p?.setups.find((x) => x.id === setupId)
     if (!p || !s) throw new FixtureError('invalid', `unknown provider: ${id} ${setupId}`)
     const browser = s.auth === 'browser' || s.auth === 'gh'
-    if (!browser && !secret?.trim()) throw new FixtureError('invalid', 'secret required')
-    const identity = username?.trim() || 'alex@acme.test'
+    const local = s.auth === 'local_app'
+    if (local && kakaotalk().state !== 'ready') throw new FixtureError('unavailable', 'KakaoTalk is not ready')
+    if (!browser && !local && !secret?.trim()) throw new FixtureError('invalid', 'secret required')
+    const identity = local ? ME : username?.trim() || 'alex@acme.test'
     const same = browser ? undefined : STATE.connections.find((c) => c.provider === id && c.setup === s.id && c.identity === identity)
     if (key && same && same.key !== key) throw new FixtureError('conflict', `${identity} is already connected as ${same.name}`)
     if (key && s.auth === 'browser') {
@@ -259,7 +273,7 @@ export default {
     }
     if (key || same) Object.assign(find(key ?? same!.key), { status: 'connected' })
     else {
-      const c = connection(id, s.auth, name ? freeName(name) : unused(tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
+      const c = connection(id, s.auth, name ? freeName(name) : unused(local ? ME : tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
       c.key = `${c.key}_${STATE.connections.length}`
       c.setup = s.id
       c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}`, write: a.caps.some((x) => WRITES.includes(x)) }))
@@ -301,6 +315,13 @@ export default {
     a.write = enabled
     changed('accounts')
     return { account: name, write: enabled }
+  },
+  'kakaotalk.set_open_rooms': ({ account: name, enabled }) => {
+    const a = STATE.connections.flatMap((c) => c.accounts).find((x) => x.name === name)
+    if (!a) throw new FixtureError('not_found', `account ${name}`)
+    a.open_rooms = enabled
+    changed('accounts')
+    return { account: name, open_rooms: enabled }
   },
   'task_mcp.list': () => ({ items: taskRows() }),
   'task_mcp.set': ({ account, ...patch }) => {

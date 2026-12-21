@@ -74,5 +74,10 @@
   "setup_folder": "作業フォルダーを選ぶ",
   "setup_folder_desc": "AI がファイルやコードで作業するときに使うフォルダーです。プロジェクトが 1 つ作られます。",
   "setup_folder_go": "フォルダーを選ぶ",
-  "turn_intake": "タスクか確認"
+  "turn_intake": "タスクか確認",
+  "turn_message": "カカオトークのメッセージ",
+  "turn_message_title": "カカオトークで送信しますか？",
+  "turn_message_to": "送信先: {room}",
+  "turn_message_failed": "送信できませんでした",
+  "turn_message_uncertain": "メッセージが送信されたか確認できません。カカオトークでそのトークを確認してから、ここで削除してください。"
 }

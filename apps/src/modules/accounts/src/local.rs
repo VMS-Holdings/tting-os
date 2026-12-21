@@ -40,16 +40,15 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
     });
     r.handle(ctx, "kakaotalk.permit", |_, a: PermitArgs| async move {
         require_screen()?;
-        let pane = match a.pane {
-            PaneArg::Accessibility => {
-                // 시스템 설정의 목록에 이 앱을 올린다
-                ax::ask();
-                Pane::Accessibility
-            }
-            PaneArg::FullDisk => Pane::FullDisk,
+        let now = tting_task_manager_kakaotalk::app().status().await;
+        let (pane, granted) = match a.pane {
+            PaneArg::Accessibility => (Pane::Accessibility, now.state != State::NoPermission),
+            PaneArg::FullDisk => (Pane::FullDisk, now.notices),
         };
-        ax::open_pane(pane)?;
-        Ok(json!({"ok": true}))
+        if !granted {
+            ax::request(pane)?;
+        }
+        Ok(json!({"ok": true, "granted": granted}))
     });
     r.handle(ctx, "kakaotalk.launch", |_, _: NoArgs| async move {
         require_screen()?;

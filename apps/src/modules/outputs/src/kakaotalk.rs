@@ -134,13 +134,14 @@ pub async fn queue(
         NoticeLevel::Info,
         "server.notice.kakaotalk_waiting",
         json!({"room": d.room}),
-        Some(route()),
+        Some(route(&id)),
     );
     Ok(id)
 }
 
-fn route() -> Value {
-    json!({"screen": "today"})
+/// 이 글을 확인하는 창이 열린 오늘 화면.
+pub fn route(id: &str) -> Value {
+    json!({"screen": "today", "key": id})
 }
 
 /// 사람이 누른 글을 보낸다. 두 번 눌러도 한 번만 시작된다.
@@ -218,7 +219,7 @@ async fn finish(ctx: &Ctx, id: &str, room: &str, sent: AppResult<Sent>) -> AppRe
         NoticeLevel::Error,
         key,
         json!({"room": room}),
-        Some(route()),
+        Some(route(id)),
     );
     Ok(())
 }

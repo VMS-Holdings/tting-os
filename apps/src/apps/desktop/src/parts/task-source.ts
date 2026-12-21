@@ -1,7 +1,7 @@
 // 할 일이 온 곳의 이름 (Linear · GitHub …)과 딸린 곳 (프로젝트 · 주제)
 import type { Item } from '../api-types'
 
-const SOURCE_NAMES: Record<string, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', notion: 'Notion', jira: 'Jira', figma: 'Figma', trello: 'Trello', gmail: 'Gmail', outlook: 'Outlook', imap: 'Mail' }
+const SOURCE_NAMES: Record<string, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', notion: 'Notion', jira: 'Jira', figma: 'Figma', trello: 'Trello', gmail: 'Gmail', outlook: 'Outlook', imap: 'Mail', kakaotalk: 'KakaoTalk' }
 
 export const sourceName = (s: string) => SOURCE_NAMES[s] ?? s
 

@@ -47,12 +47,12 @@ pub fn trusted() -> bool {
 }
 
 /// 허락이 없으면 OS 의 안내 창을 띄우고, 시스템 설정 목록에 이 앱을 올린다.
-pub fn ask() -> bool {
+fn ask() {
     // SAFETY: 상수 키와 CFBoolean 값으로 된 사전이다.
     unsafe {
         let opts =
             CFDictionary::from_slices(&[kAXTrustedCheckOptionPrompt], &[CFBoolean::new(true)]);
-        AXIsProcessTrustedWithOptions(Some(opts.as_opaque()))
+        AXIsProcessTrustedWithOptions(Some(opts.as_opaque()));
     }
 }
 
@@ -80,9 +80,26 @@ pub fn launch(bundle: &str) -> AppResult<()> {
     open(&["-b", bundle])
 }
 
-pub fn open_pane(pane: Pane) -> AppResult<()> {
+/// 이 앱에 준 허락만 지운다. ad-hoc 서명이라 업데이트 뒤에는 켜진 채로 듣지 않는 항목이 남는데, 지워야 다시 켤 수 있다.
+fn forget(pane: Pane) {
+    let service = match pane {
+        Pane::Accessibility => "Accessibility",
+        Pane::FullDisk => "SystemPolicyAllFiles",
+    };
+    // 지울 항목이 없으면 실패로 끝난다
+    let _ = Command::new("/usr/bin/tccutil")
+        .args(["reset", service, crate::APP_ID])
+        .output();
+}
+
+/// 허락을 켜는 화면을 연다. 아직 허락이 없을 때만 부른다.
+pub fn request(pane: Pane) -> AppResult<()> {
+    forget(pane);
     let anchor = match pane {
-        Pane::Accessibility => "Privacy_Accessibility",
+        Pane::Accessibility => {
+            ask();
+            "Privacy_Accessibility"
+        }
         Pane::FullDisk => "Privacy_AllFiles",
     };
     open(&[&format!(

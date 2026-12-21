@@ -253,5 +253,19 @@
   "scrum.blockers": "Bloqueos",
   "scrum.done_today": "Hecho hoy",
   "scrum.in_progress": "En curso",
-  "scrum.tomorrow": "Mañana"
+  "scrum.tomorrow": "Mañana",
+  "provider.kakaotalk": "KakaoTalk",
+  "error.kakaotalk_permission": "Para leer KakaoTalk hace falta el permiso de Accesibilidad. Actívalo en Ajustes → Conexiones.",
+  "error.kakaotalk_not_running": "KakaoTalk no está abierto en este equipo. Ábrelo e inténtalo de nuevo.",
+  "error.kakaotalk_logged_out": "KakaoTalk tiene la sesión cerrada en este equipo. Inicia sesión e inténtalo de nuevo.",
+  "error.kakaotalk_unsupported": "Por ahora KakaoTalk solo se puede leer en un Mac.",
+  "error.kakaotalk_screen": "No se pudo leer la ventana de KakaoTalk. Puede que una actualización de KakaoTalk la haya cambiado. Actualiza tting-task-manager e inténtalo de nuevo.",
+  "error.kakaotalk_no_room": "No hay ningún chat de KakaoTalk llamado «{room}».",
+  "error.kakaotalk_same_name": "Hay más de un chat de KakaoTalk llamado «{room}» y no se sabe cuál usar. Cambia el nombre de uno en KakaoTalk.",
+  "error.kakaotalk_busy": "Hay un menú abierto en KakaoTalk. Ciérralo e inténtalo de nuevo.",
+  "error.kakaotalk_draft": "Ese chat ya tiene un texto a medio escribir. Envíalo o bórralo en KakaoTalk e inténtalo de nuevo.",
+  "error.kakaotalk_write_off": "El envío por KakaoTalk está desactivado. Activa «Enviar mensajes» en Ajustes → Conexiones.",
+  "notice.kakaotalk_waiting": "La IA escribió un mensaje de KakaoTalk para {room}. Revísalo en Hoy y envíalo tú.",
+  "notice.kakaotalk_not_sent": "No se envió el mensaje de KakaoTalk a {room}. Está de nuevo en Hoy.",
+  "notice.kakaotalk_uncertain": "No se sabe si se envió el mensaje de KakaoTalk a {room}. Compruébalo en KakaoTalk."
 }

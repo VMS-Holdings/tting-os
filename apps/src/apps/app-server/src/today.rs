@@ -182,7 +182,7 @@ fn message_turn(m: WaitingMessage) -> Turn {
             TurnKind::Message,
             format!("kakaotalk:{}", m.id),
             Some(m.text),
-            json!({"screen": "today"}),
+            tting_task_manager_outputs::message_route(&m.id),
         )
     }
 }
@@ -540,6 +540,7 @@ mod tests {
                 &json!(true)
             )
         );
+        assert_eq!(v["route"], json!({"screen": "today", "key": "O2"}));
         assert!(v.get("error").is_none());
     }
 

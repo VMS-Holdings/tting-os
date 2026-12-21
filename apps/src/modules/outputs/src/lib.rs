@@ -34,7 +34,9 @@ use tting_task_manager_mcp::{
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoticeLevel, Rpc, require_screen};
 
-pub use kakaotalk::{WaitingMessage, tools as kakaotalk_tools, waiting_messages};
+pub use kakaotalk::{
+    WaitingMessage, route as message_route, tools as kakaotalk_tools, waiting_messages,
+};
 use mail::ReleaseArgs;
 pub use mail::{WaitingMail, waiting_mails};
 

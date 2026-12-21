@@ -6,6 +6,7 @@ import { connections, toConfirm } from './accounts'
 import { requestsIn } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
 import { sendFiles } from './files'
+import { waitingMessages } from './kakaotalk'
 import { waitingMails } from './mail'
 import { FixtureError, type Handlers } from './types'
 
@@ -105,9 +106,9 @@ function liveWork(workspace: string | undefined): LiveItem[] {
   return items.sort((a, b) => b.at.localeCompare(a.at))
 }
 
-const TURN_ORDER: TurnKind[] = ['approval', 'question', 'result', 'finish', 'mail', 'reauth', 'request', 'intake']
+const TURN_ORDER: TurnKind[] = ['approval', 'question', 'result', 'finish', 'mail', 'message', 'reauth', 'request', 'intake']
 
-/** 서버 `app.my_turn`: heading 과 같은 줄(liveRows)의 기다리는 것 + 끝낼지 묻는 할 일 · 메일 초안 · 다시 로그인 · 받은 요청 */
+/** 서버 `app.my_turn`: heading 과 같은 줄(liveRows)의 기다리는 것 + 끝낼지 묻는 할 일 · 메일 초안 · 보낼 카카오톡 글 · 다시 로그인 · 받은 요청 */
 function myTurn(workspace: string | undefined): TurnItem[] {
   const room = (ref: string) => ({ screen: 'rooms' as const, task: ref })
   const items: TurnItem[] = liveRows(workspace)
@@ -136,6 +137,7 @@ function myTurn(workspace: string | undefined): TurnItem[] {
       at: m.created_at,
       route: { screen: 'mail' },
     })
+  items.push(...waitingMessages())
   for (const c of connections().filter((x) => x.status === 'needs_reauth' || x.status === 'expired'))
     items.push({ kind: 'reauth', subject: `account:${c.key}:reauth`, title: c.name, task: null, detail: c.provider, at: null, route: { screen: 'settings', tab: 'connections' } })
   for (const t of requestsIn(workspace))

@@ -28,7 +28,7 @@ export interface Route {
   /** note: 받은 메모에서 강조할 ref */
   ref?: string
   date?: string
-  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · 설정의 스킬: 연 스킬 · MCP 서버 */
+  /** today: 보내기 전에 확인할 카카오톡 글 · tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · 설정의 스킬: 연 스킬 · MCP 서버 */
   key?: string
   /** help: 문서 id · 설정의 스킬: `usage` 면 사용 기록, `setup` 이면 「CLI 에 설치」 창 */
   doc?: string

@@ -46,10 +46,6 @@ pub fn trusted() -> bool {
     false
 }
 
-pub fn ask() -> bool {
-    false
-}
-
 pub fn pid_of(_bundle: &str) -> Option<i32> {
     None
 }
@@ -58,6 +54,6 @@ pub fn launch(_bundle: &str) -> AppResult<()> {
     Err(AppError::unavailable("not supported on this OS"))
 }
 
-pub fn open_pane(_pane: Pane) -> AppResult<()> {
+pub fn request(_pane: Pane) -> AppResult<()> {
     Err(AppError::unavailable("not supported on this OS"))
 }

@@ -74,5 +74,10 @@
   "setup_folder": "Choisissez un dossier de travail",
   "setup_folder_desc": "Le dossier que l’IA utilise pour travailler sur des fichiers ou du code. Il devient un projet.",
   "setup_folder_go": "Choisir un dossier",
-  "turn_intake": "Est-ce une tâche ?"
+  "turn_intake": "Est-ce une tâche ?",
+  "turn_message": "Message KakaoTalk",
+  "turn_message_title": "Envoyer sur KakaoTalk ?",
+  "turn_message_to": "Discussion : {room}",
+  "turn_message_failed": "non envoyé",
+  "turn_message_uncertain": "Impossible de savoir si ce message est parti. Vérifiez la discussion dans KakaoTalk, puis supprimez-le ici."
 }
