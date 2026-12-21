@@ -79,5 +79,11 @@
   "turn_message_title": "{service} で送信しますか？",
   "turn_message_to": "送信先: {room}",
   "turn_message_failed": "送信できませんでした",
-  "turn_message_uncertain": "メッセージが送信されたか確認できません。{service} でその会話を確認してから、ここで削除してください。"
+  "turn_message_uncertain": "メッセージが送信されたか確認できません。{service} でその会話を確認してから、ここで削除してください。",
+  "turn_comment": "{service} のコメント",
+  "turn_comment_title": "{service} に投稿しますか？",
+  "turn_comment_to": "投稿先: {room}",
+  "turn_comment_post": "投稿",
+  "turn_comment_failed": "投稿できませんでした",
+  "turn_comment_uncertain": "コメントが投稿されたか確認できません。{service} でそのファイルを確認してから、ここで削除してください。"
 }

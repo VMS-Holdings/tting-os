@@ -458,5 +458,14 @@
   "task_mcp.rule_teams": "Direct messages, and group and channel messages that mention you",
   "general.usage": "Share usage",
   "general.usage_hint": "Sends which screens and features you use to Google Analytics. The contents of your tasks, chats and mail, and names, are never sent.",
-  "task_mcp.add_links": "Add database links"
+  "task_mcp.add_links": "Add database links",
+  "connections.desc.figma": "Reads files and comments, and posts the comments you check in your name",
+  "connections.cap.comment": "Post comments",
+  "connections.token": "Token",
+  "connections.token_hint": "We check once who the token belongs to, then keep it encrypted on this computer only.",
+  "connections.figma_intro": "Generate a token in Figma and paste it here. A token works for up to 90 days, and you get a notice a week before it ends.",
+  "connections.figma_open": "Open Figma",
+  "connections.step.figma_settings": "In Figma, click your account name at the top left, then “Settings”, and open the “Security” tab.",
+  "connections.step.figma_generate": "Under “Personal access tokens”, click “Generate new token”. Enter any name, choose 90 days, and select these permissions:",
+  "connections.step.figma_copy": "Click “Generate token”, then “Copy this token”, and paste it below. Figma shows it only once."
 }

@@ -117,3 +117,57 @@ for (const [pct, width] of [
     }
   })
 }
+
+// 창 × 저장된 단계 × 다른 창에서 바꿈 (pairwise.mjs). 바탕화면의 비서 창은 크기가 고정이고 누름을 받을 자리를 100% 로 재므로 따라 커지지 않는다
+for (const [hash, saved, change] of [
+  ['today', null, null],
+  ['today', '0.5', '1.25'],
+  ['today', '1.5', null],
+  ['today', '2', null],
+  ['quick', null, '1.25'],
+  ['quick', '0.5', null],
+  ['quick', '1.5', '1.25'],
+  ['quick', '2', '1.25'],
+  ['desk', null, null],
+  ['desk', '0.5', '1.25'],
+  ['desk', '1.5', null],
+  ['desk', '2', null],
+] as const) {
+  test(`the ${hash} window opened with ${saved ?? 'no'} zoom saved${change ? `, then ${change} picked in another window` : ''}`, async ({ page, context }) => {
+    const desk = hash === 'desk'
+    const pct = (z: string | null) => (desk ? 100 : Math.round(Number(z ?? 1) * 100))
+    if (saved) await page.evaluate((z) => localStorage.setItem('tting-task-manager.zoom', z), saved)
+    const win = await context.newPage()
+    await win.setViewportSize({ width: 560, height: 540 })
+    await win.goto(`${APP}/#/${hash}`)
+    const sizes = async (z: string | null) => {
+      if (!desk) return expect(zoom(win)).toHaveAttribute('data-zoom', String(pct(z)))
+      const character = win.getByTestId('desk-character')
+      await expect(character).toBeVisible()
+      expect(await win.evaluate(() => getComputedStyle(document.documentElement).zoom)).toBe('1')
+      const box = (await character.boundingBox())!
+      const right = 560 - (box.x + box.width)
+      expect(right).toBeGreaterThanOrEqual(8)
+      expect(right).toBeLessThanOrEqual(14)
+    }
+    await sizes(saved)
+    if (!change) return
+    await page.evaluate((z) => localStorage.setItem('tting-task-manager.zoom', z), change)
+    if (desk) await win.waitForTimeout(300)
+    await sizes(change)
+  })
+}
+
+// 속성: 어느 단계를 저장해 두어도 비서 창의 캐릭터 자리는 같고(불변), 다시 읽어도 같다(멱등)
+test('every zoom level leaves the desktop assistant exactly where it is at 100%', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 540 })
+  const place = async (z: number) => {
+    await page.evaluate((v) => localStorage.setItem('tting-task-manager.zoom', v), String(z))
+    await page.goto(`${APP}/#/desk`)
+    await page.reload()
+    await expect(page.getByTestId('desk-character')).toBeVisible()
+    return page.getByTestId('desk-character').boundingBox()
+  }
+  const base = await place(1)
+  for (const z of [0.5, 0.67, 0.75, 0.8, 0.9, 1.1, 1.25, 1.5, 1.75, 2]) expect(await place(z), String(z)).toEqual(base)
+})

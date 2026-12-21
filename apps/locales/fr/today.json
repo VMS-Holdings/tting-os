@@ -79,5 +79,11 @@
   "turn_message_title": "Envoyer sur {service} ?",
   "turn_message_to": "À : {room}",
   "turn_message_failed": "non envoyé",
-  "turn_message_uncertain": "Impossible de savoir si ce message est parti. Vérifiez la conversation dans {service}, puis supprimez-le ici."
+  "turn_message_uncertain": "Impossible de savoir si ce message est parti. Vérifiez la conversation dans {service}, puis supprimez-le ici.",
+  "turn_comment": "Commentaire {service}",
+  "turn_comment_title": "Publier sur {service} ?",
+  "turn_comment_to": "Sur : {room}",
+  "turn_comment_post": "Publier",
+  "turn_comment_failed": "non publié",
+  "turn_comment_uncertain": "Impossible de savoir si ce commentaire a été publié. Vérifiez le fichier dans {service}, puis supprimez-le ici."
 }

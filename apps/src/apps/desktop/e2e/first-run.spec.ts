@@ -65,7 +65,7 @@ test('a CLI that is installed but signed out only asks for the sign-in', async (
 test('with no tasks the Task screen connects services in place and says how far reading has come', async ({ page }) => {
   await page.goto(`${APP}/?seed=empty#/tasks`)
   await expect(guide(page)).toHaveAttribute('data-state', 'connect')
-  await expect(guide(page).locator('[data-service]')).toHaveCount(9)
+  await expect(guide(page).locator('[data-service]')).toHaveCount(10)
   await expect(guide(page).locator('[data-service]').first()).toContainText('Linear')
   await guide(page).locator('[data-service="linear"]').getByRole('button', { name: 'Connect' }).click()
   const dialog = page.getByRole('dialog')

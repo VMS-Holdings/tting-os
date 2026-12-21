@@ -13,6 +13,7 @@ tting-task-manager-feed.workspace = true
 tting-task-manager-kakaotalk.workspace = true
 tting-task-manager-teams.workspace = true
 tting-task-manager-slack.workspace = true
+tting-task-manager-figma.workspace = true
 tting-task-manager-secrets.workspace = true
 tting-task-manager-base.workspace = true
 tting-task-manager-config.workspace = true

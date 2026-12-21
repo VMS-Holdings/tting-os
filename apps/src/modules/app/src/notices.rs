@@ -134,7 +134,7 @@ async fn resolve(db: &Store, subject: String) -> AppResult<usize> {
 }
 
 /// 풀렸는지 DB 로 아는 일: (subject 모양, 아직 답을 기다리는 줄이 있는가).
-const STILL_OPEN: [(&str, &str); 7] = [
+const STILL_OPEN: [(&str, &str); 8] = [
     (
         "run:%:waiting",
         "SELECT 1 FROM runs r WHERE notices.subject = 'run:' || r.id || ':waiting' AND r.state = 'waiting'",
@@ -162,6 +162,10 @@ const STILL_OPEN: [(&str, &str); 7] = [
     (
         "teams:%",
         "SELECT 1 FROM outputs o WHERE notices.subject = 'teams:' || o.id AND o.state IN ('held', 'failed')",
+    ),
+    (
+        "figma:%",
+        "SELECT 1 FROM outputs o WHERE notices.subject = 'figma:' || o.id AND o.state IN ('held', 'failed')",
     ),
 ];
 

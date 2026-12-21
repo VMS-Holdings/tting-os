@@ -402,7 +402,7 @@ accounts: {a: {source: jira, connection: j, mcp_url: 'https://mcp.atlassian.com/
     );
 }
 
-const FIGMA: &str = "connections: {f: {name: F, provider: figma, identity: {id: '77', label: Jin}}}
+const FIGMA: &str = "connections: {f: {name: F, provider: figma, identity: {id: '77', label: 'Jin · jin@acme.test'}}}
 accounts: {a: {source: figma, connection: f, task_links: ['https://www.figma.com/design/AbCdEfGhIjKlMnOpQrStUv/Home']}}";
 
 #[tokio::test]

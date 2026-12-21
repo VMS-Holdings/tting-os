@@ -8,11 +8,10 @@ mod log;
 mod rpc;
 mod screen;
 
-use std::net::SocketAddr;
-
 use axum::Router;
 use axum::routing::get;
 use serde_json::json;
+use tokio::net::TcpListener;
 
 pub use client::{AgentClient, CALL_PATH, DEFAULT_TIMEOUT, error_from, open_envelope, send_error};
 pub use events::{EventBus, NoticeLevel, NoticeSink, ReceivedNotice, ServerEvent, events_route};
@@ -36,13 +35,17 @@ pub fn health_route(service: &'static str, db: bool) -> Router {
     )
 }
 
-/// 127.0.0.1 에만 묶어 띄운다. Ctrl-C · SIGTERM 에 정상 종료.
-pub async fn serve(router: Router, port: u16) -> std::io::Result<()> {
-    let addr: SocketAddr = format!("{}:{port}", tting_task_manager_base::ports::HOST)
-        .parse()
-        .expect("addr");
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!(%addr, "listening");
+/// 127.0.0.1 에만 묶는다. [`serve`] 전에 온 요청은 줄을 서서 기다린다.
+pub async fn bind(port: u16) -> std::io::Result<TcpListener> {
+    let addr = format!("{}:{port}", tting_task_manager_base::ports::HOST);
+    TcpListener::bind(&addr)
+        .await
+        .map_err(|e| std::io::Error::new(e.kind(), format!("{addr}: {e}")))
+}
+
+/// Ctrl-C · SIGTERM 에 정상 종료.
+pub async fn serve(router: Router, listener: TcpListener) -> std::io::Result<()> {
+    tracing::info!(addr = %listener.local_addr()?, "listening");
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_signal())
         .await

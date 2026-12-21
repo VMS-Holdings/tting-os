@@ -79,5 +79,11 @@
   "turn_message_title": "Send this message on {service}?",
   "turn_message_to": "To: {room}",
   "turn_message_failed": "not sent",
-  "turn_message_uncertain": "It is not clear whether this message was sent. Check the conversation in {service}, then delete it here."
+  "turn_message_uncertain": "It is not clear whether this message was sent. Check the conversation in {service}, then delete it here.",
+  "turn_comment": "{service} comment",
+  "turn_comment_title": "Post this comment on {service}?",
+  "turn_comment_to": "On: {room}",
+  "turn_comment_post": "Post",
+  "turn_comment_failed": "not posted",
+  "turn_comment_uncertain": "It is not clear whether this comment was posted. Check the file in {service}, then delete it here."
 }

@@ -12,6 +12,7 @@ use tting_task_manager_base::chat_models::{Engine, engine_of_model, split_effort
 use tting_task_manager_base::{AppError, AppResult, ids::new_id, text::clip};
 use tting_task_manager_db::rusqlite::{Row, params};
 use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
+use tting_task_manager_figma as figma;
 use tting_task_manager_model::catalog;
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::NoticeLevel;
@@ -600,10 +601,15 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
             "tting-task-manager-memory": {"type": "http", "url": mem},
         });
         let mut tools = READ_TOOLS.map(String::from).to_vec();
+        let mut add = |name: &str, path: &str, read: &[&str]| {
+            servers[name] = json!({"type": "http", "url": format!("{app}{path}")});
+            tools.extend(read.iter().map(|t| format!("mcp__{name}__{t}")));
+        };
         if slack::connected(&cfg) {
-            servers[slack::MCP_NAME] =
-                json!({"type": "http", "url": format!("{app}{}", slack::MCP_PATH)});
-            tools.extend(slack::READ_TOOLS.map(|t| format!("mcp__{}__{t}", slack::MCP_NAME)));
+            add(slack::MCP_NAME, slack::MCP_PATH, &slack::READ_TOOLS);
+        }
+        if figma::connected(&cfg) {
+            add(figma::MCP_NAME, figma::MCP_PATH, &figma::READ_TOOLS);
         }
         std::fs::write(&mcp, json!({"mcpServers": servers}).to_string())
             .map_err(AppError::internal)?;

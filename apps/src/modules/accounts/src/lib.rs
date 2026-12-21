@@ -6,6 +6,7 @@ pub mod clients;
 mod device;
 pub use device::install_id;
 pub mod discover;
+pub mod figma;
 pub mod flow;
 pub mod gh;
 pub mod local;
@@ -98,25 +99,36 @@ fn env(ctx: &Ctx) -> Env {
     }
 }
 
-/// 다시 로그인하라는 알림이 가리키는 일. 그 계정이 다시 연결되면 읽음이 된다.
-fn reauth_subject(account: &str) -> String {
-    format!("account:{account}:reauth")
+/// 다시 로그인하라는 알림이 가리키는 일. `key` 는 연결의 키(tting 로그인은 계정 이름)이고, 다시 연결되면 읽음이 된다.
+pub fn reauth_subject(key: &str) -> String {
+    format!("account:{key}:reauth")
 }
 
-fn notify_reauth(ctx: &Ctx) -> impl Fn(&str) + Send + Sync + '_ {
-    move |account: &str| {
+fn expiry_subject(key: &str) -> String {
+    format!("account:{key}:expiry")
+}
+
+/// 다시 연결했다. 이 연결을 고치라던 알림은 읽음이 된다.
+fn reconnected(ctx: &Ctx, key: &str) {
+    ctx.events.resolved(&reauth_subject(key));
+    ctx.events.resolved(&expiry_subject(key));
+}
+
+fn notify_reauth(ctx: &Ctx) -> impl Fn(&Owner) + Send + Sync + '_ {
+    move |o: &Owner| {
         ctx.events.changed("accounts");
+        ctx.events.resolved(&expiry_subject(o.name()));
         ctx.events.notice_about(
-            &reauth_subject(account),
+            &reauth_subject(o.name()),
             NoticeLevel::Warn,
             "server.notice.account_needs_reauth",
-            json!({"account": account}),
-            Some(settings_route(account)),
+            json!({"account": o.label}),
+            Some(settings_route(o.name())),
         );
     }
 }
 
-fn deps<'a>(ctx: &'a Ctx, on_reauth: &'a (dyn Fn(&str) + Send + Sync)) -> Deps<'a> {
+fn deps<'a>(ctx: &'a Ctx, on_reauth: &'a (dyn Fn(&Owner) + Send + Sync)) -> Deps<'a> {
     Deps {
         secrets: ctx.secrets.as_ref(),
         http: ACCOUNTS.http.as_ref(),
@@ -205,7 +217,7 @@ struct ConnectArgs {
     /// 카탈로그의 붙는 길. 비우면 첫 번째.
     setup: Option<String>,
     username: Option<String>,
-    /// 비밀번호나 캘린더 주소
+    /// 비밀번호 · 캘린더 주소 · 개인 토큰
     secret: Option<String>,
     server: Option<String>,
     send_server: Option<String>,
@@ -329,6 +341,7 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
     let saved = login::save(&env(ctx), p, setup, args).await?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
+    reconnected(ctx, &saved.connection);
     tracing::info!(provider = p.id, connection = %saved.connection, "login saved");
     first_read(ctx, &saved.sources, &saved.accounts);
     Ok(Outcome::Saved {
@@ -432,10 +445,20 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         let ctx = ctx.clone();
         async move {
             let on_reauth = notify_reauth(&ctx);
-            ACCOUNTS
+            let ending = ACCOUNTS
                 .refresher
                 .refresh_due(&deps(&ctx, &on_reauth), &owners(&ctx.config()))
                 .await;
+            for (o, at) in ending {
+                let day = at.with_timezone(&chrono::Local).format("%Y-%m-%d");
+                ctx.events.notice_about(
+                    &expiry_subject(o.name()),
+                    NoticeLevel::Warn,
+                    "server.notice.account_token_ending",
+                    json!({"account": o.label, "date": day.to_string()}),
+                    Some(settings_route(o.name())),
+                );
+            }
             Ok(())
         }
     });
@@ -528,8 +551,8 @@ fn connected(ctx: &Arc<Ctx>, provider: &str, res: AppResult<Connected>) {
                 tracing::warn!(error = %e, "config reload after connect failed");
             }
             ctx.events.changed("accounts");
-            for a in &c.accounts {
-                ctx.events.resolved(&reauth_subject(a));
+            for key in c.accounts.iter().chain([&c.connection]) {
+                reconnected(ctx, key);
             }
             let key = match c.renewed {
                 true => "server.notice.account_renewed",
@@ -709,7 +732,7 @@ struct SetupRow {
     id: &'static str,
     kind: Kind,
     name_key: &'static str,
-    /// `browser` · `gh` · `app_password` · `secret_url` · `local_app` · `own_app`
+    /// `browser` · `gh` · `app_password` · `secret_url` · `local_app` · `own_app` · `personal_token`
     auth: &'static str,
     /// 설정이 채워진 「앱 만들기」 화면 (`own_app`)
     new_app_url: Option<String>,
@@ -753,6 +776,7 @@ fn catalog() -> Value {
                 Auth::SecretUrl => "secret_url",
                 Auth::LocalApp => "local_app",
                 Auth::OwnApp => "own_app",
+                Auth::PersonalToken => "personal_token",
             },
             new_app_url: matches!(s.auth, Auth::OwnApp).then(slack::new_app_url),
             missing: (matches!(s.auth, Auth::Gh(_)) && gh.is_none()).then_some(gh::BIN),

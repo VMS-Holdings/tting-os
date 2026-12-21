@@ -40,10 +40,7 @@ pub struct Stores {
 impl Ctx {
     /// 설정을 읽고 원본 파일 둘과 키 저장소를 연다. 열지 못해도 서버는 뜬다 (health · settings · doctor).
     /// 키 저장소는 앱 서버만 연다: 서명이 바뀔 때마다 여는 프로세스 수만큼 허락 창이 뜬다.
-    pub async fn boot() -> AppResult<Arc<Self>> {
-        let paths = Paths::from_env();
-        paths.ensure().map_err(AppError::internal)?;
-        let config = tting_task_manager_config::load(&paths)?;
+    pub async fn boot(paths: Paths, config: Config) -> Arc<Self> {
         let store = Arc::new(KeyringStore::new());
         let preload = store.clone();
         tokio::spawn(async move {
@@ -56,7 +53,7 @@ impl Ctx {
             app: open(DbFile::App, &paths).await,
             memory: open(DbFile::Memory, &paths).await,
         };
-        Ok(Self::build(paths, config, secrets, stores))
+        Self::build(paths, config, secrets, stores)
     }
 
     pub fn for_test(paths: Paths, config: Config, stores: Stores) -> Arc<Self> {

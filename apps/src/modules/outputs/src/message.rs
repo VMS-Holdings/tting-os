@@ -1,4 +1,4 @@
-//! 메신저로 보낼 글. 누가 만들든 `held` 로 쌓이고, 사람이 앱 화면에서 받는 곳과 글을 보고 눌러야 나간다.
+//! 메신저로 보낼 글과 Figma 에 달 댓글. 누가 만들든 `held` 로 쌓이고, 사람이 앱 화면에서 받는 곳과 글을 보고 눌러야 나간다.
 //! 자동으로 다시 보내지 않는다: 확실히 안 나갔으면 되돌리고, 모르면 모른다고 보인다.
 
 use std::sync::Arc;
@@ -37,7 +37,7 @@ pub(crate) enum Went {
 #[derive(Debug, Clone, Serialize)]
 pub struct WaitingMessage {
     pub id: String,
-    /// `kakaotalk` · `slack` · `teams`
+    /// `kakaotalk` · `slack` · `teams` · `figma`
     pub service: String,
     pub room: String,
     pub text: String,
@@ -59,6 +59,7 @@ pub async fn waiting_messages(ctx: &Ctx) -> AppResult<Vec<WaitingMessage>> {
         crate::kakaotalk::KIND,
         crate::slack::KIND,
         crate::teams::KIND,
+        crate::figma::KIND,
     ];
     let rows = ctx
         .app_sqlite()?
