@@ -66,7 +66,7 @@ impl Listener {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::tests::{noise, speech, tone};
+    use crate::level::tests::{noise, rms, speech, tone};
     use crate::resample::SAMPLE_RATE;
 
     const SECOND: usize = SAMPLE_RATE as usize;
@@ -139,7 +139,8 @@ mod tests {
             panic!("{marks:?}");
         };
         let secs = samples.len() as f32 / SECOND as f32;
-        assert!((1.5..1.9).contains(&secs), "{secs}");
+        // 1초짜리 소리 + 앞뒤 0.5초
+        assert!((1.9..2.2).contains(&secs), "{secs}");
         let levels = levels(&heard);
         let at = |secs: f32| levels[(secs * LEVELS_PER_SECOND as f32) as usize];
         assert_eq!(at(1.9), 0.0);
@@ -150,6 +151,35 @@ mod tests {
                 .iter()
                 .all(|v| *v == 0.0)
         );
+    }
+
+    /// 작은 목소리: 첫머리와 끝맺음은 방 소음보다 조금 클 뿐이다. 그 부분까지 받아쓰기에 넘어가야 한다.
+    #[test]
+    fn the_faint_start_and_end_of_a_quiet_voice_are_kept() {
+        const FAINT: f32 = 0.0022;
+        let mut seed = 5;
+        let mut sound = noise(&mut seed, SECOND * 2, 0.0008);
+        sound.extend(tone(SECOND, 300.0, FAINT));
+        sound.extend(tone(SECOND, 300.0, 0.012));
+        sound.extend(tone(SECOND * 3 / 2, 300.0, FAINT));
+        sound.extend(noise(&mut seed, SECOND * 3, 0.0008));
+        let audio: Vec<Vec<f32>> = hear(&sound)
+            .into_iter()
+            .filter_map(|h| match h {
+                Heard::Audio { samples, .. } => Some(samples),
+                _ => None,
+            })
+            .collect();
+        let [samples] = &audio[..] else {
+            panic!("{}", audio.len());
+        };
+        let faint = samples
+            .as_chunks::<FRAME>()
+            .0
+            .iter()
+            .filter(|f| (0.0012..0.004).contains(&rms(f.as_slice())))
+            .count();
+        assert_eq!(faint, FRAMES_PER_SECOND * 5 / 2);
     }
 
     #[test]

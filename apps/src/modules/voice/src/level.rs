@@ -19,9 +19,12 @@ const NOISE_MAX_DB: f32 = -30.0;
 const NOISE_RISE_IN_SPEECH_DB: f32 = 1.5;
 /// 구간의 큰 틀과 작은 틀이 이만큼도 차이 나지 않으면 말이 아니라 새로 생긴 소음이다. 바닥이 바로 따라간다.
 const STEADY_SPREAD_DB: f32 = 6.0;
-const VOICE_OVER_NOISE_DB: f32 = 9.0;
+/// 소음 바닥보다 이만큼 크면 말소리다. 말하는 중에는 약한 소리마디가 끊기지 않게 조금 낮춰 본다.
+const VOICE_OVER_NOISE_DB: f32 = 8.0;
+const VOICE_OVER_NOISE_IN_SPEECH_DB: f32 = 6.0;
 /// 이보다 작은 소리는 바닥이 아무리 낮아도 말소리로 보지 않는다.
-const VOICE_MIN_DB: f32 = -55.0;
+/// 조용한 방의 바닥(-67 dB 쯤) + 8 dB 보다 높이면 작은 목소리의 약한 소리마디가 모두 침묵이 된다.
+const VOICE_MIN_DB: f32 = -60.0;
 const FULL_DB: f32 = -14.0;
 const SILENT_DB: f32 = -120.0;
 /// 책상 울림 · 바람 같은 낮은 소리와 마이크의 직류 성분을 재기 전에 덜어 낸다 (100 Hz 아래, 두 번 거른다).
@@ -79,7 +82,12 @@ impl Meter {
                 level: 0.0,
             };
         }
-        let gate = (noise + VOICE_OVER_NOISE_DB).max(VOICE_MIN_DB);
+        let over = if speaking {
+            VOICE_OVER_NOISE_IN_SPEECH_DB
+        } else {
+            VOICE_OVER_NOISE_DB
+        };
+        let gate = (noise + over).max(VOICE_MIN_DB);
         let voiced = loud > gate;
         let level = if voiced {
             ((loud - gate) / (FULL_DB - gate)).clamp(0.0, 1.0)
@@ -184,6 +192,19 @@ pub(crate) mod tests {
         }
         assert!(levels[0] > 0.1 && levels[0] < levels[1] && levels[1] < levels[2]);
         assert!(levels[2] > 0.9, "{levels:?}");
+    }
+
+    #[test]
+    fn a_faint_sound_counts_as_a_voice_only_while_speaking() {
+        // 소음 바닥보다 7 dB 큰 소리
+        let faint = 0.004 / 3f32.sqrt() * 10f32.powf(7.0 / 20.0) * 2f32.sqrt();
+        for speaking in [false, true] {
+            let mut seed = 13;
+            let mut meter = Meter::default();
+            run(&mut meter, &noise(&mut seed, 16_000 * 2, 0.004), false);
+            let got = run(&mut meter, &tone(16_000 / 4, 300.0, faint), speaking);
+            assert!(got.iter().all(|m| m.voiced == speaking), "{speaking}");
+        }
     }
 
     /// 틈이 거의 없이 이어지는 말: 큰 소리와 작은 소리가 번갈아 나오고 0.4초에 한 틀만 쉰다.
