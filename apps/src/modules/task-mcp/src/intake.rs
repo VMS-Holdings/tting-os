@@ -489,10 +489,10 @@ fn settle_rewritten(
     let mut round = Round::default();
     for (i, e) in batch.iter().enumerate() {
         // 묻는 사이 사용자가 정했거나 다시 판정한 것은 손대지 않는다
-        let current = by_source(tx, &e.source, &e.source_id)?;
-        if !current.is_some_and(|c| c.by == e.by && c.hash == e.hash && c.reason == e.reason) {
+        let same = |c: &Entry| c.by == e.by && c.hash == e.hash && c.reason == e.reason;
+        let Some(e) = by_source(tx, &e.source, &e.source_id)?.filter(same) else {
             continue;
-        }
+        };
         // 답이 빠졌어도 적는다. 같은 것을 회차마다 다시 묻지 않는다
         written_in(tx, &e.id, lang)?;
         let Some(a) = answers.remove(&i) else {
@@ -663,7 +663,7 @@ mod tests {
             if *call.schema == *REWRITTEN {
                 let again = |v: &Value| v.as_str().map(|s| format!("{}: {s}", call.language));
                 let items = input["items"].as_array().unwrap().iter();
-                let items = items.filter(|v| v["text"] != "빠뜨림").map(|v| {
+                let items = items.filter(|v| v["text"] != "생략한 소식").map(|v| {
                     json!({"i": v["i"], "title": again(&v["title"]), "reason": again(&v["reason"])})
                 });
                 return Ok(ModelOutput {
@@ -878,15 +878,21 @@ mod tests {
     async fn text_from_before_languages_were_kept_is_written_again_once() {
         let r = Rig::new().await;
         r.speak("ko");
-        r.receive(vec![message("1", "소식"), message("2", "빠뜨림 소식")])
+        r.receive(vec![message("1", "소식"), message("2", "생략한 소식")])
             .await;
         r.judge(None).await.unwrap();
         r.write(|tx, _| exec(tx, "UPDATE task_intake SET lang = NULL", []))
             .await;
         r.rewrite().await;
         assert!(r.of("소식").await.reason.unwrap().starts_with("ko: "));
+        let missed = r.of("생략한 소식").await.reason;
+        assert_eq!(missed.as_deref(), Some("글에 그렇게 적혀 있다"));
         r.rewrite().await;
-        assert_eq!(r.model.seen.lock().unwrap().len(), 2);
+        assert_eq!(
+            r.model.seen.lock().unwrap().len(),
+            2,
+            "답이 빠진 것도 다시 묻지 않는다"
+        );
     }
 
     #[tokio::test]
