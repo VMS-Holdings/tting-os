@@ -257,7 +257,10 @@ fn plain(s: &str, names: &HashMap<String, String>) -> String {
     let s = s.replace("<br />", "\n").replace("<br/>", "\n");
     let s = TAG.replace_all(&s.replace("<br>", "\n"), "").into_owned();
     let s = ESCAPED.replace_all(&s, "$1").into_owned();
-    unescape(&s).trim().to_string()
+    // 표의 줄긋기와 빈 줄
+    let ruled = |l: &&str| !l.contains('|') || l.chars().any(|c| !"|-: \t".contains(c));
+    let lines: Vec<&str> = s.lines().filter(ruled).collect();
+    unescape(&lines.join("\n")).trim().to_string()
 }
 
 fn unescape(s: &str) -> String {
@@ -747,7 +750,8 @@ async fn assigned(
                 ..Default::default()
             };
             let w = notice(format!("{id}#people"), &p, Event::Assigned, text, &c.by);
-            out.push(between(w, c.first, c.last));
+            // 마지막으로 고친 때는 뒤에 상태를 바꾼 때일 수 있다
+            out.push(between(w, c.first, c.first));
             seen.joined.insert(id, p);
         }
         seen.read.insert(db, now);
