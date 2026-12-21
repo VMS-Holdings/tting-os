@@ -4,14 +4,17 @@ import * as React from 'react'
 const drafts = new Map<string, string>()
 
 export function useDraft(key: string): [string, (text: string) => void] {
+  const [[text = ''], put] = useDrafts([key])
+  return [text, React.useCallback((next: string) => put(key, next), [put, key])]
+}
+
+/** 여러 칸의 글을 한곳에서 읽고 쓴다 */
+export function useDrafts(keys: readonly string[]): [string[], (key: string, text: string) => void] {
   const [, redraw] = React.useReducer((n: number) => n + 1, 0)
-  const set = React.useCallback(
-    (text: string) => {
-      if (text) drafts.set(key, text)
-      else drafts.delete(key)
-      redraw()
-    },
-    [key],
-  )
-  return [drafts.get(key) ?? '', set]
+  const put = React.useCallback((key: string, text: string) => {
+    if (text) drafts.set(key, text)
+    else drafts.delete(key)
+    redraw()
+  }, [])
+  return [keys.map((k) => drafts.get(k) ?? ''), put]
 }

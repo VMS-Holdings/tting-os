@@ -19,6 +19,8 @@ export const TOPICS_SEED = SEED === 'topics'
 export const LINKED = SEED === 'linked'
 /** `?seed=waiting`: 예정 · 진행 중 · 끝난 할 일이 저마다 승인 · 결과 확인 · 질문을 기다리는 상태 */
 export const WAITS = SEED === 'waiting'
+/** `?seed=asks`: 질문이 여럿인 Run · 질문만 남긴 Run · 결과를 낸 뒤 오래 일한 Run 이 있는 상태 (asks.ts) */
+export const ASKS = SEED === 'asks'
 
 export const NOW = Date.now()
 export const iso = (minAgo: number) => new Date(NOW - minAgo * 60000).toISOString()

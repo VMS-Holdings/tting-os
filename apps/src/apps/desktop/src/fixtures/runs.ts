@@ -1,6 +1,7 @@
 // runs.* 고정 자료 (preview.* 는 previews.ts)
 import { emitLocal } from '../api'
 import type { LiveGroup, LiveItem, LiveKind, LiveTask, Run, TurnItem, TurnKind } from '../api-types'
+import './asks'
 import { ANSWERING, APPROVALS, MESSAGES, push, simulateReply, UNSEEN } from './chat-data'
 import { HISTORY, JOBS, SEEN_JOBS } from './jobs'
 import { madeBy } from './topics'
