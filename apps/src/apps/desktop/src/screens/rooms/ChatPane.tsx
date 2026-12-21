@@ -22,6 +22,7 @@ export function ChatPane<T extends Made>({
   outputs,
   renderOutput,
   afterSteps,
+  openInApp,
 }: {
   session: string | null
   view: SessionView
@@ -39,6 +40,8 @@ export function ChatPane<T extends Made>({
   outputs?: T[]
   renderOutput?: (p: T) => React.ReactNode
   afterSteps?: (steps: Message[]) => React.ReactNode
+  /** 대화 속 파일 경로를 앱 안에서 열었으면 true */
+  openInApp?: (path: string) => boolean
 }) {
   const t = useT()
   const vp = React.useRef<HTMLDivElement>(null)
@@ -101,7 +104,7 @@ export function ChatPane<T extends Made>({
         {view.loading ? (
           <SkeletonList rows={3} />
         ) : session && (view.messages.length || view.live || view.busy || view.approvals.length) ? (
-          <Transcript session={session} answerer={answerer} messages={view.messages} live={view.live} busy={view.busy} running={view.busy || view.running || live} approvals={view.approvals} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} outputs={outputs} renderOutput={renderOutput} afterSteps={afterSteps} />
+          <Transcript session={session} answerer={answerer} messages={view.messages} live={view.live} busy={view.busy} running={view.busy || view.running || live} approvals={view.approvals} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} outputs={outputs} renderOutput={renderOutput} afterSteps={afterSteps} openInApp={openInApp} />
         ) : after ? null : (
           <EmptyState compact icon={<MessagesSquare />} title={emptyTitle ?? t('chat.empty_chat')} description={t('chat.empty_chat_hint')} />
         )}

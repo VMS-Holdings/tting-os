@@ -18,6 +18,7 @@ pub mod store;
 mod topics;
 mod trace;
 pub mod transfer;
+mod written_files;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -409,6 +410,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     files::rpc(&ctx, &mut r);
     made_files::rpc(&ctx, &mut r);
+    written_files::rpc(&ctx, &mut r);
     r.handle(&ctx, "chat.trace", |c, a: TraceArgs| async move {
         trace_of(&c, &a.session, &a.tool_id).await
     });

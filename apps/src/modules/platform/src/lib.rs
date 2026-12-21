@@ -162,6 +162,35 @@ pub fn reveal_in_file_manager(p: &Path) -> AppResult<()> {
     open::that_detached(&target).map_err(AppError::internal)
 }
 
+/// `.js` 를 기본 앱으로 열면 스크립트가 돈다 (Windows Script Host).
+pub const OPENING_JS_RUNS_IT: bool = cfg!(windows);
+
+/// 실행 권한이 있는 보통 파일인가. Windows 는 권한 비트가 없어 확장자로만 가린다(`false`).
+pub fn is_executable_file(p: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = p;
+        false
+    }
+}
+
+/// 파일을 가리키는 심볼릭 링크를 만든다.
+pub fn symlink_file(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+}
+
 /// OS 의 폴더 고르기 창을 띄운다. 고르지 않고 닫으면 `None`. 창이 없는 환경(Linux 에 zenity 없음)도 `None`.
 pub fn pick_folder() -> Option<PathBuf> {
     let (bin, args): (&str, &[&str]) = if cfg!(target_os = "macos") {

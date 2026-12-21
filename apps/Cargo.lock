@@ -7185,6 +7185,7 @@ dependencies = [
 name = "tting-task-manager-desktop"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "futures",
  "proptest",
  "reqwest 0.12.28",

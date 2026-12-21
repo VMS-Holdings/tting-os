@@ -1,10 +1,10 @@
 // 대화 기록 그리기: 말 · 도구 단계(서브에이전트 트리) · 승인 카드
-import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, Markdown, Spinner, StepRow, type Tone } from '@tting-task-manager/ui'
+import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, type FileRef, Markdown, Spinner, StepRow, type Tone } from '@tting-task-manager/ui'
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import type { Approval, Message, SentComment, SentFile } from '../../api-types'
-import { SentFiles } from '../../parts/files'
+import { openChatPath, SentFiles } from '../../parts/files'
 import { SentComments } from '../../parts/preview/cards'
 import { runRequestTask } from '../../parts/place'
 import { WorkPlaceLine } from '../../parts/work-place'
@@ -14,6 +14,7 @@ import { act, useLatest } from '../../shell/data'
 import { approvalView } from './approval'
 import { autoOf, type Block, blocksOf, cardSlots, type Made } from './blocks'
 import { stepOf, traceView } from './steps'
+import { useWrittenFiles } from './written-files'
 
 /** 부모 단계 id → 자식 단계 */
 function childrenOf(lines: Message[]): Map<string, Message[]> {
@@ -95,6 +96,7 @@ export function Transcript<T extends Made>({
   outputs,
   renderOutput,
   afterSteps,
+  openInApp,
 }: {
   /** 답한 쪽의 이름. 비우면 앱 이름 */
   answerer?: string
@@ -111,8 +113,20 @@ export function Transcript<T extends Made>({
   outputs?: T[]
   renderOutput?: (p: T) => React.ReactNode
   afterSteps?: (steps: Message[]) => React.ReactNode
+  /** 앱 안에서 볼 수 있는 파일이면 열고 true. 아니면 OS 의 기본 앱으로 연다 */
+  openInApp?: (path: string) => boolean
 }) {
   const t = useT()
+  // 메시지 속 로컬 파일 경로 링크 (마크다운 부품을 다시 만들지 않게 고정한다)
+  const inApp = React.useRef(openInApp)
+  React.useEffect(() => {
+    inApp.current = openInApp
+  })
+  const onFile = React.useCallback((ref: FileRef) => {
+    if (!inApp.current?.(ref.path)) void openChatPath(ref.path)
+  }, [])
+  const fileTitle = React.useCallback((path: string) => t('chat.path_open', { path }), [t])
+  const findFile = useWrittenFiles(session)
   const answeredBy = answerer ?? t('common.app.name')
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
@@ -186,21 +200,21 @@ export function Transcript<T extends Made>({
                   {commentsOf(m) ? (
                     <>
                       {typeof m.meta.said === 'string' && m.meta.said.trim() ? (
-                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
+                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                           {m.meta.said}
                         </Markdown>
                       ) : null}
                       <SentComments items={commentsOf(m)!} />
                     </>
                   ) : m.text ? (
-                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
+                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                       {m.text}
                     </Markdown>
                   ) : null}
                   {filesOf(m).length ? <SentFiles files={filesOf(m)} have={have} /> : null}
                 </div>
               ) : (
-                <Markdown compact onLink={(h) => void openUrl(h)}>
+                <Markdown compact onLink={(h) => void openUrl(h)} onFile={onFile} findFile={findFile(m.seq)} fileTitle={fileTitle}>
                   {m.text ?? ''}
                 </Markdown>
               )}

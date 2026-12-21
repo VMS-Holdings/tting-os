@@ -21,6 +21,9 @@ const MAIN_ONLY: [&str; 12] = [
     "voice_stop",
 ];
 
+/// 화면이 준 경로를 그대로 쓰는 명령: 어느 창이든 되지만 출처를 알 수 없으면 받지 않는다
+const KNOWN_PAGE_ONLY: [&str; 1] = ["open_local_path"];
+
 pub(crate) fn main_only<R: Runtime>(
     next: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
@@ -31,6 +34,9 @@ pub(crate) fn main_only<R: Runtime>(
         let refused = match (sender(m), MAIN_ONLY.contains(&command)) {
             (Sender::Frame, _) => Some("only the app's own pages can call the app"),
             (Sender::Unknown, true) => Some("only the main window can run commands"),
+            (Sender::Unknown, false) if KNOWN_PAGE_ONLY.contains(&command) => {
+                Some("only the app's own pages can open files")
+            }
             (Sender::AppPage, true) if !window_may(label, command) => {
                 Some("only the main window can run commands")
             }
@@ -109,7 +115,8 @@ mod tests {
                 term::term_ack,
                 term::term_resize,
                 term::term_run,
-                term::term_close
+                term::term_close,
+                crate::open_local_path
             ]))
             .register_uri_scheme_protocol(crate::plugin_scheme::SCHEME, |_, _| {
                 tauri::http::Response::new(Vec::new())
@@ -198,6 +205,54 @@ mod tests {
                     "{cmd}: {e}"
                 );
             }
+        }
+    }
+
+    /// 대화가 있는 창은 모두 대화 속 파일을 연다. 플러그인 칸 · 출처 없는 요청은 막는다.
+    /// (상대 경로는 열기 전에 거절되므로 opener 없이 판정만 본다)
+    #[test]
+    fn app_pages_open_local_paths_and_plugin_frames_do_not() {
+        let app = app();
+        let main = window(&app, MAIN);
+        let quick = window(&app, quick::LABEL);
+        let desk = window(&app, desk::LABEL);
+        let body = || json!({ "path": "relative/a.pdf" });
+        for w in [&main, &quick, &desk] {
+            let r = send(w, Some(&page(w)), INVOKE_KEY, "open_local_path", body());
+            assert_eq!(r, Some(Ok(())), "{}", w.label());
+        }
+        let refused = |w: &WebviewWindow<MockRuntime>, origin: Option<&str>| {
+            let r = send(w, origin, INVOKE_KEY, "open_local_path", body());
+            let Some(Err(e)) = r else {
+                panic!("{} {origin:?}: {r:?}", w.label())
+            };
+            e
+        };
+        for w in [&main, &quick, &desk] {
+            for origin in [Some("null"), None] {
+                let e = refused(w, origin);
+                assert_eq!(e["code"], "forbidden", "{} {origin:?}: {e}", w.label());
+            }
+            // Tauri 가 앱과 같은 출처로 치는 꼴은 OS 마다 다르다: `scheme://…`, Windows 는 `http://<scheme>.localhost`.
+            // 그 꼴은 여기서 막고, 나머지는 Tauri 가 먼저 막는다.
+            let from_plugin = [
+                PLUGIN,
+                "http://tting-task-manager-plugin.localhost",
+                "http://tting-task-manager-plugin.hello.localhost",
+            ]
+            .map(|o| refused(w, Some(o)));
+            for e in &from_plugin {
+                assert!(
+                    e["code"] == "forbidden" || e.to_string().contains("not allowed"),
+                    "{}: {e}",
+                    w.label()
+                );
+            }
+            assert!(
+                from_plugin.iter().any(|e| e["code"] == "forbidden"),
+                "{}: {from_plugin:?}",
+                w.label()
+            );
         }
     }
 

@@ -103,6 +103,20 @@ push(
 )
 push('S3003', 'user', 'How do I exclude duplicate impressions?', {}, 182)
 push('S3003', 'assistant', 'Apply `DISTINCT ON` over `(advertiser_id, user_key, creative_id, minute)`, then sum. This is separate from the conversion pixel duplicates.', {}, 180)
+push(
+  'S3003',
+  'assistant',
+  'Saved the filled form to `/Users/alex/.tting/workspace/out/자금조달계획서_조용진.pdf`.\n\nThe query is at /Users/alex/.tting/workspace/out/billing.sql:12에 있어요. Rates are in [the Q1 sheet](<file:///Users/alex/My%20Files/rates%20Q1.xlsx>) and the spec is on [the docs site](https://example.com/spec.pdf).',
+  {},
+  179,
+)
+push(
+  'S3003',
+  'assistant',
+  'The dedupe step is `acme/src/dedupe.ts:42`, its test is ./acme/test/dedupe.test.ts:7에 있어요, and ../notes/rules.md explains why. The window is in [the config](acme/config.yml#L7). Use day and/or hour. The old acme/src/dedupe-old.ts is gone. Not files: example.com/a.html, feat/v1.2, `@acme/ui.css`.',
+  {},
+  178,
+)
 
 push('S3005', 'user', 'Can you look into why pnpm test is slow?', {}, 330)
 tool('S3005', 'tm1', 'Bash', 'pnpm vitest --reporter=verbose (38s)', 328)
@@ -200,6 +214,19 @@ export function simulateReply(session: string, reply: string): void {
     chat({ type: 'done', sessionId: sid, text: reply, costUsd: 0.04, isError: false, subtype: 'success', continues: false })
     changed('chat')
   })
+}
+
+/** 글로 적은 상대 경로 → 있는 파일 (`chat.find_files`) */
+const ACME = '/Users/alex/.tting/workspace/acme'
+export const WRITTEN: Record<string, Record<string, string>> = {
+  S3003: {
+    'acme/src/dedupe.ts': `${ACME}/src/dedupe.ts`,
+    './acme/test/dedupe.test.ts': `${ACME}/test/dedupe.test.ts`,
+    '../notes/rules.md': '/Users/alex/.tting/notes/rules.md',
+    'acme/config.yml': `${ACME}/config.yml`,
+    'acme/report.html': `${ACME}/report.html`,
+  },
+  S3103: { 'src/rate-card.tsx': `${ACME}/web/git/runs/r4003/src/rate-card.tsx` },
 }
 
 /** 시험이 대화를 이어 쓴다 (`tting-task-manager-fixture:work`): 도구 단계 · 답을 n 줄 더하거나, 쓰는 중인 글을 보낸다 */
