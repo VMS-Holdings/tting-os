@@ -1,7 +1,7 @@
 // 대화 · Run 트랜스크립트 씨앗 (chat · runs 묶음 공용)
 import { emitLocal } from '../api'
 import type { Approval, ChatEvent, Message, Meta } from '../api-types'
-import { EMPTY, iso, LINKED, SESSIONS } from './data'
+import { EMPTY, iso, LINKED, SESSIONS, WAITS } from './data'
 import { changed } from './changed'
 
 export const MESSAGES: Record<string, Message[]> = {}
@@ -67,6 +67,12 @@ export const APPROVALS = new Map<string, Approval[]>([
   ],
 ])
 if (EMPTY) APPROVALS.clear()
+if (WAITS) {
+  push('S3301', 'user', 'Which scopes can go?', {}, 7)
+  push('S3301', 'assistant', 'Only `chat:write` is used. I can ask the channel owner before removing the rest.', {}, 6)
+  APPROVALS.set('S3301', [{ request_id: 'ap-31', tool: 'queue_output', input: { kind: 'slack_dm', to: '#ads-alerts', text: 'Removing users:read from the alert bot' }, description: 'Tell #ads-alerts about the scope change.' }])
+  APPROVALS.set('S3306', [{ request_id: 'ap-36', tool: 'queue_output', input: { kind: 'slack_dm', to: '#ads-report', text: 'The index is in' }, description: 'Tell #ads-report the index is in.' }])
+}
 
 push('S3002', 'user', 'Which direction is the conversion rate card mockup going?', {}, 90)
 push('S3002', 'assistant', 'The mockup Run made two card variants (big number · sparkline). Open **Results** in the Run to take a look and leave comments.', {}, 88)

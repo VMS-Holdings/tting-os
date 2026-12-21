@@ -39,6 +39,7 @@
   "tidy_again": "Organizar de novo",
   "tidy_waiting_hint": "A IA está reescrevendo o título e a descrição. Este título é provisório.",
   "tidy_failed_hint": "O título continua como você escreveu. {reason}",
+  "move_held": "Esta tarefa fica em “{review}” enquanto espera por você. Depois, vai para “{status}”.",
   "add_here": "Tarefa",
   "add_placeholder": "Escreva uma tarefa e pressione Enter",
   "created": "Tarefa criada: {title}",

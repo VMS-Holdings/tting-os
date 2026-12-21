@@ -5,7 +5,7 @@ import * as React from 'react'
 import { revealPath } from '../../api'
 import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
-import { useLiveKinds } from '../../parts/live'
+import { useLive } from '../../parts/live'
 import { MergeBar, useMerge } from '../../parts/merge'
 import { HEAD_LABEL, TaskScreen } from '../../parts/screen'
 import { statusLabel } from '../../parts/task'
@@ -18,7 +18,7 @@ import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
 import { useSettings } from '../settings/useSettings'
 import { FolderDialogs, type FolderDialog, type FolderOps } from './dialogs'
-import { containerKey, isGrouped, isOpen, locOf, Model, type Dir, type Entry, type Loc, type Place } from './model'
+import { containerKey, isOpen, locOf, Model, type Dir, type Entry, type Loc, type Place } from './model'
 import { currentDrag, IconsView, ListView, onKeys, type Drag, type DropTarget } from './views'
 
 const TASKS_LIMIT = 2000
@@ -52,11 +52,11 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
   const [over, setOver] = React.useState<string | null>(null)
   const merge = useMerge()
-  const live = useLiveKinds(active)
+  const { kinds: live, waits } = useLive(active)
 
   const m = React.useMemo(
-    () => (tree.data && tasks.data ? new Model(tree.data, tasks.data.items.filter((i) => i.kind === 'task')) : null),
-    [tree.data, tasks.data],
+    () => (tree.data && tasks.data ? new Model(tree.data, tasks.data.items.filter((i) => i.kind === 'task'), waits) : null),
+    [tree.data, tasks.data, waits],
   )
   const loc = React.useMemo(() => (m ? m.resolve(locOf(route)) : locOf(route)), [m, route])
   const projects = React.useMemo(
@@ -168,7 +168,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     done(ok, how === 'finish' ? t('explorer.done_finished') : t('explorer.done_canceled'), () => setStatus(task, prev))
   }
   const startTask = async (task: Item) => {
-    if (isGrouped(task)) return
+    if (m.isGrouped(task)) return
     const prev = task.status ?? 'todo'
     done(await setStatus(task, 'in_progress'), t('common.moved', { status: statusLabel('in_progress') }), () => setStatus(task, prev))
   }
@@ -278,7 +278,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
       return {
         accepts: (d) => {
           const task = taskOf(d)
-          return !!task && !isGrouped(task)
+          return !!task && !m.isGrouped(task)
         },
         drop: (d) => {
           const task = taskOf(d)

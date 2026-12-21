@@ -7,7 +7,8 @@ import { openUrl } from '../../api'
 import type { Agenda, AgendaItem, Item } from '../../api-types'
 import { getLang, hhmm, t as tt, useT } from '../../i18n'
 import { openTurns, useClosedTurns } from '../../parts/closed-turns'
-import { changesLive, type LiveKinds, useLiveKinds } from '../../parts/live'
+import { changesLive, type LiveKinds, useLive } from '../../parts/live'
+import type { Waits } from '../../parts/shown-status'
 import { TaskScreen } from '../../parts/screen'
 import { ScrumEditor } from '../../parts/scrum'
 import { sourceName, TaskRow } from '../../parts/task'
@@ -34,7 +35,7 @@ export default function TodayScreen({ active }: ScreenProps) {
   const t = useT()
   const today = useLatest('app.today', {}, { active, scopes: ['tasks', 'scrum'] })
   const turn = useLatest('app.my_turn', {}, { active, scopes: TURN_SCOPES, pollMs: POLL_MS })
-  const live = useLiveKinds(active)
+  const { kinds: live, waits } = useLive(active)
   const pending = useLatest('knowledge.pending', {}, { active, scopes: ['knowledge'] })
   const agenda = useLatest('app.agenda', {}, { active, scopes: ['accounts'], pollMs: AGENDA_POLL_MS })
   const setup = useLatest('app.setup', {}, { active, scopes: ['tasks', 'accounts', 'projects', 'agents', 'settings'] })
@@ -83,7 +84,7 @@ export default function TodayScreen({ active }: ScreenProps) {
                   }
                   onDone={reload}
                 />
-                <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} live={live} />
+                <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} live={live} waits={waits} />
                 {check.entries.length || check.stale.count ? (
                   <div ref={checkRef} className="min-w-0 scroll-mt-4">
                     <CheckSection entries={check.entries} stale={check.stale} reload={pending.reload} />
@@ -92,7 +93,7 @@ export default function TodayScreen({ active }: ScreenProps) {
               </div>
               <div className="col-span-4 flex min-w-0 flex-col gap-5">
                 <AgendaSection data={agenda.data} failed={!!agenda.error} />
-                <WaitingSection items={d?.waiting ?? (today.error ? [] : undefined)} live={live} />
+                <WaitingSection items={d?.waiting ?? (today.error ? [] : undefined)} live={live} waits={waits} />
                 <ScrumSection initial={d?.scrum} />
               </div>
             </div>
@@ -104,7 +105,7 @@ export default function TodayScreen({ active }: ScreenProps) {
 }
 
 /** 오늘 할 일: 기한이 오늘이거나 지난 것, 진행 중, 그다음 우선순위 순 (서버가 줄여 준다) */
-function TodoSection({ items, total, live }: { items: Item[] | undefined; total: number; live: LiveKinds }) {
+function TodoSection({ items, total, live, waits }: { items: Item[] | undefined; total: number; live: LiveKinds; waits: Waits }) {
   const t = useT()
   return (
     <Section title={t('today.todo')} count={items ? total : undefined}>
@@ -122,7 +123,7 @@ function TodoSection({ items, total, live }: { items: Item[] | undefined; total:
             }
           />
         ) : null}
-        {items?.map((it) => <TaskRow key={it.ref} item={it} live={live.get(it.ref)} />)}
+        {items?.map((it) => <TaskRow key={it.ref} item={it} live={live.get(it.ref)} waits={waits.has(it.ref)} />)}
         {items && total > items.length ? (
           <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => go({ screen: 'tasks' })} data-testid="today-todo-all">
             {t('today.todo_all', { n: total })}
@@ -176,14 +177,14 @@ function waitingFor(w: Item): string | null {
   return w.source === 'app' || w.source === 'manual' ? null : sourceName(w.source)
 }
 
-function WaitingSection({ items, live }: { items: Item[] | undefined; live: LiveKinds }) {
+function WaitingSection({ items, live, waits }: { items: Item[] | undefined; live: LiveKinds; waits: Waits }) {
   const t = useT()
   return (
     <Section title={t('today.waiting')} count={items?.length}>
       <Card className="p-1" data-testid="today-waiting">
         {items && items.length === 0 ? <EmptyState compact title={t('today.waiting_empty')} /> : null}
         {items?.map((w) => (
-          <TaskRow key={w.ref} size="sm" item={w} live={live.get(w.ref)} note={[waitingFor(w), since(w.updated_at)].filter(Boolean).join(' · ')} />
+          <TaskRow key={w.ref} size="sm" item={w} live={live.get(w.ref)} waits={waits.has(w.ref)} note={[waitingFor(w), since(w.updated_at)].filter(Boolean).join(' · ')} />
         ))}
       </Card>
     </Section>

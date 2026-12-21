@@ -39,6 +39,7 @@
   "tidy_again": "Remettre au propre",
   "tidy_waiting_hint": "L’IA réécrit le titre et la description. Ce titre est provisoire.",
   "tidy_failed_hint": "Le titre est resté tel que vous l’avez écrit. {reason}",
+  "move_held": "Cette tâche reste dans « {review} » tant qu’elle attend votre réponse. Elle passera ensuite dans « {status} ».",
   "add_here": "Tâche",
   "add_placeholder": "Écrivez une tâche puis Entrée",
   "created": "Tâche créée : {title}",

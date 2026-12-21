@@ -6,7 +6,8 @@ import { BOARD_COLUMNS, TASK_STATUSES, type Item, type LiveTask, type TaskStatus
 import { ago, t, useT } from '../../i18n'
 import { type LiveKinds, liveKinds } from '../../parts/live'
 import { MergeBar, useMerge } from '../../parts/merge'
-import { statusLabel, StatusName, TaskCard, type TaskOps, TaskRef, TaskRow } from '../../parts/task'
+import { NO_WAITS, planMove, type Waits, waitingTasks } from '../../parts/shown-status'
+import { movedText, StatusName, TaskCard, type TaskOps, TaskRef, TaskRow } from '../../parts/task'
 import { dueFilterOf, inTab, matchTasks, tabOf, visibleTasks } from '../../screens/tasks/filter'
 import { useCommand } from '../../shell/actions'
 import * as bridge from './bridge'
@@ -27,9 +28,11 @@ async function hostAct<T>(method: string, args: Record<string, unknown>): Promis
 
 const ops: TaskOps = {
   open: (i) => bridge.openTask(i.ref),
-  move: async (i, status) => {
-    if (i.status === status) return
-    if ((await hostAct('app.move', { ref: i.ref, status })) !== undefined) bridge.undoable(t('common.moved', { status: statusLabel(status) }), i.ref)
+  move: async (i, status, waits = false) => {
+    const plan = planMove(i.status, waits, status)
+    if (!plan) return
+    if (!plan.save) return bridge.toast(movedText(status, plan.held))
+    if ((await hostAct('app.move', { ref: i.ref, status })) !== undefined) bridge.undoable(movedText(status, plan.held), i.ref)
   },
   decide: async (i, action) => {
     const label = action === 'tomorrow' ? 'tasks.decided_tomorrow' : action === 'ignore' ? 'tasks.decided_ignore' : 'tasks.decided_today'
@@ -52,6 +55,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   const [items, setItems] = React.useState<Item[] | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [live, setLive] = React.useState<LiveKinds>(new Map())
+  const [waits, setWaits] = React.useState<Waits>(NO_WAITS)
   const merge = useMerge()
   useCommand('merge', merge.start)
   const workspace = context?.workspace ?? null
@@ -67,20 +71,21 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
     // 카드 표시(승인 대기 · 결과 확인 · 작업 중)는 없어도 목록은 보인다
     bridge
       .host<{ items: LiveTask[] }>('runs.live', workspace ? { workspace } : {})
-      .then((r) => my === seq.current && setLive(liveKinds(r.items)))
+      .then((r) => my === seq.current && (setLive(liveKinds(r.items)), setWaits(waitingTasks(r.items))))
       .catch(() => {})
   }, [workspace, requests])
   React.useEffect(load, [load, tick])
 
   const all = React.useMemo(() => visibleTasks(items ?? []), [items])
   const tab = tabOf(context?.status)
-  const shown = inTab(matchTasks(all, { q: context?.q, topic: context?.topic, assignee: context?.assignee, me: context?.me, due: dueFilterOf(context?.due), project: context?.project }), tab)
+  const shown = inTab(matchTasks(all, { q: context?.q, topic: context?.topic, assignee: context?.assignee, me: context?.me, due: dueFilterOf(context?.due), project: context?.project }), tab, waits)
 
   const onDrop = (col: TaskStatus) => (ref: string) => {
     const it = all.find((i) => i.ref === ref)
-    if (!it || it.status === col) return
-    setItems((p) => p && p.map((x) => (x.ref === ref ? { ...x, status: col } : x)))
-    void ops.move(it, col).then(load)
+    if (!it) return
+    const held = waits.has(ref)
+    if (planMove(it.status, held, col)?.save) setItems((p) => p && p.map((x) => (x.ref === ref ? { ...x, status: col } : x)))
+    void ops.move(it, col, held).then(load)
   }
 
   if (error)
@@ -108,7 +113,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
         {bar}
         <div className={cn('grid min-h-0 flex-1 gap-2 px-screen-x py-4', tab === 'all' ? 'grid-cols-[repeat(5,minmax(var(--spacing-board-col),1fr))] overflow-x-auto' : 'max-w-page-read grid-cols-1')}>
           {(tab === 'all' ? BOARD_COLUMNS : [tab]).map((col) => {
-            const list = shown.filter((i) => i.status === col)
+            const list = inTab(shown, col, waits)
             return (
               <KanbanColumn
                 key={col}
@@ -126,6 +131,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                     merge={merge.cardProps(it)}
                     ops={ops}
                     live={live.get(it.ref)}
+                    waits={waits.has(it.ref)}
                     onDragStart={() => bridge.dragStart(it.title ?? it.ref, it.ref)}
                   />
                 ))}
@@ -150,7 +156,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
       {bar}
       <div className="mx-auto flex max-w-page-wide flex-col gap-4 px-screen-x pt-5 pb-float-clear">
         {(tab === 'all' ? TASK_STATUSES : [tab]).map((col) => {
-          const list = shown.filter((i) => i.status === col)
+          const list = inTab(shown, col, waits)
           if (!list.length) return null
           return (
             <Section key={col} title={<StatusName status={col} />} count={list.length}>
@@ -160,6 +166,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                     key={it.ref}
                     item={it}
                     live={live.get(it.ref)}
+                    waits={waits.has(it.ref)}
                     trail={
                       <>
                         <TaskRef value={it.ref} />

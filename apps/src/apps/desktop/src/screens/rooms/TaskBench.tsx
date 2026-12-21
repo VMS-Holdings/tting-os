@@ -19,7 +19,7 @@ const FIRST = paneLeaf(LIST)
 /** Run 의 머리 · 기록 · 입력칸이 겹치지 않는 크기 (px) */
 const PANE_MIN = { w: 320, h: 400 }
 
-export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: { taskRef: string; live?: LiveKind; runId?: string; out?: string; seq?: number; active: boolean; onPanes?: (open: boolean) => void }) {
+export function TaskBench({ taskRef, live, waits, runId, out, seq, active, onPanes }: { taskRef: string; live?: LiveKind; waits?: boolean; runId?: string; out?: string; seq?: number; active: boolean; onPanes?: (open: boolean) => void }) {
   const t = useT()
   const { detail, runs, outputs } = useTaskRoom(taskRef, active)
   const labels = usePaneLabels()
@@ -122,7 +122,7 @@ export function TaskBench({ taskRef, live, runId, out, seq, active, onPanes }: {
     <Split key={expanded ? 'run' : 'list'} orientation="horizontal" className="h-full" storageKey={expanded ? 'taskbench-run' : 'taskbench'}>
       <SplitPanel id="left" hidden={folded} minSize={expanded ? 280 : 360} maxSize={expanded ? 900 : undefined} defaultSize={expanded ? 380 : undefined} groupResizeBehavior={expanded ? 'preserve-pixel-size' : undefined}>
         {/* 크게 보는 동안에는 할 일 대화가 가려진다 */}
-        <TaskChat taskRef={taskRef} detail={detail} outputs={items} live={live} seq={seq} active={active} seen={active && !folded} compact={expanded} onOutput={openOutput} />
+        <TaskChat taskRef={taskRef} detail={detail} outputs={items} live={live} waits={waits} seq={seq} active={active} seen={active && !folded} compact={expanded} onOutput={openOutput} />
       </SplitPanel>
       <ResizeHandle label={t('chat.resize')} hidden={folded} />
       <SplitPanel

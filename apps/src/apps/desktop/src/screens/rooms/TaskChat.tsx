@@ -38,6 +38,7 @@ export function TaskChat({
   detail,
   outputs,
   live,
+  waits,
   seq,
   active,
   seen,
@@ -49,6 +50,8 @@ export function TaskChat({
   detail: ReturnType<typeof useTaskRoom>['detail']
   outputs: Preview[]
   live?: LiveKind
+  /** 승인 · 결과 확인을 기다린다 */
+  waits?: boolean
   seq?: number
   active: boolean
   /** 대화가 화면에 보인다 (보는 답은 읽은 것이다) */
@@ -81,7 +84,7 @@ export function TaskChat({
   return (
     <Split orientation="vertical" className="h-full" storageKey="taskbench-left">
       <SplitPanel id="head" defaultSize={HEAD_HEIGHT} minSize={HEAD_MIN} groupResizeBehavior="preserve-pixel-size">
-        <TaskHead detail={detail.data} live={live} error={detail.error} reload={detail.reload} compact={compact} outputs={outputs.length ? { n: outputs.length, open: () => onOutput(outputs[0]!.id) } : undefined} />
+        <TaskHead detail={detail.data} live={live} waits={waits} error={detail.error} reload={detail.reload} compact={compact} outputs={outputs.length ? { n: outputs.length, open: () => onOutput(outputs[0]!.id) } : undefined} />
       </SplitPanel>
       <ResizeHandle label={t('chat.resize')} />
       <SplitPanel id="chat" minSize={200}>

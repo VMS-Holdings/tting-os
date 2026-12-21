@@ -50,6 +50,11 @@ impl Kind {
             _ => return None,
         })
     }
+
+    /// 화면이 할 일을 「검토」에 둘지. 저장된 상태는 바꾸지 않는다.
+    fn to_review(self) -> bool {
+        matches!(self, Self::Approval | Self::Result)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -91,6 +96,29 @@ fn arrange(rows: Vec<Live>) -> Vec<Live> {
     let mut out: Vec<Live> = by.into_values().collect();
     out.sort_by(|a, b| b.at.cmp(&a.at).then(b.kind.cmp(&a.kind)));
     out
+}
+
+/// `runs.live` 한 줄. `review` 는 합치기 전의 줄로 정한다: 더 급한 질문이 `kind` 를 차지해도 기다리는 결과가 남는다.
+#[derive(Debug, Serialize)]
+struct Line {
+    #[serde(flatten)]
+    live: Live,
+    review: bool,
+}
+
+fn lines(rows: Vec<Live>) -> Vec<Line> {
+    let review: HashSet<String> = rows
+        .iter()
+        .filter(|l| l.kind.to_review())
+        .filter_map(|l| l.task_ref.clone())
+        .collect();
+    arrange(rows)
+        .into_iter()
+        .map(|live| Line {
+            review: live.task_ref.as_ref().is_some_and(|r| review.contains(r)),
+            live,
+        })
+        .collect()
 }
 
 fn run_rows(c: &Connection, ws: &str) -> AppResult<Vec<Live>> {
@@ -224,7 +252,7 @@ pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult
     all.extend(chatting(ctx, workspace.clone()).await?);
     all.extend(answered(ctx, workspace.clone()).await?);
     all.extend(interrupted(ctx, workspace).await?);
-    Ok(json!({ "items": arrange(all) }))
+    Ok(json!({ "items": lines(all) }))
 }
 
 /// 살아 있는 Run 과 기다리는 승인 전부, 최근 순.
@@ -630,6 +658,36 @@ mod tests {
         assert_eq!(out[0].run.as_deref(), Some("R2"));
         assert_eq!(out[0].at, l("", Kind::Working, 10, "").at);
         assert_eq!(out[1].kind, Kind::Result);
+    }
+
+    /// 승인 · 결과 확인은 검토로 보이고, 질문은 자리를 바꾸지 않는다. 같은 할 일의 질문에 가려진 결과도 검토다.
+    #[test]
+    fn what_waits_for_my_approval_or_check_is_shown_in_review() {
+        let mut free = l("", Kind::Approval, 1, "");
+        (free.task_ref, free.session) = (None, Some("S1".into()));
+        let out = lines(vec![
+            l("#A", Kind::Approval, 1, "R1"),
+            l("#A", Kind::Working, 2, "R2"),
+            l("#B", Kind::Question, 3, "R3"),
+            l("#B", Kind::Result, 4, "R4"),
+            l("#C", Kind::Question, 5, "R5"),
+            l("#D", Kind::Working, 6, "R6"),
+            l("#E", Kind::Answered, 7, "R7"),
+            free,
+        ]);
+        let of = |t: &str| {
+            let x = out.iter().find(|x| x.live.task_ref.as_deref() == Some(t));
+            x.map(|x| (x.live.kind, x.review)).unwrap()
+        };
+        assert_eq!(of("#A"), (Kind::Approval, true));
+        assert_eq!(of("#B"), (Kind::Question, true));
+        assert_eq!(of("#C"), (Kind::Question, false));
+        assert_eq!(of("#D"), (Kind::Working, false));
+        assert_eq!(of("#E"), (Kind::Answered, false));
+        let chat = out.iter().find(|x| x.live.task_ref.is_none()).unwrap();
+        assert!(!chat.review, "할 일이 아닌 대화는 칸이 없다");
+        let v = serde_json::to_value(&out[0]).unwrap();
+        assert!(v["review"].is_boolean() && v["kind"].is_string() && v.get("live").is_none());
     }
 
     /// 안 읽은 답은 도는 Run 보다 급하고, 내 답을 기다리는 Run(결과 확인 · 질문 · 승인)보다는 덜 급하다.

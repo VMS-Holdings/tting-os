@@ -2,6 +2,7 @@
 import * as React from 'react'
 import type { LiveKind, LiveTask, ServerEvent } from '../api-types'
 import { useLatest, useServerEvent } from '../shell/data'
+import { type Waits, waitingTasks } from './shown-status'
 
 const CHAT: ReadonlySet<string> = new Set(['turn', 'approval', 'approval_answered', 'done', 'error', 'closed'])
 
@@ -23,8 +24,11 @@ export function withoutOpen(live: LiveKinds, open: readonly (string | undefined)
   return rest
 }
 
-export function useLiveKinds(active: boolean): LiveKinds {
+export function useLive(active: boolean): { kinds: LiveKinds; waits: Waits } {
   const live = useLatest('runs.live', {}, { active, scopes: ['tasks', 'runs', 'chat'] })
   useServerEvent((e) => changesLive(e) && live.reload())
-  return React.useMemo(() => liveKinds(live.data?.items), [live.data])
+  return React.useMemo(() => ({ kinds: liveKinds(live.data?.items), waits: waitingTasks(live.data?.items) }), [live.data])
 }
+
+/** 표시만 쓰는 화면 (할 일을 칸으로 나누지 않는다) */
+export const useLiveKinds = (active: boolean): LiveKinds => useLive(active).kinds

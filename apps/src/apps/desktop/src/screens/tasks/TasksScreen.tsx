@@ -17,17 +17,20 @@ import {
   Segmented,
   SkeletonList,
   cn,
+  toast,
 } from '@tting-task-manager/ui'
 import { ChevronDown, Folder, KanbanSquare, ListChecks, ListFilter, Puzzle, Search } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
-import { TASK_STATUSES, type PluginView, type TaskStatus } from '../../api-types'
+import { type Item, TASK_STATUSES, type PluginView, type TaskStatus } from '../../api-types'
 import { localDay, useT } from '../../i18n'
+import { useLive } from '../../parts/live'
 import { belongsTo, usePeople } from '../../parts/people'
 import { usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
 import { TaskScreen } from '../../parts/screen'
-import { StatusName, statusLabel } from '../../parts/task'
+import { planMove } from '../../parts/shown-status'
+import { movedText, StatusName, statusLabel } from '../../parts/task'
 import { projectOf, topicOf } from '../../parts/task-source'
 import { slotChoices, ViewChooser } from '../../parts/view-chooser'
 import { useWaitingCommand } from '../../shell/actions'
@@ -38,7 +41,7 @@ import { useShownTab } from '../../shell/usage'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from '../plugins/model'
 import { TaskGuide } from './TaskGuide'
-import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, matchTasks, REQUESTS, tabOf, visibleTasks, type TaskTab } from './filter'
+import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, inTab, matchTasks, REQUESTS, tabOf, visibleTasks, type TaskTab } from './filter'
 
 const SLOT = 'tasks.view'
 const VIEW_KEY = 'tting-task-manager.tasks.view'
@@ -77,6 +80,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
   const [project, setProject] = React.useState<string | null>(null)
   const [q, setQ] = React.useState('')
   const drag = usePluginDrag()
+  const { waits } = useLive(active)
   const people = usePeople()
   const me = people.find((p) => p.me)?.handle ?? null
 
@@ -141,7 +145,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
 
   const needle = q.trim().toLowerCase()
   const base = matchTasks(all, { q, topic, assignee, me, due, project })
-  const countOf = (s: TaskStatus) => base.filter((i) => i.status === s).length
+  const countOf = (s: TaskStatus) => inTab(base, s, waits).length
   useShownTab('tasks', view.key.startsWith('window.') ? view.key.slice('window.'.length) : 'plugin')
   const shownCount = tab === ALL ? base.length : countOf(tab)
   const filtered = !!topic || !!assignee || !!due || !!project || !!needle || requests || tab !== ALL
@@ -173,7 +177,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
         dropping ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             {TASK_STATUSES.map((s) => (
-              <StatusDrop key={s} status={s} />
+              <StatusDrop key={s} status={s} item={all.find((i) => i.ref === drag?.ref)} waits={!!drag?.ref && waits.has(drag.ref)} />
             ))}
           </div>
         ) : (
@@ -326,17 +330,19 @@ function MoreFilters({ label, filters }: { label: string; filters: Filter[] }) {
 }
 
 /** 플러그인 칸에서 끌어 나온 할 일을 놓는 곳. 놓으면 그 플러그인 권한으로 옮긴다 */
-function StatusDrop({ status }: { status: TaskStatus }) {
-  const t = useT()
+function StatusDrop({ status, item, waits }: { status: TaskStatus; item?: Item; waits: boolean }) {
   const drag = usePluginDrag()
   const [over, setOver] = React.useState(false)
   const drop = async () => {
     setOver(false)
     if (!drag?.ref) return
     const { plugin, ref } = drag
+    // 기다리는 할 일만 다르다: 이미 있는 「검토」에 놓아도 기다림이 끝나면 갈 곳을 말한다
+    const plan = item && waits ? planMove(item.status, waits, status) : { save: true, held: false }
+    if (!plan?.save) return void toast(movedText(plan ? status : (item?.status ?? 'todo'), true), { level: 'info' })
     const r = await act('plugins.host_call', { id: plugin, method: 'app.move', args: { ref, status } })
     if (r === undefined) return
-    pushUndo(t('common.moved', { status: statusLabel(status) }), () => act('plugins.host_call', { id: plugin, method: 'app.undo', args: { ref } }))
+    pushUndo(movedText(status, plan.held), () => act('plugins.host_call', { id: plugin, method: 'app.undo', args: { ref } }))
   }
   return (
     <div

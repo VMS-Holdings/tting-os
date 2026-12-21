@@ -22,7 +22,8 @@ import { type Connection, PERSON_ID_FIELDS, type Person, type PersonIdField } fr
 import { localDay, shortDate, useT } from '../../i18n'
 import { type LaneGroup, PeopleTimeline } from '../../parts/connections'
 import { lastContacts } from '../../parts/connections-data'
-import { useLiveKinds } from '../../parts/live'
+import { useLive } from '../../parts/live'
+import { shownOf } from '../../parts/shown-status'
 import { ScrumEditor } from '../../parts/scrum'
 import { useTargetRow } from '../../parts/target-row'
 import { TaskRow } from '../../parts/task'
@@ -127,11 +128,11 @@ export default function PeopleScreen({ route, active }: ScreenProps) {
 
 function PersonDetail({ p, groups, today, active }: { p: Person; groups: string[]; today: string; active: boolean }) {
   const t = useT()
-  const live = useLiveKinds(active)
+  const { kinds: live, waits } = useLive(active)
   const week = useLatest('app.timeline', { from: localDay(1 - WEEK_DAYS), to: today, person: p.handle }, { active, scopes: ['tasks'] })
 
-  const doing = p.open.filter((i) => i.status === 'in_progress').length
-  const review = p.open.filter((i) => i.status === 'in_review').length
+  const doing = p.open.filter((i) => shownOf(i, waits) === 'in_progress').length
+  const review = p.open.filter((i) => shownOf(i, waits) === 'in_review').length
   const overdue = p.open.filter((i) => isOverdue(i, today)).length
 
   return (
@@ -160,7 +161,7 @@ function PersonDetail({ p, groups, today, active }: { p: Person; groups: string[
           <Section title={t('people.open')} count={p.open.length}>
             <Card className="p-1">
               {p.open.length ? (
-                p.open.map((it) => <TaskRow key={it.ref} item={it} live={live.get(it.ref)} />)
+                p.open.map((it) => <TaskRow key={it.ref} item={it} live={live.get(it.ref)} waits={waits.has(it.ref)} />)
               ) : (
                 <EmptyState compact title={t('people.open_empty')} />
               )}
