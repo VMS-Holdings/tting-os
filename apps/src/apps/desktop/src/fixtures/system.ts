@@ -1,10 +1,9 @@
 // 고정 자료: settings · workspace · vault · outputs · doctor
-import { emitLocal } from '../api'
 import type { DoctorCheck, Notice, SettingsView, Vault, Workspace } from '../api-types'
 import { EMPTY, iso, TASKS } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
 const WORKSPACE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u
 export const WORKSPACES: Workspace[] = EMPTY
@@ -168,6 +167,13 @@ export default {
     if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)
     const [, kind, field] = path.split('.')
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value
+    SETTINGS.revision = `r-${Date.now()}`
+    changed('settings')
+    return { revision: SETTINGS.revision }
+  },
+  'settings.save_raw': ({ raw, revision }) => {
+    if (revision !== SETTINGS.revision) throw new FixtureError('conflict', 'revision')
+    SETTINGS.raw = raw
     SETTINGS.revision = `r-${Date.now()}`
     changed('settings')
     return { revision: SETTINGS.revision }

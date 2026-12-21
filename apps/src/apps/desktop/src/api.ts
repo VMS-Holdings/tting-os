@@ -148,13 +148,11 @@ interface Methods {
   'preview.list': [{ task: string }, { items: T.Preview[] }]
   'preview.get': [{ id: string }, T.PreviewContent]
   'preview.file': [{ id: string }, { url: string }]
-  'preview.path': [{ id: string }, { path: string }]
   'preview.comments': [{ task: string } | { preview: string } | { run: string }, { items: T.PreviewComment[] }]
   'preview.add': [T.NewPreviewComment, T.PreviewComment]
   'preview.edit': [{ id: string; body: string }, T.PreviewComment]
   'preview.remove': [{ id: string }, Ok]
   'preview.send': [T.SendComments, { sent: number; to: string[] }]
-  'preview.html': [{ run: string }, { html: string }]
   'schedules.list': [{}, { items: T.Schedule[] }]
   'schedules.save': [
     { id?: string; title: string; note: string; recur: T.Recur; enabled: boolean; role?: string; model?: string },
@@ -251,7 +249,6 @@ interface Methods {
   'plugins.configure': [{ id: string; key: string; value: unknown; revision?: string }, { id: string; values: Record<string, unknown>; revision: string }]
   'plugins.set_secret': [{ id: string; key: string; value: string }, Ok]
   'plugins.delete_secret': [{ id: string; key: string }, Ok]
-  'plugins.mcp_command': [{ id: string; client: T.McpClient }, { command: string }]
   'plugins.call': [{ id: string; method: string; args?: unknown }, unknown]
   'plugins.frame': [{ id: string; view?: string }, T.PluginFrameInfo]
   'plugins.views': [{ slot: string }, T.PluginViews]
@@ -259,7 +256,6 @@ interface Methods {
   'plugins.permissions': [{ id: string }, { items: T.PluginGrant[] }]
   'plugins.grant': [{ id: string; scope: string; state: T.PluginGrantState | null }, Ok]
   'plugins.host_call': [{ id: string; method: string; args?: unknown }, unknown]
-  'plugins.drop_target': [{ id: string; name: string }, { path: string }]
   'skillhub.overview': [{}, T.HubOverview]
   /** key 는 `HubSkill.key`, 보관한 스킬은 `library:<name>` */
   'skillhub.skill': [{ key: string }, T.HubSkillDetail]

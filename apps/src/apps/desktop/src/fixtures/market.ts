@@ -4,8 +4,8 @@ import type { MarketRun, SkuCard, SkuKind } from '../api-types'
 import { logins, startLogin } from './accounts'
 import { FixtureError, type Handlers } from './types'
 import { cloudRuns } from './system'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
 const official = { id: 'official', displayName: 'tting official', avatarUrl: null, official: true }
 const seller = { id: null, displayName: 'Jinji Lab', avatarUrl: null, official: false }

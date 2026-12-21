@@ -1,15 +1,14 @@
 // 고정 자료: project 목록 · 만들기 · 이름 바꾸기 · 지우기와 Run 이 일할 곳.
-import { emitLocal } from '../api'
 import type { ProjectInfo, WorkPlace } from '../api-types'
 import { RUNS, TASKS } from './data'
 import { retargetFolders } from './folders'
 import { WORKSPACES } from './system'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 const ROOT = '/Users/alex/.tting/workspace'
 const READY_MS = 600
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
 type Extra = Pick<ProjectInfo, 'kind' | 'state' | 'error' | 'git'>
 /** 예시 project 는 모두 받은 git 저장소다. 화면에서 만든 것만 여기에 상태를 둔다 */

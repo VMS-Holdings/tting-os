@@ -1,10 +1,9 @@
 // watch.* · schedules.* 고정 자료
-import { emitLocal } from '../api'
 import type { Recur, Schedule, WatchWithTask } from '../api-types'
 import { findTask, iso, newId } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 30)
 
 const watch = (
   id: string,
@@ -74,7 +73,7 @@ export default {
     if (i < 0) throw new FixtureError('not_found', `watch ${ref}`)
     if (state === 'delete') WATCHES.splice(i, 1)
     else WATCHES[i]!.state = state
-    changed('watch')
+    changed('watch', 30)
     return { ok: true }
   },
   'watch.add': ({ ref, url }) => {
@@ -85,7 +84,7 @@ export default {
     const ex = WATCHES.find((w) => w.task_id === id)
     if (ex) ex.refs.push({ url, kind })
     else WATCHES.unshift(watch(newId('W'), id, 'wait', [{ url, kind }], { last_checked: null, last_changed: null }))
-    changed('watch')
+    changed('watch', 30)
     return { ok: true }
   },
   'watch.check_now': ({ id }) => {
@@ -93,7 +92,7 @@ export default {
     if (!w) throw new FixtureError('not_found', `watch ${id}`)
     w.last_checked = new Date().toISOString()
     w.last_error = null
-    changed('watch')
+    changed('watch', 30)
     return { watch: id, changed: 0, comments: 0, skipped: [], errors: [], model_calls: 0 }
   },
   'schedules.list': () => ({ items: SCHEDULES }),
@@ -116,13 +115,13 @@ export default {
     })
     if (prev) Object.assign(prev, next)
     else SCHEDULES.push(next)
-    changed('schedules')
+    changed('schedules', 30)
     return next
   },
   'schedules.delete': ({ id }) => {
     const i = SCHEDULES.findIndex((s) => s.id === id)
     if (i >= 0) SCHEDULES.splice(i, 1)
-    changed('schedules')
+    changed('schedules', 30)
     return { ok: true }
   },
 } satisfies Handlers

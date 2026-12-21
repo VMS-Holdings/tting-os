@@ -1,10 +1,9 @@
 // 작업 설계(agents.work · set_area · save_role · delete_role) · 지침(skills.*) · 시스템 배치(settings.loops) 고정 자료
-import { emitLocal } from '../api'
 import type { AreaSetting, Effort, LoopSetting, RoleSetting, SkillDoc, WorkArea, WorkDesign } from '../api-types'
 import { AGENTS } from './chat'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 30)
 
 const EFFORTS: Exclude<Effort, ''>[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Read', 'Grep', 'Glob', 'Agent', 'mcp__tting-task-manager', 'mcp__tting-task-manager-memory']
@@ -167,7 +166,7 @@ export default {
       a.deny = deny
       a.ask = a.ask.filter((x) => !deny.includes(x))
     }
-    changed('settings')
+    changed('settings', 30)
     return design()
   },
   'agents.save_role': ({ name, title, model, effort, rules }) => {
@@ -184,7 +183,7 @@ export default {
       const sk = SKILLS[prev.skill]
       if (rules !== undefined && !prev.builtin && sk) sk.sections[0]!.text = rules
     }
-    changed('settings')
+    changed('settings', 30)
     return design()
   },
   'agents.delete_role': ({ name }) => {
@@ -193,7 +192,7 @@ export default {
     if (ROLES[i]!.builtin) throw new FixtureError('invalid', 'Built-in roles can\'t be deleted')
     delete SKILLS[ROLES[i]!.skill]
     ROLES.splice(i, 1)
-    changed('settings')
+    changed('settings', 30)
     return design()
   },
   'skills.list': () => ({
@@ -221,7 +220,7 @@ export default {
       }
       x.text = text
     }
-    changed('skills')
+    changed('skills', 30)
     return skillDoc(id)
   },
   'skills.reset': ({ id }) => {
@@ -229,7 +228,7 @@ export default {
     if (!s) throw new FixtureError('not_found', `skill ${id}`)
     if (s.custom) throw new FixtureError('invalid', 'Custom role instructions have no original to restore')
     for (const x of s.sections) x.text = x.original ?? x.text
-    changed('skills')
+    changed('skills', 30)
     return skillDoc(id)
   },
   'settings.loops': () => ({ items: LOOPS }),
@@ -243,7 +242,7 @@ export default {
     }
     if (enabled !== undefined) l.enabled = enabled
     if (weekdays_only !== undefined && l.weekdays_only !== null) l.weekdays_only = weekdays_only
-    changed('settings')
+    changed('settings', 30)
     return { items: LOOPS }
   },
 } satisfies Handlers
