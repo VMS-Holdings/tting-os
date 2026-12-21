@@ -12,15 +12,6 @@ impl PluginService {
         })
     }
 
-    async fn cached(&self, repo: &str) -> Option<Signed> {
-        for name in tting_task_manager_config::plugin_repo_names(repo) {
-            if let Some(s) = self.cache_load(&name).await {
-                return Some(s);
-            }
-        }
-        None
-    }
-
     pub(super) async fn cache_store(&self, repo: &str, serial: u64, s: &Signed) {
         let Ok(db) = self.ctx.app_sqlite() else {
             return;
@@ -50,7 +41,7 @@ impl PluginService {
     pub async fn registry(&self, refresh: bool) -> AppResult<Arc<Registry>> {
         let repo = self.repo();
         if self.registry.read().await.is_none()
-            && let Some(s) = self.cached(&repo).await
+            && let Some(s) = self.cache_load(&repo).await
             && let Ok(reg) = registry::verify(&s, &self.keys(), &repo, None)
         {
             *self.registry.write().await = Some(CachedRegistry {
@@ -61,7 +52,7 @@ impl PluginService {
         if !refresh
             && let Some(c) = self.registry.read().await.as_ref()
             && Utc::now() - c.fetched_at < chrono::Duration::hours(REGISTRY_TTL_H)
-            && registry::same_repo(&c.reg.repo, &repo)
+            && c.reg.repo.eq_ignore_ascii_case(&repo)
         {
             return Ok(c.reg.clone());
         }
@@ -70,7 +61,7 @@ impl PluginService {
             .read()
             .await
             .as_ref()
-            .filter(|c| registry::same_repo(&c.reg.repo, &repo))
+            .filter(|c| c.reg.repo.eq_ignore_ascii_case(&repo))
             .map(|c| c.reg.serial);
         let token = self.github_token().await;
         let fetched = async {
@@ -95,7 +86,7 @@ impl PluginService {
                 tracing::warn!(error = %e, "plugin registry refresh failed");
                 *self.registry_error.write().expect("err") = Some(e.to_string());
                 match self.registry.read().await.as_ref() {
-                    Some(c) if registry::same_repo(&c.reg.repo, &repo) => Ok(c.reg.clone()),
+                    Some(c) if c.reg.repo.eq_ignore_ascii_case(&repo) => Ok(c.reg.clone()),
                     _ => Err(e),
                 }
             }

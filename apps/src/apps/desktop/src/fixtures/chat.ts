@@ -5,6 +5,7 @@ import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN } from './ch
 import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 const session = (id: string): Session => {
   const s = SESSIONS.find((x) => x.id === id)
@@ -145,7 +146,7 @@ export default {
   },
   'chat.seen': ({ session: id }) => {
     session(id)
-    if (UNSEEN.delete(id)) emitLocal({ kind: 'changed', data: { scope: 'chat' } })
+    if (UNSEEN.delete(id)) changed('chat')
     return { ok: true }
   },
   'chat.delete': ({ session: id }) => {

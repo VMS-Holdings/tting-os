@@ -1,12 +1,11 @@
 // 고정 자료: 메일. 보내기는 잠깐 뒤 보낸 것으로 바뀐다.
-import { emitLocal } from '../api'
 import type { MailAddr, MailRow, ReceivedMail } from '../api-types'
 import { mailSenders } from './accounts'
 import { EMPTY } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 const SEND_MS = 600
-const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'outputs' } }), 0)
 const iso = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
 const addr = (s: string): MailAddr => {
@@ -103,7 +102,7 @@ const find = (id: string) => {
 }
 const touch = (r: MailRow) => {
   r.revision = `${r.id}-${STATE.next++}`
-  changed()
+  changed('outputs')
   return r
 }
 
@@ -132,22 +131,22 @@ export default {
   },
   'mail.discard': ({ id }) => {
     STATE.rows = STATE.rows.filter((r) => r.id !== id)
-    changed()
+    changed('outputs')
     return null
   },
   'mail.mark_sent': ({ id }) => {
     Object.assign(find(id), { state: 'sent', uncertain: false, sent_at: iso(0) })
-    changed()
+    changed('outputs')
     return null
   },
   'outputs.release': ({ id, revision }) => {
     const r = find(id)
     if (revision !== r.revision) throw new FixtureError('conflict', 'the draft changed after it was shown')
     r.state = 'sending'
-    changed()
+    changed('outputs')
     setTimeout(() => {
       Object.assign(r, { state: 'sent', uncertain: false, error: null, sent_at: iso(0) })
-      changed()
+      changed('outputs')
     }, SEND_MS)
     return { ok: true }
   },

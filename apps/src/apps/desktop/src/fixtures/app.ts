@@ -1,5 +1,4 @@
 // 고정 자료: app.* (search/notes/timeline 제외) + knowledge 중복 검사 · 대기 지식
-import { emitLocal } from '../api'
 import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskDraft, TaskOrigin, TaskStatus } from '../api-types'
 import { connections } from './accounts'
 import { CONNECTIONS, day, EMPTY, findTask, iso, MANY, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
@@ -7,8 +6,8 @@ import { hasProject } from './system'
 import { receivedMail } from './mail'
 import { noteMadeTask, notePageOfTask, noteTaskRefs, noteTitle } from './note'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
 // 되돌리기용 직전 상태
 const snapshots = new Map<string, { item: Item; where: 'tasks' | 'memos'; index: number }>()

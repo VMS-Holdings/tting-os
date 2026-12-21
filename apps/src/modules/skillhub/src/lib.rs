@@ -417,7 +417,6 @@ impl Hub {
 
     /// 화면이 열려 있지 않아도 쓴 것이 곧바로 쌓이게, 앱이 떠 있는 동안 계속 본다.
     async fn watch(self: Arc<Self>) {
-        self.rename_setup().await;
         loop {
             self.keep_hooks().await;
             let idle = {
@@ -428,35 +427,6 @@ impl Hub {
                 self.read_logs().await;
             }
             tokio::time::sleep(WATCH_EVERY).await;
-        }
-    }
-
-    /// 앱 이름이 바뀌기 전에 넣어 둔 전용 MCP · 스킬을 새 이름으로 바꿔 넣는다. 실패한 에이전트는 다음에 켤 때 다시 한다.
-    async fn rename_setup(&self) {
-        let _one = self.setup.lock().await;
-        let source = setup::skill_source(&self.ctx.paths.code_skills_dir());
-        let mut changed = false;
-        for p in PROVIDERS {
-            let (homes, library, src) =
-                (self.out.homes.clone(), self.library_dir(), source.clone());
-            let installed = blocking(move || p.agent().installed(&homes)).await;
-            if !installed.unwrap_or(false) {
-                continue;
-            }
-            let homes = self.out.homes.clone();
-            let skill = blocking(move || setup::rename_skill(&homes, p, &src, &library)).await;
-            let mcp = setup::rename_mcp(&self.out.homes, p, &self.mcp_url()).await;
-            for done in [skill.and_then(|r| r), mcp] {
-                match done {
-                    Ok(done) => changed |= done,
-                    Err(e) => {
-                        tracing::warn!(agent = p.id(), error = %e, "setup kept under the old app name")
-                    }
-                }
-            }
-        }
-        if changed {
-            self.ctx.events.changed(SCOPE);
         }
     }
 

@@ -2,6 +2,7 @@
 import { emitLocal } from '../api'
 import type { Approval, ChatEvent, Message, Meta } from '../api-types'
 import { EMPTY, iso, LINKED, SESSIONS } from './data'
+import { changed } from './changed'
 
 export const MESSAGES: Record<string, Message[]> = {}
 
@@ -188,6 +189,6 @@ export function simulateReply(session: string, reply: string): void {
     ANSWERING.delete(sid)
     UNSEEN.add(sid)
     chat({ type: 'done', sessionId: sid, text: reply, costUsd: 0.04, isError: false, subtype: 'success', continues: false })
-    emitLocal({ kind: 'changed', data: { scope: 'chat' } })
+    changed('chat')
   })
 }

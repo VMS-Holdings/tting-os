@@ -215,57 +215,6 @@ mod tests {
     }
 
     #[test]
-    fn usage_recorded_under_the_old_app_name_continues_under_the_new_one() {
-        let dir = tempfile::tempdir().unwrap();
-        let all = list(DbFile::App);
-        let at = all
-            .iter()
-            .position(|m| m.name.starts_with("0024_"))
-            .unwrap();
-        let mut c = conn();
-        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
-        let old = tting_task_manager_base::legacy::NAME;
-        c.execute_batch(&format!(
-            "INSERT INTO skillhub_events (provider, call_id, kind, name, tool, at) VALUES
-               ('claude', 'c1', 'mcp', '{old}', 'report', 1), ('claude', 'c2', 'mcp', '{old}-connect', 'get_today', 2),
-               ('claude', 'c3', 'skill', '{old}', '', 3), ('claude', 'c4', 'mcp', '{old}-hello', 'greet', 4),
-               ('claude', 'c5', 'mcp', 'linear', 'list', 5);
-             INSERT INTO skillhub_tokens (provider, kind, name, day, input_tokens, output_tokens) VALUES
-               ('claude', 'mcp', '{old}-memory', '2026-12-19', 10, 1), ('claude', 'mcp', '{old}-memory', '2026-12-20', 20, 2),
-               ('claude', 'mcp', 'tting-task-manager-memory', '2026-12-20', 5, 5), ('claude', 'mcp', 'linear', '2026-12-20', 7, 7);
-             INSERT INTO skillhub_names (provider, name, display) VALUES ('claude', '{old}-connect', '{old}-connect'), ('claude', 'x_y', 'x y');"
-        ))
-        .unwrap();
-        apply(&mut c, DbFile::App, all, dir.path()).unwrap();
-        let rows = |sql: &str| -> Vec<String> {
-            let mut st = c.prepare(sql).unwrap();
-            let got = st.query_map([], |r| r.get(0)).unwrap();
-            got.map(Result::unwrap).collect()
-        };
-        assert_eq!(
-            rows("SELECT name || '/' || kind FROM skillhub_events ORDER BY call_id"),
-            [
-                "tting-task-manager/mcp",
-                "tting-task-manager-connect/mcp",
-                "tting-task-manager/skill",
-                &format!("{old}-hello/mcp"),
-                "linear/mcp"
-            ]
-        );
-        assert_eq!(
-            rows(
-                "SELECT name || ' ' || day || ' ' || input_tokens || ' ' || output_tokens FROM skillhub_tokens ORDER BY name, day"
-            ),
-            [
-                "linear 2026-12-20 7 7",
-                "tting-task-manager-memory 2026-12-19 10 1",
-                "tting-task-manager-memory 2026-12-20 25 7"
-            ]
-        );
-        assert_eq!(rows("SELECT name FROM skillhub_names"), ["x_y"]);
-    }
-
-    #[test]
     fn workspace_columns_come_back_and_projects_point_into_default() {
         let dir = tempfile::tempdir().unwrap();
         let all = list(DbFile::App);

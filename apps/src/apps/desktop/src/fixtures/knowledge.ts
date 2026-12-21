@@ -1,8 +1,8 @@
 // 지식 · 그래프 고정 자료 (knowledge.search · graph · node · health · refresh)
-import { emitLocal } from '../api'
 import type { GraphCommunity, GraphEdge, GraphNode, GraphResult, KnowledgeHealth, NodeDetail } from '../api-types'
 import { iso } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 type Kind = 'analysis' | 'issue' | 'system' | 'spec' | 'policy' | 'person'
 
@@ -335,7 +335,7 @@ export default {
   'knowledge.health': () => health(),
   'knowledge.refresh': () => {
     refreshedAt = new Date().toISOString()
-    setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'knowledge' } }), 50)
+    changed('knowledge', 50)
     return { ok: true }
   },
 } satisfies Handlers

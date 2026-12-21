@@ -1,4 +1,4 @@
--- tting.ai 로 보내는 tting-os 불만 신고(target = tting)도 outputs 에 남긴다. CHECK 는 바꿀 수 없어 표를 옮겨 담는다.
+-- tting.ai 로 보내는 불만 신고(target = tting)도 outputs 에 남긴다. CHECK 는 바꿀 수 없어 표를 옮겨 담는다.
 CREATE TABLE outputs_new (
   id              TEXT PRIMARY KEY,
   target          TEXT NOT NULL CHECK (target IN ('linear', 'slack', 'mail', 'tting')),

@@ -47,8 +47,7 @@ export APPLE_SIGNING_IDENTITY="-"
 export GGML_NATIVE=OFF
 unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
 (cd "$apps/src/apps/desktop" && pnpm tauri build --target aarch64-apple-darwin \
-  --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.renamed.conf.json5 \
-  --config "{\"version\":\"$ver\"}" --bundles app,dmg)
+  --config src-tauri/tauri.bundle.conf.json --config "{\"version\":\"$ver\"}" --bundles app,dmg)
 
 b="$apps/target/aarch64-apple-darwin/release/bundle"
 out="$apps/dist/release/$ver"
@@ -59,8 +58,6 @@ cp "$b/macos/tting-task-manager.app.tar.gz.sig" "$out/tting-task-manager_${ver}_
 app="$b/macos/tting-task-manager.app"
 got="$("$app/Contents/MacOS/tting-task-manager" --version | awk '{print $2}')"
 [ "$got" = "$ver" ] || { echo "CLI version $got != $ver" >&2; exit 1; }
-old_cli="$app/Contents/MacOS/tting-os" # keep-legacy-name
-[ "$("$old_cli" --version)" = "tting-task-manager $ver" ] || { echo "the old command name does not run the CLI" >&2; exit 1; }
 [ ! -e "$app/Contents/Resources/pg" ] || { echo "bundle still has Resources/pg" >&2; exit 1; }
 for d in lindera-ko-dic lindera-ipadic lindera-jieba; do
   [ -f "$app/Contents/Resources/lindera/$d/metadata.json" ] || { echo "bundle has no $d dictionary" >&2; exit 1; }

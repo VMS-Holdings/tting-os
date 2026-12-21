@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_task_manager_base::{AppError, AppResult, legacy};
+use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_db::rusqlite::{Connection, OptionalExtension, params};
 use tting_task_manager_db::{db_err, exec};
 
@@ -141,14 +141,7 @@ fn failed(p: Provider, why: &str) -> AppError {
         .keyed(FAILED_KEY, "reason", why)
 }
 
-async fn run(
-    homes: &Homes,
-    p: Provider,
-    cli: &McpCli,
-    args: &[&str],
-    name: &str,
-    url: &str,
-) -> AppResult<()> {
+async fn run(homes: &Homes, p: Provider, cli: &McpCli, args: &[&str], url: &str) -> AppResult<()> {
     let bin = homes
         .bin(cli.bin)
         .ok_or_else(|| failed(p, &format!("{} not found", cli.bin)))?;
@@ -157,7 +150,7 @@ async fn run(
     homes.confine(&mut cmd);
     let path = std::env::var_os("PATH");
     cmd.args(args.iter().map(|a| match *a {
-        "{name}" => name,
+        "{name}" => MCP_NAME,
         "{url}" => url,
         a => a,
     }))
@@ -203,66 +196,13 @@ pub(crate) async fn set_mcp(homes: &Homes, p: Provider, on: bool, url: &str) -> 
             Ok(())
         });
     };
-    let args = if on { cli.add } else { cli.remove };
-    run(homes, p, &cli, args, MCP_NAME, url).await?;
+    run(homes, p, &cli, if on { cli.add } else { cli.remove }, url).await?;
     let homes = homes.clone();
     let now = crate::blocking(move || mcp_state(&homes, p)).await?;
     if (now == InstallState::Installed) == on {
         return Ok(());
     }
     Err(failed(p, "its settings did not change"))
-}
-
-fn old_mcp_name() -> String {
-    format!("{}-connect", legacy::NAME)
-}
-
-fn has_mcp(homes: &Homes, p: Provider, name: &str) -> bool {
-    let all = p.agent().mcp(homes);
-    all.iter().any(|m| m.name == name && m.scope == Scope::User)
-}
-
-/// 옛 이름으로 넣어 둔 전용 MCP 를 새 이름으로 바꿔 넣는다. 새 이름을 넣은 뒤에만 옛 이름을 뺀다. 바꿨으면 true.
-pub(crate) async fn rename_mcp(homes: &Homes, p: Provider, url: &str) -> AppResult<bool> {
-    let old = old_mcp_name();
-    let (h, o) = (homes.clone(), old.clone());
-    let (was, now) =
-        crate::blocking(move || (has_mcp(&h, p, &o), has_mcp(&h, p, MCP_NAME))).await?;
-    if !was {
-        return Ok(false);
-    }
-    let Some(cli) = p.agent().mcp_cli() else {
-        edit_json(&homes.cursor.join(MCP_FILE), |root| {
-            let servers = root["mcpServers"].as_object_mut().ok_or("mcpServers")?;
-            servers.shift_remove(&old);
-            servers
-                .entry(MCP_NAME)
-                .or_insert_with(|| json!({ "url": url }));
-            Ok(())
-        })?;
-        return Ok(true);
-    };
-    if !now {
-        run(homes, p, &cli, cli.add, MCP_NAME, url).await?;
-    }
-    run(homes, p, &cli, cli.remove, &old, url).await?;
-    Ok(true)
-}
-
-/// 옛 이름으로 넣어 둔 전용 스킬을 새 이름으로 바꿔 넣는다. 옛 사본은 보관함의 `.removed` 로 간다. 바꿨으면 true.
-pub(crate) fn rename_skill(
-    homes: &Homes,
-    p: Provider,
-    source: &Path,
-    library: &Path,
-) -> AppResult<bool> {
-    let root = skill_root(homes, p);
-    if !root.iter().any(|r| r.dir.join(legacy::NAME).is_dir()) {
-        return Ok(false);
-    }
-    library::put(library, source, SKILL_NAME, p, &root, true)?;
-    library::take_out(library, legacy::NAME, p, &root)?;
-    Ok(true)
 }
 
 /// 파일이 없으면 만들고, 읽을 수 없는 모양이면 건드리지 않는다.

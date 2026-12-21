@@ -15,7 +15,6 @@ const KEEP: usize = 5;
 /// whisper.cpp 는 모델을 읽을 때마다 수십 줄을 남긴다.
 const DEFAULT_FILTER: &str = "info,hyper=warn,whisper_rs=warn";
 const FILTER_ENV: &str = "TTING_TASK_MANAGER_LOG";
-const APP: &str = "tting-task-manager";
 
 /// `logs_dir` 가 `None` 이거나 파일을 열 수 없으면 표준 오류에만 쓴다.
 pub fn init_tracing(service: &str, logs_dir: Option<&Path>) {
@@ -56,30 +55,9 @@ impl RotatingFile {
     fn open(dir: &Path, service: &str) -> io::Result<Self> {
         std::fs::create_dir_all(dir)?;
         let path = dir.join(format!("{service}.log"));
-        continue_old_log(dir, service, &path);
         let file = append(&path)?;
         let size = file.metadata()?.len();
         Ok(Self(Arc::new(Mutex::new(State { path, file, size }))))
-    }
-}
-
-/// 앱 이름이 바뀌기 전의 로그 파일이 있으면 새 이름으로 옮겨 이어 쓴다. 돌려 쓴 지난 파일도 함께 옮긴다.
-fn continue_old_log(dir: &Path, service: &str, path: &Path) {
-    let Some(tail) = service.strip_prefix(APP) else {
-        return;
-    };
-    let old = dir.join(format!(
-        "{}{tail}.log",
-        tting_task_manager_base::legacy::NAME
-    ));
-    for n in 0..KEEP {
-        let (from, to) = match n {
-            0 => (old.clone(), path.to_path_buf()),
-            n => (rotated(&old, n), rotated(path, n)),
-        };
-        if from.exists() && !to.exists() {
-            let _ = std::fs::rename(&from, &to);
-        }
     }
 }
 
@@ -146,33 +124,5 @@ mod tests {
         f.write_all(b"next\n").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "next\n");
         assert!(rotated(&path, 1).exists());
-    }
-
-    #[test]
-    fn a_log_written_under_the_old_app_name_is_continued() {
-        let dir = tempfile::tempdir().unwrap();
-        let old = dir.path().join(format!(
-            "{}-app-server.log",
-            tting_task_manager_base::legacy::NAME
-        ));
-        std::fs::write(&old, "before\n").unwrap();
-        std::fs::write(rotated(&old, 1), "older\n").unwrap();
-        let mut f = RotatingFile::open(dir.path(), "tting-task-manager-app-server").unwrap();
-        f.write_all(b"after\n").unwrap();
-        let path = dir.path().join("tting-task-manager-app-server.log");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "before\nafter\n");
-        assert_eq!(
-            std::fs::read_to_string(rotated(&path, 1)).unwrap(),
-            "older\n"
-        );
-        assert!(!old.exists() && !rotated(&old, 1).exists());
-
-        std::fs::write(&old, "stray\n").unwrap();
-        drop(RotatingFile::open(dir.path(), "tting-task-manager-app-server").unwrap());
-        assert_eq!(
-            std::fs::read_to_string(&old).unwrap(),
-            "stray\n",
-            "이미 새 파일이 있으면 그대로 둔다"
-        );
     }
 }

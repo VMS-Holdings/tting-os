@@ -1,9 +1,9 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
-import { emitLocal } from '../api'
 import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
 import { tKey } from '../i18n'
 import { EMPTY } from './data'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
 /** 브라우저에서 코드를 넣고 돌아오기까지 */
 const GH_LOGIN_MS = 1500
@@ -11,7 +11,6 @@ const GH_LOGIN_MS = 1500
 const BROWSER_LOGIN_MS = 3000
 /** 브라우저에서 마치기를 기다리는 시간 (서버와 같다) */
 const LOGIN_WAIT_MS = 15 * 60_000
-const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
 
 /** 끝점 하나: [소스, 전송, 할 일, 서버나 MCP 주소] */
 type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics', caps: Cap[], address: string | null]
@@ -236,7 +235,7 @@ export default {
   'accounts.login_cancel': ({ id }) => {
     const at = login(id)
     if (at >= 0) LOGINS.splice(at, 1)
-    changed()
+    changed('accounts')
     return { canceled: at >= 0 }
   },
   'accounts.connect': ({ provider: id, setup: setupId, username, secret, server, connection: key, name, note }) => {
@@ -253,9 +252,9 @@ export default {
       const c = find(key)
       startLogin(id, key, () => {
         c.status = 'connected'
-        changed()
+        changed('accounts')
       })
-      changed()
+      changed('accounts')
       return { kind: 'browser', url: 'https://example.com/authorize', method: 'cimd' }
     }
     if (key || same) Object.assign(find(key ?? same!.key), { status: 'connected' })
@@ -267,10 +266,10 @@ export default {
       STATE.connections.push(c)
     }
     if (s.auth === 'gh') {
-      setTimeout(changed, GH_LOGIN_MS)
+      changed('accounts', GH_LOGIN_MS)
       return { kind: 'device', user_code: 'WDJB-MJH7', verification_uri: 'https://github.com/login/device', method: 'gh' }
     }
-    changed()
+    changed('accounts')
     if (browser) return { kind: 'browser', url: 'https://example.com/authorize', method: 'cimd' }
     return { kind: 'saved', connection: key ?? same?.key ?? STATE.connections.at(-1)!.key, accounts: [], identity, renewed: !key && !!same }
   },
@@ -280,27 +279,27 @@ export default {
     const base = connection('notion', 'browser', name ? freeName(name) : unused(host), host, { key: `custom_${STATE.connections.length}`, provider: 'custom', note: note || null })
     base.accounts = [{ ...base.accounts[0]!, name: `mcp_${host.split('.')[0]}`, source: null, mcp_url: url, write: true }]
     STATE.connections.push(base)
-    changed()
+    changed('accounts')
     return { kind: 'browser', url: `https://${host}/authorize`, method: 'dcr' }
   },
   'accounts.rename': ({ connection: key, name, note }) => {
     const c = find(key)
     c.name = freeName(name, key)
     if (note !== undefined) c.note = note.trim() || null
-    changed()
+    changed('accounts')
     return { connection: key, name: c.name }
   },
   'accounts.remove': ({ connection: key }) => {
     const c = find(key)
     STATE.connections = STATE.connections.filter((x) => x.key !== key)
-    changed()
+    changed('accounts')
     return { connection: key, revoked: c.setup === 'oauth', accounts: c.accounts.map((a) => a.name) }
   },
   'accounts.set_write': ({ account: name, enabled }) => {
     const a = STATE.connections.flatMap((c) => c.accounts).find((x) => x.name === name)
     if (!a) throw new FixtureError('not_found', `account ${name}`)
     a.write = enabled
-    changed()
+    changed('accounts')
     return { account: name, write: enabled }
   },
   'task_mcp.list': () => ({ items: taskRows() }),
@@ -311,12 +310,12 @@ export default {
     if (bad) throw new FixtureError('invalid', `unreadable link: ${bad}`)
     const next = { ...row, ...patch, criteria: patch.criteria ?? row.criteria }
     TASKS.set(account, { ...next, open: next.enabled ? 3 : 0, last: next.enabled ? { at: new Date().toISOString(), error: null } : null })
-    changed()
+    changed('accounts')
     return { ok: true }
   },
   'task_mcp.sync': ({ account }) => {
     TASKS.set(account, { ...TASKS.get(account), last: { at: new Date().toISOString(), error: null } })
-    changed()
+    changed('accounts')
     return { created: 0, changed: 0, comments: 0, unsure: 0 }
   },
   'task_mcp.received': (a) => ({ items: RECEIVED.filter((r) => ('id' in a ? r.id === a.id : r.account === a.account)) }),
@@ -324,7 +323,7 @@ export default {
     const r = RECEIVED.find((x) => x.id === id)
     if (!r) throw new FixtureError('not_found', `received item ${id}`)
     Object.assign(r, { verdict: task ? 'task' : 'not_task', by: 'me', reason: null })
-    changed()
+    changed('accounts')
     return r
   },
 } satisfies Handlers
