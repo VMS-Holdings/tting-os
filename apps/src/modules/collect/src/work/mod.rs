@@ -8,6 +8,7 @@ pub mod inbox;
 mod jira;
 mod linear;
 mod notion;
+mod notion_notices;
 mod trello;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
@@ -41,6 +42,9 @@ pub struct Work {
     /// 나에게 온 리뷰 요청
     #[serde(default)]
     pub review: bool,
+    /// 무슨 일을 알리는 글인가 (Notion)
+    #[serde(default)]
+    pub event: Option<Event>,
     /// 나에게 왔지만 할 일인지는 모른다
     #[serde(default)]
     pub judge: bool,
@@ -62,6 +66,16 @@ pub struct Work {
     /// 지난번에 읽은 뒤 달린 댓글
     #[serde(default)]
     pub comments: Vec<Comment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Event {
+    /// 사람 칸(담당자 · 참석자 …)에 들어감
+    Assigned,
+    Mentioned,
+    Commented,
+    Edited,
 }
 
 impl Work {
@@ -179,12 +193,19 @@ fn closed_or_todo(issue: &Work) -> &str {
 
 /// 할 일인지 판정해야 하는 것도 오는 소스인가.
 pub fn judges(source: &str) -> bool {
-    is_inbox(source) || matches!(source, "linear" | "github" | "figma")
+    is_inbox(source) || matches!(source, "linear" | "github" | "figma" | "notion")
 }
 
-/// 어디를 볼지 링크로 골라야 하는 소스인가.
+/// 어디를 볼지 링크로 골라야 읽을 것이 생기는 소스인가. Notion 은 링크 없이도 알림을 읽는다.
 pub fn needs_links(source: &str) -> bool {
-    matches!(source, "notion" | "figma")
+    source == "figma"
+}
+
+/// 사용자가 지금 읽으라고 했다. 쉬엄쉬엄 읽는 소스도 다음 회차에 바로 읽는다.
+pub async fn hurry(source: &str, account: &str) {
+    if source == "notion" {
+        notion_notices::hurry(account).await;
+    }
 }
 
 /// `source` 가 읽을 수 있는 링크인가.

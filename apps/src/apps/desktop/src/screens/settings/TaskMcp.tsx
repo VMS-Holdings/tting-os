@@ -5,7 +5,7 @@ import * as React from 'react'
 import { openUrl } from '../../api'
 import type { AccountConnection, TaskMcp } from '../../api-types'
 import { ago, type MsgKey, tKey, useT } from '../../i18n'
-import { DecideButtons, useVerdict } from '../../parts/received'
+import { DecideButtons, openOriginal, useSender, useVerdict } from '../../parts/received'
 import { type ReceivedGroup, receivedGroups } from '../../parts/received-data'
 import { act, useLatest } from '../../shell/data'
 import { needsLinks } from '../tasks/guide'
@@ -102,7 +102,6 @@ export function TaskMcpRow({ row, source, connection: c, service, onChanged }: {
   const rule = TASK_RULES[source]
   const lastRead = row.last ? t('settings.task_mcp.status', { count: row.open, when: ago(row.last.at) }) : t('settings.task_mcp.reading')
   const state = unread ? t('settings.task_mcp.links_first') : lastRead
-  const inbox = source === 'notion' ? t('settings.task_mcp.notion_inbox') : null
   const who = [service, c.identity ?? c.name].join(' · ')
   const toggle = async (enabled: boolean) => {
     if (enabled && row.needs_links && row.links.length === 0) return setEditing(true)
@@ -124,7 +123,6 @@ export function TaskMcpRow({ row, source, connection: c, service, onChanged }: {
         <span className="flex flex-col gap-0.5">
           {rule ? <span>{t(rule)}</span> : null}
           {row.enabled ? <span>{state}</span> : null}
-          {unread && inbox ? <span>{inbox}</span> : null}
           {row.enabled && row.last?.error ? <ErrorLine>{row.last.error}</ErrorLine> : null}
         </span>
       }
@@ -184,6 +182,7 @@ const GROUPS: Record<ReceivedGroup, MsgKey> = {
 function ReceivedListDialog({ account, who, onClose, onChanged }: { account: string; who: string; onClose: () => void; onChanged: () => void }) {
   const t = useT()
   const verdict = useVerdict()
+  const sender = useSender()
   const q = useLatest('task_mcp.received', { account }, { scopes: ['accounts'] })
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -195,25 +194,41 @@ function ReceivedListDialog({ account, who, onClose, onChanged }: { account: str
         <div className="flex flex-col gap-2">
           {receivedGroups(q.data?.items ?? []).map((g) => (
             <Section key={g.key} title={t(GROUPS[g.key])} count={g.items.length}>
-              {g.items.map((r) => (
-                <ListRow
-                  key={r.id}
-                  data-received={r.verdict}
-                  interactive={false}
-                  title={<span title={r.text ?? undefined}>{r.title}</span>}
-                  subtitle={[r.from, ago(r.at), verdict(r)].filter(Boolean).join(' · ')}
-                  actions={
-                    <DecideButtons
-                      id={r.id}
-                      verdict={r.verdict}
-                      onDecided={() => {
-                        q.reload()
-                        onChanged()
-                      }}
-                    />
-                  }
-                />
-              ))}
+              {g.items.map((r) => {
+                const original = openOriginal(r)
+                return (
+                  <ListRow
+                    key={r.id}
+                    data-received={r.verdict}
+                    interactive={false}
+                    title={
+                      <span title={r.text ?? undefined}>
+                        {r.title}
+                        {/* 제목이 문서 이름뿐이라 내용 첫 줄을 붙인다 */}
+                        {r.event && r.text ? <span className="ml-2 font-normal text-ink2">{r.text.split('\n', 1)[0]}</span> : null}
+                      </span>
+                    }
+                    subtitle={[...sender(r), ago(r.at), verdict(r)].filter(Boolean).join(' · ')}
+                    actions={
+                      <>
+                        {original ? (
+                          <IconButton size="sm" label={t('tasks.received_original')} onClick={original}>
+                            <ExternalLink />
+                          </IconButton>
+                        ) : null}
+                        <DecideButtons
+                          id={r.id}
+                          verdict={r.verdict}
+                          onDecided={() => {
+                            q.reload()
+                            onChanged()
+                          }}
+                        />
+                      </>
+                    }
+                  />
+                )
+              })}
             </Section>
           ))}
         </div>
@@ -245,7 +260,7 @@ function TaskMcpDialog({
   const workspace = edited.workspace ?? row.workspace ?? workspaces[0] ?? ''
   const [busy, setBusy] = React.useState(false)
   const list = links.split('\n').flatMap((l) => l.trim() || [])
-  const figma = source === 'figma'
+  const notion = source === 'notion'
   const save = async () => {
     setBusy(true)
     const { links: _, ...rest } = edited
@@ -253,6 +268,15 @@ function TaskMcpDialog({
     setBusy(false)
     if (r) onSaved()
   }
+  const linksField = (
+    <Field
+      label={t(notion ? 'settings.task_mcp.links_notion' : 'settings.task_mcp.links_figma')}
+      hint={t(notion ? 'settings.task_mcp.links_notion_hint' : 'settings.task_mcp.links_figma_hint')}
+      htmlFor="task-mcp-links"
+    >
+      <Textarea id="task-mcp-links" rows={notion ? 2 : 4} value={links} onChange={(e) => setEdited({ ...edited, links: e.target.value })} />
+    </Field>
+  )
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -269,21 +293,14 @@ function TaskMcpDialog({
         }
       >
         <div className="flex flex-col gap-4">
-          {row.needs_links ? (
-            <Field
-              label={t(figma ? 'settings.task_mcp.links_figma' : 'settings.task_mcp.links_notion')}
-              hint={t(figma ? 'settings.task_mcp.links_figma_hint' : 'settings.task_mcp.links_notion_hint')}
-              htmlFor="task-mcp-links"
-            >
-              <Textarea id="task-mcp-links" rows={4} value={links} onChange={(e) => setEdited({ ...edited, links: e.target.value })} />
-            </Field>
-          ) : null}
-          {source === 'notion' ? <p className="text-meta text-ink2">{t('settings.task_mcp.notion_inbox')}</p> : null}
+          {row.needs_links ? linksField : null}
           {row.judges ? (
             <Field label={t('settings.task_mcp.criteria')} hint={t('settings.task_mcp.criteria_hint')} htmlFor="task-mcp-criteria">
               <Textarea id="task-mcp-criteria" rows={4} value={criteria} placeholder={t('settings.task_mcp.criteria_example')} onChange={(e) => setEdited({ ...edited, criteria: e.target.value })} />
             </Field>
           ) : null}
+          {notion ? linksField : null}
+          {notion ? <p className="text-meta text-ink2">{t('settings.task_mcp.notion_inbox')}</p> : null}
           {workspaces.length > 1 ? (
             <Field label={t('settings.task_mcp.workspace')} htmlFor="task-mcp-workspace">
               <Select id="task-mcp-workspace" value={workspace} onValueChange={(w) => setEdited({ ...edited, workspace: w })} options={workspaces.map((w) => ({ value: w, label: w }))} />

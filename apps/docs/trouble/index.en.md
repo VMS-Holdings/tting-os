@@ -25,7 +25,7 @@ order: 4
 
 - Under **Task MCP** in Settings → Connections, check that the account is on and when it was last read. Press **Read now** to read right away.
 - If it says **Sign in again**, the connection was lost. Press **Reconnect** and reading goes on.
-- Notion starts reading only after you add links to the databases.
+- Notion looks for notifications every 5 minutes, and takes several rounds when you have many pages. **Read now** looks right away.
 
 ## If it still does not work
 

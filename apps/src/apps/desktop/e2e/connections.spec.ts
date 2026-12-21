@@ -44,13 +44,14 @@ test('a new connection starts as a Task MCP with writing on, unless a box is cle
   await expect(none.getByRole('switch')).not.toBeChecked()
 })
 
-test('a service that needs a link starts on and says what is missing, and a calendar has no task box', async ({ page }) => {
+test('Notion starts on and reads without asking for a link, and a calendar has no task box', async ({ page }) => {
   const dialog = await open(page, 'notion', 'Connect Notion')
   await dialog.getByLabel('Connection name').fill('Design wiki')
   await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
   const wiki = page.locator('[data-task-mcp]', { hasText: 'Design wiki' })
   await expect(wiki.getByRole('switch')).toBeChecked()
-  await expect(wiki).toContainText('Add a link to start reading.')
+  await expect(wiki).toContainText('Reading')
+  await expect(wiki.getByRole('button', { name: 'Add database links' })).toHaveCount(0)
 
   await service(page, 'naver.calendar').getByRole('button').click()
   const calendar = page.getByRole('dialog', { name: 'Connect Naver Calendar' })
