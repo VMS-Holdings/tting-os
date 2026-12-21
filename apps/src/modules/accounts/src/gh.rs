@@ -66,7 +66,7 @@ fn failed(why: &str) -> AppError {
     )
 }
 
-/// `! First copy your one-time code: ABCD-1234` 의 코드.
+/// `! First copy your one-time code: ABCD-1234` 나 새 판의 `! One-time code (ABCD-1234) copied to clipboard` 의 코드.
 fn code_in(line: &str) -> Option<&str> {
     let upper = |s: &str| {
         s.len() == 4
@@ -74,6 +74,7 @@ fn code_in(line: &str) -> Option<&str> {
                 .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
     };
     line.split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_ascii_alphanumeric()))
         .find(|w| w.split_once('-').is_some_and(|(a, b)| upper(a) && upper(b)))
 }
 
@@ -187,6 +188,10 @@ mod tests {
     fn reads_code_and_address() {
         assert_eq!(
             code_in("! First copy your one-time code: WDJB-MJH7"),
+            Some("WDJB-MJH7")
+        );
+        assert_eq!(
+            code_in("! One-time code (WDJB-MJH7) copied to clipboard"),
             Some("WDJB-MJH7")
         );
         assert_eq!(code_in("! First copy your one-time code:"), None);
