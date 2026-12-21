@@ -163,6 +163,17 @@ function swallowClick() {
   window.setTimeout(done)
 }
 
+/** 누른 채로 그만뒀을 때: click 은 뗄 때 나므로 그때 삼킨다 */
+function swallowRelease() {
+  const off = () => {
+    window.removeEventListener('pointerup', up, true)
+    window.removeEventListener('pointerdown', off, true)
+  }
+  const up = () => (off(), swallowClick())
+  window.addEventListener('pointerup', up, true)
+  window.addEventListener('pointerdown', off, true)
+}
+
 let claimed: Event | null = null
 
 /** 끌 수 있는 것에 붙이는 속성 */
@@ -206,7 +217,7 @@ export const paneDragProps = (open: string, info?: Omit<PaneDrag, 'open'>) => ({
       if (ev.key !== 'Escape' || !on) return
       ev.preventDefault()
       ev.stopPropagation()
-      swallowClick()
+      swallowRelease()
       finish(false)
     }
     window.addEventListener('pointermove', move, true)

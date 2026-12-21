@@ -184,6 +184,26 @@ describe('끌어서 칸에 놓기', () => {
   })
 })
 
+describe('끌다가 그만두기', () => {
+  it('Esc 로 그만둔 뒤 마우스를 뗄 때의 click 도 삼키고, 다음에 누른 click 은 그대로 둔다', () => {
+    const click = vi.fn()
+    act(() => root.render(<div data-testid="card" onClick={click} {...paneDragProps('card:T1', { title: 'A task' })} />))
+    pointer(q('card'), 'pointerdown', 10, 10)
+    pointer(window, 'pointermove', 60, 60)
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    act(() => void vi.advanceTimersByTime(500))
+    pointer(window, 'pointerup', 60, 60)
+    act(() => q('card').click())
+    expect(click).not.toHaveBeenCalled()
+
+    act(() => void vi.runAllTimers())
+    pointer(q('card'), 'pointerdown', 10, 10)
+    pointer(window, 'pointerup', 10, 10)
+    act(() => q('card').click())
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('자리의 이름을 스스로 정하는 놓을 곳', () => {
   function Named({ got, into }: { got: (zone: string, d: PaneDrag, at: { x: number; y: number }) => void; into: (d: PaneDrag) => boolean }) {
     const { ref, zone } = usePaneDrop<HTMLDivElement>(true, got, (at, d) => (into(d) ? `row${Math.floor(at.y / 100)}` : null))
