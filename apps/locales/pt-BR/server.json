@@ -219,7 +219,6 @@
   "error.task_mcp_unsupported": "Esta conexão não pode ser usada como Task MCP. Abra uma issue no GitHub se precisar.",
   "error.task_link_invalid": "Não é possível ler este link: {url}",
   "error.task_links_too_many": "Até {max} links.",
-  "error.task_links_required": "Adicione pelo menos um link para ler.",
   "error.task_notion_no_status": "O banco de dados “{name}” do Notion não tem propriedade de status nem caixa de seleção.",
   "error.task_notion_no_me": "Falta o seu ID de usuário do Notion. Preencha nos seus dados em Pessoas.",
   "error.task_not_judged": "Não foi possível decidir o que é tarefa: {reason}",

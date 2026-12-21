@@ -51,6 +51,14 @@ fn busy(r: &Exchange, wait: Duration) -> AppError {
     )
 }
 
+/// 읽는 한도에 걸렸는가.
+pub fn is_busy(e: &AppError) -> bool {
+    matches!(
+        e.key(),
+        Some("server.error.figma_busy" | "server.error.figma_busy_view")
+    )
+}
+
 fn failed(r: &Exchange) -> AppError {
     let v = r.json();
     let why = v["err"].as_str().or(v["message"].as_str());

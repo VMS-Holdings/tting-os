@@ -51,7 +51,7 @@ test('Notion starts on and reads without asking for a link, and a calendar has n
   const wiki = page.locator('[data-task-mcp]', { hasText: 'Design wiki' })
   await expect(wiki.getByRole('switch')).toBeChecked()
   await expect(wiki).toContainText('Reading')
-  await expect(wiki.getByRole('button', { name: 'Add database links' })).toHaveCount(0)
+  await expect(wiki.getByRole('button', { name: 'Add file links' })).toHaveCount(0)
 
   await service(page, 'naver.calendar').getByRole('button').click()
   const calendar = page.getByRole('dialog', { name: 'Connect Naver Calendar' })

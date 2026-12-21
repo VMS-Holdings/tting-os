@@ -3,6 +3,7 @@
 //! 배정된 것은 바로 할 일이고, 나를 부르기만 한 것(`judge`)은 할 일인지 앱이 판정한다.
 
 mod figma;
+mod figma_files;
 mod github;
 pub mod inbox;
 mod jira;
@@ -17,6 +18,7 @@ use serde_json::Value;
 use tting_task_manager_accounts::providers::task_source;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::{Config, Person};
+use tting_task_manager_db::Store;
 
 use crate::env::{Account, Http, Tokens};
 
@@ -117,6 +119,9 @@ pub(crate) struct Reader<'a> {
     pub http: &'a dyn Http,
     pub tokens: &'a dyn Tokens,
     pub acc: &'a Account,
+    pub cfg: &'a Config,
+    /// 모아 둔 글. 아직 열지 못했으면 없다
+    pub store: Option<&'a Store>,
     /// 명부의 나
     pub me: Option<&'a Person>,
     pub known: &'a [Known],
@@ -196,9 +201,9 @@ pub fn judges(source: &str) -> bool {
     is_inbox(source) || matches!(source, "linear" | "github" | "figma" | "notion")
 }
 
-/// 어디를 볼지 링크로 골라야 읽을 것이 생기는 소스인가. Notion 은 링크 없이도 알림을 읽는다.
-pub fn needs_links(source: &str) -> bool {
-    source == "figma"
+/// 스스로 찾아 보고 있는 파일 수. 파일을 찾아야 하는 소스가 아니거나 아직 읽지 않았으면 없다.
+pub fn files(source: &str, account: &str) -> Option<usize> {
+    (source == "figma").then(|| figma_files::watched(account))?
 }
 
 /// 사용자가 지금 읽으라고 했다. 쉬엄쉬엄 읽는 소스도 다음 회차에 바로 읽는다.
@@ -223,6 +228,7 @@ pub async fn read(
     http: &dyn Http,
     tokens: &dyn Tokens,
     cfg: &Config,
+    store: Option<&Store>,
     acc: &Account,
     known: &[Known],
     last_read: Option<DateTime<Utc>>,
@@ -231,6 +237,8 @@ pub async fn read(
         http,
         tokens,
         acc,
+        cfg,
+        store,
         me: cfg.me(),
         known,
         last_read,

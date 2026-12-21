@@ -53,9 +53,9 @@ struct Last {
 struct Row {
     account: String,
     enabled: bool,
-    /// 볼 곳을 링크로 골라야 한다
-    needs_links: bool,
     links: Vec<String>,
+    /// 앱이 찾아 보고 있는 파일 수 (Figma)
+    files: Option<usize>,
     workspace: Option<String>,
     /// 할 일인지 판정하는 것이 온다
     judges: bool,
@@ -187,8 +187,8 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Row>> {
             Row {
                 account: name.clone(),
                 enabled: is_task(a),
-                needs_links: work::needs_links(&a.source),
                 links: acc.extra_list(LINKS),
+                files: work::files(&a.source, name),
                 workspace: acc.extra_str(WORKSPACE),
                 judges: work::judges(&a.source),
                 criteria: acc.extra_str(CRITERIA),
@@ -234,36 +234,28 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
     let account = account_of(&cfg, &a.account)?;
     let path = |key| ["accounts", a.account.as_str(), key];
     let mut ops = Vec::new();
-    let links = match a.links {
-        Some(l) => {
-            let l: Vec<String> = l.iter().map(|u| u.trim().to_string()).collect();
-            let l: Vec<String> = l.into_iter().filter(|u| !u.is_empty()).collect();
-            if let Some(bad) = l.iter().find(|u| !work::accepts_link(&account.source, u)) {
-                return Err(AppError::invalid(format!("unreadable link: {bad}")).keyed(
-                    "server.error.task_link_invalid",
-                    "url",
-                    bad.as_str(),
-                ));
-            }
-            if l.len() > LINKS_MAX {
-                return Err(
-                    AppError::invalid(format!("at most {LINKS_MAX} links")).keyed(
-                        "server.error.task_links_too_many",
-                        "max",
-                        LINKS_MAX,
-                    ),
-                );
-            }
-            ops.push(EditOp::set(&path(LINKS), l.clone()));
-            l
+    if let Some(l) = a.links {
+        let l: Vec<String> = l.iter().map(|u| u.trim().to_string()).collect();
+        let l: Vec<String> = l.into_iter().filter(|u| !u.is_empty()).collect();
+        if let Some(bad) = l.iter().find(|u| !work::accepts_link(&account.source, u)) {
+            return Err(AppError::invalid(format!("unreadable link: {bad}")).keyed(
+                "server.error.task_link_invalid",
+                "url",
+                bad.as_str(),
+            ));
         }
-        None => Account::from_config(&a.account, account).extra_list(LINKS),
-    };
-    let enabled = a.enabled.unwrap_or(is_task(account));
-    if enabled && links.is_empty() && work::needs_links(&account.source) {
-        return Err(AppError::invalid("no link to read")
-            .with_key("server.error.task_links_required", Default::default()));
+        if l.len() > LINKS_MAX {
+            return Err(
+                AppError::invalid(format!("at most {LINKS_MAX} links")).keyed(
+                    "server.error.task_links_too_many",
+                    "max",
+                    LINKS_MAX,
+                ),
+            );
+        }
+        ops.push(EditOp::set(&path(LINKS), l));
     }
+    let enabled = a.enabled.unwrap_or(is_task(account));
     if let Some(w) = a.workspace.as_deref().map(str::trim) {
         if !w.is_empty() && !cfg.workspaces.iter().any(|x| x.name == w) {
             return Err(AppError::invalid(format!("no workspace {w}")).keyed(
@@ -402,7 +394,8 @@ async fn read_and_apply(ctx: &Arc<Ctx>, name: &str) -> AppResult<(Round, Arc<Pla
         let tokens = CtxTokens(ctx.clone());
         let last = LAST.lock().expect("task mcp status").get(name).cloned();
         let last = last.filter(|l| l.read).map(|l| l.at);
-        let job = work::read(&*HTTP, &tokens, &cfg, &acc, &known, last);
+        let store = ctx.memory_sqlite().ok();
+        let job = work::read(&*HTTP, &tokens, &cfg, store, &acc, &known, last);
         tokio::time::timeout(READ_TIMEOUT, job)
             .await
             .map_err(|_| AppError::unavailable(format!("{name}: read timed out")))??

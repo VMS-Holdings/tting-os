@@ -219,7 +219,6 @@
   "error.task_mcp_unsupported": "Cette connexion ne peut pas servir de Task MCP. Ouvrez une issue GitHub si vous en avez besoin.",
   "error.task_link_invalid": "Ce lien est illisible : {url}",
   "error.task_links_too_many": "{max} liens au maximum.",
-  "error.task_links_required": "Ajoutez au moins un lien à lire.",
   "error.task_notion_no_status": "La base Notion « {name} » n’a ni propriété de statut ni case à cocher.",
   "error.task_notion_no_me": "Votre identifiant Notion manque. Saisissez-le dans vos informations, sous Personnes.",
   "error.task_not_judged": "Impossible de déterminer ce qui est une tâche : {reason}",

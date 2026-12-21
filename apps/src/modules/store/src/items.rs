@@ -1062,6 +1062,27 @@ pub async fn thread_messages_after(
         .await
 }
 
+/// 주소나 본문에 `part` 가 든 글과 그 시각. 최근 것부터.
+pub async fn texts_with(
+    store: &Store,
+    part: &str,
+    limit: i64,
+) -> AppResult<Vec<(String, DateTime<Utc>)>> {
+    let part = part.to_string();
+    store
+        .read(move |c| {
+            all(
+                c,
+                "SELECT COALESCE(url, '') || ' ' || COALESCE(body, ''), COALESCE(updated_at, created_at, inserted_at)
+                 FROM items WHERE invalid_at IS NULL AND (instr(body, ?1) > 0 OR instr(url, ?1) > 0)
+                 ORDER BY 2 DESC LIMIT ?2",
+                params![part, limit],
+                |r| Ok((r.get(0)?, r.get::<_, Ms>(1)?.0)),
+            )
+        })
+        .await
+}
+
 /// 원문 작성자 (`from` 링크의 사람).
 pub async fn author_of(store: &Store, id: &str) -> AppResult<Option<Item>> {
     let id = id.to_string();

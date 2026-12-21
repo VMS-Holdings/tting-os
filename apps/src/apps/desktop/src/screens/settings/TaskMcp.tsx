@@ -8,11 +8,11 @@ import { ago, type MsgKey, tKey, useT } from '../../i18n'
 import { DecideButtons, openOriginal, useSender, useVerdict } from '../../parts/received'
 import { type ReceivedGroup, receivedGroups } from '../../parts/received-data'
 import { act, useLatest } from '../../shell/data'
-import { needsLinks } from '../tasks/guide'
+import { noFiles } from '../tasks/guide'
 import { SettingsRow, SettingsSection } from './parts'
 
 const ISSUE_URL = 'https://github.com/VMS-Holdings/tting-task-manager/issues/new?title=Task%20MCP%3A%20'
-const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello · KakaoTalk · Microsoft Teams'
+const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello · Slack · Figma · KakaoTalk · Microsoft Teams'
 
 const MAIL: MsgKey = 'settings.task_mcp.rule_mail'
 /** 소스마다 할 일로 들어오는 것 */
@@ -98,13 +98,13 @@ export function TaskMcpRow({ row, source, connection: c, service, onChanged }: {
   const [listing, setListing] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const stale = c.status !== 'connected'
-  const unread = needsLinks(row)
+  const unfound = noFiles(row)
   const rule = TASK_RULES[source]
   const lastRead = row.last ? t('settings.task_mcp.status', { count: row.open, when: ago(row.last.at) }) : t('settings.task_mcp.reading')
-  const state = unread ? t('settings.task_mcp.links_first') : lastRead
+  const watching = row.files ? `${t('settings.task_mcp.files', { count: row.files })} · ${lastRead}` : lastRead
+  const state = unfound ? t('settings.task_mcp.files_none') : watching
   const who = [service, c.identity ?? c.name].join(' · ')
   const toggle = async (enabled: boolean) => {
-    if (enabled && row.needs_links && row.links.length === 0) return setEditing(true)
     if (await act('task_mcp.set', { account: row.account, enabled })) onChanged()
   }
   const read = async () => {
@@ -134,18 +134,19 @@ export function TaskMcpRow({ row, source, connection: c, service, onChanged }: {
               {row.unsure ? t('settings.task_mcp.to_check', { count: row.unsure }) : t('settings.task_mcp.received')}
             </Button>
           ) : null}
-          {unread ? (
-            <Button size="sm" variant="accent" onClick={() => setEditing(true)}>
+          {unfound ? (
+            <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
               {t('settings.task_mcp.add_links')}
             </Button>
-          ) : row.last || stale ? (
+          ) : null}
+          {row.last || stale ? (
             <IconButton size="sm" label={t('settings.task_mcp.read_now')} disabled={busy || stale} onClick={() => void read()}>
               <RefreshCw />
             </IconButton>
           ) : (
             <Spinner label={t('settings.task_mcp.reading')} className="size-4" />
           )}
-          {row.needs_links || row.judges || workspaces.length > 1 ? (
+          {row.judges || workspaces.length > 1 ? (
             <IconButton size="sm" label={t('settings.task_mcp.edit')} onClick={() => setEditing(true)}>
               <Settings2 />
             </IconButton>
@@ -274,7 +275,7 @@ function TaskMcpDialog({
       hint={t(notion ? 'settings.task_mcp.links_notion_hint' : 'settings.task_mcp.links_figma_hint')}
       htmlFor="task-mcp-links"
     >
-      <Textarea id="task-mcp-links" rows={notion ? 2 : 4} value={links} onChange={(e) => setEdited({ ...edited, links: e.target.value })} />
+      <Textarea id="task-mcp-links" rows={2} value={links} onChange={(e) => setEdited({ ...edited, links: e.target.value })} />
     </Field>
   )
   return (
@@ -286,20 +287,19 @@ function TaskMcpDialog({
         footer={
           <>
             <Button onClick={onClose}>{t('common.cancel')}</Button>
-            <Button variant="primary" disabled={busy || (row.needs_links && list.length === 0)} onClick={() => void save()}>
+            <Button variant="primary" disabled={busy} onClick={() => void save()}>
               {t('common.save')}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-4">
-          {row.needs_links ? linksField : null}
           {row.judges ? (
             <Field label={t('settings.task_mcp.criteria')} hint={t('settings.task_mcp.criteria_hint')} htmlFor="task-mcp-criteria">
               <Textarea id="task-mcp-criteria" rows={4} value={criteria} placeholder={t('settings.task_mcp.criteria_example')} onChange={(e) => setEdited({ ...edited, criteria: e.target.value })} />
             </Field>
           ) : null}
-          {notion ? linksField : null}
+          {notion || source === 'figma' ? linksField : null}
           {notion ? <p className="text-meta text-ink2">{t('settings.task_mcp.notion_inbox')}</p> : null}
           {workspaces.length > 1 ? (
             <Field label={t('settings.task_mcp.workspace')} htmlFor="task-mcp-workspace">

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tting_task_manager_base::AppResult;
 use tting_task_manager_collect::Account;
 use tting_task_manager_collect::fake::{FakeHttp, FakeTokens};
-use tting_task_manager_collect::work::{Known, Work, inbox, read};
+use tting_task_manager_collect::work::{Known, Work, files, inbox, read};
 use tting_task_manager_config::Config;
 use tting_task_manager_db::DbFile;
 use tting_task_manager_store::items::{self, NewAsk, NewItem};
@@ -68,7 +68,7 @@ async fn run_since(
     let (name, a) = cfg.accounts.iter().next().unwrap();
     let tokens = FakeTokens::default().with(name, "tok");
     let acc = Account::from_config(name, a);
-    read(http, &tokens, &cfg, &acc, known, last_read).await
+    read(http, &tokens, &cfg, None, &acc, known, last_read).await
 }
 
 fn brief(found: &[Work]) -> Vec<(&str, &str)> {
@@ -441,6 +441,142 @@ async fn figma_turns_mentions_into_work() {
     assert_eq!(found[0].created_at, Some(at("2026-12-09T00:00:00Z")));
     assert_eq!(found[0].comments.len(), 1);
     assert_eq!(found[0].comments[0].body, "급합니다");
+}
+
+/// `figma` 에서 부른 파일 순서. 부른 파일마다 나를 언급한 댓글 하나가 있다.
+fn figma_files(http: &FakeHttp) -> Vec<String> {
+    let calls = http.calls.lock().unwrap();
+    let file = |c: &String| Some(c.split_once("/files/")?.1.split('/').next()?.to_string());
+    calls.iter().filter_map(file).collect()
+}
+
+fn mention(at: String) -> Value {
+    json!({"comments": [{"id": "1", "parent_id": "", "user": {"id": "bob", "handle": "bob"}, "message": "@Jin 확인 부탁", "created_at": at}]})
+}
+
+#[tokio::test]
+async fn figma_finds_the_files_by_itself() {
+    let file = |n: usize| format!("{n}bCdEfGhIjKlMnOpQrStUv");
+    let link = |n: usize| format!("https://www.figma.com/design/{}/Home?node-id=1-2", file(n));
+    let ts = |days: i64| format!("{}.000100", (Utc::now() - Duration::days(days)).timestamp());
+    let t = tting_task_manager_testkit::sqlite(DbFile::Memory).await;
+    let mail = NewItem {
+        kind: "mail".into(),
+        source: "imap".into(),
+        source_id: "m1".into(),
+        body: Some(format!("시안입니다. {}", link(4))),
+        created_at: Some(Utc::now() - Duration::days(9)),
+        ..Default::default()
+    };
+    items::upsert_item(&t.store, mail).await.unwrap();
+    let cfg: Config = tting_task_manager_config::parse(
+        "connections: {f: {name: F, provider: figma, identity: {id: '77', label: 'Jin · jin@acme.test'}}}
+accounts:
+  figma_find: {source: figma, connection: f}
+  l: {source: linear, mcp_url: 'https://mcp.linear.app/mcp'}
+  s: {source: slack}
+  s_off: {source: slack}",
+    )
+    .unwrap();
+    let tokens = ["figma_find", "l", "s"]
+        .iter()
+        .fold(FakeTokens::default(), |t, a| t.with(a, "tok"));
+    let acc = Account::from_config("figma_find", &cfg.accounts["figma_find"]);
+    let page = |matches: Value| json!({"ok": true, "messages": {"paging": {"pages": 2}, "matches": matches}});
+    let mut http = mcp(&[])
+        .route(
+            "GET",
+            "&page=2",
+            page(json!([{"ts": ts(5), "text": format!("<{}|시안>", link(3))}])),
+        )
+        .route(
+            "GET",
+            "search.messages",
+            page(json!([
+                {"ts": ts(1), "text": "링크 참고", "attachments": [{"from_url": link(1)}]},
+                {"ts": ts(2), "text": "https://www.figma.com/files/team/1"}
+            ])),
+        )
+        .route(
+            "POST",
+            "list_issues",
+            tool(json!({"issues": [
+                {"id": "T-1", "updatedAt": ago(3)}
+            ]})),
+        )
+        .route("POST", "get_issue", tool(json!({"id": "T-1", "description": format!("[시안]({})", link(2)), "updatedAt": ago(3)})));
+    for n in 1..=3 {
+        http = http.route("GET", &format!("{}/comments", file(n)), mention(ago(1)));
+    }
+    let gone = json!({"__status": 404, "__body": {"status": 404, "err": "Not found"}});
+    let http = http.route("GET", &format!("{}/comments", file(4)), gone);
+    let ask = || read(&http, &tokens, &cfg, Some(&t.store), &acc, &[], None);
+
+    assert_eq!(files("figma", "figma_find"), None, "아직 찾지 않았다");
+    let found = ask().await.unwrap();
+    assert_eq!(found.len(), 3);
+    assert_eq!(
+        figma_files(&http),
+        [file(1), file(2), file(3), file(4)],
+        "링크가 최근에 올라온 파일부터"
+    );
+    assert_eq!(
+        files("figma", "figma_find"),
+        Some(3),
+        "열지 못한 파일은 빼고 센다"
+    );
+
+    http.calls.lock().unwrap().clear();
+    ask().await.unwrap();
+    let calls = http.calls.lock().unwrap().join("\n");
+    assert!(
+        !calls.contains("&page=2") && !calls.contains("get_issue"),
+        "한 번 다 찾은 뒤에는 새 글만 본다"
+    );
+    assert_eq!(figma_files(&http).len(), 4);
+}
+
+#[tokio::test]
+async fn figma_keeps_the_tasks_of_files_it_could_not_read() {
+    let file = |n: usize| format!("{n}cCdEfGhIjKlMnOpQrStUv");
+    let links = |of: &[usize]| {
+        let link = |n: &usize| format!("'https://www.figma.com/design/{}'", file(*n));
+        of.iter().map(link).collect::<Vec<_>>().join(", ")
+    };
+    let yml = |account: &str, of: &[usize]| {
+        format!(
+            "connections: {{f: {{name: F, provider: figma, identity: {{id: '77', label: 'Jin · jin@acme.test'}}}}}}
+accounts: {{{account}: {{source: figma, connection: f, task_links: [{}]}}}}",
+            links(of)
+        )
+    };
+    let busy = json!({"__status": 429, "__headers": {"Retry-After": "600", "X-Figma-Rate-Limit-Type": "low"}, "__body": ""});
+    let mut http = FakeHttp::default().route("GET", &format!("{}/comments", file(2)), busy);
+    for n in [1, 3, 4, 5] {
+        http = http.route("GET", &format!("{}/comments", file(n)), mention(ago(1)));
+    }
+    let of = yml("figma_busy", &[1, 2, 3, 4, 5]);
+    let before = [1, 2, 5].map(|n| known(&format!("{}:9", file(n))));
+    let found = run(&http, &of, &before).await.unwrap();
+    let ids: Vec<String> = found.iter().map(|w| w.id.clone()).collect();
+    let want = [(1, 1), (3, 1), (4, 1), (2, 9), (5, 9)].map(|(f, c)| format!("{}:{c}", file(f)));
+    assert_eq!(ids, want, "읽은 파일에서 지워진 것만 빠진다");
+    let still: Vec<bool> = found.iter().map(|w| w.status_only).collect();
+    assert_eq!(still, [false, false, false, true, true]);
+    assert_eq!(
+        figma_files(&http),
+        [1, 2, 3, 4].map(file),
+        "한도에 걸리면 멈춘다"
+    );
+
+    http.calls.lock().unwrap().clear();
+    run(&http, &of, &before).await.unwrap();
+    assert_eq!(figma_files(&http)[0], file(5), "못 읽은 것부터 읽는다");
+
+    let e = run(&http, &yml("figma_all_busy", &[2]), &[])
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.figma_busy_view"));
 }
 
 #[tokio::test]

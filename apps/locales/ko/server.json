@@ -219,7 +219,6 @@
   "error.task_mcp_unsupported": "이 연결은 Task MCP 로 쓸 수 없습니다. 필요하면 GitHub issue 로 남겨 주세요.",
   "error.task_link_invalid": "읽을 수 없는 링크입니다: {url}",
   "error.task_links_too_many": "링크는 {max}개까지 넣을 수 있습니다.",
-  "error.task_links_required": "볼 링크를 하나 이상 넣어 주세요.",
   "error.task_notion_no_status": "Notion 데이터베이스 「{name}」에 상태나 체크박스 속성이 없습니다.",
   "error.task_notion_no_me": "내 Notion 사용자 ID 가 없습니다. 사람 화면의 내 정보에 넣어 주세요.",
   "error.task_not_judged": "할 일인지 판정하지 못했습니다: {reason}",

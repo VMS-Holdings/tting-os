@@ -42,7 +42,7 @@ A token is like a password, so do not send it to anyone. This app keeps it encry
 - **Read screens**: give AI a Figma link and ask for things like “Build this screen in code.” It reads sizes, spacing, colors, fonts and text, and downloads images and icons to this computer.
 - **Read comments**: ask for things like “Summarize the unresolved comments in this file.”
 - **Post comments**: a comment written by AI is posted in your name only after you check where it goes and what it says in **My turn** on Today and click **Post**. Turn off **Post comments** on the account row to stop AI from writing them at all.
-- **Receive as tasks**: with **Show as tasks** on when you connect, add file links in **Settings → Connections → Task MCP**. Comments that mention you in those files are checked and come in as tasks.
+- **Receive as tasks**: with **Show as tasks** on when you connect, comments that mention you in Figma files linked on Slack, Linear, or mail are checked and come in as tasks. The app finds the files.
 
 Figma has no way to find a file by name, so you need to give a link. AI cannot draw or change designs.
 
