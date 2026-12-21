@@ -1,23 +1,20 @@
 // 작업 설계(agents.work · set_area · save_role · delete_role) · 지침(skills.*) · 시스템 배치(settings.loops) 고정 자료
-import type { AreaSetting, Effort, LoopSetting, RoleSetting, SkillDoc, WorkArea, WorkDesign } from '../api-types'
-import { AGENTS } from './chat'
+import type { AreaSetting, LoopSetting, RoleSetting, SkillDoc, WorkArea, WorkDesign } from '../api-types'
+import { AGENTS, followsChat, setArea } from './chat'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
 
-const EFFORTS: Exclude<Effort, ''>[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Read', 'Grep', 'Glob', 'Agent', 'mcp__tting-task-manager', 'mcp__tting-task-manager-memory']
 const BUILTIN = ['developer', 'design', 'pm']
 const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/
 
-type AreaState = Omit<AreaSetting, 'model' | 'follows'>
+type AreaState = Omit<AreaSetting, 'model' | 'effort' | 'follows'>
 const AREAS: Record<WorkArea, AreaState> = {
-  chat: { effort: '', ask: [], deny: [], skills: ['app-sessions/app-mcp-instructions'] },
-  task_chat: { effort: 'medium', ask: ['Bash'], deny: [], skills: ['app-sessions/app-mcp-instructions', 'app-sessions/task-chat-room-rules'] },
-  run: { effort: 'high', ask: [], deny: ['WebFetch'], skills: ['delegated-runs/run-rules', 'delegated-runs/run-start-message'] },
+  chat: { ask: [], deny: [], skills: ['app-sessions/app-mcp-instructions'] },
+  task_chat: { ask: ['Bash'], deny: [], skills: ['app-sessions/app-mcp-instructions', 'app-sessions/task-chat-room-rules'] },
+  run: { ask: [], deny: ['WebFetch'], skills: ['delegated-runs/run-rules', 'delegated-runs/run-start-message'] },
 }
-/** 할 일 대화방 모델 ('' = 일반 대화를 따름) */
-let taskModel = ''
 
 const ROLES: RoleSetting[] = [
   { name: 'developer', title: '', builtin: true, model: '', effort: 'high', skill: 'roles/role-developer' },
@@ -125,17 +122,17 @@ function skillDoc(id: string): SkillDoc {
 }
 
 function design(): WorkDesign {
-  const m = AGENTS.system_models
+  const now = AGENTS.areas
   return {
     areas: {
-      chat: { ...AREAS.chat, model: m.conversation },
-      task_chat: { ...AREAS.task_chat, model: taskModel || m.conversation, follows: !taskModel },
-      run: { ...AREAS.run, model: m.run || m.conversation },
+      chat: { ...AREAS.chat, ...now.chat },
+      task_chat: { ...AREAS.task_chat, ...now.task_chat, follows: followsChat() },
+      run: { ...AREAS.run, ...now.run },
     },
     roles: ROLES,
-    efforts: EFFORTS,
     tools: TOOLS,
     chat_models: AGENTS.chat_models,
+    model_efforts: AGENTS.model_efforts,
   }
 }
 
@@ -152,12 +149,7 @@ export default {
   'agents.set_area': ({ area, model, effort, ask, deny }) => {
     const a = AREAS[area]
     if (!a) throw new FixtureError('invalid', `area ${area}`)
-    if (model !== undefined) {
-      if (area === 'chat') AGENTS.system_models.conversation = model
-      else if (area === 'run') AGENTS.system_models.run = model
-      else taskModel = model
-    }
-    if (effort !== undefined) a.effort = effort
+    setArea(area, { model, effort })
     if (ask) {
       a.ask = ask
       a.deny = a.deny.filter((x) => !ask.includes(x))

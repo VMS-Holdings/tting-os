@@ -1,10 +1,12 @@
 // 대화 탭 작업대의 칸 아래 입력: 할 일 대화와 Run 이 저마다 하나씩 갖는다. 떠 있는 입력과 같은 부품으로 파일 고르기 · 끌어 놓기 · 그림 붙여넣기 · 모델 고르기를 한다.
-import { Button, FloatComposer, ModelPicker, type RichInputHandle } from '@tting-task-manager/ui'
+import { Button, FloatComposer, type RichInputHandle } from '@tting-task-manager/ui'
 import * as React from 'react'
+import type { Effort, WorkArea } from '../../api-types'
 import { useT } from '../../i18n'
 import { useDraft } from '../../parts/draft'
 import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFiles } from '../../parts/files'
-import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { joinModel, splitModel } from '../../parts/models'
 import { CommentChip, useCommentChip } from '../../parts/preview/cards'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
@@ -13,6 +15,9 @@ import type { SessionView } from './useSession'
 
 export interface ComposerModel {
   value: string | null
+  area: WorkArea
+  /** 영역보다 앞서는 기본 노력 (Run 의 역할) */
+  effort?: Effort
   /** 시작한 대화는 같은 엔진의 모델로만 바꾼다. Run 은 지난 대화를 넘기므로 0 */
   turns?: number
   onChange: (model: string) => void
@@ -49,7 +54,8 @@ export function RoomComposer({
   /** 첨부를 올리는 동안 0–1 */
   const [sent, setSent] = React.useState<number | null>(null)
   const agents = useLatest('agents.overview', {}, { active, scopes: ['agents', 'settings'] })
-  const value = model.value ?? agents.data?.system_models.conversation ?? null
+  const area = agents.data?.areas[model.area]
+  const value = model.value ?? area?.model ?? null
   const ready = modelReady(agents.data?.providers, value)
   const chip = useCommentChip(comments?.task, active)
 
@@ -114,15 +120,7 @@ export function RoomComposer({
         hint={sent !== null ? <span data-testid="room-progress">{t('shell.float_sending', { n: Math.round(sent * 100) })}</span> : undefined}
         tools={
           value ? (
-            <ModelPicker
-              className="w-auto min-w-0 shrink-0"
-              value={value}
-              models={modelOptions(withCurrent(agents.data?.chat_models ?? [], value))}
-              turns={model.turns}
-              labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
-              aria-label={t('common.model')}
-              onChange={model.onChange}
-            />
+            <ModelEffortPicker value={splitModel(value)} onChange={(v) => model.onChange(joinModel(v))} catalog={agents.data} standing={model.effort || area?.effort} turns={model.turns} />
           ) : null
         }
       />

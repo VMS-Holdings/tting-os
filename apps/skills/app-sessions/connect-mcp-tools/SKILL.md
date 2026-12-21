@@ -121,7 +121,7 @@ Only these sections (empty means all).
 Maximum count per section.
 
 ## list_models
-List of models selectable for chats (`chat_models`) and default models per role. `model` of `create_chat` is chosen from this list.
+List of models selectable for chats (`chat_models`), the efforts each Claude model takes (`model_efforts`) and default models per role. `model` of `create_chat` and `start_run` is chosen from this list; a Claude model can end with one of its efforts (`claude-opus-5-5-high`).
 
 ## list_chats
 Shows chat rooms, most recent first. Each room comes with whether it is running (`running` · `busy`) and pending approval requests.

@@ -47,9 +47,9 @@ The three tabs are three ways to look at your tasks. They appear in the heading 
 
 ## New task
 
-![The new task input: attach, model, assignee, due date and project](shots/input.en.png)
+![The new task input: attach, model, effort, assignee, due date and project](shots/input.en.png)
 
-- Write what needs doing, pick a model and press `Enter`. The first line becomes the title, and the whole text goes to that model as the first message of the task's chat. You stay where you were; click the notice to open the room.
+- Write what needs doing, pick a model and how much effort it puts in, and press `Enter`. The first line becomes the title, and the whole text goes to that model as the first message of the task's chat. You stay where you were; click the notice to open the room.
 - `⌘Enter` creates the task and opens its room. `⇧Enter` adds a line.
 - On other screens, such as Note, Mail or Settings, press `N` and the same input comes up. `Esc` closes it.
 - **Attach files**: pick them with the clip button, drop them on the input, or paste a copied image. The AI sees pictures right away; for other files it gets the file location and opens them from there. The app keeps a copy and leaves your file as it is.

@@ -27,7 +27,6 @@ export function TaskBench({ taskRef, live, runId, out, seq, active }: { taskRef:
   const detail = useLatest('app.item', { ref: taskRef }, { active, scopes: ['tasks'] })
   const runs = useLatest('runs.list', { task: taskRef }, { active, scopes: ['runs'] })
   const rooms = useLatest('chat.rooms', { task: taskRef }, { active, scopes: ['chat'] })
-  const agents = useLatest('agents.overview', {}, { active })
   const outputs = useLatest('preview.list', { task: taskRef }, { active, scopes: ['previews'] })
   const items = outputs.data?.items ?? []
   const wide = useWide()
@@ -51,7 +50,7 @@ export function TaskBench({ taskRef, live, runId, out, seq, active }: { taskRef:
     if (!known) return undefined
     let id = known.items.find((s) => s.kind === 'app')?.id
     if (!id) {
-      const s = await act('chat.create', { task: taskRef, model: picked ?? agents.data?.system_models.conversation })
+      const s = await act('chat.create', { task: taskRef, model: picked ?? undefined })
       if (!s) return undefined
       id = s.id
       rooms.reload()
@@ -98,8 +97,8 @@ export function TaskBench({ taskRef, live, runId, out, seq, active }: { taskRef:
             stop={room ? () => void act('chat.stop', { session: room.id }) : undefined}
             model={
               room
-                ? { value: room.model, turns: room.turns, onChange: (m) => void act('chat.set_model', { session: room.id, model: m }).then((r) => r && rooms.reload()) }
-                : { value: picked, onChange: setPicked }
+                ? { value: room.model, area: 'task_chat', turns: room.turns, onChange: (m) => void act('chat.set_model', { session: room.id, model: m }).then((r) => r && rooms.reload()) }
+                : { value: picked, area: 'task_chat', onChange: setPicked }
             }
           />
         </div>

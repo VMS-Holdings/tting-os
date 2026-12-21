@@ -16,7 +16,6 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
-  ModelPicker,
   Select,
   SkeletonList,
   Switch,
@@ -28,7 +27,8 @@ import { CalendarClock, MoreHorizontal, Repeat } from 'lucide-react'
 import * as React from 'react'
 import type { RoleSetting, Schedule } from '../../api-types'
 import { shortDate, useT } from '../../i18n'
-import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { joinModel, modelLabel, splitModel } from '../../parts/models'
 import { roleLabel, roleOptions, useRoles } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { draftOf, nextLabel, RecurField, recurLabel, recurOf, weekdayLabels } from './recur'
@@ -143,13 +143,15 @@ export function ScheduleDialog({ initial, active, onClose, onSaved }: { initial:
   const [note, setNote] = React.useState(initial.note ?? '')
   const [draft, setDraft] = React.useState(() => draftOf(initial.recur))
   const [role, setRole] = React.useState(initial.role ?? NO_ROLE)
-  const [model, setModel] = React.useState<string | undefined>(initial.model ?? undefined)
+  const [model, setModel] = React.useState(() => splitModel(initial.model))
   const [enabled, setEnabled] = React.useState(initial.enabled ?? true)
   const recur = recurOf(draft)
   const valid = !!title.trim() && !!note.trim() && recur !== null
   // 지워진 내 역할로 잡힌 예약도 그 이름을 그대로 보여 준다
   const roleList =
     role === NO_ROLE || roles.some((r) => r.name === role) ? roles : [...roles, { name: role, title: role, builtin: false, model: '', effort: '' as const, skill: '' }]
+  const own = roleList.find((r) => r.name === role)
+  const run = agents.data?.areas.run
   const save = async () => {
     if (!valid || !recur) return
     const r = await act('schedules.save', {
@@ -159,7 +161,7 @@ export function ScheduleDialog({ initial, active, onClose, onSaved }: { initial:
       recur,
       enabled,
       ...(role !== NO_ROLE ? { role } : {}),
-      ...(model ? { model } : {}),
+      ...(model.model ? { model: joinModel(model) } : {}),
     })
     if (r) {
       onSaved()
@@ -189,20 +191,19 @@ export function ScheduleDialog({ initial, active, onClose, onSaved }: { initial:
           </Field>
           <RecurField value={draft} onChange={setDraft} idPrefix="sc" />
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t('trigger.role')}>
+            <Field label={t('trigger.role')} className="col-span-2">
               <Select aria-label={t('trigger.role')} value={role} onValueChange={setRole} options={[{ value: NO_ROLE, label: t('trigger.role_none') }, ...roleOptions(roleList)]} />
             </Field>
-            <Field label={t('common.model')}>
-              <ModelPicker
-                size="md"
-                className="w-full"
-                value={model}
-                onChange={setModel}
-                models={modelOptions(withCurrent(agents.data?.chat_models ?? [], model))}
-                labels={pickerLabels(t('trigger.model_default'))}
-                aria-label={t('common.model')}
-              />
-            </Field>
+            <ModelEffortPicker
+              layout="fields"
+              pins
+              size="md"
+              value={model}
+              onChange={setModel}
+              catalog={agents.data}
+              standing={own?.effort || run?.effort}
+              follow={{ label: t('trigger.model_default'), model: own?.model || run?.model || '' }}
+            />
           </div>
           <Field inline label={t('trigger.enabled')}>
             <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('trigger.enabled')} />

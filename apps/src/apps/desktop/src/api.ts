@@ -92,7 +92,7 @@ interface Methods {
   'chat.trace': [{ session: string; tool_id: string }, T.TraceResult]
   'agents.overview': [{}, T.AgentsOverview]
   'agents.today': [{}, T.AgentsToday]
-  'agents.set_system_model': [{ role: T.SystemModelRole; model: string }, Ok]
+  'agents.set_system_model': [{ role: T.SystemModelRole; model: string; effort?: T.Effort }, Ok]
   'agents.switch': [{ provider: string; account: string }, Ok]
   'agents.login': [{ provider: string }, Ok]
   'agents.cancel_login': [{ provider: string }, Ok]

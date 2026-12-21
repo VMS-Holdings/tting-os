@@ -1,6 +1,7 @@
 // chat.* · agents.* 고정 자료
 import { emitLocal } from '../api'
-import type { AgentsOverview, RoomKind, Session } from '../api-types'
+import type { AgentsOverview, Effort, RoomKind, Session, WorkArea } from '../api-types'
+import { joinModel } from '../parts/models'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN } from './chat-data'
 import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
 import { sendFiles } from './files'
@@ -21,7 +22,7 @@ const inKind = (s: Session, kind: RoomKind = 'app'): boolean => {
 }
 
 const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5']
-const AGY_MODELS = ['agy:gemini-4-neon-high', 'agy:gemini-4-neon-low', 'agy:gemini-4-flash', 'agy:claude-opus-5-5-high']
+const AGY_MODELS = ['agy:gemini-4-neon-high', 'agy:gemini-4-neon-medium', 'agy:gemini-4-neon-low', 'agy:gemini-4-flash', 'agy:claude-opus-5-5-high']
 
 export const AGENTS: AgentsOverview = {
   providers: [
@@ -71,6 +72,33 @@ export const AGENTS: AgentsOverview = {
   ],
   system_models: { conversation: 'claude-opus-5-5', run: 'claude-opus-5-5', judge: 'claude-sonnet-5-5', batch: 'agy:gemini-4-flash' },
   chat_models: [...CLAUDE_MODELS, ...AGY_MODELS],
+  model_efforts: {
+    'claude-opus-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'claude-haiku-5-5': ['low', 'medium', 'high'],
+    'claude-opus-5': [],
+  },
+  areas: {
+    chat: { model: 'claude-opus-5-5', effort: '' },
+    task_chat: { model: 'claude-opus-5-5', effort: 'medium' },
+    run: { model: 'claude-opus-5-5', effort: 'high' },
+  },
+}
+/** 할 일 대화방 모델 ('' = 일반 대화를 따름) */
+let taskModel = ''
+export const followsChat = (): boolean => !taskModel
+
+export function setArea(area: WorkArea, { model, effort }: { model?: string; effort?: Effort }): void {
+  const { areas, system_models: m } = AGENTS
+  if (model !== undefined) {
+    if (area === 'chat') m.conversation = model
+    else if (area === 'run') m.run = model
+    else taskModel = model
+  }
+  if (effort !== undefined) areas[area].effort = effort
+  areas.chat.model = m.conversation
+  areas.run.model = m.run || m.conversation
+  areas.task_chat.model = taskModel || m.conversation
 }
 
 const REPLIES = [
@@ -194,8 +222,9 @@ export default {
     return EMPTY ? { ...AGENTS, providers: AGENTS.providers.map((p) => ({ ...p, usage: null })) } : AGENTS
   },
   'agents.today': () => ({ date: day(0), providers: { claude: { cost_usd: 3.1, chats: 7, runs: 4 }, agy: { cost_usd: 1.1, chats: 2, runs: 1 } } }),
-  'agents.set_system_model': ({ role, model }) => {
-    AGENTS.system_models[role] = model
+  'agents.set_system_model': ({ role, model, effort }) => {
+    if (role === 'conversation' || role === 'run') setArea(role === 'run' ? 'run' : 'chat', { model, effort })
+    else AGENTS.system_models[role] = joinModel({ model, effort: effort ?? '' })
     return { ok: true }
   },
   'agents.switch': ({ provider, account }) => {

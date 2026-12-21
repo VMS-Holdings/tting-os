@@ -281,6 +281,7 @@ pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<
         );
         let v = json!({
             "chat_models": chat,
+            "model_efforts": catalog::current().efforts(),
             "system_models": system,
         });
         Ok(ToolOutput::new(line, v))

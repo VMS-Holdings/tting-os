@@ -207,7 +207,7 @@ export function RunBench({
         send={reply}
         comments={{ task: taskRef, to: `run:${run.id}` }}
         stop={runLive(run.state) ? () => void doAct('runs.stop', t('chat.stopped')) : undefined}
-        model={{ value: run.model ?? view.session?.model ?? null, onChange: (m) => void setModel(m) }}
+        model={{ value: run.model ?? view.session?.model ?? null, area: 'run', effort: roles.find((r) => r.name === run.role)?.effort, onChange: (m) => void setModel(m) }}
       />
       <AlertDialog
         open={discard}

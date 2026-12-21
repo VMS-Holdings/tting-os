@@ -1,17 +1,16 @@
 // 예약 프롬프트 작업: 할 일 · Run 없이 지시를 정해진 때에 모델로 돌리고 결과만 남긴다.
-import { AlertDialog, Badge, Button, Dialog, DialogContent, Dot, EmptyState, ErrorLine, Field, IconButton, Input, Markdown, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, ModelPicker, Segmented, Select, SkeletonList, Switch, Textarea, toast, type Tone } from '@tting-task-manager/ui'
+import { AlertDialog, Badge, Button, Dialog, DialogContent, Dot, EmptyState, ErrorLine, Field, IconButton, Input, Markdown, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Segmented, SkeletonList, Switch, Textarea, toast, type Tone } from '@tting-task-manager/ui'
 import { Clock, MoreHorizontal, Plus } from 'lucide-react'
 import * as React from 'react'
-import type { BatchJob, BatchJobRun, Effort, JobRunState } from '../../api-types'
+import type { BatchJob, BatchJobRun, JobRunState } from '../../api-types'
 import { ago, hhmm, shortDate, t, useT } from '../../i18n'
-import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { fromFields, joinModel, modelLabel, toFields } from '../../parts/models'
 import { useTargetRow } from '../../parts/target-row'
 import { act, useLatest } from '../../shell/data'
 import { SettingsBlock, SettingsRow, SettingsSection } from '../settings/parts'
 import { draftOf, nextLabel, RecurField, recurLabel, recurOf } from './recur'
 
-const DEFAULT = '__default'
-const EFFORTS: Exclude<Effort, ''>[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const HISTORY_LIMIT = 30
 
 const STATE_TONE: Record<JobRunState, Tone> = { running: 'warn', done: 'done', failed: 'danger', skipped: 'idle' }
@@ -91,7 +90,7 @@ function JobRow({ j, picked, reload, onEdit, onHistory }: { j: BatchJob; picked:
         onClick={onHistory}
         leading={<Dot tone={j.last ? STATE_TONE[j.last.state] : 'idle'} pulse={j.last?.state === 'running'} />}
         label={<span className="font-medium">{j.title}</span>}
-        hint={[recurLabel(j.recur), j.model ? modelLabel(j.model) : t('batch.job_model_default'), lastLine(j.last), next].filter(Boolean).join(' · ')}
+        hint={[recurLabel(j.recur), j.model ? modelLabel(joinModel(fromFields(j.model, j.effort ?? ''))) : t('batch.job_model_default'), lastLine(j.last), next].filter(Boolean).join(' · ')}
       >
         <Switch checked={j.enabled} onCheckedChange={(on) => void save(on)} aria-label={t('batch.job_enabled')} />
         <Menu>
@@ -133,8 +132,7 @@ function JobDialog({ initial, onClose, onSaved }: { initial: Partial<BatchJob>; 
   const [title, setTitle] = React.useState(initial.title ?? '')
   const [prompt, setPrompt] = React.useState(initial.prompt ?? '')
   const [draft, setDraft] = React.useState(() => draftOf(initial.recur))
-  const [model, setModel] = React.useState(initial.model ?? '')
-  const [effort, setEffort] = React.useState<Effort>(initial.effort ?? '')
+  const [model, setModel] = React.useState(() => fromFields(initial.model ?? '', initial.effort ?? ''))
   const [tools, setTools] = React.useState<BatchJob['tools']>(initial.tools ?? 'read')
   const [notify, setNotify] = React.useState(initial.notify ?? true)
   const [enabled, setEnabled] = React.useState(initial.enabled ?? true)
@@ -144,12 +142,13 @@ function JobDialog({ initial, onClose, onSaved }: { initial: Partial<BatchJob>; 
   const save = async () => {
     if (!valid || !recur) return
     setBusy(true)
+    const { model: id, effort } = toFields(model)
     const r = await act('jobs.save', {
       ...(initial.id ? { id: initial.id } : {}),
       title: title.trim(),
       prompt: prompt.trim(),
       recur,
-      ...(model ? { model } : {}),
+      ...(id ? { model: id } : {}),
       ...(effort ? { effort } : {}),
       tools,
       notify,
@@ -185,26 +184,7 @@ function JobDialog({ initial, onClose, onSaved }: { initial: Partial<BatchJob>; 
           </Field>
           <RecurField value={draft} onChange={setDraft} idPrefix="job" />
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t('common.model')}>
-              <ModelPicker
-                size="md"
-                className="w-full"
-                value={model || DEFAULT}
-                onChange={(m) => setModel(m === DEFAULT ? '' : m)}
-                models={modelOptions(withCurrent(agents.data?.chat_models ?? [], model || null))}
-                special={[{ id: DEFAULT, label: t('batch.job_model_default') }]}
-                labels={pickerLabels(t('common.model'))}
-                aria-label={t('common.model')}
-              />
-            </Field>
-            <Field label={t('work.effort')}>
-              <Select
-                aria-label={t('work.effort')}
-                value={effort || DEFAULT}
-                onValueChange={(v) => setEffort(EFFORTS.find((e) => e === v) ?? '')}
-                options={[{ value: DEFAULT, label: t('work.effort_default') }, ...EFFORTS.map((e) => ({ value: e, label: t(`work.effort_${e}`) }))]}
-              />
-            </Field>
+            <ModelEffortPicker layout="fields" size="md" value={model} onChange={setModel} catalog={agents.data} follow={{ label: t('batch.job_model_default'), model: agents.data?.system_models.batch ?? '' }} />
           </div>
           <Field label={t('batch.job_tools')} hint={t('batch.job_tools_hint')}>
             <Segmented<BatchJob['tools']>
