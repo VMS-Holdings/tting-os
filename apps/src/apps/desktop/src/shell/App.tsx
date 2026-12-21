@@ -154,7 +154,7 @@ function Shell() {
   React.useEffect(() => {
     if (callOn !== undefined) setCallOn(callOn)
   }, [callOn])
-  React.useEffect(() => watchHold({ mac: () => mac, on: isCallOn, twice: summon }), [mac])
+  React.useEffect(() => watchHold({ on: isCallOn, twice: summon }), [])
   const assistantOut = useAssistantMode() !== 'idle'
 
   // 보기 칸에서 다른 화면을 열면 초점이 가려진 칸에 남아 Esc 같은 셸 단축키가 듣지 않는다

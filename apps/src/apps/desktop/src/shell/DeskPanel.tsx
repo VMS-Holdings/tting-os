@@ -1,5 +1,5 @@
 // 바탕화면의 AI 비서 창 (#/desk): 투명한 창의 오른쪽 아래에 캐릭터가 서 있고(「바탕화면에 두기」를 끄면 부를 때만), 부르면 왼쪽에 말풍선을 연다.
-// 누르기 · 끌어 옮기기 · 오른쪽 단추. 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름은 데스크톱이 알려 주고, 두 번 누른 것은 여기서 센다. tting-task-manager 창이 앞이면 숨는다.
+// 누르기 · 끌어 옮기기 · 오른쪽 단추. 다른 앱을 쓰는 중의 Ctrl 누름은 데스크톱이 알려 주고, 두 번 누른 것은 여기서 센다. tting-task-manager 창이 앞이면 숨는다.
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Toaster, TooltipProvider } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { inTauri } from '../api'

@@ -99,7 +99,7 @@ function forwardKeys() {
   })
 }
 
-/** ⌘ · Ctrl 을 혼자 누르고 있는 시간(AI 비서 부르기)은 셸이 센다. 칸은 누름 · 뗌 · 끊김만 알린다 */
+/** Ctrl 을 혼자 누르고 있는 시간(AI 비서 부르기)은 셸이 센다. 칸은 누름 · 뗌 · 끊김만 알린다 */
 function forwardHold() {
   let holding = false
   const end = (on: 'up' | 'cancel') => {
@@ -111,14 +111,14 @@ function forwardHold() {
     'keydown',
     (e) => {
       if (e.repeat) return
-      if ((e.key === 'Meta' || e.key === 'Control') && !e.altKey && !e.shiftKey) {
+      if (e.key === 'Control' && !e.altKey && !e.shiftKey && !e.metaKey) {
         holding = true
         post({ kind: 'hold', on: 'down', key: e.key })
       } else end('cancel')
     },
     true,
   )
-  window.addEventListener('keyup', (e) => (e.key === 'Meta' || e.key === 'Control') && end('up'), true)
+  window.addEventListener('keyup', (e) => e.key === 'Control' && end('up'), true)
   window.addEventListener('pointerdown', () => end('cancel'), true)
   window.addEventListener('blur', () => end('cancel'))
 }

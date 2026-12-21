@@ -19,7 +19,7 @@
   "desk_open_app": "Ouvrir tting-task-manager",
   "desk_settings": "Réglages de l'assistant IA",
   "desk_hide": "Masquer du bureau",
-  "page_description": "Appuyez deux fois sur {key} et l'assistant apparaît. Réglez son persona et la façon de l'appeler.",
+  "page_description": "Appuyez deux fois sur Ctrl et l'assistant apparaît. Réglez son persona et la façon de l'appeler.",
   "persona": "persona",
   "name": "Nom",
   "name_hint": "Affiché dans la bulle et dans la side navigation.",
@@ -51,7 +51,7 @@
   "mood_default": "Par défaut",
   "calling": "Appel",
   "call": "Appuyer deux fois pour appeler",
-  "call_hint": "Appuyez deux fois rapidement sur {key} seule pour ouvrir la saisie tout de suite. Fonctionne aussi dans d'autres apps.",
+  "call_hint": "Appuyez deux fois rapidement sur Ctrl seule pour ouvrir la saisie tout de suite. Fonctionne aussi dans d'autres apps.",
   "desktop": "Garder sur le bureau",
   "desktop_hint": "Place l'assistant en bas à droite du bureau, hors de la fenêtre tting-task-manager. Désactivé, il reste caché et n'apparaît que quand vous l'appelez.",
   "voice_enabled_hint": "Appuyez sur le bouton micro de la saisie pour lui parler.",
@@ -63,6 +63,5 @@
   "try": "L'appeler maintenant",
   "try_hint": "Voyez l'assistant apparaître avec ces réglages.",
   "try_button": "Appeler",
-  "sc_hold": "Maintenir pour appeler l'assistant IA",
-  "sc_hold_voice": "Maintenir plus longtemps pour le mode vocal"
+  "sc_call": "Appeler l'assistant IA"
 }

@@ -1,5 +1,5 @@
 //! 바탕화면의 AI 비서 창 `assistant`: tting-task-manager 창 밖, 화면 오른쪽 아래 (설정 `assistant.desktop.enabled`, 끄면 부를 때만 나온다).
-//! 창은 투명하고, 캐릭터 · 말풍선 위가 아닌 곳의 누름은 뒤의 창으로 넘긴다. 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름은 키 상태를 읽어 알린다 (`assistant.call` 이 off 면 읽지 않는다).
+//! 창은 투명하고, 캐릭터 · 말풍선 위가 아닌 곳의 누름은 뒤의 창으로 넘긴다. 다른 앱을 쓰는 중의 Ctrl 누름은 키 상태를 읽어 알린다 (`assistant.call` 이 off 면 읽지 않는다).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -443,11 +443,11 @@ mod tests {
         let mut h = HoldWatch::default();
         assert_eq!(h.step(HoldKeys::Alone, true, at(0)), Some(HoldOut::Down));
         assert_eq!(h.step(HoldKeys::Mixed, true, at(50)), Some(HoldOut::Cancel));
-        // ⌘C 의 C 를 먼저 떼도 ⌘ 를 다시 누르기 전에는 세지 않는다
+        // Ctrl+C 의 C 를 먼저 떼도 Ctrl 을 다시 누르기 전에는 세지 않는다
         assert_eq!(h.step(HoldKeys::Alone, true, at(100)), None);
         assert_eq!(h.step(HoldKeys::Up, true, at(150)), None);
         assert_eq!(h.step(HoldKeys::Alone, true, at(200)), Some(HoldOut::Down));
-        // ⌘Tab: Tab 을 먼저 누른 채 시작해도 세지 않는다
+        // Ctrl+Tab: Tab 을 먼저 누른 채 시작해도 세지 않는다
         let mut h = HoldWatch::default();
         assert_eq!(h.step(HoldKeys::Mixed, true, at(0)), None);
         assert_eq!(h.step(HoldKeys::Alone, true, at(50)), None);

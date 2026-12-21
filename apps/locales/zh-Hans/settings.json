@@ -209,7 +209,7 @@
   "connections.step.google_ics": "点击“以 iCal 格式显示的非公开网址”旁边的复制按钮，并将网址粘贴到下方。",
   "connections.step.microsoft_ics": "在 Outlook 的“共享日历”中发布日历，然后复制 ICS 链接。",
   "menu.assistant": "AI 助理",
-  "menu_desc.assistant": "按两次 ⌘ 或 Ctrl 时出来的助理",
+  "menu_desc.assistant": "按两次 Ctrl 时出来的助理",
   "menu.notifications": "通知",
   "notifications.description": "选择哪些通知在应用内和这台电脑上显示。",
   "notifications.kinds": "按类型",
