@@ -95,6 +95,7 @@
   "run_placeholder": "이 Run 에 후속 지시 (Enter 보내기)",
   "run_model_changed": "Run 모델을 {model}(으)로 바꿨어요",
   "result": "결과",
+  "past_result": "지난 결과",
   "q_why": "왜 묻나요",
   "q_assumed": "일단 가정한 것",
   "answer": "답하기",

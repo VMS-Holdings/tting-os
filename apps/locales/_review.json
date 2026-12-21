@@ -789,7 +789,8 @@
       "shell.quit_title",
       "shell.quit_body",
       "shell.quit_keep",
-      "shell.quit_now"
+      "shell.quit_now",
+      "chat.past_result"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1577,7 +1578,8 @@
       "shell.quit_title",
       "shell.quit_body",
       "shell.quit_keep",
-      "shell.quit_now"
+      "shell.quit_now",
+      "chat.past_result"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2356,7 +2358,8 @@
       "shell.quit_title",
       "shell.quit_body",
       "shell.quit_keep",
-      "shell.quit_now"
+      "shell.quit_now",
+      "chat.past_result"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3136,7 +3139,8 @@
       "shell.quit_title",
       "shell.quit_body",
       "shell.quit_keep",
-      "shell.quit_now"
+      "shell.quit_now",
+      "chat.past_result"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -3916,7 +3920,8 @@
       "shell.quit_title",
       "shell.quit_body",
       "shell.quit_keep",
-      "shell.quit_now"
+      "shell.quit_now",
+      "chat.past_result"
     ]
   }
 }

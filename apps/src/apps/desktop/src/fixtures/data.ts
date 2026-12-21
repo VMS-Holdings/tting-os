@@ -268,7 +268,7 @@ export const RUNS: Run[] = [
     kind: 'doc',
     note: 'Build the campaign dashboard conversion rate card mockup in HTML. Add a data-anchor to each section.',
     preview: '/Users/alex/.tting/runs/R4003/preview.html',
-    summary: 'Made two versions of the conversion rate card. Leave comments and I\'ll apply them.',
+    summary: 'Made **two versions** of the conversion rate card.\n\n- `A`: one large number with the change from last week\n- `B`: a small chart beside the number\n\nLeave comments and I\'ll apply them.',
     waiting_for: 'answer',
     updated_at: iso(65),
   }),
