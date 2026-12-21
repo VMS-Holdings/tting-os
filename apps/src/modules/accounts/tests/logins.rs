@@ -414,6 +414,42 @@ async fn password_logins_start_with_writing_on() {
     assert!(!store::writable(&cfg.accounts["work_smtp"]));
 }
 
+/// 새 계정은 Task MCP 도 켠 채 시작한다. 추가할 때 체크를 풀었으면 끈 채로, 사용자가 끈 계정은 다시 로그인해도 끈 채로 둔다.
+#[tokio::test]
+async fn password_logins_start_as_a_task_mcp_unless_unchecked() {
+    let rig = Rig::new(CONFIG);
+    let mailbox = Arc::new(FakeMailbox::new("pw"));
+    let env = || rig.env_mail(caldav_ok(), mailbox.clone());
+    let load = || tting_task_manager_config::load(&rig.paths).unwrap();
+    let mail = save(&env(), password("google", "me@gmail.com", "pw"))
+        .await
+        .unwrap();
+    let cfg = load();
+    assert!(store::is_task(&cfg.accounts["work_imap"]));
+    assert!(
+        !cfg.accounts["work_smtp"].extra.contains_key(store::TASK),
+        "보내기만 하는 계정은 할 일이 되지 않는다"
+    );
+
+    let off = tting_task_manager_config::EditOp::delete(&["accounts", "work_imap", store::TASK]);
+    tting_task_manager_config::edit_config_file(&rig.paths, None, &[off]).unwrap();
+    let mut again = args("google", APP_PASSWORD, "pw");
+    again.2.connection = Some(mail.connection);
+    save(&env(), again).await.unwrap();
+    assert!(!store::is_task(&load().accounts["work_imap"]));
+
+    let mut plain = password("naver", "kim", "pw");
+    plain.2.start = store::Start {
+        task: false,
+        write: false,
+    };
+    let naver = save(&env(), plain).await.unwrap();
+    let cfg = load();
+    for a in naver.accounts.iter().map(|n| &cfg.accounts[n]) {
+        assert!(!store::is_task(a) && !store::writable(a), "{}", a.source);
+    }
+}
+
 #[tokio::test]
 async fn calendar_address_stays_in_the_secret_store() {
     const FEED: &str = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:팀 일정\r\nEND:VCALENDAR\r\n";

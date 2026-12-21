@@ -27,6 +27,7 @@ pub struct LoginArgs {
     pub connection: Option<String>,
     pub name: Option<String>,
     pub note: Option<String>,
+    pub start: store::Start,
 }
 
 /// 확인에 쓰는 값. 비밀번호는 `SecretString` 으로만 들고 다닌다.
@@ -203,7 +204,8 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         },
     );
     for (r, n) in endpoints.iter().zip(&accounts) {
-        ops.extend(store::write_on(&env.cfg, n, r.endpoint.caps));
+        ops.extend(store::start_write(&env.cfg, n, r.endpoint.caps, a.start));
+        ops.extend(store::start_task(&env.cfg, n, r.endpoint.source, a.start));
     }
     let sources: Vec<&'static str> = endpoints.iter().filter_map(|r| r.endpoint.source).collect();
     env.secrets

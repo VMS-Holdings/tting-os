@@ -23,20 +23,19 @@ import {
 } from '@tting-task-manager/ui'
 import { Cable, MoreHorizontal, Plus } from 'lucide-react'
 import { fixtureMode, openUrl } from '../../api'
-import type { AccountConnection, Cap, ConnectedAccount, ConnectOutcome, PendingLogin } from '../../api-types'
+import type { AccountConnection, ConnectedAccount, ConnectOutcome, PendingLogin } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { CopyButton } from '../../parts/code-line'
 import { loginOf, LoginStarting, LoginWaiting, useStarting, useWaiting } from '../../parts/login-wait'
 import { act, useLatest } from '../../shell/data'
 import { CliMcpSection } from './CliMcp'
-import { ConnectDialog, NameFields, type Way, waysOf } from './ConnectDialog'
+import { ConnectDialog, NameFields, StartCheck, type Way, waysOf, WRITE_CAPS } from './ConnectDialog'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { AccountLabel, TaskMcpSection } from './TaskMcp'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
 /** 사용자 지정 MCP 서버의 제공자 이름 */
 const CUSTOM = 'custom'
-const WRITE_CAPS: readonly Cap[] = ['write', 'mail_send', 'cal_write']
 /** 따로 한 줄로 보이는 메일 서비스 수. 나머지는 「다른 메일」에서 고른다 */
 const MAIL_ROWS = 5
 
@@ -398,10 +397,11 @@ function CustomDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (o: 
   const [url, setUrl] = React.useState('')
   const [name, setName] = React.useState('')
   const [note, setNote] = React.useState('')
+  const [write, setWrite] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
   const add = async () => {
     setBusy(true)
-    const r = await act('accounts.add_custom_mcp', { url: url.trim(), name: name.trim(), note: note.trim() })
+    const r = await act('accounts.add_custom_mcp', { url: url.trim(), name: name.trim(), note: note.trim(), write })
     setBusy(false)
     if (r) onAdded(r)
   }
@@ -426,6 +426,10 @@ function CustomDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (o: 
             <Input id="custom-mcp-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={MCP_URL_EXAMPLE} />
           </Field>
           <NameFields name={name} note={note} onName={setName} onNote={setNote} />
+          <div className="flex flex-col gap-2">
+            <StartCheck id="custom-mcp-task" label={t('settings.connections.start_task')} hint={t('settings.task_mcp.unsupported')} checked={false} disabled />
+            <StartCheck id="custom-mcp-write" label={t('settings.connections.cap.write')} checked={write} onChange={setWrite} />
+          </div>
         </div>
       </DialogContent>
     </Dialog>

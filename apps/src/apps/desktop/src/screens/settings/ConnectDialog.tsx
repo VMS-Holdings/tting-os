@@ -1,12 +1,13 @@
 // 연결 창: 준비 단계 → 값 → 이름 · 메모. 메일은 주소로 서비스를 알아보고 서버를 채운다. 비밀은 넣기만 하고 다시 보여 주지 않는다.
 import * as React from 'react'
-import { Button, Dialog, DialogContent, Field, Input, Select, toast } from '@tting-task-manager/ui'
+import { Button, Checkbox, cn, Dialog, DialogContent, Field, Input, Select, toast } from '@tting-task-manager/ui'
 import { ExternalLink } from 'lucide-react'
 import { openUrl } from '../../api'
-import type { AccountConnection, ConnectArgs, ConnectionProvider, ConnectionSetup, ConnectOutcome, SetupStep } from '../../api-types'
+import type { AccountConnection, Cap, ConnectArgs, ConnectionProvider, ConnectionSetup, ConnectOutcome, SetupStep } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { LoginStarting } from '../../parts/login-wait'
 import { act } from '../../shell/data'
+import { TASK_RULES } from './TaskMcp'
 
 const SERVER_EXAMPLE = 'https://caldav.example.com'
 const IMAP_EXAMPLE = 'imap.example.com:993'
@@ -15,6 +16,7 @@ const OTHER_MAIL = 'imap'
 const GH_INSTALL: SetupStep = { text_key: 'settings.connections.step.gh_install', url: 'https://cli.github.com' }
 const NAME_MAX = 20
 const NOTE_MAX = 200
+export const WRITE_CAPS: readonly Cap[] = ['write', 'mail_send', 'cal_write']
 
 export interface Way {
   provider: string
@@ -55,7 +57,11 @@ export function ConnectDialog({
   const [sendServer, setSendServer] = React.useState(serverOf('smtp') ?? setup.send_server ?? '')
   const [name, setName] = React.useState(connection?.name ?? '')
   const [note, setNote] = React.useState(connection?.note ?? '')
+  const [task, setTask] = React.useState(true)
+  const [write, setWrite] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const rule = setup.task_source ? TASK_RULES[setup.task_source] : undefined
+  const writes = setup.caps.find((c) => WRITE_CAPS.includes(c))
   const asksServer = mail || setup.asks_server
   const ready = !setup.missing && (browser || !!secret.trim()) && (setup.auth !== 'app_password' || !!username.trim()) && (!asksServer || !!server.trim())
 
@@ -83,6 +89,7 @@ export function ConnectDialog({
     if (asksServer) args.server = server.trim()
     if (mail && sendServer.trim()) args.send_server = sendServer.trim()
     if (connection) args.connection = connection.key
+    else Object.assign(args, { task, write })
     if (name.trim()) args.name = name.trim()
     if (note.trim()) args.note = note.trim()
     const o = await act('accounts.connect', args)
@@ -155,7 +162,17 @@ export function ConnectDialog({
               <Input id="connect-send-server" autoComplete="off" value={sendServer} onChange={(e) => setSendServer(e.target.value)} placeholder={SEND_EXAMPLE} />
             </Field>
           ) : null}
-          {connection ? null : <NameFields name={name} note={note} onName={setName} onNote={setNote} />}
+          {connection ? null : (
+            <>
+              <NameFields name={name} note={note} onName={setName} onNote={setNote} />
+              {setup.task_source || writes ? (
+                <div className="flex flex-col gap-2">
+                  {setup.task_source ? <StartCheck id="connect-task" label={t('settings.connections.start_task')} hint={rule && t(rule)} checked={task} onChange={setTask} /> : null}
+                  {writes ? <StartCheck id="connect-write" label={tKey(`settings.connections.cap.${writes}`)} checked={write} onChange={setWrite} /> : null}
+                </div>
+              ) : null}
+            </>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -185,6 +202,24 @@ function Steps({ steps, service }: { steps: SetupStep[]; service: string }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+export function StartCheck({ id, label, hint, checked, disabled, onChange }: { id: string; label: string; hint?: string; checked: boolean; disabled?: boolean; onChange?: (on: boolean) => void }) {
+  return (
+    <div className="flex items-start gap-2">
+      <Checkbox id={id} className="mt-0.5" checked={checked} disabled={disabled} aria-describedby={hint ? `${id}-hint` : undefined} onCheckedChange={(on) => onChange?.(on === true)} />
+      <div className="min-w-0">
+        <label htmlFor={id} className={cn('block text-sub', disabled ? 'text-ink2' : 'text-ink')}>
+          {label}
+        </label>
+        {hint ? (
+          <p id={`${id}-hint`} className="text-meta text-ink2">
+            {hint}
+          </p>
+        ) : null}
+      </div>
+    </div>
   )
 }
 
