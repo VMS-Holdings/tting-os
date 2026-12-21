@@ -115,7 +115,7 @@ async fn serve() -> (String, Mock) {
             "/repos/VMS-Holdings/tting-task-manager/issues/{n}/timeline",
             get(timeline),
         )
-        .route("/v1/os/feedback", post(feedback))
+        .route("/v1/task-manager/feedback", post(feedback))
         .with_state(m.clone());
     (tting_task_manager_testkit::serve(app).await, m)
 }
