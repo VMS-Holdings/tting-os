@@ -221,15 +221,16 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let quick = MenuItem::with_id(app, "quick", t("shell.quick_title"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", t("shell.tray.quit"), true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quick, &sep, &quit])?;
-    if let Some(ver) = app.state::<updater::Updates>().ready_version() {
-        let mut vars = tting_task_manager_i18n::Vars::new();
-        vars.insert("version".into(), ver.into());
-        let label = shell.catalog.t(lang, "shell.tray.restart_update", &vars);
-        let restart = MenuItem::with_id(app, "restart_update", label, true, None::<&str>)?;
-        menu.insert(&restart, 2)?;
-    }
-    Ok(menu)
+    let status = app.state::<updater::Updates>().status();
+    let (id, key, enabled) = status.menu_item();
+    let mut vars = tting_task_manager_i18n::Vars::new();
+    vars.insert(
+        "version".into(),
+        status.version().unwrap_or_default().into(),
+    );
+    let label = shell.catalog.t(lang, key, &vars);
+    let update = MenuItem::with_id(app, id, label, enabled, None::<&str>)?;
+    Menu::with_items(app, &[&open, &quick, &update, &sep, &quit])
 }
 
 pub(crate) fn refresh_tray(app: &AppHandle) {
@@ -258,8 +259,10 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
             "open" => show_main(app),
             "quick" => quick::open(app),
             "quit" => app.exit(0),
-            // 서버는 RunEvent::Exit 에서 내린다.
-            "restart_update" => app.request_restart(),
+            updater::MENU_CHECK => updater::check_now(app),
+            updater::MENU_RESTART => {
+                updater::restart(app);
+            }
             _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
@@ -407,6 +410,7 @@ pub fn run() {
             handle.state::<term::Term>().shutdown();
             handle.state::<cli::Runs>().shutdown();
             handle.state::<Watchdog>().shutdown();
+            updater::install_before_restart(handle);
         }
         // macOS 독 아이콘을 누르면 창을 다시 연다.
         #[cfg(target_os = "macos")] // cfg-allow: Reopen 은 macOS 에만 있는 Tauri 이벤트다

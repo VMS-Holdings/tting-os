@@ -86,7 +86,7 @@ test('an update waiting for a restart sits right of the bell and restarts into t
   expect(box.x).toBeGreaterThanOrEqual(bell.x + bell.width)
   await pill.click()
   const card = page.getByTestId('update-card')
-  await expect(card).toContainText('tting-task-manager 0.1.50 is installed. Restart to start using it.')
+  await expect(card).toContainText('tting-task-manager 0.1.50 is ready. Restart to start using it.')
   await expect(card).toContainText('Current version 0.1.49')
   await expect(card.getByTestId('update-interrupts')).toHaveText(/^\d+ tasks? in progress will be interrupted\.$/)
   await card.getByTestId('update-restart').click()

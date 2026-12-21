@@ -350,14 +350,15 @@ mod tests {
         use std::sync::{Arc, Barrier};
         use windows_sys::Win32::Security::Isolation::DeleteAppContainerProfile;
 
-        let name = format!("tting-task-manager.test.race.{}", std::process::id());
-        let wide_name = imp::wide(OsStr::new(&name));
         let cmd = std::path::PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot"))
             .join("System32")
             .join("cmd.exe");
-        for _ in 0..10 {
-            // SAFETY: 이름은 NUL 로 끝난다. 없는 프로필을 지우는 것은 오류만 돌려준다.
-            unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
+        for round in 0..10 {
+            // 지운 이름을 곧바로 다시 만들면 접근 거부(0x80070005)가 나기도 한다. 회차마다 새 이름을 쓴다.
+            let name = format!(
+                "tting-task-manager.test.race.{}.{round}",
+                std::process::id()
+            );
             let start = Arc::new(Barrier::new(16));
             let threads: Vec<_> = (0..16)
                 .map(|_| {
@@ -376,8 +377,9 @@ mod tests {
             for t in threads {
                 assert_eq!(t.join().unwrap(), Ok(7));
             }
+            let wide_name = imp::wide(OsStr::new(&name));
+            // SAFETY: 이름은 NUL 로 끝난다.
+            unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
         }
-        // SAFETY: 위와 같다.
-        unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
     }
 }
