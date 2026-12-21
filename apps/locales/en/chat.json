@@ -95,6 +95,7 @@
   "run_placeholder": "Follow-up for this run (Enter to send)",
   "run_model_changed": "Run model changed to {model}",
   "result": "Result",
+  "past_result": "Earlier result",
   "q_why": "Why it asks",
   "q_assumed": "Assumed for now",
   "answer": "Answer",

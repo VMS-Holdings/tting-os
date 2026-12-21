@@ -4,12 +4,9 @@ import {
   Banner,
   Button,
   Dot,
-  Input,
   KeyValue,
-  Markdown,
   type PaneControl,
   PaneHead,
-  QuestionCard,
   Segmented,
   Status,
   TabsList,
@@ -28,11 +25,12 @@ import { kindIcon, OutputView } from '../../parts/preview/OutputView'
 import { roleLabel, useRoles } from '../../parts/roles'
 import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
-import { useDraft } from '../../parts/draft'
 import { act } from '../../shell/data'
+import { lastReport } from './blocks'
 import { ChatPane } from './ChatPane'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
+import { hasResult, PastResult, RunResult } from './RunResult'
 import { useSession } from './useSession'
 
 /** 이보다 좁은 칸은 머리 줄을, 낮은 칸은 Run 의 정보를 줄인다 (px) */
@@ -71,6 +69,9 @@ export function RunBench({
   const view = useSession(run.session_id, active)
   const roles = useRoles(active && !!run.role)
   const mine = React.useMemo(() => outputs.filter((p) => p.run_id === run.id), [outputs, run.id])
+  const report = React.useMemo(() => lastReport(view.messages), [view.messages])
+  const past = hasResult(run) && (runLive(run.state) || !!report?.past)
+  const made = React.useMemo(() => (past ? [{ id: 'past-result', seq: report?.seq ?? null, past: true as const }, ...mine] : mine), [past, report, mine])
   const [picked, setMode] = React.useState<'chat' | 'preview' | null>(null)
   const mode = picked ?? (mine.length && run.waiting_for && !outputsOpen ? 'preview' : 'chat')
   const [file, setFile] = React.useState<string | null>(null)
@@ -221,10 +222,10 @@ export function RunBench({
             session={run.session_id}
             view={view}
             live={runLive(run.state)}
-            after={run.summary || run.draft_body || run.questions.length ? <RunResult run={run} onReplied={() => { reload(); view.reload() }} /> : undefined}
+            after={hasResult(run) && !past && !view.loading ? <RunResult run={run} report={report} onReplied={() => { reload(); view.reload() }} /> : undefined}
             docked
-            outputs={mine}
-            renderOutput={(p) => <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => (setFile(p.id), setMode('preview'))} />}
+            outputs={made}
+            renderOutput={(p) => ('past' in p ? <PastResult run={run} report={report} /> : <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => (setFile(p.id), setMode('preview'))} />)}
           />
         )}
       </div>
@@ -249,60 +250,6 @@ export function RunBench({
         danger
         onConfirm={() => void doAct('runs.discard', t('chat.discarded'))}
       />
-    </div>
-  )
-}
-
-/** 결과 요약 · 초안 · 질문 (기록 끝) */
-function RunResult({ run, onReplied }: { run: Run; onReplied: () => void }) {
-  const t = useT()
-  return (
-    <div className="flex flex-col gap-2">
-      {run.summary || run.draft_body ? (
-        <div className="rounded-md border border-line bg-bg px-3 py-2">
-          <div className="text-meta font-semibold text-ink2">{run.draft_title ?? t('chat.result')}</div>
-          {run.summary ? <p className="mt-1 text-sub text-ink">{run.summary}</p> : null}
-          {run.draft_body ? (
-            <div className="mt-1.5 border-l-2 border-line pl-2.5">
-              <Markdown compact>{run.draft_body}</Markdown>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      {run.questions.map((q, i) => (
-        <QuestionCard key={i} n={i + 1} question={q.question} why={q.why} assumed={q.assumed} labels={{ why: t('chat.q_why'), assumed: t('chat.q_assumed') }}>
-          <Answer run={run} n={i + 1} onReplied={onReplied} />
-        </QuestionCard>
-      ))}
-    </div>
-  )
-}
-
-function Answer({ run, n, onReplied }: { run: Run; n: number; onReplied: () => void }) {
-  const t = useT()
-  const [text, setText] = useDraft(`answer:${run.id}:${n}`)
-  const send = async () => {
-    if (!text.trim()) return
-    if (await act('runs.reply', { run: run.id, text: `Q${n}: ${text.trim()}` })) {
-      setText('')
-      toast(t('chat.answered'), { level: 'ok' })
-      onReplied()
-    }
-  }
-  return (
-    <div className="flex gap-1.5">
-      <Input
-        size="sm"
-        value={text}
-        placeholder={t('chat.answer_placeholder')}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send()
-        }}
-      />
-      <Button size="sm" disabled={!text.trim()} onClick={() => void send()}>
-        {t('chat.answer')}
-      </Button>
     </div>
   )
 }

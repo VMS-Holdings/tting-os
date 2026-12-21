@@ -91,11 +91,11 @@ export function QuestionCard({
   why: React.ReactNode
   assumed: React.ReactNode
   labels: { why: string; assumed: string }
-  /** 답 입력 등 */
+  /** 답 입력 등. 비우면 답을 기다리지 않는 질문이다 */
   children?: React.ReactNode
 }) {
   return (
-    <div className="rounded-lg border border-accent bg-panel px-3 py-2.5">
+    <div className={cn('rounded-lg border bg-panel px-3 py-2.5', children ? 'border-accent' : 'border-line')}>
       <div className="flex items-start gap-2">
         {n !== undefined ? (
           <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft font-mono text-min text-ink">

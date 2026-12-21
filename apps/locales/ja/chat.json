@@ -95,6 +95,7 @@
   "run_placeholder": "この Run への追加指示 (Enter で送信)",
   "run_model_changed": "Run のモデルを {model} に変更しました",
   "result": "結果",
+  "past_result": "前の結果",
   "q_why": "なぜ聞くか",
   "q_assumed": "ひとまずの仮定",
   "answer": "回答",

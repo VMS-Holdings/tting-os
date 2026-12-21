@@ -32,7 +32,40 @@ export interface Made {
   seq: number | null
 }
 
-/** 결과물 카드 자리: 그 파일을 쓴 단계 뒤 첫 답 아래, 답이 없으면 그 단계 묶음 아래, 순번을 모르면 맨 끝 */
+/** 마크다운 글의 첫 줄을 한 줄 제목으로 */
+export const firstLine = (md: string): string =>
+  (md.split('\n').find((l) => l.trim()) ?? '')
+    .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .trim()
+
+const REPORTS = ['run_draft', 'run_pr', 'run_done']
+
+/** Run 이 마지막으로 낸 결과 */
+export interface Report {
+  seq: number
+  at: string
+  /** 이 차례에 초안을 냈다. 서버는 옛 초안을 지우지 않아서 초안이 지금 것인지는 이것으로 안다 */
+  draft: boolean
+  /** 그 뒤에 새로 시킨 말이 있다: 지난 결과다 */
+  past: boolean
+}
+
+export function lastReport(lines: readonly Message[]): Report | null {
+  const reports = lines.filter((x) => x.role === 'tool' && REPORTS.includes(stepOf(x).name) && !stepOf(x).error)
+  const m = reports.at(-1)
+  if (!m) return null
+  const asked = lines.findLast((x) => x.role === 'user' && x.seq < m.seq)?.seq ?? 0
+  return {
+    seq: m.seq,
+    at: m.at,
+    draft: reports.some((x) => x.seq > asked && stepOf(x).name === 'run_draft'),
+    past: lines.some((x) => x.role === 'user' && x.seq > m.seq),
+  }
+}
+
+/** 결과물 카드 자리: 그 파일을 쓴 단계 뒤 첫 답 아래, 답보다 내 말이 먼저 왔으면 그 단계 묶음 아래, 순번을 모르면 맨 끝 */
 export function cardSlots<T extends Made>(blocks: Block[], outputs: readonly T[]): Map<number, T[]> {
   const out = new Map<number, T[]>()
   const put = (i: number, p: T) => out.set(i, [...(out.get(i) ?? []), p])
@@ -40,9 +73,10 @@ export function cardSlots<T extends Made>(blocks: Block[], outputs: readonly T[]
     const seq = p.seq
     let at = blocks.length - 1
     if (seq !== null) {
-      const answer = blocks.findIndex((b) => b.kind === 'msg' && b.m.role === 'assistant' && b.m.seq > seq)
+      const after = (roles: string[]) => blocks.findIndex((b) => b.kind === 'msg' && roles.includes(b.m.role) && b.m.seq > seq)
+      const answer = after(['assistant'])
       const step = blocks.findIndex((b) => b.kind === 'steps' && b.items.some((m) => m.seq === seq))
-      at = answer >= 0 ? answer : step >= 0 ? step : at
+      at = step >= 0 && after(['assistant', 'user']) !== answer ? step : answer >= 0 ? answer : step >= 0 ? step : at
     }
     if (at >= 0) put(at, p)
   }

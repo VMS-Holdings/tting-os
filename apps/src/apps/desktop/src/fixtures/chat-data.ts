@@ -130,10 +130,13 @@ tool('S3101', 'r6', 'Edit', 'jobs/schedule.yml (+6)', 4, { done: false })
 
 push('S3102', 'user', 'Design the message format for posting the aggregation results to Slack #ads-report daily at 09:00.', {}, 60)
 tool('S3102', 'b1', 'Read', 'templates/slack/*.json', 55)
+tool('S3102', 'b2', 'run_draft', 'Billing report Slack message', 27)
+tool('S3102', 'b3', 'run_done', 'Drafted the Slack Block Kit message', 27)
 push('S3102', 'assistant', 'Drafted the Block Kit layout. With many advertisers it may hit the length limit, so I left a question.', {}, 26)
 
 push('S3103', 'user', 'Build the campaign dashboard conversion rate card mockup in HTML. Add a data-anchor to each section.', {}, 120)
 tool('S3103', 'd1', 'Write', 'preview.html (2 card variants)', 80)
+tool('S3103', 'd2', 'run_done', 'Made two versions of the conversion rate card', 71)
 push('S3103', 'assistant', 'Mockup is up. Leave comments and I\'ll apply them.', {}, 70)
 
 // 흘려보내기 (고정 자료에서 대답 흉내)
