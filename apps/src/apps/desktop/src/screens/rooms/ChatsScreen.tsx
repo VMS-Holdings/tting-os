@@ -152,7 +152,7 @@ export function ChatsScreen({ route, active }: ScreenProps) {
       {folded && peek ? (
         <>
           <button type="button" aria-label={t('common.close')} className="absolute inset-0 z-20 cursor-default" onClick={() => setPeek(false)} />
-          <div className="absolute inset-y-0 left-0 z-30 w-pane-lg border-r border-line shadow-lg" data-testid="list-over">
+          <div className="absolute inset-y-2 left-2 z-30 w-pane-lg overflow-hidden rounded-lg border border-line shadow-pop" data-testid="list-over">
             {list(true)}
           </div>
         </>
@@ -219,13 +219,17 @@ function ChatPanes({
   /** 다른 주제에서 끌어온 대화: 놓으면 이 주제로 옮긴다 (배치가 주제마다 하나다) */
   const foreign = (open: string) => isChatPane(open) && (roomOf(open)?.topic_id ?? null) !== topic
   const onTree = (next: PaneNode, opened?: string, detail?: string) => {
+    const chats = paneLeaves(next).filter(isChatPane)
+    // 하나뿐인 대화 칸 가운데에 파일을 놓은 것: 볼 대화가 남지 않는 배치는 받지 않는다
+    if (!chats.length) return
     if (opened && foreign(opened)) onMove(sessionOf(opened), topic)
     if (opened && !isChatPane(opened) && detail) setFiles((m) => ({ ...m, [sessionOf(opened)]: detail }))
     desk.setTree(next)
     if (!opened) return
     onSplit()
-    // 파일 칸을 열면 말하던 대화는 그대로 고른 채다
-    select(opened)
+    // 파일 칸을 열면 말하던 대화는 그대로 고른 채다. 그 대화의 칸에 놓아 대화가 닫혔으면 남은 대화를 고른다
+    if (isChatPane(opened)) select(opened)
+    else if (!hasPane(next, selected)) select(chats[0]!)
   }
   // 끌어 놓아 여는 것: 대화(맡긴 일은 맡긴 대화의 주제를 따라가므로 같은 주제의 것만)와, 열린 대화가 만든 파일
   const accepts = (open: string) => {
