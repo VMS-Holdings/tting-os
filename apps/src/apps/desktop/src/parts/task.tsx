@@ -169,6 +169,35 @@ export function LiveBadge({ kind, n = 1, className }: { kind: LiveKind | null | 
   )
 }
 
+/** 새 할 일의 정리 (서버 `meta.tidy`). 끝나면 표시가 없다 */
+export function tidyOf(item: Pick<Item, 'ref'> & { meta?: Item['meta'] }): { state: 'waiting' | 'failed'; error: string | null } | null {
+  const v = item.meta?.tidy as { state?: unknown; error?: string | null } | undefined
+  return v?.state === 'waiting' || v?.state === 'failed' ? { state: v.state, error: v.error ?? null } : null
+}
+
+export const tidyLabel = (state: 'waiting' | 'failed') => t(`tasks.tidy_${state}`)
+
+export function TidyBadge({ item, className }: { item: Parameters<typeof tidyOf>[0]; className?: string }) {
+  const s = tidyOf(item)
+  if (!s) return null
+  const hint = s.state === 'waiting' ? t('tasks.tidy_waiting_hint') : t('tasks.tidy_failed_hint', { reason: s.error ?? '' }).trim()
+  return (
+    <Badge data-tidy={s.state} tone="neutral" title={hint} className={cn('shrink-0', className)}>
+      {tidyLabel(s.state)}
+    </Badge>
+  )
+}
+
+/** 정리가 끝나지 않은 제목은 옅게 적는다 */
+const titleNode = (item: Pick<Item, 'ref' | 'title'> & { meta?: Item['meta'] }) => {
+  const title = item.title ?? t('tasks.untitled')
+  return tidyOf(item)?.state === 'waiting' ? <span className="text-ink2">{title}</span> : title
+}
+
+export async function tidyAgain(item: Pick<Item, 'ref'>): Promise<void> {
+  await act('app.tidy', { ref: item.ref })
+}
+
 export async function moveTask(item: Item, status: TaskStatus): Promise<void> {
   if (item.status === status) return
   const r = await act('app.move', { ref: item.ref, status })
@@ -202,11 +231,12 @@ export interface TaskOps {
   move: (item: Item, status: TaskStatus) => Promise<void>
   decide: (item: Item, action: 'tomorrow' | 'today' | 'ignore') => Promise<void>
   update: (item: Item, patch: FieldPatch) => Promise<void>
+  tidy: (item: Item) => Promise<void>
   /** 주면 확인 창을 이 함수가 맡는다 (플러그인 칸은 셸이 띄운다) */
   remove?: (item: Item) => Promise<void>
 }
 
-export const shellTaskOps: TaskOps = { open: (i) => go(taskRoute(i.ref)), move: moveTask, decide: decideTask, update: updateTask }
+export const shellTaskOps: TaskOps = { open: (i) => go(taskRoute(i.ref)), move: moveTask, decide: decideTask, update: updateTask, tidy: tidyAgain }
 
 /** ⋯ 메뉴 */
 export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskOps }) {
@@ -222,6 +252,7 @@ export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskO
         </MenuTrigger>
         <MenuContent>
           <MenuItem onSelect={() => ops.open(item)}>{t('common.chat_about')}</MenuItem>
+          {tidyOf(item)?.state === 'failed' ? <MenuItem onSelect={() => void ops.tidy(item)}>{t('tasks.tidy_again')}</MenuItem> : null}
           <MenuSub>
             <MenuSubTrigger>{t('common.move_to')}</MenuSubTrigger>
             <MenuSubContent>
@@ -288,17 +319,23 @@ export function TaskCard({
 }) {
   return (
     <KanbanCard
+      data-task-card
       dragRef={merge ? undefined : item.ref}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      title={item.title ?? t('tasks.untitled')}
+      title={titleNode(item)}
       selected={merge?.keep}
       meta={<TaskMeta item={item} />}
       menu={merge ? undefined : <TaskMenu item={item} ops={ops} />}
       leading={merge ? <MergeCheck merge={merge} item={item} /> : undefined}
       onClick={() => (merge ? merge.onToggle() : ops.open(item))}
     >
-      <LiveBadge kind={live} className="mt-1.5" />
+      {live || tidyOf(item) ? (
+        <span className="mt-1.5 flex flex-wrap items-center gap-1">
+          <TidyBadge item={item} />
+          <LiveBadge kind={live} />
+        </span>
+      ) : null}
     </KanbanCard>
   )
 }
@@ -329,7 +366,7 @@ export function TaskRow(props: TaskRowProps) {
         </span>
       }
       selected={merge?.keep}
-      title={item.title ?? t('tasks.untitled')}
+      title={titleNode(item)}
       subtitle={
         full ? (
           <span className="flex min-w-0 items-center gap-2">
@@ -346,6 +383,7 @@ export function TaskRow(props: TaskRowProps) {
       meta={
         full ? (
           <>
+            <TidyBadge item={full} />
             <LiveBadge kind={live} />
             {trail}
           </>

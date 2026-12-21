@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tting_task_manager_base::chat_models::{Engine, engine_of_model, split_effort};
 use tting_task_manager_base::{AppError, AppResult, ids::new_id, text::clip};
+use tting_task_manager_config::Config;
 use tting_task_manager_db::rusqlite::{Row, params};
 use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
 use tting_task_manager_figma as figma;
@@ -548,6 +549,27 @@ fn rules(ctx: &Ctx, job: &Job) -> AppResult<String> {
     )
 }
 
+/// 읽기 도구를 가진 MCP 서버의 설정과 허락할 도구 이름. Slack · Figma 는 연결했을 때만 더한다.
+pub(crate) fn read_servers(cfg: &Config, tools: &[&str]) -> (Value, Vec<String>) {
+    let (app, mem) = (cfg.ports.app_url(), cfg.ports.memory_mcp_url());
+    let mut servers = json!({
+        "tting-task-manager": {"type": "http", "url": format!("{app}/mcp/connect")},
+        "tting-task-manager-memory": {"type": "http", "url": mem},
+    });
+    let mut tools: Vec<String> = tools.iter().map(|t| t.to_string()).collect();
+    let mut add = |name: &str, path: &str, read: &[&str]| {
+        servers[name] = json!({"type": "http", "url": format!("{app}{path}")});
+        tools.extend(read.iter().map(|t| format!("mcp__{name}__{t}")));
+    };
+    if slack::connected(cfg) {
+        add(slack::MCP_NAME, slack::MCP_PATH, &slack::READ_TOOLS);
+    }
+    if figma::connected(cfg) {
+        add(figma::MCP_NAME, figma::MCP_PATH, &figma::READ_TOOLS);
+    }
+    (json!({"mcpServers": servers}), tools)
+}
+
 /// 모델을 한 번 돌려 (본문, 비용) 을 돌려준다
 async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     let cfg = ctx.config();
@@ -594,25 +616,8 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     args.extend(model.into_iter().map(String::from));
     if job.tools == "read" {
         let mcp = dir.path().join("mcp.json");
-        let cfg = ctx.config();
-        let (app, mem) = (cfg.ports.app_url(), cfg.ports.memory_mcp_url());
-        let mut servers = json!({
-            "tting-task-manager": {"type": "http", "url": format!("{app}/mcp/connect")},
-            "tting-task-manager-memory": {"type": "http", "url": mem},
-        });
-        let mut tools = READ_TOOLS.map(String::from).to_vec();
-        let mut add = |name: &str, path: &str, read: &[&str]| {
-            servers[name] = json!({"type": "http", "url": format!("{app}{path}")});
-            tools.extend(read.iter().map(|t| format!("mcp__{name}__{t}")));
-        };
-        if slack::connected(&cfg) {
-            add(slack::MCP_NAME, slack::MCP_PATH, &slack::READ_TOOLS);
-        }
-        if figma::connected(&cfg) {
-            add(figma::MCP_NAME, figma::MCP_PATH, &figma::READ_TOOLS);
-        }
-        std::fs::write(&mcp, json!({"mcpServers": servers}).to_string())
-            .map_err(AppError::internal)?;
+        let (servers, tools) = read_servers(&ctx.config(), &READ_TOOLS);
+        std::fs::write(&mcp, servers.to_string()).map_err(AppError::internal)?;
         args.extend(["--mcp-config".into(), mcp.to_string_lossy().to_string()]);
         args.extend(["--allowedTools".into(), tools.join(",")]);
     }

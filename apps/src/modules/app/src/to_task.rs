@@ -13,7 +13,7 @@ use tting_task_manager_runtime::Ctx;
 use crate::actions::{assignee_handle, workspace_or_default};
 use crate::activity::{self, Via};
 use crate::tasks::{self, ITEM_COLUMNS, Item, NewTask};
-use crate::{board, memos};
+use crate::{board, memos, tidy};
 
 /// 한 번에 만드는 할 일 수 (노트의 줄마다 하나씩).
 const MAX_TASKS: usize = 50;
@@ -158,6 +158,7 @@ pub(crate) async fn to_task(ctx: &Ctx, a: ToTaskArgs) -> AppResult<Value> {
             project: d.project.filter(|p| !p.is_empty()),
             due: due.map(parse_day).transpose()?,
             meta: Some(meta),
+            tidy: tidy::wanted(&who).then(Default::default),
             ..Default::default()
         });
     }

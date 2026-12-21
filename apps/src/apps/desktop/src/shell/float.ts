@@ -10,8 +10,8 @@ import { go, peekRoute, type Route, type ScreenId } from './nav'
 /** 입력이 늘 떠 있는 화면. 그 밖의 화면은 N · 「새 할 일」로 불러낸다 */
 export const FLOAT_SCREENS: readonly ScreenId[] = ['today', 'tasks', 'rooms', 'explorer']
 
-/** 새 할 일 입력에서 정한 것. `body` 는 적은 글 전부 (첫 줄이 제목) */
-export type NewTask = ComposerDraft & { body?: string }
+/** 새 할 일 입력에서 정한 것. `title` · `body` 는 정리가 끝날 때까지의 임시 값이고 `text` 가 적은 글 그대로다 */
+export type NewTask = ComposerDraft & { body?: string; text?: string; files?: string[] }
 
 /** 방의 대화: 입력이 그 방에 보낸다 */
 export interface RoomTarget {

@@ -300,5 +300,12 @@
   "notice.figma_waiting": "AI が {room} への Figma コメントを作成しました。「今日」で確認して投稿してください。",
   "notice.figma_not_sent": "{room} への Figma コメントを投稿できませんでした。「今日」に戻しました。",
   "notice.figma_uncertain": "{room} への Figma コメントが投稿されたか確認できません。Figma で確認してください。",
-  "notice.account_token_ending": "{account} のトークンは {date} に期限が切れます。新しいトークンを作成し、設定 → 接続で入れ替えてください。"
+  "notice.account_token_ending": "{account} のトークンは {date} に期限が切れます。新しいトークンを作成し、設定 → 接続で入れ替えてください。",
+  "tidy.goal": "目標",
+  "tidy.todo": "やること",
+  "tidy.done": "完了の条件",
+  "tidy.open": "決めること",
+  "tidy.references": "参考",
+  "tidy.original": "自分が書いた原文",
+  "tidy.source": "原文"
 }
