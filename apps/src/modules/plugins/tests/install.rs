@@ -27,6 +27,8 @@ struct Fixture {
     paths: Paths,
     ctx: Arc<tting_task_manager_runtime::Ctx>,
     svc: Arc<PluginService>,
+    /// 소개 꾸러미 (언어 → 자산). 있으면 레지스트리에 싣는다
+    about: Mutex<Option<Value>>,
 }
 
 async fn releases(
@@ -167,6 +169,7 @@ impl Fixture {
             paths,
             ctx,
             svc,
+            about: Mutex::new(None),
         }
     }
 
@@ -206,9 +209,13 @@ impl Fixture {
                 "assets": {p: {"url": url, "sha256": sha, "size": body.len()}}}),
             );
         }
+        let mut plugin = json!({"id": ID, "channel": "stable", "category": "developer", "publisher": "tting official",
+            "name": {"en": "Fixture", "ko": "픽스처"}, "description": {"en": "Test"}, "versions": vs});
+        if let Some(packs) = self.about.lock().unwrap().clone() {
+            plugin["about"] = json!({"version": serial, "packs": packs});
+        }
         let reg = json!({"schema": 1, "serial": serial, "generated_at": "2026-12-14T00:00:00Z", "repo": REPO,
-            "plugins": [{"id": ID, "channel": "stable", "category": "developer", "publisher": "tting official",
-                "name": {"en": "Fixture", "ko": "픽스처"}, "description": {"en": "Test"}, "versions": vs},
+            "plugins": [plugin,
                 {"id": "folders", "channel": "stable", "name": {"en": "Folders"}, "description": {"en": "Old"}, "versions": []}],
             "delisted": delisted}).to_string();
         let kp = sign_with.unwrap_or(&self.keys);
@@ -226,6 +233,30 @@ impl Fixture {
             &format!("{tag}/registry.json.minisig"),
             sig.to_string().into_bytes(),
         );
+    }
+
+    /// 언어마다 글 하나와 그림 하나가 든 소개 꾸러미를 올린다.
+    fn put_about(&self, langs: &[&str], sha: Option<&str>) {
+        let mut packs = serde_json::Map::new();
+        for lang in langs {
+            let body = tgz(&[
+                (
+                    "about.json",
+                    json!({"screens": [{"image": "now", "title": lang}]})
+                        .to_string()
+                        .into_bytes(),
+                    0o644,
+                ),
+                ("now-light.webp", lang.as_bytes().to_vec(), 0o644),
+            ]);
+            let path = format!("{REPO}/releases/download/{ID}-about-v1/{ID}-about-{lang}.tar.gz");
+            let sha = sha
+                .map(str::to_string)
+                .unwrap_or_else(|| tting_task_manager_base::hash::sha256_hex(&body));
+            packs.insert(lang.to_string(), json!({"url": format!("{}/dl/{path}", self.base), "sha256": sha, "size": body.len()}));
+            self.put(&path, body);
+        }
+        *self.about.lock().unwrap() = Some(Value::Object(packs));
     }
 
     fn clear_registries(&self) {
@@ -917,4 +948,55 @@ async fn basic_features_are_not_listed_and_an_old_folders_install_is_removed() {
     assert!(state::read(&f.paths).contains_key(ID));
     assert_eq!(std::fs::read(&data).unwrap(), b"kept");
     f.svc.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn about_comes_in_the_language_of_the_screen_and_is_kept() {
+    let f = Fixture::new().await;
+    f.put_about(&["en", "ko"], None);
+    f.publish(1, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    let item = f.svc.catalog(false).await.unwrap()["items"][0].clone();
+    assert_eq!(item["about"], true);
+
+    let want = f.ctx.lang();
+    assert_eq!(f.svc.about(ID).await.unwrap()["screens"][0]["title"], want);
+    let img = f.svc.about_image(ID, "now-light").await.unwrap();
+    assert!(
+        img["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("data:image/webp;base64,")
+    );
+    for bad in ["now-dark", "../about", "about.json", ""] {
+        assert!(f.svc.about_image(ID, bad).await.is_err(), "{bad}");
+    }
+    assert!(
+        !f.svc.list().await.unwrap().to_string().contains(".about"),
+        "소개 폴더는 설치된 플러그인이 아니다"
+    );
+
+    f.files
+        .lock()
+        .unwrap()
+        .retain(|k, _| !k.contains("-about-v"));
+    assert!(
+        f.svc.about(ID).await.is_ok(),
+        "받아 둔 소개는 다시 받지 않는다"
+    );
+}
+
+#[tokio::test]
+async fn about_falls_back_to_english_and_refuses_a_wrong_hash() {
+    let f = Fixture::new().await;
+    f.put_about(&["en"], None);
+    f.publish(1, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    assert_eq!(f.svc.about(ID).await.unwrap()["screens"][0]["title"], "en");
+    assert!(f.svc.about("folders").await.unwrap().is_null());
+
+    let f = Fixture::new().await;
+    f.put_about(&["en"], Some(&"0".repeat(64)));
+    f.publish(1, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    let e = f.svc.about(ID).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_hash_mismatch"));
+    assert!(!f.paths.plugins_dir().join(".about").join(ID).exists());
 }

@@ -6,11 +6,15 @@ use serde::{Deserialize, Serialize};
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-pub use mac::{Element, front, full_disk, launch, open_behind, pid_of, press, request, trusted};
+pub use mac::{
+    Element, front, full_disk, installed, launch, open_behind, pid_of, press, request, trusted,
+};
 #[cfg(not(target_os = "macos"))]
 mod none;
 #[cfg(not(target_os = "macos"))]
-pub use none::{Element, front, full_disk, launch, open_behind, pid_of, press, request, trusted};
+pub use none::{
+    Element, front, full_disk, installed, launch, open_behind, pid_of, press, request, trusted,
+};
 
 /// 이 OS 에서 다른 앱의 화면을 읽을 수 있는가.
 pub const SUPPORTED: bool = cfg!(target_os = "macos");

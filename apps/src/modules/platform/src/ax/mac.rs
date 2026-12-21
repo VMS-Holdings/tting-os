@@ -65,6 +65,15 @@ pub fn pid_of(bundle: &str) -> Option<i32> {
         .find(|p| *p > 0)
 }
 
+/// 이 앱이 깔려 있는가.
+pub fn installed(bundle: &str) -> bool {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::NSString;
+    NSWorkspace::sharedWorkspace()
+        .URLForApplicationWithBundleIdentifier(&NSString::from_str(bundle))
+        .is_some()
+}
+
 fn open(args: &[&str]) -> AppResult<()> {
     let out = Command::new("/usr/bin/open").args(args).output();
     match out.map_err(AppError::internal)? {

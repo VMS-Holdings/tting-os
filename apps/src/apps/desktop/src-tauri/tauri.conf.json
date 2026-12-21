@@ -68,7 +68,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; font-src 'self' data:; frame-src 'self' tting-task-manager-plugin: http://*.localhost tting-task-manager-page: http://tting-task-manager-page.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.tting.ai; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; font-src 'self' data:; frame-src 'self' tting-task-manager-plugin: http://*.localhost tting-task-manager-page: http://tting-task-manager-page.localhost"
     }
   },
   "bundle": {

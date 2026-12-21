@@ -28,7 +28,8 @@ The three tabs are three ways to look at your tasks. They appear in the heading 
 
 - **Settings** (`⌘,`) has Account, Remote, Appearance, Notifications, General, Workspace, Models, Roles & areas, Skills, Prompt/Skill test, Service status, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
   In Models, **Add account** signs in to another Claude Code, Antigravity or Codex account in your browser, and **Switch** changes the account used by tting-task-manager and your terminal.
-- The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
+- On the **Plugins** screen, under Extensions in the side navigation, open a plugin to see its screens and how to use it. After you install it, the steps stay under **Onboarding**.
+- The plugin channel and each plugin's settings are on the **Plugins** screen too. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.
 
 ## Shortcuts

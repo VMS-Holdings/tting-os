@@ -12,6 +12,7 @@ tting-task-manager-mail.workspace = true
 tting-task-manager-feed.workspace = true
 tting-task-manager-kakaotalk.workspace = true
 tting-task-manager-teams.workspace = true
+tting-task-manager-chats.workspace = true
 tting-task-manager-slack.workspace = true
 tting-task-manager-figma.workspace = true
 tting-task-manager-secrets.workspace = true
@@ -35,7 +36,7 @@ url.workspace = true
 
 [features]
 # 시험용 가짜 경계 `fake` (FakeTokens · FakeHttp).
-fake = ["tting-task-manager-mcp/fake", "tting-task-manager-mail/fake", "tting-task-manager-feed/fake", "tting-task-manager-kakaotalk/fake", "tting-task-manager-teams/fake"]
+fake = ["tting-task-manager-mcp/fake", "tting-task-manager-mail/fake", "tting-task-manager-feed/fake", "tting-task-manager-kakaotalk/fake", "tting-task-manager-teams/fake", "tting-task-manager-chats/fake"]
 
 [dev-dependencies]
 tting-task-manager-collect = { path = ".", features = ["fake"] }

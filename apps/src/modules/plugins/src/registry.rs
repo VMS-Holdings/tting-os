@@ -38,8 +38,18 @@ pub struct RegPlugin {
     pub name: BTreeMap<String, String>,
     #[serde(default)]
     pub description: BTreeMap<String, String>,
+    /// 상세 페이지의 소개. 묶음과 따로 나온다
+    #[serde(default)]
+    pub about: Option<RegAbout>,
     #[serde(default)]
     pub versions: Vec<RegVersion>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegAbout {
+    /// 언어 → 그 언어의 글과 그림 꾸러미
+    #[serde(default)]
+    pub packs: BTreeMap<String, Asset>,
 }
 
 fn stable() -> String {

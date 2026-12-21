@@ -91,19 +91,26 @@ const safeHref = (href: string | undefined) => (href && /^(https?:|mailto:|#|\.{
 
 export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText, lines, onFile, findFile, fileTitle }: MarkdownProps) {
   const at = (node: Positioned) => (lines ? linesOf(node) : {})
+  // 부르는 쪽이 함수를 그릴 때마다 새로 만들어도 부품은 그대로다: 부품이 바뀌면 글 전체가 새로 그려져 스크롤이 튄다
+  const link = React.useRef(onLink)
+  link.current = onLink
+  // `findFile` 은 파일을 찾을 때마다 바뀐다
+  const file = React.useRef({ onFile, findFile, fileTitle })
+  file.current = { onFile, findFile, fileTitle }
   const components: Components = React.useMemo(
     () => ({
       a: ({ node, href, children: c }) => {
-        const ref = onFile ? (refOf(node?.properties?.dataFileRef) ?? (href ? parseFileRef(href, 'href', findFile) : null)) : null
-        if (ref && onFile) {
+        const f = file.current
+        const ref = f.onFile ? (refOf(node?.properties?.dataFileRef) ?? (href ? parseFileRef(href, 'href', f.findFile) : null)) : null
+        if (ref) {
           return (
             <a
               href={fileUrl(ref.path) ?? '#'}
               data-file-link={ref.path}
-              title={fileTitle?.(ref.path)}
+              title={f.fileTitle?.(ref.path)}
               onClick={(e) => {
                 e.preventDefault()
-                onFile(ref)
+                file.current.onFile?.(ref)
               }}
               className="cursor-pointer text-ink underline decoration-accent underline-offset-4 hover:decoration-2"
             >
@@ -118,7 +125,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
             onClick={(e) => {
               if (!h) return
               e.preventDefault()
-              if (onLink) onLink(h)
+              if (link.current) link.current(h)
               else if (/^https?:/.test(h)) window.open(h, '_blank', 'noopener')
             }}
             className="cursor-pointer text-ink underline decoration-accent underline-offset-4 hover:decoration-2"
@@ -172,7 +179,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
         : {}),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onLink, resolveImage, renderImage, lines, onFile, findFile, fileTitle],
+    [resolveImage, renderImage, lines],
   )
   return (
     <div

@@ -12,7 +12,7 @@ import { hhmm, useT } from '../../i18n'
 import { roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { approvalView } from './approval'
-import { autoOf, blocksOf, cardSlots, type Made } from './blocks'
+import { autoOf, type Block, blocksOf, cardSlots, type Made } from './blocks'
 import { stepOf, traceView } from './steps'
 import { useWrittenFiles } from './written-files'
 
@@ -131,29 +131,29 @@ export function Transcript<T extends Made>({
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
   const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, T[]>()), [blocks, outputs, renderOutput])
-  const withCards = (i: number, el: React.ReactNode) =>
-    slots.has(i) ? (
-      <React.Fragment key={`c${i}`}>
-        {el}
-        <div className="flex flex-col pl-1">{slots.get(i)!.map((p) => <React.Fragment key={p.id}>{renderOutput!(p)}</React.Fragment>)}</div>
-      </React.Fragment>
-    ) : (
-      el
-    )
+  // 키는 첫 줄의 순번이다: 몇 번째 묶음인지로 달면 앞이 바뀔 때 뒤의 기록이 모두 새로 그려져 스크롤이 튄다
+  const withCards = (b: Block, i: number, el: React.ReactNode) => (
+    <React.Fragment key={b.kind === 'steps' ? b.items[0]!.seq : b.m.seq}>
+      {el}
+      {slots.has(i) ? <div className="flex flex-col pl-1">{slots.get(i)!.map((p) => <React.Fragment key={p.id}>{renderOutput!(p)}</React.Fragment>)}</div> : null}
+    </React.Fragment>
+  )
   // 지운 첨부는 지웠다고 보인다
   const withFiles = messages.some((m) => filesOf(m).length)
   const kept = useLatest('files.list', { session }, { skip: !withFiles, scopes: ['files', 'chat'] }).data
   const have = React.useMemo(() => (kept ? new Set(kept.items.map((f) => f.id)) : null), [kept])
   const hlRef = React.useRef<HTMLDivElement>(null)
+  // 찾아온 말이 그려질 때 한 번만 간다: 새 줄이 올 때마다 가면 읽던 자리를 잃는다
+  const found = highlightSeq !== undefined && messages.some((m) => m.seq === highlightSeq)
   React.useEffect(() => {
-    hlRef.current?.scrollIntoView({ block: 'center' })
-  }, [highlightSeq, messages.length])
+    if (found) hlRef.current?.scrollIntoView({ block: 'center' })
+  }, [highlightSeq, found])
   return (
     <div className="flex flex-col gap-3">
-      {blocks.map((b, i) => withCards(i, (() => {
+      {blocks.map((b, i) => withCards(b, i, (() => {
         if (b.kind === 'steps')
           return (
-            <div key={`s${i}`} className="flex flex-col">
+            <div className="flex flex-col">
               {b.items.map((m) => (
                 <StepLine key={m.seq} m={m} kids={kids} session={session} live={!!running} />
               ))}
@@ -163,32 +163,32 @@ export function Transcript<T extends Made>({
         const m = b.m
         if (m.meta.loop_break === true)
           return (
-            <ChatMessage key={m.seq} role="system">
+            <ChatMessage role="system">
               {t('chat.loop_break')}
             </ChatMessage>
           )
         const auto = autoOf(m)
         if (auto === 'resume' || auto === 'delegated')
           return (
-            <ChatMessage key={m.seq} role="system">
+            <ChatMessage role="system">
               {t(auto === 'resume' ? 'chat.auto_resume' : 'chat.auto_delegated', { n: Array.isArray(m.meta.children) ? m.meta.children.length : 1 })}
             </ChatMessage>
           )
         if (m.role === 'system')
           return (
-            <ChatMessage key={m.seq} role="system">
+            <ChatMessage role="system">
               {m.text}
             </ChatMessage>
           )
         if (m.role === 'assistant' && m.meta.is_error === true)
           return (
-            <ErrorLine key={m.seq} className="px-1">
+            <ErrorLine className="px-1">
               {m.text}
             </ErrorLine>
           )
         const hl = highlightSeq === m.seq
         return (
-          <div key={m.seq} ref={hl ? hlRef : undefined}>
+          <div ref={hl ? hlRef : undefined}>
             <ChatMessage
               role={m.role === 'user' ? 'user' : 'assistant'}
               author={auto === 'delegate' ? t('chat.auto_delegate') : m.role === 'user' ? t('chat.me') : answeredBy}

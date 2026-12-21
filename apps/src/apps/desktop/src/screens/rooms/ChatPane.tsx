@@ -4,7 +4,8 @@ import { MessagesSquare } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../../i18n'
 import { InterruptedCard } from './InterruptedCard'
-import type { Made } from './blocks'
+import { autoOf, type Made } from './blocks'
+import { atBottom, holdPlace, type Place, placeShown, shapeOf, stillFollows } from './follow'
 import { Transcript } from './Transcript'
 import type { SessionView } from './useSession'
 import type { Message } from '../../api-types'
@@ -47,39 +48,45 @@ export function ChatPane<T extends Made>({
   const body = React.useRef<HTMLDivElement>(null)
   /** 맨 아래를 보고 있다: 글이 늘면(승인 카드 · 일할 곳이 늦게 그려질 때도) 따라 내려간다 */
   const pinned = React.useRef(true)
-  const count = view.messages.length + view.live.length
-  const found = React.useRef<number | undefined>(undefined)
-  React.useEffect(() => {
-    const was = found.current
-    found.current = highlightSeq
-    if (highlightSeq) return
+  /** 위로 올려 읽는 자리: 위쪽 높이가 바뀌면 그만큼 스크롤을 옮긴다 */
+  const reading = React.useRef<Place | null>(null)
+  /** 여기서 맞춘 스크롤. 이 자리의 scroll 이벤트는 내가 움직인 것이 아니다 */
+  const held = React.useRef(-1)
+  const settle = React.useCallback(() => {
     const el = vp.current
-    // 찾아온 자리를 읽다가 다른 칸을 골랐다: 그 자리에 둔다
-    if (was) {
-      pinned.current = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    const inner = body.current
+    if (!el || !inner) return
+    if (pinned.current) {
+      el.scrollTop = el.scrollHeight
       return
     }
-    pinned.current = true
-    if (el) el.scrollTop = el.scrollHeight
-  }, [count, session, highlightSeq])
+    reading.current = holdPlace(el, inner, reading.current)
+    held.current = el.scrollTop
+  }, [])
+  /** 내가 보낸 마지막 말. 새로 보내거나 다른 대화를 열면 맨 아래로 간다 */
+  const mine = view.messages.findLast((m) => m.role === 'user' && !autoOf(m))?.seq
+  const found = React.useRef<number | undefined>(undefined)
+  React.useLayoutEffect(() => {
+    const was = found.current
+    found.current = highlightSeq
+    // 찾아온 자리를 읽다가 다른 칸을 골랐다: 그 자리에 둔다
+    pinned.current = !highlightSeq && (!was || !vp.current || atBottom(shapeOf(vp.current)))
+  }, [mine, session, highlightSeq])
+  // 그린 것이 화면에 나오기 전에 맞춘다
+  React.useLayoutEffect(settle)
   React.useEffect(() => {
     const el = vp.current
     const inner = body.current
-    if (highlightSeq || !el || !inner) return
-    // 위로 올렸을 때만 푼다. 글이 늘어난 뒤에 늦게 오는 scroll 이벤트가 고정을 풀면 승인 카드가 화면 밖에 남는다
-    // 칸 크기가 바뀌며 브라우저가 옮긴 스크롤도 내가 올린 것이 아니다
-    let last = el.scrollTop
-    let size = el.scrollHeight + el.clientHeight
+    if (!el || !inner) return
+    let last = shapeOf(el)
     const onScroll = () => {
-      const now = el.scrollHeight + el.clientHeight
-      if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pinned.current = true
-      else if (el.scrollTop < last && now === size) pinned.current = false
-      last = el.scrollTop
-      size = now
+      const now = shapeOf(el)
+      pinned.current = !highlightSeq && stillFollows(pinned.current, last, now)
+      last = now
+      if (pinned.current) reading.current = null
+      else if (!reading.current || el.scrollTop !== held.current) reading.current = placeShown(el, inner)
     }
-    const grow = new ResizeObserver(() => {
-      if (pinned.current) el.scrollTop = el.scrollHeight
-    })
+    const grow = new ResizeObserver(settle)
     grow.observe(inner)
     // 칸을 나누거나 경계를 끌어 높이가 줄 때도 맨 아래를 지킨다
     grow.observe(el)
@@ -88,11 +95,11 @@ export function ChatPane<T extends Made>({
       grow.disconnect()
       el.removeEventListener('scroll', onScroll)
     }
-  }, [highlightSeq])
+  }, [highlightSeq, settle])
 
   return (
     <ScrollArea className="h-full" viewportRef={vp}>
-      <div ref={body} className={cn('flex flex-col gap-3 px-4 pt-4', docked ? 'pb-4' : 'pb-float-clear')}>
+      <div ref={body} className={cn('flex flex-col gap-3 px-4 pt-4 [overflow-anchor:none]', docked ? 'pb-4' : 'pb-float-clear')}>
         {view.error ? <ErrorLine onRetry={view.reload} retryLabel={t('common.retry')}>{view.error}</ErrorLine> : null}
         {view.loading ? (
           <SkeletonList rows={3} />

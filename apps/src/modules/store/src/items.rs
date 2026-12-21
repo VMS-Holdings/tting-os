@@ -384,7 +384,7 @@ fn set_status_in(tx: &Transaction<'_>, id: &str, status: &str) -> AppResult<()> 
 }
 
 /// 원문을 모델에 보내 요약하지 않는 소스. 사적인 대화라 할 일 판정(Task MCP)을 켠 때만 모델이 읽는다.
-const NOT_ENRICHED: [&str; 2] = ["kakaotalk", "teams"];
+const NOT_ENRICHED: [&str; 3] = ["kakaotalk", "teams", "line"];
 
 /// 보강 대기 원문 (meta.summary 없음).
 pub async fn pending_enrich(store: &Store, kinds: &[&str], limit: i64) -> AppResult<Vec<Item>> {

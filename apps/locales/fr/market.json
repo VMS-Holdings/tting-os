@@ -63,5 +63,20 @@
   "cloud_runs": "Exécuter dans tting",
   "cloud_runs_hint": "Les articles à usage unique ou immédiat s’exécutent dans tting et consomment des points.",
   "run_settings": "Réglages d’exécution",
-  "cloud_runs_turn_on": "Activer"
+  "cloud_runs_turn_on": "Activer",
+  "sect_flow": "Comment ça marche",
+  "flow_where": "Sur tting",
+  "flow_in": "Ce que vous donnez",
+  "sect_talk": "Pour commencer",
+  "sect_about": "Présentation",
+  "sect_liked": "Ce que les gens ont aimé",
+  "images": "Images du produit",
+  "installs": "{n} téléchargements",
+  "time": "Environ {time} par exécution",
+  "seconds": "{n} s",
+  "minutes": "{n} min",
+  "cost": "Environ {points} points par exécution",
+  "task_notify": "Envoie une notification",
+  "vars_more": "{n} de plus",
+  "off": "{n} % de réduction"
 }

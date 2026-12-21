@@ -159,7 +159,7 @@ function AgendaSection({ data, failed }: { data: Agenda | undefined; failed: boo
           <ListRow
             key={`${e.start}:${e.title ?? ''}:${i}`}
             interactive={!!e.url}
-            leading={<time className={cn('w-10 text-meta tabular-nums', isPast(e) ? 'text-ink2' : 'text-ink')}>{when(e)}</time>}
+            leading={<time className={cn('w-10 text-meta whitespace-nowrap tabular-nums', isPast(e) ? 'text-ink2' : 'text-ink')}>{when(e)}</time>}
             title={<span className={cn(isPast(e) && 'text-ink2')}>{e.title ?? t('today.agenda_untitled')}</span>}
             subtitle={agendaDetail(e) || undefined}
             onClick={e.url ? () => void openUrl(e.url!) : undefined}
