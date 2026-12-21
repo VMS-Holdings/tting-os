@@ -1212,6 +1212,8 @@ export interface ConnectionSetup {
   /** 보내는 서버를 따로 묻는다 (비워도 된다) */
   asks_send_server: boolean
   domains: string[]
+  /** 아이디가 이메일 주소인 서비스의 도메인 */
+  address_domain: string | null
   caps: Cap[]
   /** Task MCP 로 쓸 수 있는 소스 */
   task_source: string | null

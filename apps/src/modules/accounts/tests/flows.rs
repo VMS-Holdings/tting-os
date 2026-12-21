@@ -1148,6 +1148,17 @@ async fn catalog_offers_only_ways_that_work() {
     assert_eq!(naver["task_source"], "imap");
     assert_eq!(setups("notion")[0]["task_source"], "notion");
     assert_eq!(setups("naver")[1]["task_source"], json!(null), "캘린더");
+    let domain = |id: &str, n: usize| setups(id)[n]["address_domain"].clone();
+    assert_eq!(
+        (domain("naver", 0), domain("naver", 1)),
+        (json!("naver.com"), json!("naver.com"))
+    );
+    assert_eq!(
+        domain("caldav", 0),
+        json!(null),
+        "주소를 아이디로 쓰는지 모른다"
+    );
+    assert_eq!(domain("google", 1), json!(null), "캘린더 주소만 넣는다");
     assert_eq!(
         (&naver["server"], &naver["send_server"]),
         (&json!("imap.naver.com:993"), &json!("smtp.naver.com:465"))
