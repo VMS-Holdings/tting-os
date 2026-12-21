@@ -25,6 +25,7 @@ test('a result folds into one line where it came out once the Run works again', 
   await expect(line).toHaveText(/^Earlier result.*Billing report Slack message.*\d\d:\d\d$/)
   await expect(result(page)).toHaveCount(0)
   const said = page.getByText('Add the channel name', { exact: true })
+  await expect(said).toBeVisible()
   expect((await past(page).boundingBox())!.y).toBeLessThan((await said.boundingBox())!.y)
 
   await line.click()
