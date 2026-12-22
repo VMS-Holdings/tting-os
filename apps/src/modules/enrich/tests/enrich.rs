@@ -21,6 +21,8 @@ use tting_task_manager_testkit::{copy_dir, repo_root};
 #[derive(Default)]
 struct FakeModel {
     calls: Mutex<Vec<(String, String)>>,
+    /// (스키마, 시스템 프롬프트)
+    systems: Mutex<Vec<(String, String)>>,
 }
 
 #[async_trait]
@@ -33,6 +35,10 @@ impl JsonModel for FakeModel {
             .lock()
             .unwrap()
             .push((c.model.to_string(), sch.clone()));
+        self.systems
+            .lock()
+            .unwrap()
+            .push((sch.clone(), c.system.to_string()));
         let items = inp["items"].as_array().cloned().unwrap_or_default();
         let each = |f: &dyn Fn(&Value) -> Value| json!({"items": items.iter().map(|it| { let mut r = f(it); r["i"] = it["i"].clone(); r }).collect::<Vec<_>>()});
         let out = if sch.contains("ask_title") {
@@ -385,6 +391,127 @@ async fn live_haiku_e1_once() {
     assert_eq!(items.len(), 2);
     let ask = items.iter().find(|x| x["i"] == 0).unwrap();
     assert_eq!(ask["is_ask"], true);
+}
+
+/// 소식에서 지식을 뽑을 때(E4) 모델에 가는 프롬프트가 업무와 무관한 소식 · 회사생활 규율 · 내규를 빼고,
+/// 업무 영역의 정책 · 규정 · 일정과 애매한 것은 뽑으라고 말한다.
+#[tokio::test]
+async fn knowledge_from_news_leaves_out_what_is_not_work() {
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
+    let store = db.store.clone();
+    let ws = tempfile::tempdir().unwrap();
+    let model = Arc::new(FakeModel::default());
+    let app = Arc::new(FakeApp::default());
+    let env = env_for(&store, ws.path(), model.clone(), app.clone());
+    items::seed_roster(&store, &env.config.people)
+        .await
+        .unwrap();
+    message(
+        &store,
+        "41",
+        "[인프라 공지] 12월 30일 02:00~04:00 메시지 큐 정기 점검",
+        "bob",
+        "slack:C1:41",
+        Utc::now() - Duration::hours(1),
+    )
+    .await;
+    run_stage(&env, "summary").await.unwrap();
+    run_stage(&env, "knowledge").await.unwrap();
+    let systems = model.systems.lock().unwrap().clone();
+    let (_, system) = systems
+        .iter()
+        .find(|(sch, _)| sch.contains("\"facts\""))
+        .expect("E4 가 모델을 불렀다");
+    assert_eq!(system, &env.system("knowledge-extract").unwrap());
+    for rule in [
+        "if you cannot tell whether something is about work, extract it",
+        "announced schedules·notices about the work",
+        "planned maintenance, migrations and deploy freezes are not outages: extract them",
+        "Anything not about the company's work",
+        "personal matters such as a colleague's schedule or trip",
+        "in-house events and prizes",
+        "congratulations·condolences",
+        "Rules·internal regulations of company life",
+        "applying for training support",
+        "codes of conduct among staff",
+        "Policies, regulations and schedules within the work domain count as work",
+        "personal-data handling standards",
+        "security certification audit schedules",
+        "tech all-hands schedules",
+    ] {
+        assert!(
+            system.contains(rule),
+            "E4 프롬프트에 없음: {rule}\n{system}"
+        );
+    }
+    assert!(
+        !app.sent.lock().unwrap().is_empty(),
+        "뽑은 지식은 remember 로 간다"
+    );
+}
+
+/// 실제 모델 (`TTING_TASK_MANAGER_LIVE_MODEL=1`): 지어낸 소식 넷 — 동료의 개인 여행 · 교육 지원 신청 절차는 지식이 아니고,
+/// 기술 전사 모임 일정 · 인프라 정기 점검 공지는 지식이다.
+#[tokio::test]
+async fn live_haiku_e4_keeps_work_news_and_leaves_out_the_rest() {
+    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL")
+        .ok()
+        .as_deref()
+        != Some("1")
+    {
+        return;
+    }
+    let skills = Skills::load(&repo_root().join("skills"), Path::new("/nonexistent"));
+    let system = skills
+        .require_section("enrich/knowledge-extract", "system")
+        .unwrap()
+        .to_string();
+    let news = [
+        (
+            false,
+            "다음 주에 가족이랑 제주 여행 다녀와요! 맛집 추천 받습니다 🍊",
+        ),
+        (
+            false,
+            "교육비 지원 안내: 듣고 싶은 강의 이름과 수강료를 적어 교육 담당자에게 보내 주시면 확인 후 승인해 드립니다.",
+        ),
+        (
+            true,
+            "12월 마지막 주 목요일 오후 4시에 기술 전사 모임이 열립니다. 이번 주제는 검색 인프라 개편 회고입니다.",
+        ),
+        (
+            true,
+            "[인프라 공지] 12월 30일 02:00~04:00 메시지 큐 클러스터 정기 점검이 있습니다. 점검 시간에는 배포를 멈춰 주세요.",
+        ),
+    ];
+    let items: Vec<Value> = news
+        .iter()
+        .enumerate()
+        .map(|(i, (_, body))| json!({"i": i, "kind": "message", "source": "slack", "title": body.chars().take(20).collect::<String>(), "body": body, "author": "bob", "channel": "notice"}))
+        .collect();
+    let input = json!({"context": {"me": "me", "people": [{"handle": "me"}, {"handle": "bob"}], "today": "2026-12-22"}, "items": items}).to_string();
+    let out = tting_task_manager_model::run_json(ModelCall {
+        model: "claude-haiku-5-5",
+        system: &system,
+        input: &input,
+        schema: &tting_task_manager_enrich::schema::KNOWLEDGE,
+        timeout: std::time::Duration::from_secs(180),
+        language: "ko",
+    })
+    .await
+    .unwrap();
+    let (v, cost) = (out.value, out.cost_usd);
+    eprintln!("live E4: cost={cost} {v}");
+    for (i, (work, body)) in news.iter().enumerate() {
+        let facts = v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["i"] == i)
+            .map(|x| x["facts"].as_array().cloned().unwrap_or_default())
+            .unwrap_or_default();
+        assert_eq!(!facts.is_empty(), *work, "{body} → {facts:?}");
+    }
 }
 
 /// 사람 · 작업 · 회의 · 주제 문서가 OKF 규격으로 써지고, 원문마다 의미 1줄이 붙는다.

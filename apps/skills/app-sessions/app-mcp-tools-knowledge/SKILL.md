@@ -4,7 +4,7 @@ description: Knowledge·memory tool descriptions for the app MCP (remember · re
 ---
 # Knowledge tools
 
-Confirmed knowledge lives canonically in the vault's OKF files (`knowledge/` · `user/`); candidates become knowledge by themselves once they pass the conflict check, and only conflicts are put to a person in the Check column of Today. Before creating a task call `check_duplicate_work`, when starting work call `get_team_memory`, and for questions like "why did we change this before" call `trace_history` first.
+Confirmed knowledge lives canonically in the vault's OKF files (`knowledge/` · `user/`); candidates become knowledge by themselves once they pass the conflict check, and only conflicts are put to a person under Knowledge to check on Today. Before creating a task call `check_duplicate_work`, when starting work call `get_team_memory`, and for questions like "why did we change this before" call `trace_history` first.
 
 ## remember
 Adds one sentence of knowledge as a candidate memory. It is saved into a vault file by itself within about a minute unless it conflicts with existing knowledge; a conflict waits for a person. Remember only work knowledge or what the user asked to keep — not small talk, and not company-life rules such as attendance·leave·welfare notices. Same content merges only the sources; a different value for the same `fact_key` is sorted by scope (qualifiers)·time into automatic replace · coexist · conflict. Knowledge confirmed by a person is never overwritten automatically.
@@ -58,7 +58,7 @@ Candidate id (id from `knowledge.pending` · `remember` results).
 confirm · reject · pin.
 
 ## resolve_conflict
-Resolves a conflict that needs a person's judgment (Check column).
+Resolves a conflict that needs a person's judgment (Knowledge to check on Today, `conflicts` of `list_pending_knowledge`). Show both sides with their sources and let the person pick; do not pick for them.
 
 ## resolve_conflict.args.id
 Conflict id (`chk_...`).

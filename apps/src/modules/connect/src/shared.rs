@@ -364,19 +364,27 @@ fn edits() -> Vec<Edit> {
     ]
 }
 
+/// 저장 안 된 지식: 사람이 고를 충돌이 먼저, 후보는 저절로 저장되는 중이다.
+fn pending_summary(v: &Value) -> String {
+    let n = |k: &str| v[k].as_array().map_or(0, Vec::len);
+    format!(
+        "{} conflicts to pick · {} saving by themselves",
+        n("conflicts"),
+        n("candidates")
+    )
+}
+
 fn forwards() -> Vec<Forward> {
     vec![
         ("get_note", "note.get", vec![req("path", string())], |v| {
             v["title"].as_str().unwrap_or_default().into()
         }),
-        ("list_pending_knowledge", "knowledge.pending", vec![], |v| {
-            let n = |k: &str| v[k].as_array().map_or(0, Vec::len);
-            format!(
-                "{} candidates · {} conflicts",
-                n("candidates"),
-                n("conflicts")
-            )
-        }),
+        (
+            "list_pending_knowledge",
+            "knowledge.pending",
+            vec![],
+            pending_summary,
+        ),
         (
             "get_knowledge",
             "knowledge.node",
@@ -799,6 +807,24 @@ mod tests {
         .unwrap();
         assert_eq!((name, method), ("save", "note.save"));
         assert_eq!(a, json!({"path": "a", "body": ""}));
+    }
+
+    /// 왕복: 요약에서 읽은 두 수가 충돌 수 · 후보 수와 같고, 충돌이 앞에 온다.
+    #[test]
+    fn pending_knowledge_summary_names_conflicts_to_pick_first() {
+        for conflicts in 0..5 {
+            for candidates in 0..5 {
+                let v = json!({"conflicts": vec![json!({}); conflicts], "candidates": vec![json!({}); candidates]});
+                let s = pending_summary(&v);
+                let (a, b) = s.split_once(" · ").unwrap();
+                assert_eq!(a, format!("{conflicts} conflicts to pick"));
+                assert_eq!(b, format!("{candidates} saving by themselves"));
+            }
+        }
+        assert_eq!(
+            pending_summary(&json!({})),
+            "0 conflicts to pick · 0 saving by themselves"
+        );
     }
 
     #[test]

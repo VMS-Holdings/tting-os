@@ -39,6 +39,8 @@ pub const AUTO_VERIFIED_BY: &str = "process:auto-save";
 /// 수집해서 뽑은 후보의 출처. 저장하기 전에 업무 소식인지 가른다.
 const COLLECTED: &str = "origin IN ('enrich', 'output')";
 const OPEN_CHECK: &str = "SELECT 1 FROM knowledge_checks k WHERE k.a = 'cand:' || knowledge_candidates.id AND k.state = 'open'";
+/// 버린 후보의 상태 (업무 밖 · 반려 · 보관). 버린 후보의 충돌은 묻지 않는다.
+const DROPPED: &str = "('rejected', 'deprecated')";
 const RELEVANCE_CLIP: usize = 400;
 /// SQL 안의 지금 시각 (UTC 밀리초).
 const NOW_MS: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
@@ -779,6 +781,10 @@ pub async fn judge_pending(
                 continue;
             }
         };
+        if is_dropped(app, cid).await? {
+            resolve_unrelated(app, &chk, "버린 후보").await?;
+            continue;
+        }
         let Some(other) = nodes::get(&kg.graph, &b)? else {
             resolve_unrelated(app, &chk, "대상 노드 없음").await?;
             continue;
@@ -1242,6 +1248,16 @@ pub async fn resolve(rc: &ReviewCtx<'_>, id: &str, resolution: &str) -> AppResul
         return Err(AppError::conflict("conflict already resolved"));
     }
     let cand = a.strip_prefix("cand:").map(str::to_string);
+    if let Some(c) = &cand
+        && ["keep_a", "keep_b", "coexist", "dismiss"].contains(&resolution)
+        && is_dropped(app, c).await?
+    {
+        // 이미 버린 후보는 되살리지 않고 판정만 닫는다
+        resolve_unrelated(app, id, "버린 후보").await?;
+        return Ok(
+            json!({"id": id, "resolution": resolution, "verdict": "unrelated", "file_path": null}),
+        );
+    }
     let reopen = "UPDATE knowledge_candidates SET status = 'candidate' WHERE id = ?1 AND status = 'disputed'";
     let verdict = match resolution {
         "keep_a" => {
@@ -1323,6 +1339,20 @@ pub async fn resolve(rc: &ReviewCtx<'_>, id: &str, resolution: &str) -> AppResul
     Ok(json!({"id": id, "resolution": resolution, "verdict": verdict, "file_path": saved}))
 }
 
+/// 후보를 이미 버렸는가 (업무 밖 · 반려 · 보관). 없는 후보는 `false`.
+async fn is_dropped(app: &Store, id: &str) -> AppResult<bool> {
+    let id = id.to_string();
+    app.read(move |c| {
+        c.query_row(
+            &format!("SELECT EXISTS (SELECT 1 FROM knowledge_candidates WHERE id = ?1 AND status IN {DROPPED})"),
+            [&id],
+            |r| r.get(0),
+        )
+        .map_err(db_err)
+    })
+    .await
+}
+
 async fn has_open_check(app: &Store, id: &str) -> AppResult<bool> {
     let a = format!("cand:{id}");
     app.read(move |c| {
@@ -1337,6 +1367,7 @@ async fn has_open_check(app: &Store, id: &str) -> AppResult<bool> {
 }
 
 /// 수집해서 뽑은 후보가 업무 소식인지 가른다. 업무 밖 · 회사생활 규율은 저장하지 않고 버린다. 가른 수.
+/// 사람이 정한 지식과 어긋나 다투는 후보도 가른다 — 버리면 그 충돌도 묻지 않고 닫는다.
 pub async fn sort_relevance(
     app: &Store,
     runtime_dir: &Path,
@@ -1348,7 +1379,7 @@ pub async fn sort_relevance(
         .read(move |c| {
             candidates_where(
                 c,
-                &format!("status = 'candidate' AND relevance IS NULL AND {COLLECTED} ORDER BY created_at LIMIT ?1"),
+                &format!("status IN ('candidate', 'disputed') AND relevance IS NULL AND {COLLECTED} ORDER BY created_at LIMIT ?1"),
                 [max],
             )
         })
@@ -1403,11 +1434,18 @@ pub async fn sort_relevance(
             let dropped = exec(
                 app,
                 format!("UPDATE knowledge_candidates SET relevance = ?2, status = 'rejected', decided_at = {NOW_MS}, decided_by = 'auto'
-                   WHERE id = ?1 AND status = 'candidate' AND relevance IS NULL"),
+                   WHERE id = ?1 AND status IN ('candidate', 'disputed') AND relevance IS NULL"),
                 vec![json!(c.id), json!(rel)],
             )
             .await?;
             if dropped > 0 {
+                exec(
+                    app,
+                    format!("UPDATE knowledge_checks SET state = 'resolved', verdict = 'unrelated', resolved_at = {NOW_MS}, reason = ?2
+                       WHERE a = 'cand:' || ?1 AND state = 'open'"),
+                    vec![json!(c.id), json!(rel)],
+                )
+                .await?;
                 record_truth(
                     app,
                     runtime_dir,
@@ -1521,6 +1559,7 @@ pub async fn save_ready(rc: &ReviewCtx<'_>, tbox: &TBox, max: i64) -> AppResult<
 }
 
 /// 견주던 지식이 사라진 충돌은 묻지 않고 닫아, 후보가 다시 저장 차례에 들게 한다.
+/// 이미 버린 후보의 충돌도 묻지 않고 닫는다.
 pub async fn close_orphan_conflicts(app: &Store, kg: &Indexes) -> AppResult<usize> {
     let rows: Vec<(String, String, String)> = app
         .read(|c| {
@@ -1537,6 +1576,13 @@ pub async fn close_orphan_conflicts(app: &Store, kg: &Indexes) -> AppResult<usiz
         .await?;
     let mut n = 0;
     for (chk, a, b) in rows {
+        if let Some(id) = a.strip_prefix("cand:")
+            && is_dropped(app, id).await?
+        {
+            resolve_unrelated(app, &chk, "버린 후보").await?;
+            n += 1;
+            continue;
+        }
         if nodes::get(&kg.graph, &b)?.is_some() {
             continue;
         }
@@ -1609,10 +1655,14 @@ pub async fn pending(app: &Store, kg: Option<&Indexes>) -> AppResult<Value> {
                    ORDER BY created_at DESC LIMIT {PENDING_MAX}"),
                 [],
             )?;
+            // 버린 후보의 충돌은 묻지 않는다
             let mut st = c
                 .prepare_cached(&format!(
-                    "SELECT id, a, b, verdict, reason, confidence, created_at FROM knowledge_checks
-                      WHERE state = 'open' AND stage = 3 ORDER BY created_at DESC LIMIT {PENDING_MAX}"
+                    "SELECT id, a, b, verdict, reason, confidence, created_at FROM knowledge_checks k
+                      WHERE state = 'open' AND stage = 3
+                        AND NOT (a LIKE 'cand:%' AND EXISTS (SELECT 1 FROM knowledge_candidates d
+                                 WHERE d.id = substr(k.a, 6) AND d.status IN {DROPPED}))
+                      ORDER BY created_at DESC LIMIT {PENDING_MAX}"
                 ))
                 .map_err(db_err)?;
             let checks = st

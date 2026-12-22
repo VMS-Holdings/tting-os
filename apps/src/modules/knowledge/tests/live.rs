@@ -394,3 +394,97 @@ async fn live_haiku_sorts_work_news() {
         live.cost.lock().unwrap()
     );
 }
+
+/// 실제 모델: 업무 영역의 정책 · 규정과 일정(개인정보 처리 기준, 보안 인증 심사 일정, 인프라 점검 공지, 기술 전사 모임 일정)은
+/// 업무로 남기고, 동료의 개인 여행 · 교육 지원 신청 절차는 버린다. 지어낸 예시다.
+#[tokio::test]
+async fn live_haiku_keeps_work_domain_policies_and_schedules() {
+    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL")
+        .ok()
+        .as_deref()
+        != Some("1")
+    {
+        return;
+    }
+    let (t, _job) = common::fixture(
+        "people:\n  - {handle: alex, me: true}\nvaults:\n  work: {title: window, default: true}\n",
+    )
+    .await;
+    let ctx = t.ctx.clone();
+    let app = ctx.app_sqlite().unwrap().clone();
+    let news = [
+        ("fact", "동료가 다음 주에 가족 여행을 떠난다", false),
+        (
+            "rule",
+            "교육 지원은 강의와 가격을 적어 담당자에게 신청하면 승인된다",
+            false,
+        ),
+        (
+            "fact",
+            "기술 전사 모임은 12월 마지막 주 목요일 오후 4시에 열린다",
+            true,
+        ),
+        (
+            "fact",
+            "메시지 큐 클러스터 정기 점검은 12월 30일 02:00~04:00 이고 그동안 배포를 멈춘다",
+            true,
+        ),
+        (
+            "policy",
+            "고객 개인정보는 수집한 날부터 1년이 지나면 파기한다",
+            true,
+        ),
+        ("fact", "보안 인증 심사는 3월 둘째 주에 받는다", true),
+    ];
+    let mut ids = Vec::new();
+    for (kind, text, _) in news {
+        let r = tting_task_manager_knowledge::remember(
+            &ctx,
+            &RememberArgs {
+                text: text.into(),
+                kind: Some(kind.into()),
+                origin: Some("enrich".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        ids.push(r.id);
+    }
+    let live = Arc::new(Live {
+        cost: Mutex::new(0.0),
+        calls: Mutex::new(0),
+    });
+    let j = Judge {
+        runner: live.clone(),
+        model: "claude-haiku-5-5".into(),
+        timeout: Duration::from_secs(180),
+        language: String::new(),
+    };
+    let sys = tting_task_manager_knowledge::relevance_system(&ctx).unwrap();
+    let n = tting_task_manager_knowledge::memory::sort_relevance(
+        &app,
+        &ctx.paths.runtime_dir(),
+        &j,
+        &sys,
+        20,
+    )
+    .await
+    .unwrap();
+    assert_eq!(n, news.len());
+    for ((_, text, work), id) in news.iter().zip(&ids) {
+        let c = tting_task_manager_knowledge::memory::get_candidate(&app, id)
+            .await
+            .unwrap();
+        eprintln!(
+            "[live-model] relevance: work={work} → {} ({text})",
+            c.status
+        );
+        assert_eq!(c.status == "candidate", *work, "{text}");
+    }
+    eprintln!(
+        "[live-model] calls={} cost_usd={:.5}",
+        live.calls.lock().unwrap(),
+        live.cost.lock().unwrap()
+    );
+}
