@@ -15,7 +15,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # old: 차례 없이 한꺼번에 만들어 프로필을 망가뜨린 뒤, 지금 코드로 다시 띄운다
+        include:
+          - { mode: new, shard: 1 }
+          - { mode: new, shard: 2 }
+          - { mode: new, shard: 3 }
+          - { mode: old, shard: 1 }
+          - { mode: old, shard: 2 }
+          - { mode: old, shard: 3 }
+          - { mode: old, shard: 4 }
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -41,6 +49,7 @@ jobs:
         env:
           TTM_PROBE_ROUNDS: "100"
         run: |
+          if ("${{ matrix.mode }}" -eq "old") { $env:TTM_PROBE_OLD = "1" }
           $runs = 30
           $failed = 0
           for ($i = 1; $i -le $runs; $i++) {
@@ -50,7 +59,7 @@ jobs:
             $secs = [int]((Get-Date) - $t).TotalSeconds
             if ($code -ne 0) { $failed++ }
             Write-Output "run $i exit=$code secs=$secs"
-            Select-String -Path "probe-$i.log" -Pattern "PROBE round|PROBE dump" | ForEach-Object { $_.Line }
+            Select-String -Path "probe-$i.log" -Pattern "PROBE round|PROBE heal" | ForEach-Object { $_.Line }
           }
           $rounds = (Select-String -Path "probe-*.log" -Pattern "PROBE rounds=(\d+) failed=(\d+)")
           $badRounds = ($rounds | ForEach-Object { [int]$_.Matches[0].Groups[2].Value } | Measure-Object -Sum).Sum
@@ -63,7 +72,8 @@ jobs:
           Select-String -Path "probe-*.log" -Pattern "PROBE proc attempt=(\d+) err=(\S+)" |
             Group-Object { "proc attempt=" + $_.Matches[0].Groups[1].Value + " err=" + $_.Matches[0].Groups[2].Value } |
             Sort-Object Name | ForEach-Object { "{0,7} {1}" -f $_.Count, $_.Name }
-          $line = "shard ${{ matrix.shard }}: failed runs $failed / $runs, failed rounds $badRounds / $allRounds"
+          $healed = @(Select-String -Path "probe-*.log" -Pattern "PROBE round=\d+ later=Ok\(7\)").Count
+          $line = "${{ matrix.mode }} ${{ matrix.shard }}: failed runs $failed / $runs, failed rounds $badRounds / $allRounds, healed afterwards $healed"
           Write-Output $line
           $line | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
           exit 0

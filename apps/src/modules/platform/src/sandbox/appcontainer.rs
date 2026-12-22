@@ -65,7 +65,8 @@ mod imp {
         TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
     };
     use windows_sys::Win32::Security::Isolation::{
-        CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
+        CreateAppContainerProfile, DeleteAppContainerProfile,
+        DeriveAppContainerSidFromAppContainerName,
     };
     use windows_sys::Win32::Security::{
         ACL, DACL_SECURITY_INFORMATION, FreeSid, PSID, SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES,
@@ -130,9 +131,27 @@ mod imp {
         }
     }
 
+    /// PROBE: 차례도 지우고 다시 만들기도 없던 때처럼 만든다.
+    pub(super) static PROBE_OLD: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+
     pub(super) fn container_sid(name: &str) -> Result<PSID, String> {
-        let _turn = Turn::take(name);
         let n = wide(OsStr::new(name));
+        if PROBE_OLD.load(std::sync::atomic::Ordering::SeqCst) {
+            return create_profile(&n);
+        }
+        let _turn = Turn::take(name);
+        create_profile(&n).or_else(|e| {
+            eprintln!("PROBE heal after {e}");
+            // 차례 없이 한꺼번에 만들던 판이 망가뜨린 프로필은 지워야 다시 만들어진다.
+            // SAFETY: 이름은 NUL 로 끝난다.
+            unsafe { DeleteAppContainerProfile(n.as_ptr()) };
+            create_profile(&n)
+        })
+    }
+
+    /// 프로필을 만들고 그 SID 를 돌려준다. 이미 있으면 SID 만 구한다.
+    fn create_profile(n: &[u16]) -> Result<PSID, String> {
         let mut last = 0;
         for attempt in 0..CREATE_TRIES {
             if attempt > 0 {
@@ -380,57 +399,6 @@ mod tests {
         assert_eq!(quote_arg(OsStr::new(r"end\ x\")), r#""end\ x\\""#);
     }
 
-    /// PROBE: 망가진 프로필이 레지스트리와 폴더에 남긴 것.
-    #[cfg(target_os = "windows")]
-    fn probe_dump(name: &str) {
-        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
-        use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
-        let n = imp::wide(OsStr::new(name));
-        let mut sid = std::ptr::null_mut();
-        let mut text: *mut u16 = std::ptr::null_mut();
-        // SAFETY: 이름은 NUL 로 끝나고 나머지는 출력 칸이다. 시험이라 돌려받은 것을 풀지 않는다.
-        let sid = unsafe {
-            DeriveAppContainerSidFromAppContainerName(n.as_ptr(), &mut sid);
-            ConvertSidToStringSidW(sid, &mut text);
-            let len = (0..).take_while(|i| *text.add(*i) != 0).count();
-            String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
-        };
-        eprintln!("PROBE dump sid={sid}");
-        let script = format!(
-            r#"$ErrorActionPreference='Continue'
-$root='HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer'
-foreach ($k in 'Mappings','Storage') {{
-  Get-ChildItem "$root\$k" -ErrorAction SilentlyContinue | ForEach-Object {{
-    $p=$_.PSPath; $v=$null
-    try {{ $v=(Get-ItemProperty $p -ErrorAction Stop | Out-String) }} catch {{ $v="unreadable: $($_.Exception.Message)" }}
-    if ($_.PSChildName -eq '{sid}' -or $_.PSChildName -like '*{name}*' -or $v -like '*{name}*' -or $v -like 'unreadable*') {{
-      "KEY $k\$($_.PSChildName)"; $v.Trim()
-      try {{ "SDDL " + (Get-Acl $p -ErrorAction Stop).Sddl }} catch {{ "SDDL unreadable: $($_.Exception.Message)" }}
-    }}
-  }}
-}}
-foreach ($k in 'Mappings','Storage') {{ "TEST $k\{sid} " + (Test-Path "$root\$k\{sid}"); (reg query "HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\$k\{sid}" /s 2>&1 | Out-String).Trim() }}
-$dir=Join-Path $env:LOCALAPPDATA 'Packages\{name}'
-"DIR exists=" + (Test-Path $dir)
-if (Test-Path $dir) {{ (icacls $dir) ; Get-ChildItem $dir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {{ $_.FullName }} }}
-"#
-        );
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", &script])
-            .output();
-        match out {
-            Ok(o) => {
-                for l in String::from_utf8_lossy(&o.stdout).lines() {
-                    eprintln!("PROBE dump {l}");
-                }
-                for l in String::from_utf8_lossy(&o.stderr).lines().take(20) {
-                    eprintln!("PROBE dump! {l}");
-                }
-            }
-            Err(e) => eprintln!("PROBE dump failed {e}"),
-        }
-    }
-
     /// 같은 이름의 프로필을 여러 곳에서 동시에 처음 만들고 곧바로 그 안에서 프로세스를 띄워도 모두 뜬다.
     /// 만드는 도중이면 프로필 만들기가 경로 없음(0x80070003) 등으로, 프로세스 만들기가 파일 없음(os error 2)으로
     /// 실패하던 경합이다(Windows CI 의 플러그인 시험).
@@ -447,6 +415,7 @@ if (Test-Path $dir) {{ (icacls $dir) ; Get-ChildItem $dir -Recurse -Force -Error
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(10);
+        let old = std::env::var_os("TTM_PROBE_OLD").is_some();
         let mut failed = 0;
         for round in 0..rounds {
             // 지운 이름을 곧바로 다시 만들면 접근 거부(0x80070005)가 나기도 한다. 회차마다 새 이름을 쓴다.
@@ -454,6 +423,7 @@ if (Test-Path $dir) {{ (icacls $dir) ; Get-ChildItem $dir -Recurse -Force -Error
                 "tting-task-manager.test.race.{}.{round}",
                 std::process::id()
             );
+            imp::PROBE_OLD.store(old, std::sync::atomic::Ordering::SeqCst);
             let start = Arc::new(Barrier::new(16));
             let threads: Vec<_> = (0..16)
                 .map(|_| {
@@ -478,18 +448,13 @@ if (Test-Path $dir) {{ (icacls $dir) ; Get-ChildItem $dir -Recurse -Force -Error
                 let there = dir.as_ref().map(|d| d.exists());
                 eprintln!("PROBE round={round} bad={bad} folder={there:?} results={results:?}");
                 std::thread::sleep(std::time::Duration::from_secs(2));
+                imp::PROBE_OLD.store(false, std::sync::atomic::Ordering::SeqCst);
                 let sb = super::super::Sandbox {
                     name: name.clone(),
                     ..Default::default()
                 };
                 let later = imp::launch(&cmd, &["/c".into(), "exit".into(), "7".into()], &sb);
                 eprintln!("PROBE round={round} later={later:?}");
-                probe_dump(&name);
-                let wide_name = imp::wide(OsStr::new(&name));
-                // SAFETY: 이름은 NUL 로 끝난다.
-                let hr = unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
-                let healed = imp::launch(&cmd, &["/c".into(), "exit".into(), "7".into()], &sb);
-                eprintln!("PROBE round={round} delete={hr:#x} healed={healed:?}");
             }
             let wide_name = imp::wide(OsStr::new(&name));
             // SAFETY: 이름은 NUL 로 끝난다.
