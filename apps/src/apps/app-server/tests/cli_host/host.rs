@@ -88,6 +88,8 @@ pub fn a_newer_app_server_takes_over_this_host() {
         let kept = got[9].n;
         now.ack(S, kept, json!({"at": kept}));
         got.truncate(10);
+        // 호스트는 밀려난 쪽의 말을 듣지 않는다. 맡긴 것이 닿은 뒤에 다음 앱 서버가 붙게 답을 한 번 받는다
+        now.list().await.unwrap();
         now.close();
 
         let dir = std::fs::read_dir(hosts_dir(&runtime))
@@ -140,7 +142,8 @@ pub fn a_full_journal_makes_the_cli_wait() {
         let mut a = c.spawn(fake_claude(tmp.path())).await.unwrap();
         // 운영체제의 파이프 버퍼보다 훨씬 많다
         say(&c, "@@lines 3000 0");
-        let mut got = Vec::new();
+        // 느린 컴퓨터에서는 CLI 가 떠서 첫 줄을 내기까지가 `quiet` 보다 길다. 멈췄는지는 나오기 시작한 뒤에 잰다
+        let mut got = vec![a.entries.recv().await.unwrap()];
         let quiet = Duration::from_millis(1500);
         while let Ok(e) = tokio::time::timeout(quiet, a.entries.recv()).await {
             got.push(e.unwrap());
@@ -213,17 +216,18 @@ pub fn work_nobody_comes_back_for_is_let_go() {
         assert!(!host.tidy(), "it waits for the app server that started it");
         let c = host.join().await;
         let a = c.spawn(fake_claude(tmp.path())).await.unwrap();
+        let cli = crate::bench::Proc::now(a.pid);
         tokio::time::sleep(short * 2).await;
         assert!(!host.tidy(), "an attached app keeps everything");
-        assert!(crate::bench::alive(a.pid));
+        assert!(cli.alive());
         c.close();
         tokio::time::sleep(short / 2).await;
         assert!(!host.tidy());
-        assert!(crate::bench::alive(a.pid), "not yet");
+        assert!(cli.alive(), "not yet");
         while !host.tidy() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        assert!(!crate::bench::alive(a.pid));
+        assert!(!cli.alive());
     });
 }
 

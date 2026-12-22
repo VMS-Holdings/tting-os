@@ -115,15 +115,15 @@ fn answers_go_on_over_every_kind_of_restart() {
         })
         .collect();
     for r in &rooms {
-        b.until("the answer started", || b.pid(r).is_some() && b.busy(r));
+        b.until("the answer started", || b.cli(r).is_some() && b.busy(r));
     }
-    let before: Vec<_> = rooms.iter().map(|r| b.pid(r)).collect();
+    let before: Vec<_> = rooms.iter().map(|r| b.cli(r)).collect();
     for end in ENDS {
         std::thread::sleep(Duration::from_millis(700));
         b.end(end);
         std::thread::sleep(Duration::from_millis(700));
         b.boot();
-        let now: Vec<_> = rooms.iter().map(|r| b.pid(r)).collect();
+        let now: Vec<_> = rooms.iter().map(|r| b.cli(r)).collect();
         assert_eq!(now, before, "{end:?}: the same CLI goes on");
     }
     for r in &rooms {
@@ -134,7 +134,7 @@ fn answers_go_on_over_every_kind_of_restart() {
     // 다음 말도 같은 프로세스가 받는다
     b.send(&rooms[0], "@@lines 2 0");
     b.until("the next answer", || b.turns(&rooms[0]) == 2);
-    assert_eq!(b.pid(&rooms[0]), before[0]);
+    assert_eq!(b.cli(&rooms[0]), before[0]);
     b.assert_whole(&rooms[0], 2, 2);
     assert_eq!(b.clis().len(), 2, "one CLI for each conversation");
 }
@@ -146,18 +146,18 @@ fn runs_go_on_without_a_resume() {
         .iter()
         .map(|m| b.run(m, "@@lines 110 100"))
         .collect();
-    let before: Vec<_> = runs.iter().map(|(_, s)| b.pid(s)).collect();
+    let before: Vec<_> = runs.iter().map(|(_, s)| b.cli(s)).collect();
     b.end(End::Killed);
     std::thread::sleep(Duration::from_millis(500));
     b.boot();
     // 복구는 켜고 3초 뒤에 돈다
     std::thread::sleep(Duration::from_secs(4));
-    for ((run, session), pid) in runs.iter().zip(before) {
+    for ((run, session), cli) in runs.iter().zip(before) {
         let r = b.call("runs.get", json!({"run": run}));
         let r = if r["run"].is_object() { &r["run"] } else { &r };
         assert_eq!(r["state"], "planning", "{r}");
         assert_eq!(b.resumes(run), 0);
-        assert_eq!(b.pid(session), pid);
+        assert_eq!(b.cli(session), cli);
         assert_eq!(b.autos(session), ["run_start"]);
     }
     // 턴이 끝나면 결과를 재촉하는 말이 붙으므로 위의 것을 모두 본 뒤에 기다린다
@@ -231,15 +231,15 @@ fn stop_ends_the_cli_and_its_children() {
     let r = b.room(bench::CLAUDE);
     b.send(&r, "@@child 100 100");
     b.until("the child started", || b.children().len() == 1);
-    let old = b.pid(&r).unwrap();
+    let old = b.cli(&r).unwrap();
     assert_eq!(b.call("chat.stop", json!({"session": r}))["stopped"], true);
     b.send(&r, "@@lines 3 0");
     b.until("the next answer", || b.turns(&r) == 1);
     assert!(
-        !bench::alive(old),
+        !old.alive(),
         "the stopped CLI is gone before the next one starts"
     );
-    b.until("the child ended", || !bench::alive(b.children()[0]));
+    b.until("the child ended", || !b.children()[0].alive());
     b.assert_whole(&r, 1, 3);
 
     // 띄우는 사이에 멈춰도 답하는 중으로 남지 않는다. 남으면 다시 켤 때 멈춘 답을 이어 간다
@@ -261,30 +261,28 @@ fn quitting_leaves_nothing_behind() {
     let r = b.room(bench::CLAUDE);
     b.send(&r, "@@child 100 100");
     b.until("the child started", || b.children().len() == 1);
-    let pid = b.pid(&r).unwrap();
+    let cli = b.cli(&r).unwrap();
     let hosts = b.hosts();
     assert_eq!(hosts.len(), 1);
     b.end(End::Quit);
-    for p in [pid, b.children()[0], hosts[0]] {
-        b.until("nothing is left", || !bench::alive(p));
+    for p in [&cli, &b.children()[0], &hosts[0]] {
+        b.until("nothing is left", || !p.alive());
     }
     b.boot();
     b.until("the answer is resumed", || {
         b.autos(&r).contains(&"resume".to_string())
     });
-    b.until("a new CLI", || b.pid(&r).is_some_and(|p| p != pid));
+    b.until("a new CLI", || b.cli(&r).is_some_and(|c| c != cli));
 
     // 맡은 일도 붙은 앱도 없으면 호스트는 스스로 끝난다
     b.call("chat.stop", json!({"session": r}));
-    b.until("the CLI ended", || {
-        b.clis().iter().all(|p| !bench::alive(*p))
-    });
+    b.until("the CLI ended", || b.clis().iter().all(|c| !c.alive()));
     // 앱 서버가 그 끝을 처리하기 전에 꺼지면 호스트는 마지막 출력을 들고 기다린다
     b.until("the end is handled", || b.is_closed(&r));
     std::thread::sleep(Duration::from_millis(500));
     b.end(End::Graceful);
     b.until("the idle host left", || {
-        b.hosts().iter().all(|p| !bench::alive(*p))
+        b.hosts().iter().all(|h| !h.alive())
     });
 }
 
@@ -293,12 +291,12 @@ fn an_old_host_keeps_its_work_and_then_leaves() {
     let mut b = Bench::start();
     let old = b.room(bench::CLAUDE);
     b.send(&old, "@@lines 40 100");
-    b.until("started", || b.pid(&old).is_some() && b.busy(&old));
-    let (pid, first) = (b.pid(&old), b.hosts());
+    b.until("started", || b.cli(&old).is_some() && b.busy(&old));
+    let (cli, first) = (b.cli(&old), b.hosts());
     b.end(End::Graceful);
     b.update_host();
     b.boot();
-    assert_eq!(b.pid(&old), pid);
+    assert_eq!(b.cli(&old), cli);
     let new = b.room(bench::AGY);
     b.send(&new, "@@lines 3 0");
     b.until("the new host answers", || b.turns(&new) == 1);
@@ -307,8 +305,8 @@ fn an_old_host_keeps_its_work_and_then_leaves() {
     b.assert_whole(&old, 1, 40);
     b.assert_untouched(&old, &["@@lines 40 100"]);
     b.call("chat.stop", json!({"session": old}));
-    b.until("the old host left", || !bench::alive(first[0]));
-    assert!(b.busy(&new) || b.pid(&new).is_some());
+    b.until("the old host left", || !first[0].alive());
+    assert!(b.busy(&new) || b.cli(&new).is_some());
 }
 
 /// ⑧ 호스트가 죽으면 남은 CLI 를 치우고 지금까지의 방식으로 이어 간다.
@@ -316,21 +314,21 @@ fn a_dead_host_falls_back_to_resuming() {
     let mut b = Bench::start();
     let r = b.room(bench::CLAUDE);
     b.send(&r, "@@lines 100 100");
-    b.until("started", || b.pid(&r).is_some() && b.busy(&r));
+    b.until("started", || b.cli(&r).is_some() && b.busy(&r));
     // 앱 서버가 살아 있을 때
-    let first = b.pid(&r).unwrap();
+    let first = b.cli(&r).unwrap();
     b.kill_hosts();
     b.until("resumed", || b.autos(&r) == ["resume"]);
-    b.until("a new CLI", || b.pid(&r).is_some_and(|p| p != first));
-    assert!(!bench::alive(first), "one CLI for a session");
+    b.until("a new CLI", || b.cli(&r).is_some_and(|c| c != first));
+    assert!(!first.alive(), "one CLI for a session");
     // 앱 서버도 꺼져 있을 때
-    let second = b.pid(&r).unwrap();
+    let second = b.cli(&r).unwrap();
     b.end(End::Killed);
     b.kill_hosts();
     b.boot();
     b.until("resumed again", || b.autos(&r) == ["resume", "resume"]);
-    b.until("a new CLI again", || b.pid(&r).is_some_and(|p| p != second));
-    assert!(!bench::alive(second));
+    b.until("a new CLI again", || b.cli(&r).is_some_and(|c| c != second));
+    assert!(!second.alive());
 }
 
 /// 변경 요인(끝내는 방법 · 엔진 · 대화 종류 · 꺼진 동안의 일 · 호스트 · 밀린 말)의 모든 두 값 짝.

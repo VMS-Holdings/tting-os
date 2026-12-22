@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tting_task_manager_db::rusqlite::{Connection, OpenFlags, params};
-use tting_task_manager_platform::{kill_tree, pid_alive};
+use tting_task_manager_platform::{describe_exit, kill_tree, pid_alive, process_mark};
 use tting_task_manager_server_kit::AgentClient;
 
 use crate::fake;
@@ -71,27 +71,52 @@ pub struct Case {
     pub queued: Queued,
 }
 
-pub fn alive(pid: u32) -> bool {
-    pid_alive(pid)
+/// 프로세스 하나. 끝난 프로세스의 PID 는 다른 프로세스가 물려받으므로(Windows 는 곧바로) 시작한 때까지 같아야 그 프로세스다.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proc {
+    pub pid: u32,
+    mark: Option<String>,
+}
+
+impl Proc {
+    /// 지금 그 PID 로 도는 프로세스. 쥔 쪽이 있어 PID 가 아직 그 프로세스의 것일 때 부른다.
+    pub fn now(pid: u32) -> Self {
+        let mark = process_mark(pid);
+        Self { pid, mark }
+    }
+
+    /// 프로세스가 스스로 적은 PID(`key`)와 시작한 때.
+    fn written(v: &Value, key: &str) -> Option<Self> {
+        let pid = v[key].as_u64()? as u32;
+        let mark = v["mark"].as_str().map(String::from);
+        Some(Self { pid, mark })
+    }
+
+    pub fn alive(&self) -> bool {
+        pid_alive(self.pid) && self.mark.is_some() && process_mark(self.pid) == self.mark
+    }
+
+    /// 정리할 틈을 주지 않고 이 프로세스 하나만 끝낸다.
+    fn kill_hard(&self) {
+        if !self.alive() {
+            return;
+        }
+        let pid = self.pid.to_string();
+        let mut cmd = if windows() {
+            let mut c = Command::new("taskkill");
+            c.args(["/F", "/PID", &pid]);
+            c
+        } else {
+            let mut c = Command::new("kill");
+            c.args(["-9", &pid]);
+            c
+        };
+        let _ = cmd.stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
 }
 
 fn windows() -> bool {
     std::env::consts::OS == "windows"
-}
-
-/// 정리할 틈을 주지 않고 그 프로세스 하나만 끝낸다.
-fn kill_hard(pid: u32) {
-    let pid = pid.to_string();
-    let mut cmd = if windows() {
-        let mut c = Command::new("taskkill");
-        c.args(["/F", "/PID", &pid]);
-        c
-    } else {
-        let mut c = Command::new("kill");
-        c.args(["-9", &pid]);
-        c
-    };
-    let _ = cmd.stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 /// 같이 도는 시험끼리 같은 빈 포트를 고르지 않게 한 번 준 것은 다시 주지 않는다.
@@ -128,11 +153,14 @@ impl Drop for Bench {
                 tail.iter().rev().for_each(|l| eprintln!("{l}"));
             }
         }
+        if std::thread::panicking()
+            && let Some(Ok(Some(s))) = self.server.as_mut().map(|c| c.try_wait())
+        {
+            eprintln!("--- the app server ended by itself: {}", describe_exit(&s));
+        }
         self.end(End::Quit);
         for p in self.clis().into_iter().chain(self.children()) {
-            if alive(p) {
-                kill_hard(p);
-            }
+            p.kill_hard();
         }
     }
 }
@@ -258,6 +286,9 @@ impl Bench {
     pub fn until(&self, what: &str, check: impl Fn() -> bool) {
         let t = Instant::now();
         while !check() {
+            // 쥐고 있는 자식의 PID 는 다른 프로세스가 물려받지 못한다
+            let ended = self.server.as_ref().is_some_and(|c| !pid_alive(c.id()));
+            assert!(!ended, "the app server ended by itself: {what}");
             assert!(t.elapsed() < WAIT, "timed out: {what}");
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -347,8 +378,10 @@ impl Bench {
         mine.first().map(|p| (*p).clone())
     }
 
-    pub fn pid(&self, room: &str) -> Option<u32> {
-        self.process(room)?["pid"].as_u64().map(|p| p as u32)
+    /// 이 대화의 CLI. 그 CLI 가 스스로 적은 것으로 알아보므로, 뜨고 나서 적기 전에는 없다.
+    pub fn cli(&self, room: &str) -> Option<Proc> {
+        let pid = self.process(room)?["pid"].as_u64()? as u32;
+        self.clis().into_iter().rfind(|c| c.pid == pid)
     }
 
     pub fn busy(&self, room: &str) -> bool {
@@ -407,19 +440,15 @@ impl Bench {
             .collect()
     }
 
-    pub fn clis(&self) -> Vec<u32> {
-        let started = |v: &Value| {
-            v["agy"]
-                .is_boolean()
-                .then(|| v["pid"].as_u64().unwrap() as u32)
-        };
+    pub fn clis(&self) -> Vec<Proc> {
+        let started = |v: &Value| Proc::written(v, "pid").filter(|_| v["agy"].is_boolean());
         self.log().iter().filter_map(started).collect()
     }
 
-    pub fn children(&self) -> Vec<u32> {
-        self.log()
-            .iter()
-            .filter_map(|v| v["child"].as_u64().map(|p| p as u32))
+    pub fn children(&self) -> Vec<Proc> {
+        let log = self.log();
+        log.iter()
+            .filter_map(|v| Proc::written(v, "child"))
             .collect()
     }
 
@@ -432,11 +461,10 @@ impl Bench {
 
     /// 이 대화의 CLI 가 받은 말의 수.
     pub fn heard(&self, room: &str) -> usize {
-        let Some(pid) = self.pid(room) else { return 0 };
-        self.log()
-            .iter()
-            .filter(|v| v["pid"] == pid && v["said"].is_string())
-            .count()
+        let Some(cli) = self.cli(room) else { return 0 };
+        let said =
+            |v: &&Value| v["said"].is_string() && Proc::written(v, "pid").as_ref() == Some(&cli);
+        self.log().iter().filter(said).count()
     }
 
     /// `gate` 가 붙은 일은 여기서부터 한다: 앱 서버가 꺼진 동안에 일어나게 한다.
@@ -444,22 +472,21 @@ impl Bench {
         std::fs::write(fake::gate(&self.log_file()), "").unwrap();
     }
 
-    pub fn hosts(&self) -> Vec<u32> {
+    pub fn hosts(&self) -> Vec<Proc> {
         let dirs = std::fs::read_dir(self.hosts_dir())
             .into_iter()
             .flatten()
             .flatten();
         dirs.filter_map(|d| std::fs::read(d.path().join("host.json")).ok())
-            .filter_map(|b| serde_json::from_slice::<Value>(&b).ok()?["pid"].as_u64())
-            .map(|p| p as u32)
+            .filter_map(|b| Proc::written(&serde_json::from_slice(&b).ok()?, "pid"))
             .collect()
     }
 
     pub fn kill_hosts(&self) {
         let all = self.hosts();
         assert!(!all.is_empty());
-        for p in all {
-            kill_hard(p);
+        for h in all {
+            h.kill_hard();
         }
     }
 
