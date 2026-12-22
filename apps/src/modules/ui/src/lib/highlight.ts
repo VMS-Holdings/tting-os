@@ -67,7 +67,7 @@ export function paintQuotes(win: Window, root: Node, groups: { tone: QuoteTone; 
   }
 }
 
-/** 강조 색 (iframe 안에 넣는 글). 색은 토큰 변수 */
+/** 강조 색 (iframe 안에 넣는 글). 색은 토큰 변수. 결과물 페이지의 글자가 비치게 모두 반투명이다 */
 export const QUOTE_CSS = `::highlight(preview-quote){background-color:color-mix(in srgb,var(--accent) 24%,transparent)}
-::highlight(preview-draft){background-color:var(--warn-soft)}
+::highlight(preview-draft){background-color:color-mix(in srgb,var(--warn) 30%,transparent)}
 ::highlight(preview-done){background-color:color-mix(in srgb,var(--ok) 20%,transparent)}`

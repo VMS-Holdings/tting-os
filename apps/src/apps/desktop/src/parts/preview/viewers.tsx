@@ -241,7 +241,7 @@ const FRAME_RULES = `${QUOTE_CSS}
 [data-addressed]{outline:2px dashed var(--ok);outline-offset:3px}
 [data-flash]{outline:3px solid var(--accent)!important;outline-offset:3px}`
 
-const FRAME_VARS = ['accent', 'on-accent', 'warn', 'warn-soft', 'ok']
+const FRAME_VARS = ['accent', 'on-accent', 'warn', 'ok']
 
 // 셸 토큰을 그대로 넣으면 결과물 페이지의 같은 이름 변수(--accent 등)를 덮는다: 이름 앞에 tting-task-manager 를 붙여 값만 넘긴다
 function frameCss(): string {
@@ -384,6 +384,22 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
     onPick({ anchor: a ? (a.getAttribute('data-anchor') ?? '') : `css:${cssPath(el)}` })
   }
 
+  // 휠은 판이 받아 문서를 굴리고 거기서 끝낸다: 넘기면 WKWebView 가 스크롤되지 않는 앱 화면 전체를 함께 민다
+  const glass = React.useRef<HTMLDivElement>(null)
+  const shown = html !== null
+  React.useEffect(() => {
+    const el = glass.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => {
+      const d = frame.current?.contentDocument
+      if (!d?.body || d.URL !== 'about:srcdoc') return
+      e.preventDefault()
+      d.defaultView?.scrollBy(e.deltaX, e.deltaY)
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [shown])
+
   if (html === null) return <Loading error={got.error} reload={got.reload} />
   return (
     <div className="flex h-full flex-col bg-muted p-3">
@@ -400,6 +416,7 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
           data-testid="preview-frame"
         />
         <div
+          ref={glass}
           className="absolute inset-0 cursor-pointer touch-none"
           data-testid="preview-glass"
           onPointerDown={down}
@@ -407,7 +424,6 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
           onPointerUp={up}
           onPointerCancel={() => (press.current = null)}
           onPointerLeave={() => setHover(null)}
-          onWheel={(e) => live()?.defaultView?.scrollBy(e.deltaX, e.deltaY)}
         />
       </div>
     </div>

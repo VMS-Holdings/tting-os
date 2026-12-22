@@ -155,6 +155,8 @@
     word-break: keep-all;
     overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
+    /* 앱 문서는 스크롤되지 않는다. 두면 아무도 받지 않은 휠에 WKWebView 가 화면 전체를 밀어 올려 바탕이 드러난다 */
+    overscroll-behavior: none;
   }
   /* 일본어 · 중국어는 띄어 쓰지 않아 keep-all 이면 줄이 바뀌지 않는다 */
   :lang(ja) body,
