@@ -19,6 +19,7 @@ import { handleShellActions, runInPlace, shellAction } from './actions'
 import { Assistant } from './Assistant'
 import { dismiss, isCallOn, setCallOn, summon, useAssistantMode } from './assistant-state'
 import { CliReadyProvider, useCliReady } from './CliReady'
+import { DESKTOP_NAMES, desktopOnly } from './clis'
 import { CliSetup } from './CliSetup'
 import { useLatest, useServerEvent } from './data'
 import { deskOpenApp, onDesk } from './desk'
@@ -228,6 +229,7 @@ function Shell() {
   const windowButtons = mac
   const rail = useRail()
   const signIn = clis?.find((c) => c.installed)
+  const appOnly = clis?.find(desktopOnly)
 
   return (
     <>
@@ -273,7 +275,7 @@ function Shell() {
                 </Button>
               }
             >
-              {signIn ? t('shell.cli_strip_login', { name: providerName(signIn.id) }) : t('shell.cli_strip_missing')}
+              {signIn ? t('shell.cli_strip_login', { name: providerName(signIn.id) }) : appOnly ? t('shell.cli_strip_desktop', DESKTOP_NAMES[appOnly.id]) : t('shell.cli_strip_missing')}
             </TopStrip>
           ) : null}
           {failed.length ? (

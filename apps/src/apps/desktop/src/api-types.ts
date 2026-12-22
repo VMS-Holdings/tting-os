@@ -171,12 +171,16 @@ export interface StartState {
   /** 로그인한 AI CLI. API 키로 쓰면 계정 이름이 없다 */
   model: { provider: string; account: string | null } | null
   installed: string[]
+  /** CLI 는 없고 같은 회사의 데스크탑 앱만 있는 것 */
+  desktop: CliState['id'][]
 }
 
 /** `agents.clis`: 일을 맡길 수 있는 AI CLI 하나 */
 export interface CliState {
   id: 'claude' | 'agy'
   installed: boolean
+  /** 같은 회사의 데스크탑 앱(Claude · Antigravity)은 깔려 있다. CLI 는 따로 설치한다 */
+  desktop: boolean
   signed_in: boolean
   account: string | null
   /** 앱이 브라우저 로그인을 띄울 수 있다. 아니면 터미널에서 로그인한다 */

@@ -7,6 +7,7 @@ use tting_task_manager_base::{AppError, AppResult};
 
 #[cfg(feature = "ax")]
 pub mod ax;
+mod desktop_app;
 mod display;
 mod focus;
 mod keys;
@@ -20,6 +21,7 @@ pub mod pty;
 pub mod sandbox;
 mod teams;
 
+pub use desktop_app::{DesktopApp, has_desktop_app};
 pub use display::prefer_x11_on_wayland;
 pub use focus::{FIXED_WINDOW_RESIZES, activate_app, front_app, is_front};
 #[cfg(target_os = "macos")]

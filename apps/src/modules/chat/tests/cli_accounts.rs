@@ -26,6 +26,7 @@ struct Fake {
     stuck: Mutex<Option<&'static str>>,
     signed_out: Mutex<bool>,
     missing: Mutex<Vec<&'static str>>,
+    desktop: Mutex<Vec<&'static str>>,
     waiting: Notify,
 }
 
@@ -177,6 +178,9 @@ impl Runner for Fake {
     fn has(&self, bin: &str) -> bool {
         !self.missing.lock().unwrap().contains(&bin)
     }
+    fn has_desktop(&self, provider: &str) -> bool {
+        self.desktop.lock().unwrap().contains(&provider)
+    }
 }
 
 fn codex_auth(who: &str, v: i64) -> String {
@@ -304,6 +308,21 @@ async fn a_cli_can_be_used_once_it_is_installed_and_signed_in() {
     assert_eq!(see().await, [(true, false, None), bo]);
     *k.fake.missing.lock().unwrap() = vec!["claude", "agy"];
     assert_eq!(see().await, [(false, false, None), (false, false, None)]);
+}
+
+#[tokio::test]
+async fn a_desktop_app_is_told_apart_from_its_cli() {
+    let k = Kit::new();
+    let see = async || {
+        let all = k.acc.clis().await.into_iter();
+        all.map(|c| (c.installed, c.desktop)).collect::<Vec<_>>()
+    };
+    assert_eq!(see().await, [(true, false), (true, false)]);
+    *k.fake.missing.lock().unwrap() = vec!["claude", "agy"];
+    *k.fake.desktop.lock().unwrap() = vec!["antigravity"];
+    assert_eq!(see().await, [(false, false), (false, true)]);
+    *k.fake.desktop.lock().unwrap() = vec!["claude", "antigravity"];
+    assert_eq!(see().await, [(false, true), (false, true)]);
 }
 
 #[tokio::test]

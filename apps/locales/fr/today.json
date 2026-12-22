@@ -59,6 +59,7 @@
   "setup_model_found": "{name} est connecté sur cet ordinateur.",
   "setup_model_installed": "{name} est installé, mais vous n’êtes pas connecté. L’application fonctionne une fois connecté.",
   "setup_model_none": "Ni Claude Code ni Antigravity n’est sur cet ordinateur. L’application a besoin de l’un des deux pour fonctionner.",
+  "setup_model_desktop": "L’application de bureau {app} est sur cet ordinateur, mais pas {cli}. L’application a besoin de {cli} pour fonctionner.",
   "setup_model_go": "Préparer",
   "setup_task": "Confiez votre première tâche",
   "setup_task_desc": "Écrivez une tâche et appuyez sur Entrée : l’IA commence à travailler dans la discussion de cette tâche.",

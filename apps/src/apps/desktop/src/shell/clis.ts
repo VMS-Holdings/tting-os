@@ -6,6 +6,10 @@ export type CliPhase = 'missing' | 'login' | 'ready'
 
 export const phaseOf = (c: CliState): CliPhase => (!c.installed ? 'missing' : c.signed_in ? 'ready' : 'login')
 
+/** 데스크탑 앱만 있고 CLI 가 없다. 문구에 넣을 두 이름 */
+export const DESKTOP_NAMES: Record<CliId, { app: string; cli: string }> = { claude: { app: 'Claude', cli: 'Claude Code' }, agy: { app: 'Antigravity', cli: 'Antigravity CLI' } }
+export const desktopOnly = (c: CliState): boolean => !c.installed && c.desktop
+
 /** 쓸 수 있는 CLI 가 하나도 없다. 아직 모르면 false */
 export const noneReady = (clis: CliState[] | undefined): boolean => !!clis && !clis.some((c) => c.signed_in)
 

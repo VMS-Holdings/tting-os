@@ -59,6 +59,7 @@
   "setup_model_found": "已在这台电脑上找到已登录的 {name}。",
   "setup_model_installed": "已有 {name}，但尚未登录。登录后才能运行。",
   "setup_model_none": "这台电脑上既没有 Claude Code 也没有 Antigravity。需要准备其中一个才能运行。",
+  "setup_model_desktop": "这台电脑上有 {app} 桌面应用，但没有 {cli}。需要安装 {cli} 才能运行。",
   "setup_model_go": "去准备",
   "setup_task": "交出第一个任务",
   "setup_task_desc": "写下任务并按 Enter，AI 就会在该任务的聊天中开始工作。",

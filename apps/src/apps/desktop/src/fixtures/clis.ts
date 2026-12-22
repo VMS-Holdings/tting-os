@@ -1,7 +1,7 @@
 // 고정 자료: AI CLI 가 이 컴퓨터에 있고 로그인했는지. 설치는 가짜 터미널이, 로그인은 `agents.login` 이 조금 뒤에 끝낸다.
 import type { CliState } from '../api-types'
 import { changed } from './changed'
-import { NO_CLI, NO_MODEL } from './data'
+import { DESKTOP_ONLY, NO_CLI, NO_MODEL } from './data'
 
 const INSTALL_MS = 900
 const LOGIN_MS = 1500
@@ -9,7 +9,7 @@ const ACCOUNT: Record<CliState['id'], string> = { claude: 'work', agy: 'alex@acm
 
 const cli = (id: CliState['id']): CliState => {
   const signed_in = !NO_CLI && !NO_MODEL
-  return { id, installed: !NO_CLI, signed_in, account: signed_in ? ACCOUNT[id] : null, can_login: true, waiting: false }
+  return { id, installed: !NO_CLI, desktop: DESKTOP_ONLY && id === 'claude', signed_in, account: signed_in ? ACCOUNT[id] : null, can_login: true, waiting: false }
 }
 export const CLIS: CliState[] = [cli('claude'), cli('agy')]
 export const cliOf = (id: string): CliState | undefined => CLIS.find((c) => c.id === id)

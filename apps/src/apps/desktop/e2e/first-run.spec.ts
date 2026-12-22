@@ -52,6 +52,26 @@ test('looking around without a CLI keeps a strip on every screen, and the way ba
   await expect(page.getByTestId('cli-setup')).toBeVisible()
 })
 
+test('with only the desktop app the card, the strip and Today say the CLI is still needed, and installing goes the same way', async ({ page }) => {
+  await page.goto(`${APP}/?seed=desktop#/today`)
+  await expect(cli(page, 'claude')).toHaveAttribute('data-desktop', 'true')
+  await expect(cli(page, 'claude')).toContainText('CLI not installed')
+  await expect(cli(page, 'claude')).toContainText('You have the Claude desktop app, but tting-task-manager works through Claude Code')
+  await expect(cli(page, 'claude')).toContainText('curl -fsSL https://claude.ai/install.sh | bash')
+  await expect(cli(page, 'agy')).not.toHaveAttribute('data-desktop')
+  await expect(cli(page, 'agy')).toContainText('Not installed')
+
+  await page.getByRole('button', { name: 'Look around first' }).click()
+  await expect(page.getByText('The Claude desktop app is installed, but Claude Code isn’t, so nothing runs', { exact: false })).toBeVisible()
+  const step = page.frameLocator('[data-screen="today"] iframe').locator('[data-step="model"]')
+  await expect(step).toContainText('The Claude desktop app is on this computer, but Claude Code isn’t')
+  await step.getByRole('button', { name: 'Set up' }).click()
+
+  await cli(page, 'claude').getByRole('button', { name: 'Install', exact: true }).click()
+  await expect(cli(page, 'claude')).toHaveAttribute('data-phase', 'login')
+  await expect(cli(page, 'claude')).not.toContainText('You have the Claude desktop app')
+})
+
 test('a CLI that is installed but signed out only asks for the sign-in', async ({ page }) => {
   await page.goto(`${APP}/?seed=nomodel#/today`)
   await expect(cli(page, 'claude')).toHaveAttribute('data-phase', 'login')

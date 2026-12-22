@@ -59,6 +59,7 @@
   "setup_model_found": "このコンピューターで {name} のログインを見つけました。",
   "setup_model_installed": "{name} はありますが、ログインしていません。ログインすると動作します。",
   "setup_model_none": "このコンピューターには Claude Code も Antigravity もありません。どちらかを準備しないと動作しません。",
+  "setup_model_desktop": "このコンピューターには {app} デスクトップアプリはありますが、{cli} がありません。{cli} をインストールしないと動作しません。",
   "setup_model_go": "準備する",
   "setup_task": "最初のタスクを任せる",
   "setup_task_desc": "タスクを書いて Enter を押すと、AI がそのタスクのチャットで作業を始めます。",

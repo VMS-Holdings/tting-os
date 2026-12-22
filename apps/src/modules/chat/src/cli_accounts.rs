@@ -106,6 +106,9 @@ pub trait Runner: Send + Sync {
     fn is_homebrew(&self, _bin: &str) -> bool {
         false
     }
+    fn has_desktop(&self, _provider: &str) -> bool {
+        false
+    }
 }
 
 /// 실제 실행. `TTING_TASK_MANAGER_AGENT_HOME` 이 있으면 자식의 HOME 도 그곳으로.
@@ -193,6 +196,15 @@ impl Runner for LiveRunner {
     fn has_keychain(&self) -> bool {
         tting_task_manager_platform::has_security_cli()
     }
+    fn has_desktop(&self, provider: &str) -> bool {
+        use tting_task_manager_platform::DesktopApp;
+        let app = match provider {
+            "claude" => DesktopApp::Claude,
+            "antigravity" => DesktopApp::Antigravity,
+            _ => return false,
+        };
+        tting_task_manager_platform::has_desktop_app(app)
+    }
     fn is_homebrew(&self, bin: &str) -> bool {
         let real = tting_task_manager_platform::canonicalize(
             &tting_task_manager_platform::resolve_bin(bin),
@@ -244,6 +256,8 @@ pub(crate) const WORKERS: [(Engine, &str); 2] =
 pub struct CliState {
     pub id: Engine,
     pub installed: bool,
+    /// 같은 회사의 데스크탑 앱은 깔려 있다. CLI 는 따로 설치한다.
+    pub desktop: bool,
     pub signed_in: bool,
     /// CLI 가 제때 답하지 않아 로그인했는지 모른다.
     #[serde(skip)]
@@ -445,6 +459,7 @@ impl Accounts {
             out.push(CliState {
                 id: engine,
                 installed,
+                desktop: self.runner.has_desktop(provider),
                 signed_in: *asked.as_ref().unwrap_or(&false),
                 unsure: asked.is_err(),
                 account: who.map(|w| w.name()),
