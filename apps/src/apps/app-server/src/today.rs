@@ -371,6 +371,8 @@ async fn setup(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let clis = tting_task_manager_chat::engine(ctx).accounts().clis().await;
     let signed_in = clis.iter().find(|c| c.signed_in);
     let installed: Vec<_> = clis.iter().filter(|c| c.installed).map(|c| c.id).collect();
+    let desktop_only = clis.iter().filter(|c| !c.installed && c.desktop);
+    let desktop: Vec<_> = desktop_only.map(|c| c.id).collect();
     let steps = Steps {
         connect: !cfg.connections.is_empty(),
         model: signed_in.is_some(),
@@ -389,6 +391,7 @@ async fn setup(ctx: &Arc<Ctx>) -> AppResult<Value> {
         "steps": {"connect": steps.connect, "model": steps.model, "task": steps.task, "folder": steps.folder},
         "model": model,
         "installed": installed,
+        "desktop": desktop,
     }))
 }
 

@@ -918,7 +918,11 @@
       "chat.delete_run_title",
       "chat.delete_run_body",
       "chat.delete_run_live",
-      "work.skill_pages"
+      "work.skill_pages",
+      "shell.cli_state_desktop",
+      "shell.cli_desktop_note",
+      "shell.cli_strip_desktop",
+      "today.setup_model_desktop"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1835,7 +1839,11 @@
       "chat.delete_run_title",
       "chat.delete_run_body",
       "chat.delete_run_live",
-      "work.skill_pages"
+      "work.skill_pages",
+      "shell.cli_state_desktop",
+      "shell.cli_desktop_note",
+      "shell.cli_strip_desktop",
+      "today.setup_model_desktop"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2743,7 +2751,11 @@
       "chat.delete_run_title",
       "chat.delete_run_body",
       "chat.delete_run_live",
-      "work.skill_pages"
+      "work.skill_pages",
+      "shell.cli_state_desktop",
+      "shell.cli_desktop_note",
+      "shell.cli_strip_desktop",
+      "today.setup_model_desktop"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3652,7 +3664,11 @@
       "chat.delete_run_title",
       "chat.delete_run_body",
       "chat.delete_run_live",
-      "work.skill_pages"
+      "work.skill_pages",
+      "shell.cli_state_desktop",
+      "shell.cli_desktop_note",
+      "shell.cli_strip_desktop",
+      "today.setup_model_desktop"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4561,7 +4577,11 @@
       "chat.delete_run_title",
       "chat.delete_run_body",
       "chat.delete_run_live",
-      "work.skill_pages"
+      "work.skill_pages",
+      "shell.cli_state_desktop",
+      "shell.cli_desktop_note",
+      "shell.cli_strip_desktop",
+      "today.setup_model_desktop"
     ]
   }
 }

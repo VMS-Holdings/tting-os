@@ -44,7 +44,7 @@ describe('today', () => {
     expect(agendaDetail(event({}))).toBe('')
   })
 
-  const s = (steps: StartState['steps']): StartState => ({ show: true, steps, model: null, installed: [] })
+  const s = (steps: StartState['steps']): StartState => ({ show: true, steps, model: null, installed: [], desktop: [] })
 
   it('points at the first step left', () => {
     expect(setupProgress(s({ connect: false, model: false, task: false, folder: false }))).toEqual({ done: 0, next: 'model' })

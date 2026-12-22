@@ -252,7 +252,7 @@ const handlers = {
   'app.setup': () => {
     const ready = CLIS.find((c) => c.signed_in)
     const steps = { connect: connections().length > 0, model: !!ready, task: TASKS.length > 0, folder: hasProject() }
-    return { show: EMPTY && !setupClosed && !Object.values(steps).every(Boolean), steps, model: ready ? { provider: ready.id, account: ready.account } : null, installed: CLIS.filter((c) => c.installed).map((c) => c.id) }
+    return { show: EMPTY && !setupClosed && !Object.values(steps).every(Boolean), steps, model: ready ? { provider: ready.id, account: ready.account } : null, installed: CLIS.filter((c) => c.installed).map((c) => c.id), desktop: CLIS.filter((c) => !c.installed && c.desktop).map((c) => c.id) }
   },
 
   'app.setup_close': () => {

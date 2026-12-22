@@ -59,6 +59,7 @@
   "setup_model_found": "이 컴퓨터에서 {name} 로그인을 찾았습니다.",
   "setup_model_installed": "{name} 는 있지만 로그인하지 않았습니다. 로그인해야 작동합니다.",
   "setup_model_none": "이 컴퓨터에 Claude Code 도 Antigravity 도 없습니다. 하나를 준비해야 작동합니다.",
+  "setup_model_desktop": "이 컴퓨터에 {app} 데스크탑 앱은 있지만 {cli} 는 없습니다. {cli} 를 설치해야 작동합니다.",
   "setup_model_go": "준비하기",
   "setup_task": "첫 할 일 맡기기",
   "setup_task_desc": "할 일을 적고 Enter 를 누르면 AI 가 그 할 일의 대화에서 일을 시작합니다.",

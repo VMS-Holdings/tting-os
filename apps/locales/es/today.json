@@ -59,6 +59,7 @@
   "setup_model_found": "Se encontró {name} con sesión iniciada en este equipo.",
   "setup_model_installed": "{name} está instalado, pero sin sesión iniciada. La app funciona cuando inicies sesión.",
   "setup_model_none": "En este equipo no está ni Claude Code ni Antigravity. La app necesita uno de los dos para funcionar.",
+  "setup_model_desktop": "En este equipo está la app de escritorio de {app}, pero no {cli}. La app necesita {cli} para funcionar.",
   "setup_model_go": "Preparar",
   "setup_task": "Encarga tu primera tarea",
   "setup_task_desc": "Escribe una tarea y pulsa Intro: la IA empieza a trabajar en el chat de esa tarea.",

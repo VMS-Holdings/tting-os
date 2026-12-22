@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import type { CliState } from '../api-types'
-import { installCommand, modelReady, noneReady, phaseOf } from './clis'
+import { desktopOnly, installCommand, modelReady, noneReady, phaseOf } from './clis'
 
-const cli = (id: CliState['id'], over: Partial<CliState> = {}): CliState => ({ id, installed: true, signed_in: true, account: null, can_login: true, waiting: false, ...over })
+const cli = (id: CliState['id'], over: Partial<CliState> = {}): CliState => ({ id, installed: true, desktop: false, signed_in: true, account: null, can_login: true, waiting: false, ...over })
 
 describe('AI CLI 준비', () => {
   it('없음 → 로그인 필요 → 준비됨', () => {
     expect(phaseOf(cli('claude', { installed: false, signed_in: false }))).toBe('missing')
     expect(phaseOf(cli('claude', { signed_in: false }))).toBe('login')
     expect(phaseOf(cli('claude'))).toBe('ready')
+  })
+  it('데스크탑 앱만 있는 것은 CLI 가 없을 때만 그렇다', () => {
+    expect(desktopOnly(cli('claude', { installed: false, signed_in: false, desktop: true }))).toBe(true)
+    expect(desktopOnly(cli('claude', { installed: false, signed_in: false }))).toBe(false)
+    expect(desktopOnly(cli('claude', { desktop: true }))).toBe(false)
   })
   it('하나라도 로그인했으면 준비된 것이고, 아직 모르면 없다고 하지 않는다', () => {
     expect(noneReady(undefined)).toBe(false)

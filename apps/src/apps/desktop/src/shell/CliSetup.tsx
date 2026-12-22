@@ -1,5 +1,5 @@
 // AI CLI 준비 화면: 쓸 수 있는 CLI 가 하나도 없을 때 앱 화면 대신 나온다. 설치와 로그인을 여기서 끝낸다.
-import { Badge, Button, Card, ProviderMark, Spinner } from '@tting-task-manager/ui'
+import { Badge, Banner, Button, Card, ProviderMark, Spinner } from '@tting-task-manager/ui'
 import { Check, ExternalLink } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../api'
@@ -9,7 +9,7 @@ import { CodeLine } from '../parts/code-line'
 import { providerName } from '../parts/providers'
 import { TerminalPane } from '../parts/terminal-pane'
 import { useCliReady } from './CliReady'
-import { type CliId, type CliPhase, installCommand, LOGIN_COMMAND, phaseOf, setupGuide } from './clis'
+import { type CliId, type CliPhase, DESKTOP_NAMES, desktopOnly, installCommand, LOGIN_COMMAND, phaseOf, setupGuide } from './clis'
 import { act } from './data'
 import { closeTerminal, runInTerminal } from './terminal'
 
@@ -38,7 +38,7 @@ export function CliSetup({ platform }: { platform: string }) {
     closeTerminal()
     setJob(null)
   }
-  const first = clis.find((c) => phaseOf(c) === 'login')?.id ?? clis[0]?.id
+  const first = (clis.find((c) => phaseOf(c) === 'login') ?? clis.find(desktopOnly) ?? clis[0])?.id
   return (
     <div data-testid="cli-setup" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-8 pb-12">
       <div className="my-auto flex w-full max-w-page-read flex-col gap-6">
@@ -94,9 +94,10 @@ function CliCard({
   const phase = phaseOf(c)
   const install = installCommand(c.id, platform)
   const variant = main && !busy ? 'primary' : 'secondary'
-  const badge = phase === 'login' ? t('shell.cli_state_login') : running ? t('shell.cli_state_installing') : t('shell.cli_state_missing')
+  const appOnly = desktopOnly(c)
+  const badge = phase === 'login' ? t('shell.cli_state_login') : running ? t('shell.cli_state_installing') : t(appOnly ? 'shell.cli_state_desktop' : 'shell.cli_state_missing')
   return (
-    <Card data-cli={c.id} data-phase={running && phase === 'missing' ? 'installing' : phase} className="flex min-w-0 flex-col gap-3 p-4">
+    <Card data-cli={c.id} data-phase={running && phase === 'missing' ? 'installing' : phase} data-desktop={appOnly || undefined} className="flex min-w-0 flex-col gap-3 p-4">
       <div className="flex items-center gap-2.5">
         <ProviderMark provider={c.id} name={providerName(c.id)} className="size-5" />
         <div className="min-w-0 flex-1">
@@ -121,6 +122,7 @@ function CliCard({
         </>
       ) : phase === 'missing' ? (
         <>
+          {appOnly ? <Banner tone="warn">{t('shell.cli_desktop_note', DESKTOP_NAMES[c.id])}</Banner> : null}
           <Button variant={variant} disabled={busy} onClick={() => onRun(install)}>
             {t('shell.cli_install')}
           </Button>

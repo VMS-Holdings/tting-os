@@ -59,6 +59,7 @@
   "setup_model_found": "Found {name} signed in on this computer.",
   "setup_model_installed": "{name} is here but not signed in. The app works once you sign in.",
   "setup_model_none": "Neither Claude Code nor Antigravity is on this computer. The app needs one of them to work.",
+  "setup_model_desktop": "The {app} desktop app is on this computer, but {cli} isn’t. The app needs {cli} to work.",
   "setup_model_go": "Set up",
   "setup_task": "Hand over your first task",
   "setup_task_desc": "Write a task and press Enter, and AI starts working in that task’s chat.",

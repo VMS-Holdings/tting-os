@@ -4,6 +4,7 @@ import { Check, X } from 'lucide-react'
 import type { StartState, StartStep } from '../../api-types'
 import { type MsgKey, useT } from '../../i18n'
 import { providerName } from '../../parts/providers'
+import { DESKTOP_NAMES } from '../../shell/clis'
 import { openSetupStep, SETUP_STEPS, setupProgress } from './today'
 
 const TITLE: Record<StartStep, MsgKey> = { connect: 'today.setup_connect', model: 'today.setup_model', task: 'today.setup_task', folder: 'today.setup_folder' }
@@ -18,7 +19,9 @@ export function GettingStarted({ state, onClose }: { state: StartState; onClose:
     if (k === 'folder') return t('today.setup_folder_desc')
     if (state.model) return t('today.setup_model_found', { name: providerName(state.model.provider) })
     const found = state.installed[0]
-    return found ? t('today.setup_model_installed', { name: providerName(found) }) : t('today.setup_model_none')
+    if (found) return t('today.setup_model_installed', { name: providerName(found) })
+    const appOnly = state.desktop[0]
+    return appOnly ? t('today.setup_model_desktop', DESKTOP_NAMES[appOnly]) : t('today.setup_model_none')
   }
   return (
     <section data-testid="getting-started" className="flex max-w-page-read flex-col">

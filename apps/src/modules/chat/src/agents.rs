@@ -652,6 +652,7 @@ mod tests {
         let cli = |signed_in, unsure| CliState {
             id: Engine::Agy,
             installed: true,
+            desktop: false,
             signed_in,
             unsure,
             account: None,
