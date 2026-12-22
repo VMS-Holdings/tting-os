@@ -35,3 +35,19 @@ export function followTheme(root: Pick<Element, 'hasAttribute' | 'setAttribute'>
   root.setAttribute('data-theme', theme)
   root.setAttribute(OURS, '')
 }
+
+type Rolls = Pick<Window, 'scrollX' | 'scrollY' | 'scrollTo'>
+
+/**
+ * 결과물 창을 (dx, dy) 만큼 굴리고, 못 간 만큼(1px 이 안 되는 자투리)을 돌려준다. 다음에 `left` 로 다시 넘긴다.
+ * `scrollBy` 는 쓰지 않는다: 확대 · 축소한 WKWebView 는 iframe 창을 `scrollBy` 로 굴리면 새로 드러난 곳을 그리지 않아
+ * 칸이 위(축소면 아래)부터 빈 바탕으로 남는다. 갈 자리를 `scrollTo` 로 주면 그린다.
+ * 확대하면 스크롤 자리가 화면 화소에 맞춰 잘려, 자투리를 버리면 작은 휠이 이어질 때 덜 간다.
+ */
+export function rollBy(w: Rolls, dx: number, dy: number, left: readonly [number, number] = [0, 0]): [number, number] {
+  const [x, y] = [w.scrollX + dx + left[0], w.scrollY + dy + left[1]]
+  w.scrollTo(x, y)
+  // 끝에 닿아 못 간 것은 자투리가 아니다
+  const rest = (want: number, got: number) => (Math.abs(want - got) < 1 ? want - got : 0)
+  return [rest(x, w.scrollX), rest(y, w.scrollY)]
+}

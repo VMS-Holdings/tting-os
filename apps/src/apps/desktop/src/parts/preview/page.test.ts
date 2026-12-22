@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BARE_RULES, BARE_VARS, followTheme, isBare } from './page'
+import { BARE_RULES, BARE_VARS, followTheme, isBare, rollBy } from './page'
 
 describe('isBare', () => {
   it('is true for a body fragment and a page with no styling at all', () => {
@@ -38,5 +38,53 @@ describe('followTheme', () => {
     const r = root({ 'data-theme': 'light' })
     followTheme(r, 'dark')
     expect(r.attrs['data-theme']).toBe('light')
+  })
+})
+
+describe('rollBy', () => {
+  // 확대한 WKWebView 의 창: 자리는 화면 화소(1/zoom px)에 맞춰 잘리고, scrollX · scrollY 는 정수로 읽힌다
+  const frame = (zoom: number, max: number) => {
+    let [x, y] = [0, 0]
+    const snap = (v: number) => Math.min(max, Math.max(0, Math.floor(v * zoom + 1e-6) / zoom))
+    return {
+      calls: [] as [number, number][],
+      at: () => [x, y],
+      get scrollX() {
+        return Math.round(x)
+      },
+      get scrollY() {
+        return Math.round(y)
+      },
+      scrollTo(...to: unknown[]) {
+        this.calls.push(to as [number, number])
+        ;[x, y] = [snap(to[0] as number), snap(to[1] as number)]
+      },
+    }
+  }
+  it('moves the page with scrollTo to where the wheel points', () => {
+    const w = frame(1, 5000)
+    expect(rollBy(w, 0, 120)).toEqual([0, 0])
+    expect(rollBy(w, 30, -20)).toEqual([0, 0])
+    expect(w.calls).toEqual([
+      [0, 120],
+      [30, 100],
+    ])
+  })
+  it('carries what a zoomed page could not move, so small wheels add up to the full distance', () => {
+    const w = frame(1.25, 5000)
+    let left: [number, number] = [0, 0]
+    for (let i = 0; i < 100; i++) left = rollBy(w, 0, 6.4, left)
+    expect(w.at()[1]).toBeCloseTo(640, 0)
+    // 자투리를 버리면 덜 간다
+    const lossy = frame(1.25, 5000)
+    for (let i = 0; i < 100; i++) rollBy(lossy, 0, 6.4)
+    expect(lossy.at()[1]).toBeLessThan(620)
+  })
+  it('drops the rest at the end of the page', () => {
+    const w = frame(1, 300)
+    expect(rollBy(w, 0, 500)).toEqual([0, 0])
+    expect(w.at()).toEqual([0, 300])
+    expect(rollBy(w, 0, -100)).toEqual([0, 0])
+    expect(w.at()).toEqual([0, 200])
   })
 })

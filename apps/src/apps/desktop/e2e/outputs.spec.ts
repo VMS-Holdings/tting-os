@@ -62,9 +62,15 @@ test('dragging over text in an HTML output picks a quote; the wheel scrolls the 
   await page.mouse.move(h.x + 10, h.y + 10)
   // 휠은 판에서 끝난다: 셸까지 넘어가면 WKWebView 가 앱 화면 전체를 함께 민다
   await page.evaluate(() => window.addEventListener('wheel', (e) => document.documentElement.setAttribute('data-wheel-left', String(!e.defaultPrevented)), { once: true }))
+  // 굴릴 때 iframe 창의 scrollBy 는 쓰지 않는다: 확대 · 축소한 WKWebView 가 그렇게 굴린 곳을 그리지 않아 칸이 위부터 빈다 (#338)
+  await page.evaluate(() => {
+    const w = document.querySelector<HTMLIFrameElement>('[data-testid="preview-frame"]')!.contentWindow!
+    w.scrollBy = () => document.documentElement.setAttribute('data-scroll-by', 'true')
+  })
   await page.mouse.wheel(0, 200)
   await expect.poll(() => page.evaluate(() => document.querySelector<HTMLIFrameElement>('[data-testid="preview-frame"]')!.contentWindow!.scrollY)).toBeGreaterThan(0)
   await expect(page.locator('html')).toHaveAttribute('data-wheel-left', 'false')
+  expect(await page.evaluate(() => document.documentElement.hasAttribute('data-scroll-by'))).toBe(false)
 })
 
 test('the scrollbar of an HTML output can be grabbed and dragged: the glass leaves its strip uncovered', async ({ page }) => {
