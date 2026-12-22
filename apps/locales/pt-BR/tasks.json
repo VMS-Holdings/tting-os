@@ -93,7 +93,7 @@
   "received_original": "Abrir o original",
   "live_interrupted": "Interrompida",
   "guide_connect": "Conecte os serviços de onde vêm suas tarefas",
-  "guide_connect_desc": "O que está atribuído a você vira tarefa na hora. Em mensagens e e-mails, a IA decide se cada um é uma tarefa e pergunta em Hoje quando não está claro.",
+  "guide_connect_desc": "O que está atribuído a você vira tarefa na hora. Em mensagens, e-mails e pedidos de revisão, a IA decide se cada um é uma tarefa e pergunta em Hoje quando não está claro.",
   "guide_reading": "Trazendo suas tarefas",
   "guide_reading_desc": "Suas tarefas aparecem aqui quando a leitura terminar.",
   "guide_none": "Nenhuma tarefa chegou ainda",

@@ -1,5 +1,5 @@
 //! Task MCP: 켜 둔 연결에서 나에게 걸린 일을 할 일로 만들고, 원본이 바뀌면 할 일도 맞춘다.
-//! 배정된 일은 바로 할 일이 되고, 나머지는 할 일인지 판정한다([`intake`]).
+//! 배정된 일은 바로 할 일이 되고, 나머지(나를 부른 글 · 메시지 · 메일 · 리뷰 요청)는 할 일인지 판정한다([`intake`]).
 //! 원본에는 쓰지 않는다. 켜고 끄는 것은 설정 `accounts.<계정>.task` 다.
 
 mod intake;
@@ -17,9 +17,10 @@ use tting_task_manager_accounts::store::{TASK, identity_of, is_task};
 use tting_task_manager_accounts::{CtxTokens, names};
 use tting_task_manager_base::{AppError, AppResult, via::Who};
 use tting_task_manager_collect::github::github_repo;
-use tting_task_manager_collect::work::{self, LINKS, Work};
+use tting_task_manager_collect::work::{self, Known, LINKS, Work};
 use tting_task_manager_collect::{Account, env::LiveHttp};
 use tting_task_manager_config::{AccountConfig, Config, EditOp};
+use tting_task_manager_db::rusqlite::Transaction;
 use tting_task_manager_model::LiveModel;
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, Rpc};
@@ -408,24 +409,33 @@ async fn read_and_apply(ctx: &Arc<Ctx>, name: &str) -> AppResult<(Round, Arc<Pla
     };
     let p = place.clone();
     let round = db
-        .write(move |tx| {
-            let mut mine = Vec::new();
-            let mut unclear = Vec::new();
-            for w in found {
-                if !w.judge {
-                    intake::forget(tx, &p.source, &w.id)?;
-                } else if sync::task(tx, &p.source, &w.id)?.is_none() {
-                    unclear.push(w);
-                    continue;
-                }
-                mine.push(w);
-            }
-            let round = sync::apply(tx, &p, mine, &known, now)?;
-            intake::receive(tx, &p, unclear, now)?;
-            Ok(round)
-        })
+        .write(move |tx| take_in(tx, &p, found, &known, now))
         .await?;
     Ok((round, place))
+}
+
+/// 읽은 것을 가른다. 배정된 일과 이미 할 일인 것은 할 일에 맞추고, 할 일인지 모르는 것은 받아 두어 판정을 기다린다.
+fn take_in(
+    tx: &Transaction<'_>,
+    p: &Place,
+    found: Vec<Work>,
+    known: &[Known],
+    now: DateTime<Utc>,
+) -> AppResult<Round> {
+    let mut mine = Vec::new();
+    let mut unclear = Vec::new();
+    for w in found {
+        if !w.judge {
+            intake::forget(tx, &p.source, &w.id)?;
+        } else if sync::task(tx, &p.source, &w.id)?.is_none() {
+            unclear.push(w);
+            continue;
+        }
+        mine.push(w);
+    }
+    let round = sync::apply(tx, p, mine, known, now)?;
+    intake::receive(tx, p, unclear, now)?;
+    Ok(round)
 }
 
 fn place(cfg: &Config, name: &str, a: &AccountConfig) -> Place {
@@ -451,5 +461,67 @@ fn place(cfg: &Config, name: &str, a: &AccountConfig) -> Place {
             "github" => repos.collect(),
             _ => HashMap::new(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tting_task_manager_testkit::TestCtx;
+
+    fn pr(n: i64, review: bool, days_ago: i64) -> Work {
+        Work {
+            id: format!("acme/app#{n}"),
+            title: format!("PR {n}"),
+            body: Some(format!("{n} 의 설명")),
+            url: Some(format!("https://github.com/acme/app/pull/{n}")),
+            status: if review { "todo" } else { "in_review" }.into(),
+            source_status: "open".into(),
+            review,
+            judge: review,
+            from: Some("bob".into()),
+            updated_at: Some(Utc::now() - chrono::Duration::days(days_ago)),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn assigned_work_is_a_task_at_once_and_a_review_request_waits_for_a_verdict() {
+        let t = TestCtx::sqlite("accounts: {g: {source: github, task: true}}").await;
+        let db = t.ctx.app_sqlite().unwrap();
+        let cfg = t.ctx.config();
+        let p = Arc::new(place(&cfg, "g", account_of(&cfg, "g").unwrap()));
+        let read = |found: Vec<Work>| {
+            let p = p.clone();
+            db.write(move |tx| {
+                let known = sync::known(tx, &p.account)?;
+                take_in(tx, &p, found, &known, Utc::now())
+            })
+        };
+        let found = vec![pr(2, false, 60), pr(3, true, 1), pr(4, true, 60)];
+        let round = read(found.clone()).await.unwrap();
+        assert_eq!(round.created, 1, "배정된 PR 만 바로 할 일이 된다");
+        let (mine, asked, waiting) = db
+            .read(|c| {
+                Ok((
+                    sync::task(c, "github", "acme/app#2")?,
+                    sync::task(c, "github", "acme/app#3")?,
+                    intake::list(c, "g")?,
+                ))
+            })
+            .await
+            .unwrap();
+        assert_eq!(mine.unwrap().status.as_deref(), Some("in_review"));
+        assert!(asked.is_none(), "리뷰 요청은 판정 전에는 할 일이 아니다");
+        let waiting: Vec<(&str, &str)> = waiting
+            .iter()
+            .map(|s| (s.title.as_str(), s.verdict.as_str()))
+            .collect();
+        assert_eq!(
+            waiting,
+            [("PR 3", "pending")],
+            "두 달 그대로인 PR 의 리뷰 요청은 받지 않는다"
+        );
+        assert!(!read(found).await.unwrap().any(), "그대로면 바꾸지 않는다");
     }
 }

@@ -93,7 +93,7 @@
   "received_original": "Open the original",
   "live_interrupted": "Cut off",
   "guide_connect": "Connect the services your tasks come from",
-  "guide_connect_desc": "Work assigned to you becomes a task right away. For messages and mail, AI decides whether each one is a task and asks you in Today when it’s unclear.",
+  "guide_connect_desc": "Work assigned to you becomes a task right away. For messages, mail, and review requests, AI decides whether each one is a task and asks you in Today when it’s unclear.",
   "guide_reading": "Bringing in your tasks",
   "guide_reading_desc": "Your tasks show up here once everything is read.",
   "guide_none": "No tasks have come in yet",

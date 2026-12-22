@@ -93,7 +93,7 @@
   "received_original": "打开原文",
   "live_interrupted": "已中断",
   "guide_connect": "连接要带入任务的服务",
-  "guide_connect_desc": "分配给你的工作会直接成为任务。对于消息和邮件，由 AI 判断是否为任务，不明确时会在“今天”页面询问你。",
+  "guide_connect_desc": "分配给你的工作会直接成为任务。对于消息、邮件和评审请求，由 AI 判断是否为任务，不明确时会在“今天”页面询问你。",
   "guide_reading": "正在带入任务",
   "guide_reading_desc": "读取完成后，任务会显示在这里。",
   "guide_none": "还没有进来的任务",

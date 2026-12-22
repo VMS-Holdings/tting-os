@@ -23,7 +23,7 @@ If you already have tasks, add accounts in **Settings → Connections**, and tur
 |---|---|---|
 | Linear | Issues assigned to you | Comments that call you |
 | Notion | Items assigned to you in the databases you pick | Mentions, assignments, comments on your pages |
-| GitHub | Issues and PRs assigned to you, review requests | Posts that call you |
+| GitHub | Issues and PRs assigned to you | Review requests, posts that call you |
 | Jira | Issues assigned to you | |
 | Trello | Cards you are a member of | |
 | Mail | | Mail from people, Notion notification mail |

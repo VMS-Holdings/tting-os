@@ -93,7 +93,7 @@
   "received_original": "Abrir el original",
   "live_interrupted": "Interrumpida",
   "guide_connect": "Conecta los servicios de los que llegan tus tareas",
-  "guide_connect_desc": "Lo que tienes asignado se convierte en tarea al momento. En mensajes y correos, la IA decide si cada uno es una tarea y te pregunta en Hoy cuando no está claro.",
+  "guide_connect_desc": "Lo que tienes asignado se convierte en tarea al momento. En mensajes, correos y solicitudes de revisión, la IA decide si cada uno es una tarea y te pregunta en Hoy cuando no está claro.",
   "guide_reading": "Trayendo tus tareas",
   "guide_reading_desc": "Tus tareas aparecerán aquí cuando termine la lectura.",
   "guide_none": "Aún no ha llegado ninguna tarea",

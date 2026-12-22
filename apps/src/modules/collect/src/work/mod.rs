@@ -1,6 +1,6 @@
 //! 내 일 읽기(Task MCP): 계정 하나에서 나에게 걸린 일의 지금 모습. 쓰기는 하지 않는다.
 //! 커서 없이 열린 일을 매번 다 읽어, 한 회차를 놓쳐도 다음 회차에 맞는다.
-//! 배정된 것은 바로 할 일이고, 나를 부르기만 한 것(`judge`)은 할 일인지 앱이 판정한다.
+//! 배정된 것은 바로 할 일이고, 나를 부른 글과 리뷰 요청(`judge`)은 할 일인지 앱이 판정한다.
 
 mod figma;
 mod figma_files;
@@ -24,7 +24,7 @@ use crate::env::{Account, Http, Tokens};
 
 /// 메신저 · 메일은 모아 둔 글을 memory 에서 읽는다 ([`inbox`]).
 const INBOX: [&str; 6] = ["slack", "imap", "gmail", "outlook", "kakaotalk", "teams"];
-/// 나를 부른 글은 이만큼 지난 것까지 받는다.
+/// 나를 부른 글과 리뷰 요청은 이만큼 지난 것까지 받는다.
 const CALLED_DAYS: i64 = 14;
 
 /// 나에게 걸린 일 하나.
@@ -169,7 +169,8 @@ impl Reader<'_> {
 /// 설정 `accounts.<계정>.task_links`.
 pub const LINKS: &str = "task_links";
 
-fn called_since() -> DateTime<Utc> {
+/// 판정할 것을 받는 기간의 시작. 이보다 오래 그대로인 것은 새로 받지 않는다.
+pub fn called_since() -> DateTime<Utc> {
     Utc::now() - Duration::days(CALLED_DAYS)
 }
 

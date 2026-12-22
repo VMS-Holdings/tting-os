@@ -1,4 +1,4 @@
-//! 받은 것이 할 일인지 정하기(`task_intake`). 배정된 일은 여기를 지나지 않는다.
+//! 받은 것이 할 일인지 정하기(`task_intake`). 나를 부른 글 · 메시지 · 메일 · 리뷰 요청이 지난다. 배정된 일은 여기를 지나지 않는다.
 //! AI 가 판정하고 애매한 것은 사용자가 정한다. 사용자가 정한 것은 AI 가 바꾸지 않으며 다음 판정의 본보기가 된다.
 
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use tting_task_manager_base::hash::sha256_hex;
 use tting_task_manager_base::ids::new_id;
 use tting_task_manager_base::text::{clip, clip_line};
 use tting_task_manager_base::{AppError, AppResult, refs};
-use tting_task_manager_collect::work::{Event, Work};
+use tting_task_manager_collect::work::{self, Event, Work};
 use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params};
 use tting_task_manager_db::{Json, Ms, all, exec, first};
 use tting_task_manager_model::{JsonModel, ModelCall};
@@ -218,6 +218,10 @@ pub(crate) fn receive(
         if old.is_none() && twin(tx, &w, now)? {
             continue;
         }
+        // 오래 그대로인 PR 의 리뷰 요청은 나를 부른 글처럼 새로 받지 않는다
+        if old.is_none() && w.review && w.updated_at < Some(work::called_since()) {
+            continue;
+        }
         w.title = clip_line(&tting_task_manager_scrub::scrub(&w.title), LINE_CHARS);
         w.body = w
             .body
@@ -264,6 +268,13 @@ pub(crate) fn receive(
             }
         }
     }
+    // 이번에 보이지 않은 리뷰 요청은 거둬졌거나 PR 이 닫힌 것이다. 정하지 않은 것은 물을 것이 없다
+    exec(
+        tx,
+        "DELETE FROM task_intake WHERE account = ?1 AND seen_at < ?2
+           AND verdict IN ('pending', 'unsure') AND work ->> '$.review' = 1",
+        params![p.account, Ms(now)],
+    )?;
     exec(
         tx,
         "UPDATE task_intake SET verdict = 'not_task', decided_by = 'me', reason = NULL, decided_at = ?2
@@ -333,6 +344,7 @@ fn brief(w: &Work, chars: usize) -> Value {
     json!({
         "from": w.from, "title": w.title, "at": w.updated_at,
         "text": w.body.as_deref().map(|b| clip(b, chars)), "event": w.event,
+        "review_request": w.review.then_some(&w.id),
     })
 }
 
@@ -817,6 +829,79 @@ mod tests {
         assert!(!system.contains("criteria"), "기준이 없으면 그 줄을 뺀다");
         let decided = input["decided"].as_array().unwrap();
         assert_eq!(decided.len(), 2, "내가 정한 것만 본보기가 된다");
+    }
+
+    fn review(id: &str, text: &str, days_ago: i64) -> Work {
+        Work {
+            title: format!("PR {id}"),
+            review: true,
+            updated_at: Some(Utc::now() - chrono::Duration::days(days_ago)),
+            ..message(id, text)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_review_request_is_judged_and_leaves_when_it_is_withdrawn() {
+        let r = Rig::new().await;
+        r.receive(vec![
+            review("acme/app#3", "리뷰 부탁해요", 1),
+            review("acme/app#4", "혹시 봐 주실 수 있나요", 1),
+            review("acme/app#5", "의존성 올림", 1),
+            review("acme/app#6", "오래 그대로인 부탁", 30),
+        ])
+        .await;
+        let round = r.judge(None).await.unwrap();
+        assert_eq!((round.created, round.unsure), (1, 1));
+        let (_, input) = r.model.seen.lock().unwrap()[0].clone();
+        let asked: Vec<&str> = input["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["review_request"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            asked,
+            ["acme/app#3", "acme/app#4", "acme/app#5"],
+            "어느 PR 의 리뷰 요청인지 알려 주고, 오래 그대로인 PR 은 받지 않는다"
+        );
+        let item = r
+            .write(|tx, _| sync::task(tx, "linear", "acme/app#3"))
+            .await
+            .unwrap();
+        assert_eq!(
+            (
+                &item.meta["task_mcp"]["review"],
+                &item.meta["task_mcp"]["judge"]
+            ),
+            (&json!(true), &json!(true))
+        );
+
+        // 4 와 5 의 요청이 거둬졌다
+        r.receive(vec![]).await;
+        let left: Vec<(String, String)> = r
+            .write(|tx, p| list(tx, &p.account))
+            .await
+            .into_iter()
+            .map(|s| (s.text.unwrap(), s.verdict))
+            .collect();
+        assert!(
+            !left.iter().any(|(text, _)| text.starts_with("혹시")),
+            "거둬진 요청은 더 묻지 않는다: {left:?}"
+        );
+        assert!(
+            left.contains(&("의존성 올림".into(), "not_task".into())),
+            "정해진 것은 남는다: {left:?}"
+        );
+        assert!(left.contains(&("리뷰 부탁해요".into(), "task".into())));
+
+        r.receive(vec![message("m", "혹시 시간 되세요?")]).await;
+        r.judge(None).await.unwrap();
+        r.receive(vec![]).await;
+        assert_eq!(
+            r.of("혹시 시간 되세요?").await.verdict,
+            "unsure",
+            "나를 부른 글은 이번에 안 보여도 남는다"
+        );
     }
 
     #[tokio::test]
