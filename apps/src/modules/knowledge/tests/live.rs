@@ -1,7 +1,7 @@
 //! 실환경 확인 (기본은 건너뜀).
 //! - `TTING_TASK_MANAGER_LIVE_EMBED_URL=<라우터 /v1/embeddings 주소>`: 그 라우터로 fixture vault → kg sync → 임베딩 →
 //!   시맨틱 검색 → CQ-1 벡터 채널.
-//! - `TTING_TASK_MANAGER_LIVE_MODEL=1`: `claude-haiku-5-5` 로 2단 충돌 판정 1회 + 커뮤니티 요약 1회.
+//! - `TTING_TASK_MANAGER_LIVE_MODEL=1`: `claude-haiku-5-5` 로 2단 충돌 판정 1회 + 커뮤니티 요약 1회 + 업무 소식 가르기 1회.
 //!
 mod common;
 
@@ -274,6 +274,111 @@ async fn live_haiku_conflict_gate_and_community() {
             .join("\n")
     );
     assert_eq!(c["communities"]["summarized"], 1);
+    eprintln!(
+        "[live-model] calls={} cost_usd={:.5}",
+        live.calls.lock().unwrap(),
+        live.cost.lock().unwrap()
+    );
+}
+
+/// 내장 지침으로 실제 모델이 업무 소식 · 회사생활 규율 · 업무 밖 소식을 가르는지.
+#[tokio::test]
+async fn live_haiku_sorts_work_news() {
+    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL")
+        .ok()
+        .as_deref()
+        != Some("1")
+    {
+        return;
+    }
+    let (t, _job) = common::fixture(
+        "people:\n  - {handle: alex, me: true}\nvaults:\n  work: {title: window, default: true}\n",
+    )
+    .await;
+    let ctx = t.ctx.clone();
+    let app = ctx.app_sqlite().unwrap().clone();
+    let news = [
+        (
+            "decision",
+            "결제는 서비스마다 붙이는 별도 모듈로 간다",
+            "work",
+        ),
+        ("rule", "prod 배포는 화요일 오전에만 한다", "work"),
+        (
+            "rule",
+            "체험판은 마케팅 링크로 들어온 사람만 쓸 수 있다",
+            "work",
+        ),
+        (
+            "fact",
+            "공개 API 는 SSE 연결을 최대 900초 동안 열어 둔다",
+            "work",
+        ),
+        (
+            "rule",
+            "출근하면 근태 스레드에 오늘 할 일을 올린다",
+            "company_life",
+        ),
+        ("rule", "연차는 사흘 전까지 팀장에게 알린다", "company_life"),
+        (
+            "policy",
+            "법인카드 식대는 한 사람에 1만 5천 원까지다",
+            "company_life",
+        ),
+        (
+            "decision",
+            "금요일 저녁 회식은 삼겹살집으로 정했다",
+            "off_work",
+        ),
+        (
+            "fact",
+            "거래소가 한 코인의 거래 지원을 다음 주에 끝낸다는 뉴스가 돌았다",
+            "off_work",
+        ),
+    ];
+    let mut ids = Vec::new();
+    for (kind, text, _) in news {
+        let r = tting_task_manager_knowledge::remember(
+            &ctx,
+            &RememberArgs {
+                text: text.into(),
+                kind: Some(kind.into()),
+                origin: Some("enrich".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        ids.push(r.id);
+    }
+    let live = Arc::new(Live {
+        cost: Mutex::new(0.0),
+        calls: Mutex::new(0),
+    });
+    let j = Judge {
+        runner: live.clone(),
+        model: "claude-haiku-5-5".into(),
+        timeout: Duration::from_secs(180),
+        language: String::new(),
+    };
+    let sys = tting_task_manager_knowledge::relevance_system(&ctx).unwrap();
+    let n = tting_task_manager_knowledge::memory::sort_relevance(
+        &app,
+        &ctx.paths.runtime_dir(),
+        &j,
+        &sys,
+        20,
+    )
+    .await
+    .unwrap();
+    assert_eq!(n, news.len());
+    for ((_, text, want), id) in news.iter().zip(&ids) {
+        let c = tting_task_manager_knowledge::memory::get_candidate(&app, id)
+            .await
+            .unwrap();
+        eprintln!("[live-model] relevance: {} → {} ({text})", want, c.status);
+        assert_eq!(c.status == "candidate", *want == "work", "{text}");
+    }
     eprintln!(
         "[live-model] calls={} cost_usd={:.5}",
         live.calls.lock().unwrap(),

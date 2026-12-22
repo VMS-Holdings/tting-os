@@ -28,6 +28,7 @@ use crate::queries;
 
 const EXTRACT_SKILL: &str = "knowledge/knowledge-extract";
 const CONFLICT_SKILL: &str = "knowledge/knowledge-conflict";
+const RELEVANCE_SKILL: &str = "knowledge/knowledge-relevance";
 const PER_CHANNEL: usize = 30;
 const SEMANTIC_HINTS: usize = 10;
 const SEMANTIC_HINT_MIN: f32 = 0.5;
@@ -61,6 +62,10 @@ pub(crate) fn extract_system(ctx: &Ctx, tb: &TBox) -> AppResult<String> {
 
 pub fn conflict_system(ctx: &Ctx) -> AppResult<String> {
     skill_system(ctx, CONFLICT_SKILL)
+}
+
+pub fn relevance_system(ctx: &Ctx) -> AppResult<String> {
+    skill_system(ctx, RELEVANCE_SKILL)
 }
 
 fn index_set_of(ctx: &Ctx) -> AppResult<Arc<IndexSet>> {
@@ -483,6 +488,20 @@ pub async fn remember(ctx: &Ctx, a: &RememberArgs) -> AppResult<memory::Remember
     Ok(r)
 }
 
+fn human(ctx: &Ctx) -> String {
+    format!(
+        "human:{}",
+        ctx.config().me().map_or("me", |p| p.handle.as_str())
+    )
+}
+
+/// 새 지식 파일이 바로 검색되게 한다 (임베딩은 vault 적재 루프가).
+async fn sync_saved(ctx: &Ctx) {
+    if let Err(e) = run_kg_sync(ctx, false, false).await {
+        tracing::warn!(error = %e, "kg sync after saving knowledge failed");
+    }
+}
+
 pub async fn review(ctx: &Ctx, id: &str, verdict: &str) -> AppResult<memory::ReviewResult> {
     let root = ctx.paths.vault_root();
     let rt = ctx.paths.runtime_dir();
@@ -492,43 +511,60 @@ pub async fn review(ctx: &Ctx, id: &str, verdict: &str) -> AppResult<memory::Rev
         kg: idx.as_deref(),
         vault_root: &root,
         runtime_dir: &rt,
-        verified_by: format!(
-            "human:{}",
-            ctx.config().me().map_or("me", |p| p.handle.as_str())
-        ),
+        verified_by: human(ctx),
         now_iso: tting_task_manager_vault::now_kst(),
     };
     let r = memory::review(&rc, id, verdict).await?;
     if r.file_path.is_some() {
-        // 바로 검색되게 (임베딩은 1분 루프가)
-        if let Err(e) = run_kg_sync(ctx, false, false).await {
-            tracing::warn!(error = %e, "kg sync after review failed");
-        }
+        sync_saved(ctx).await;
     }
     ctx.events.changed("knowledge");
     Ok(r)
 }
 
 pub async fn resolve(ctx: &Ctx, id: &str, resolution: &str) -> AppResult<Value> {
+    let root = ctx.paths.vault_root();
+    let rt = ctx.paths.runtime_dir();
     let idx = index(ctx).ok();
-    let r = memory::resolve(
-        ctx.app_sqlite()?,
-        idx.as_deref(),
-        &ctx.paths.vault_root(),
-        &ctx.paths.runtime_dir(),
-        id,
-        resolution,
-    )
-    .await?;
+    let rc = ReviewCtx {
+        app: ctx.app_sqlite()?,
+        kg: idx.as_deref(),
+        vault_root: &root,
+        runtime_dir: &rt,
+        verified_by: human(ctx),
+        now_iso: tting_task_manager_vault::now_kst(),
+    };
+    let r = memory::resolve(&rc, id, resolution).await?;
+    if r["file_path"].is_string() {
+        sync_saved(ctx).await;
+    }
     ctx.events.changed("knowledge");
     Ok(r)
 }
 
-/// Check 칸의 「모두 보관」: 7일 넘게 기다린 후보를 한꺼번에 보관한다.
-pub async fn archive_stale(ctx: &Ctx) -> AppResult<Value> {
-    let n = memory::archive_stale(ctx.app_sqlite()?).await?;
-    ctx.events.changed("knowledge");
-    Ok(json!({ "archived": n }))
+pub async fn pending(ctx: &Ctx) -> AppResult<Value> {
+    memory::pending(ctx.app_sqlite()?, index(ctx).ok().as_deref()).await
+}
+
+/// 충돌이 없는 업무 소식을 저장한다 (1분 루프 몫). 저장한 수.
+pub async fn save_ready(ctx: &Ctx, max: i64) -> AppResult<usize> {
+    let root = ctx.paths.vault_root();
+    let rt = ctx.paths.runtime_dir();
+    let idx = index(ctx)?;
+    let rc = ReviewCtx {
+        app: ctx.app_sqlite()?,
+        kg: Some(&idx),
+        vault_root: &root,
+        runtime_dir: &rt,
+        verified_by: memory::AUTO_VERIFIED_BY.into(),
+        now_iso: tting_task_manager_vault::now_kst(),
+    };
+    let n = memory::save_ready(&rc, &tbox(ctx)?, max).await?;
+    if n > 0 {
+        sync_saved(ctx).await;
+        ctx.events.changed("knowledge");
+    }
+    Ok(n)
 }
 
 #[derive(Debug, Serialize)]

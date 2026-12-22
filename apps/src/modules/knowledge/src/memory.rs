@@ -1,6 +1,7 @@
-//! 후보 기억 수명주기 — remember · 3단 충돌 게이트 · review · resolve_conflict.
+//! 후보 기억 수명주기 — remember · 업무 소식 가르기 · 3단 충돌 게이트 · 자동 저장 · resolve_conflict.
 //!
 //! short(14일, 링크당 +7일, 최대 28일) → long(OKF 파일) → pinned(최대 20건 / 2,000자).
+//! 충돌이 없는 후보는 사람을 거치지 않고 저장하고, 충돌만 사람에게 묻는다.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -33,10 +34,13 @@ const PIN_MAX_CHARS: usize = 2000;
 const STAGE2_SIMILARITY: f64 = 0.45;
 const STAGE3_CONFIDENCE: f64 = 0.7;
 const STAGE2_MAX: usize = 3;
-const STALE_REVIEW_DAYS: i64 = 7;
-/// 검토를 `STALE_REVIEW_DAYS` 넘게 기다린 후보 (`?1` = 그 경계 시각). 진단 · Check 칸 · 한꺼번에 보관이 같은 것을 센다.
-const STALE_WHERE: &str = "status = 'candidate' AND created_at < ?1";
 const PENDING_MAX: i64 = 100;
+/// 사람이 확정하지 않고 저장한 지식의 `verified.by`. `human:` 이 아니라 더 새 사실이 자동으로 대체할 수 있다.
+pub const AUTO_VERIFIED_BY: &str = "process:auto-save";
+/// 수집해서 뽑은 후보의 출처. 저장하기 전에 업무 소식인지 가른다.
+const COLLECTED: &str = "origin IN ('enrich', 'output')";
+const OPEN_CHECK: &str = "SELECT 1 FROM knowledge_checks k WHERE k.a = 'cand:' || knowledge_candidates.id AND k.state = 'open'";
+const RELEVANCE_CLIP: usize = 400;
 /// SQL 안의 지금 시각 (UTC 밀리초).
 const NOW_MS: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 
@@ -200,7 +204,6 @@ pub async fn remember(
         .clone()
         .filter(|o| !o.is_empty())
         .unwrap_or_else(|| "remember".into());
-    let mut stage1 = Vec::new();
 
     // 1-a) 같은 content_hash → 출처 병합 + 링크 연장
     let merged = {
@@ -258,143 +261,40 @@ pub async fn remember(
 
     let id = new_id();
     let cref = format!("cand:{id}");
-    let mut status = "candidate".to_string();
-    let mut supersedes: Option<String> = None;
-    let mut checks: Vec<Check> = Vec::new();
-
-    if let Some(kg) = kg {
-        // 1-b) 같은 fact_key 의 확정 지식
-        if let Some(fk) = &a.fact_key {
-            let rows: Vec<KgNode> = kg
-                .graph
-                .read(|c| {
-                    nodes::query(
-                        c,
-                        "kind = 'concept' AND json_extract(attrs, '$.fact_key') = ?1 AND json_extract(attrs, '$.vault') = ?2",
-                        [fk, &vault],
-                    )
-                })?
-                .into_iter()
-                .filter(|n| n.status.as_deref() != Some("deprecated"))
-                .collect();
-            for n in rows {
-                let fm = &n.frontmatter;
-                let same_value = fm.get("value").map(|v| {
-                    norm(
-                        &v.as_str()
-                            .map(str::to_string)
-                            .unwrap_or_else(|| v.to_string()),
-                    )
-                }) == a.value.as_deref().map(norm);
-                let key = n.key.clone();
-                match judge_qualifier_compatibility(&quals, &n.qualifiers) {
-                    QualCompat::ScopedCoexist => {
-                        stage1.push(format!("scoped_coexist:{key}"));
-                        checks.push(Check::new(
-                            &cref,
-                            key,
-                            "scoped_coexist",
-                            1,
-                            "resolved",
-                            "Qualifier 범위가 달라 공존",
-                        ));
-                    }
-                    QualCompat::Same if same_value => {
-                        // 이미 확정된 같은 사실 → 후보를 만들지 않는다
-                        return Ok(RememberResult {
-                            id: key.clone(),
-                            status: "merged".into(),
-                            stage1: vec![format!("duplicate_of:{key}")],
-                            expires_at: None,
-                        });
-                    }
-                    QualCompat::Same => {
-                        let human = fm
-                            .pointer("/verified/by")
-                            .and_then(Value::as_str)
-                            .is_some_and(|b| b.starts_with("human:"));
-                        let newer = match (phen.or(Some(now)), n.ts()) {
-                            (Some(x), Some(o)) => x > o,
-                            _ => true,
-                        };
-                        if newer && !human {
-                            stage1.push(format!("supersede:{key}"));
-                            supersedes = Some(key.clone());
-                            checks.push(Check::new(
-                                &cref,
-                                key,
-                                "supersede",
-                                1,
-                                "resolved",
-                                "같은 fact_key·qualifiers 의 더 최신 사실 → 자동 대체",
-                            ));
-                        } else if human {
-                            stage1.push(format!("human_protected:{key}"));
-                            status = "disputed".into();
-                            checks.push(Check::new(
-                                &cref,
-                                key,
-                                "contradict",
-                                3,
-                                "open",
-                                "사람이 확정한 지식은 자동으로 덮어쓰지 않습니다",
-                            ));
-                        } else {
-                            stage1.push(format!("older_than:{key}"));
-                            checks.push(Check::new(
-                                &cref,
-                                key,
-                                "pending",
-                                2,
-                                "open",
-                                "더 오래된 시점의 다른 값",
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-        // 2단 의심 쌍: 제목이 비슷한 같은 vault 의 진술
-        if tbox.is_claim(&typ) {
-            let taken: Vec<String> = checks.iter().map(|c| c.b.clone()).collect();
-            let mut sim: Vec<(f64, String)> = kg
-                .graph
-                .read(|c| {
-                    nodes::query(
-                        c,
-                        "kind = 'concept' AND json_extract(attrs, '$.vault') = ?1",
-                        [&vault],
-                    )
-                })?
-                .into_iter()
-                .filter(|n| n.status.as_deref() != Some("deprecated"))
-                .filter(|n| n.typ.as_deref().is_some_and(|t| tbox.is_claim(t)))
-                .filter(|n| !taken.contains(&n.key))
-                .map(|n| {
-                    (
-                        trgm::similarity(n.title.as_deref().unwrap_or_default(), &title),
-                        n.key,
-                    )
-                })
-                .filter(|(s, _)| *s > STAGE2_SIMILARITY)
-                .collect();
-            sim.sort_by(|x, y| {
-                y.0.partial_cmp(&x.0)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-                    .then(x.1.cmp(&y.1))
-            });
-            for (_, k) in sim.into_iter().take(STAGE2_MAX) {
-                checks.push(Check::new(
-                    &cref,
-                    k,
-                    "pending",
-                    2,
-                    "open",
-                    "제목이 비슷한 확정 진술",
-                ));
-            }
-        }
+    let screened = match kg {
+        Some(kg) => screen(
+            kg,
+            tbox,
+            &Probe {
+                cref: &cref,
+                vault: &vault,
+                typ: &typ,
+                title: &title,
+                fact_key: a.fact_key.as_deref(),
+                value: a.value.as_deref(),
+                qualifiers: &quals,
+                at: phen.unwrap_or(now),
+            },
+        )?,
+        None => Screen::default(),
+    };
+    if let Some(key) = screened.duplicate_of {
+        // 이미 확정된 같은 사실 → 후보를 만들지 않는다
+        return Ok(RememberResult {
+            id: key.clone(),
+            status: "merged".into(),
+            stage1: vec![format!("duplicate_of:{key}")],
+            expires_at: None,
+        });
     }
+    let Screen {
+        stage1,
+        disputed,
+        supersedes,
+        checks,
+        ..
+    } = screened;
+    let status = if disputed { "disputed" } else { "candidate" }.to_string();
     let expires = now + Dur::days(SHORT_DAYS);
     let row = NewCandidate {
         id: id.clone(),
@@ -448,6 +348,156 @@ pub async fn remember(
         stage1,
         expires_at: Some(expires),
     })
+}
+
+/// 확정 지식과 견줄 진술 하나.
+struct Probe<'a> {
+    cref: &'a str,
+    vault: &'a str,
+    typ: &'a str,
+    title: &'a str,
+    fact_key: Option<&'a str>,
+    value: Option<&'a str>,
+    qualifiers: &'a Value,
+    at: DateTime<Utc>,
+}
+
+/// 1단(자동) 게이트의 결과. `checks` 의 열린 `pending` 은 2단 판정 모델이 가른다.
+#[derive(Default)]
+struct Screen {
+    stage1: Vec<String>,
+    disputed: bool,
+    supersedes: Option<String>,
+    checks: Vec<Check>,
+    duplicate_of: Option<String>,
+}
+
+fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
+    let mut out = Screen::default();
+    // 1-b) 같은 fact_key 의 확정 지식
+    if let Some(fk) = p.fact_key {
+        let rows: Vec<KgNode> = kg
+            .graph
+            .read(|c| {
+                nodes::query(
+                    c,
+                    "kind = 'concept' AND json_extract(attrs, '$.fact_key') = ?1 AND json_extract(attrs, '$.vault') = ?2",
+                    [fk, p.vault],
+                )
+            })?
+            .into_iter()
+            .filter(|n| n.status.as_deref() != Some("deprecated"))
+            .collect();
+        for n in rows {
+            let fm = &n.frontmatter;
+            let same_value = fm.get("value").map(|v| {
+                norm(
+                    &v.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| v.to_string()),
+                )
+            }) == p.value.map(norm);
+            let key = n.key.clone();
+            match judge_qualifier_compatibility(p.qualifiers, &n.qualifiers) {
+                QualCompat::ScopedCoexist => {
+                    out.stage1.push(format!("scoped_coexist:{key}"));
+                    out.checks.push(Check::new(
+                        p.cref,
+                        key,
+                        "scoped_coexist",
+                        1,
+                        "resolved",
+                        "Qualifier 범위가 달라 공존",
+                    ));
+                }
+                QualCompat::Same if same_value => {
+                    out.duplicate_of = Some(key);
+                    return Ok(out);
+                }
+                QualCompat::Same => {
+                    let human = fm
+                        .pointer("/verified/by")
+                        .and_then(Value::as_str)
+                        .is_some_and(|b| b.starts_with("human:"));
+                    let newer = n.ts().is_none_or(|o| p.at > o);
+                    if newer && !human {
+                        out.stage1.push(format!("supersede:{key}"));
+                        out.supersedes = Some(key.clone());
+                        out.checks.push(Check::new(
+                            p.cref,
+                            key,
+                            "supersede",
+                            1,
+                            "resolved",
+                            "같은 fact_key·qualifiers 의 더 최신 사실 → 자동 대체",
+                        ));
+                    } else if human {
+                        out.stage1.push(format!("human_protected:{key}"));
+                        out.disputed = true;
+                        out.checks.push(Check::new(
+                            p.cref,
+                            key,
+                            "contradict",
+                            3,
+                            "open",
+                            "사람이 확정한 지식은 자동으로 덮어쓰지 않습니다",
+                        ));
+                    } else {
+                        out.stage1.push(format!("older_than:{key}"));
+                        out.checks.push(Check::new(
+                            p.cref,
+                            key,
+                            "pending",
+                            2,
+                            "open",
+                            "더 오래된 시점의 다른 값",
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    // 2단 의심 쌍: 제목이 비슷한 같은 vault 의 진술
+    if tbox.is_claim(p.typ) {
+        let taken: Vec<String> = out.checks.iter().map(|c| c.b.clone()).collect();
+        let mut sim: Vec<(f64, String)> = kg
+            .graph
+            .read(|c| {
+                nodes::query(
+                    c,
+                    "kind = 'concept' AND json_extract(attrs, '$.vault') = ?1",
+                    [p.vault],
+                )
+            })?
+            .into_iter()
+            .filter(|n| n.status.as_deref() != Some("deprecated"))
+            .filter(|n| n.typ.as_deref().is_some_and(|t| tbox.is_claim(t)))
+            .filter(|n| !taken.contains(&n.key))
+            .map(|n| {
+                (
+                    trgm::similarity(n.title.as_deref().unwrap_or_default(), p.title),
+                    n.key,
+                )
+            })
+            .filter(|(s, _)| *s > STAGE2_SIMILARITY)
+            .collect();
+        sim.sort_by(|x, y| {
+            y.0.partial_cmp(&x.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(x.1.cmp(&y.1))
+        });
+        for (_, k) in sim.into_iter().take(STAGE2_MAX) {
+            out.checks.push(Check::new(
+                p.cref,
+                k,
+                "pending",
+                2,
+                "open",
+                "제목이 비슷한 확정 진술",
+            ));
+        }
+    }
+    Ok(out)
 }
 
 /// 판정 한 쌍 (a, b, 판정, 단계, 상태, 이유).
@@ -767,13 +817,9 @@ pub async fn judge_pending(
             .pointer("/verified/by")
             .and_then(Value::as_str)
             .is_some_and(|x| x.starts_with("human:"));
-        let both_decisions = cand.typ == "decision" && other.typ.as_deref() == Some("decision");
         let (stage, state, v) = match verdict.as_str() {
-            "contradict" if both_decisions || human || conf < STAGE3_CONFIDENCE => {
-                (3, "open", "contradict")
-            }
-            "contradict" => (2, "resolved", "contradict"),
-            "supersede" if human => (3, "open", "supersede"),
+            "contradict" => (3, "open", "contradict"),
+            "supersede" if human || conf < STAGE3_CONFIDENCE => (3, "open", "supersede"),
             "supersede" => (2, "resolved", "supersede"),
             "scoped_coexist" => (2, "resolved", "scoped_coexist"),
             _ => (2, "resolved", "unrelated"),
@@ -1042,104 +1088,7 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
                     urn_id: c.urn_id,
                 });
             }
-            let mut sup_to: Option<String> = None;
-            let mut sup_path: Option<String> = None;
-            if let (Some(k), Some(kg)) = (&c.supersedes, rc.kg)
-                && let Some(n) = nodes::get(&kg.graph, k)?
-            {
-                sup_to = n.urn_id;
-                sup_path = n.path;
-            }
-            let date = &rc.now_iso[..10];
-            let slug_base = tting_task_manager_vault::write::slugify(&c.title);
-            let slug = format!(
-                "{}-{}-{}",
-                c.typ.replace('_', "-"),
-                date.replace('-', ""),
-                if slug_base.is_empty() {
-                    c.id.to_lowercase()[..8].to_string()
-                } else {
-                    slug_base
-                }
-            );
-            let fm = build_frontmatter(
-                &c,
-                &slug,
-                pin,
-                &rc.verified_by,
-                &rc.now_iso,
-                sup_to.as_deref(),
-            );
-            let dir = if c.bundle == "user" {
-                c.person.clone().unwrap_or_else(|| "me".into())
-            } else {
-                c.topic
-                    .as_deref()
-                    .map(tting_task_manager_vault::write::slugify)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "general".into())
-            };
-            let body = format!("{}\n", c.body.trim());
-            let rel = tting_task_manager_vault::write::write_concept(
-                rc.vault_root,
-                &tting_task_manager_vault::write::NewConcept {
-                    vault: &c.vault,
-                    bundle: &c.bundle,
-                    dir: &dir,
-                    slug: &slug,
-                    frontmatter: fm.clone(),
-                    body: &body,
-                    date,
-                },
-            )?;
-            if let Some(p) = sup_path {
-                // 삭제 금지 — 대체된 진술은 deprecated
-                let r =
-                    tting_task_manager_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
-                        m.insert(ys("status"), ys("deprecated"));
-                        m.insert(ys("rank"), ys("deprecated"));
-                    });
-                if let Err(e) = r {
-                    tracing::warn!(path = %p, error = %e, "mark superseded statement deprecated failed");
-                }
-            }
-            let urn = tting_task_manager_vault::fm::get_str(&fm, "urn_id");
-            let rel_in_vault = rel.clone();
-            exec(
-                rc.app,
-                format!("UPDATE knowledge_candidates SET status = 'confirmed', tier = ?2, file_path = ?3, urn_id = ?4,
-                   decided_at = {NOW_MS}, decided_by = 'human', expires_at = NULL WHERE id = ?1"),
-                vec![json!(id), json!(if pin { "pinned" } else { "long" }), json!(rel_in_vault), json!(urn)],
-            )
-            .await?;
-            record_truth(
-                rc.app,
-                rc.runtime_dir,
-                &format!("cand:{id}"),
-                "confirmed",
-                "human",
-                None,
-                urn.as_deref(),
-            )
-            .await?;
-            if let Some(k) = &c.supersedes {
-                record_truth(
-                    rc.app,
-                    rc.runtime_dir,
-                    k,
-                    "superseded",
-                    "human",
-                    Some("새 진술로 대체"),
-                    urn.as_deref(),
-                )
-                .await?;
-            }
-            Ok(ReviewResult {
-                id: id.into(),
-                status: "confirmed".into(),
-                file_path: Some(format!("{}/{}", c.vault, rel_in_vault)),
-                urn_id: urn,
-            })
+            confirm(rc, &c, pin, "human").await
         }
         v => Err(AppError::invalid(format!(
             "verdict must be confirm|reject|pin: {v}"
@@ -1147,15 +1096,115 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
     }
 }
 
-/// `resolve_conflict`: keep_a · keep_b · coexist · dismiss.
-pub async fn resolve(
-    app: &Store,
-    kg: Option<&Indexes>,
-    vault_root: &Path,
-    runtime_dir: &Path,
-    id: &str,
-    resolution: &str,
-) -> AppResult<Value> {
+/// 후보를 vault 의 OKF 파일로 쓰고 확정한다. `by` 는 `human` 또는 `auto`.
+async fn confirm(
+    rc: &ReviewCtx<'_>,
+    c: &Candidate,
+    pin: bool,
+    by: &str,
+) -> AppResult<ReviewResult> {
+    let id = c.id.as_str();
+    let mut sup_to: Option<String> = None;
+    let mut sup_path: Option<String> = None;
+    if let (Some(k), Some(kg)) = (&c.supersedes, rc.kg)
+        && let Some(n) = nodes::get(&kg.graph, k)?
+    {
+        sup_to = n.urn_id;
+        sup_path = n.path;
+    }
+    let date = &rc.now_iso[..10];
+    let slug_base = tting_task_manager_vault::write::slugify(&c.title);
+    let slug = format!(
+        "{}-{}-{}",
+        c.typ.replace('_', "-"),
+        date.replace('-', ""),
+        if slug_base.is_empty() {
+            c.id.to_lowercase()[..8].to_string()
+        } else {
+            slug_base
+        }
+    );
+    let fm = build_frontmatter(
+        c,
+        &slug,
+        pin,
+        &rc.verified_by,
+        &rc.now_iso,
+        sup_to.as_deref(),
+    );
+    let dir = if c.bundle == "user" {
+        c.person.clone().unwrap_or_else(|| "me".into())
+    } else {
+        c.topic
+            .as_deref()
+            .map(tting_task_manager_vault::write::slugify)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "general".into())
+    };
+    let body = format!("{}\n", c.body.trim());
+    let rel = tting_task_manager_vault::write::write_concept(
+        rc.vault_root,
+        &tting_task_manager_vault::write::NewConcept {
+            vault: &c.vault,
+            bundle: &c.bundle,
+            dir: &dir,
+            slug: &slug,
+            frontmatter: fm.clone(),
+            body: &body,
+            date,
+        },
+    )?;
+    if let Some(p) = sup_path {
+        // 삭제 금지 — 대체된 진술은 deprecated
+        let r = tting_task_manager_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
+            m.insert(ys("status"), ys("deprecated"));
+            m.insert(ys("rank"), ys("deprecated"));
+        });
+        if let Err(e) = r {
+            tracing::warn!(path = %p, error = %e, "mark superseded statement deprecated failed");
+        }
+    }
+    let urn = tting_task_manager_vault::fm::get_str(&fm, "urn_id");
+    exec(
+        rc.app,
+        format!("UPDATE knowledge_candidates SET status = 'confirmed', tier = ?2, file_path = ?3, urn_id = ?4,
+           decided_at = {NOW_MS}, decided_by = ?5, expires_at = NULL WHERE id = ?1"),
+        vec![json!(id), json!(if pin { "pinned" } else { "long" }), json!(rel), json!(urn), json!(by)],
+    )
+    .await?;
+    record_truth(
+        rc.app,
+        rc.runtime_dir,
+        &format!("cand:{id}"),
+        "confirmed",
+        by,
+        None,
+        urn.as_deref(),
+    )
+    .await?;
+    if let Some(k) = &c.supersedes {
+        record_truth(
+            rc.app,
+            rc.runtime_dir,
+            k,
+            "superseded",
+            by,
+            Some("새 진술로 대체"),
+            urn.as_deref(),
+        )
+        .await?;
+    }
+    Ok(ReviewResult {
+        id: id.into(),
+        status: "confirmed".into(),
+        file_path: Some(format!("{}/{rel}", c.vault)),
+        urn_id: urn,
+    })
+}
+
+/// `resolve_conflict`: keep_a · keep_b · coexist · dismiss. 남긴 후보는 사람이 본 것이라 바로 저장한다.
+pub async fn resolve(rc: &ReviewCtx<'_>, id: &str, resolution: &str) -> AppResult<Value> {
+    let app = rc.app;
     let key = id.to_string();
     let (a, b, state): (String, String, String) = app
         .read(move |c| {
@@ -1184,11 +1233,11 @@ pub async fn resolve(
                 )
                 .await?;
             }
-            if let (Some(kg), None) = (kg, &cand)
+            if let (Some(kg), None) = (rc.kg, &cand)
                 && let Some(p) = nodes::get(&kg.graph, &b)?.and_then(|n| n.path)
             {
                 // 노드 ↔ 노드: b 를 deprecated
-                tting_task_manager_vault::write::update_frontmatter(vault_root, &p, |m| {
+                tting_task_manager_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
                     m.insert(ys("status"), ys("deprecated"));
                 })?;
             }
@@ -1236,7 +1285,7 @@ pub async fn resolve(
     let subject = if verdict == "supersede" { &b } else { &a };
     record_truth(
         app,
-        runtime_dir,
+        rc.runtime_dir,
         subject,
         tv,
         "human",
@@ -1244,68 +1293,349 @@ pub async fn resolve(
         Some(if subject == &a { &b } else { &a }),
     )
     .await?;
-    Ok(json!({"id": id, "resolution": resolution, "verdict": verdict}))
+    let mut saved = None;
+    if let Some(c) = cand.filter(|_| resolution != "keep_b") {
+        let c = get_candidate(app, &c).await?;
+        if c.status == "candidate" && !has_open_check(app, &c.id).await? {
+            saved = confirm(rc, &c, false, "human").await?.file_path;
+        }
+    }
+    Ok(json!({"id": id, "resolution": resolution, "verdict": verdict, "file_path": saved}))
 }
 
-/// Today 의 Check 칸: 후보 + 사람 판정이 필요한 충돌. 7일 넘게 기다린 후보는 `stale` 에 오래된 것부터 따로 둔다
-/// (최신 순 목록에 밀려 보이지 않는 채 쌓이지 않게).
-pub async fn pending(app: &Store) -> AppResult<Value> {
-    let before = stale_before();
+async fn has_open_check(app: &Store, id: &str) -> AppResult<bool> {
+    let a = format!("cand:{id}");
     app.read(move |c| {
-        let cands = candidates_where(
-            c,
-            &format!("status IN ('candidate', 'disputed') AND (expires_at IS NULL OR expires_at > {NOW_MS})
-               AND NOT ({STALE_WHERE}) ORDER BY created_at DESC LIMIT {PENDING_MAX}"),
-            [before],
-        )?;
-        let stale = candidates_where(
-            c,
-            &format!("{STALE_WHERE} ORDER BY created_at LIMIT {PENDING_MAX}"),
-            [before],
-        )?;
-        let stale_count: i64 = c
-            .query_row(
-                &format!("SELECT count(*) FROM knowledge_candidates WHERE {STALE_WHERE}"),
-                [before],
-                |r| r.get(0),
-            )
-            .map_err(db_err)?;
-        let mut st = c
-            .prepare_cached(&format!(
-                "SELECT id, a, b, verdict, stage, reason, confidence, created_at FROM knowledge_checks
-                  WHERE state = 'open' AND stage = 3 ORDER BY created_at DESC LIMIT {PENDING_MAX}"
-            ))
-            .map_err(db_err)?;
-        let conflicts = st
-            .query_map([], |r| {
-                Ok(json!({
-                    "id": r.get::<_, String>(0)?, "a": r.get::<_, String>(1)?, "b": r.get::<_, String>(2)?,
-                    "verdict": r.get::<_, String>(3)?, "stage": r.get::<_, i64>(4)?, "reason": r.get::<_, Option<String>>(5)?,
-                    "confidence": r.get::<_, Option<f64>>(6)?, "created_at": r.get::<_, Ms>(7)?.0,
-                }))
-            })
-            .map_err(db_err)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(db_err)?;
-        Ok(json!({
-            "candidates": cands,
-            "conflicts": conflicts,
-            "stale": {"count": stale_count, "candidates": stale},
-        }))
+        c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM knowledge_checks WHERE a = ?1 AND state = 'open')",
+            [&a],
+            |r| r.get(0),
+        )
+        .map_err(db_err)
     })
     .await
 }
 
-fn stale_before() -> Ms {
-    Ms(Utc::now() - Dur::days(STALE_REVIEW_DAYS))
+/// 수집해서 뽑은 후보가 업무 소식인지 가른다. 업무 밖 · 회사생활 규율은 저장하지 않고 버린다. 가른 수.
+pub async fn sort_relevance(
+    app: &Store,
+    runtime_dir: &Path,
+    judge: &Judge,
+    system: &str,
+    max: i64,
+) -> AppResult<usize> {
+    let cands = app
+        .read(move |c| {
+            candidates_where(
+                c,
+                &format!("status = 'candidate' AND relevance IS NULL AND {COLLECTED} ORDER BY created_at LIMIT ?1"),
+                [max],
+            )
+        })
+        .await?;
+    if cands.is_empty() {
+        return Ok(0);
+    }
+    let items: Vec<Value> = cands
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            json!({"i": i, "type": c.typ, "title": c.title, "body": clip(&c.body, RELEVANCE_CLIP),
+                "quote": c.quote.as_deref().map(|q| clip(q, RELEVANCE_CLIP))})
+        })
+        .collect();
+    let out = judge
+        .judge(
+            system,
+            &tting_task_manager_scrub::scrub(&json!({"items": items}).to_string()),
+            &crate::schema::RELEVANCE,
+        )
+        .await?;
+    let mut n = 0;
+    for v in out
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(c) = v
+            .get("i")
+            .and_then(Value::as_u64)
+            .and_then(|i| cands.get(i as usize))
+        else {
+            continue;
+        };
+        let Some(rel) = v
+            .get("relevance")
+            .and_then(Value::as_str)
+            .filter(|r| crate::schema::RELEVANCES.contains(r))
+        else {
+            continue;
+        };
+        if rel == "work" {
+            exec(
+                app,
+                "UPDATE knowledge_candidates SET relevance = 'work' WHERE id = ?1 AND relevance IS NULL".into(),
+                vec![json!(c.id)],
+            )
+            .await?;
+        } else {
+            let dropped = exec(
+                app,
+                format!("UPDATE knowledge_candidates SET relevance = ?2, status = 'rejected', decided_at = {NOW_MS}, decided_by = 'auto'
+                   WHERE id = ?1 AND status = 'candidate' AND relevance IS NULL"),
+                vec![json!(c.id), json!(rel)],
+            )
+            .await?;
+            if dropped > 0 {
+                record_truth(
+                    app,
+                    runtime_dir,
+                    &format!("cand:{}", c.id),
+                    "rejected",
+                    "judge",
+                    Some(rel),
+                    None,
+                )
+                .await?;
+            }
+        }
+        n += 1;
+    }
+    Ok(n)
 }
 
-/// 7일 넘게 검토를 기다리는 후보 수 (진단).
-pub async fn stale_candidates(app: &Store) -> AppResult<i64> {
-    let before = stale_before();
+/// 저장할 수 있는 후보: 업무 소식이고 열린 판정이 없다. 오래된 것부터.
+async fn ready(app: &Store, max: i64) -> AppResult<Vec<Candidate>> {
+    app.read(move |c| {
+        candidates_where(
+            c,
+            &format!("status = 'candidate' AND (relevance = 'work' OR NOT {COLLECTED}) AND NOT EXISTS ({OPEN_CHECK})
+               ORDER BY created_at, rowid LIMIT ?1"),
+            [max],
+        )
+    })
+    .await
+}
+
+/// 같은 회차에 저장한 `a` 와 `b` 가 서로 충돌할 수 있는가. 그렇다면 `b` 는 `a` 가 kg 에 들어간 다음 회차에 견준다.
+fn may_collide(tbox: &TBox, a: &Candidate, b: &Candidate) -> bool {
+    a.vault == b.vault
+        && ((a.fact_key.is_some() && a.fact_key == b.fact_key)
+            || (tbox.is_claim(&a.typ)
+                && tbox.is_claim(&b.typ)
+                && trgm::similarity(&a.title, &b.title) > STAGE2_SIMILARITY))
+}
+
+/// 후보가 생긴 뒤 확정된 지식과 다시 견준다. 걸리는 것이 없으면 `true`.
+async fn rescreen(app: &Store, kg: &Indexes, tbox: &TBox, c: &Candidate) -> AppResult<bool> {
+    let cref = format!("cand:{}", c.id);
+    let s = screen(
+        kg,
+        tbox,
+        &Probe {
+            cref: &cref,
+            vault: &c.vault,
+            typ: &c.typ,
+            title: &c.title,
+            fact_key: c.fact_key.as_deref(),
+            value: c.value.as_deref(),
+            qualifiers: &c.qualifiers,
+            at: c.phenomenon_at.unwrap_or(c.created_at),
+        },
+    )?;
+    let id = c.id.clone();
+    app.write(move |tx| {
+        if s.duplicate_of.is_some() {
+            tx.execute(
+                &format!("UPDATE knowledge_candidates SET status = 'deprecated', decided_at = {NOW_MS}, decided_by = 'auto' WHERE id = ?1"),
+                [&id],
+            )
+            .map_err(db_err)?;
+            return Ok(false);
+        }
+        for k in &s.checks {
+            insert_check(tx, k)?;
+        }
+        // 사람이 이미 답한 쌍은 `insert_check` 가 건드리지 않는다. 그 답을 뒤집지 않게 판정 표에 남은 것만 따른다.
+        tx.execute(
+            "UPDATE knowledge_candidates SET
+                supersedes = coalesce(supersedes, (SELECT k.b FROM knowledge_checks k
+                    WHERE k.a = ?2 AND k.b = ?3 AND k.verdict = 'supersede' AND k.resolution IS NULL)),
+                status = CASE WHEN EXISTS (SELECT 1 FROM knowledge_checks k WHERE k.a = ?2 AND k.state = 'open' AND k.stage = 3)
+                    THEN 'disputed' ELSE status END
+              WHERE id = ?1",
+            params![id, cref, s.supersedes],
+        )
+        .map_err(db_err)?;
+        let open: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM knowledge_checks WHERE a = ?1 AND state = 'open')",
+                [&cref],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        Ok(!open)
+    })
+    .await
+}
+
+/// 충돌이 없는 업무 소식을 사람 확인 없이 저장한다. 저장한 수.
+pub async fn save_ready(rc: &ReviewCtx<'_>, tbox: &TBox, max: i64) -> AppResult<usize> {
+    let Some(kg) = rc.kg else {
+        return Ok(0);
+    };
+    let mut saved: Vec<Candidate> = Vec::new();
+    for c in ready(rc.app, max).await? {
+        if saved.iter().any(|s| may_collide(tbox, s, &c)) || !rescreen(rc.app, kg, tbox, &c).await?
+        {
+            continue;
+        }
+        let c = get_candidate(rc.app, &c.id).await?;
+        match confirm(rc, &c, false, "auto").await {
+            Ok(_) => saved.push(c),
+            Err(e) => tracing::warn!(candidate = c.id, error = %e, "saving knowledge failed"),
+        }
+    }
+    Ok(saved.len())
+}
+
+/// 견주던 지식이 사라진 충돌은 묻지 않고 닫아, 후보가 다시 저장 차례에 들게 한다.
+pub async fn close_orphan_conflicts(app: &Store, kg: &Indexes) -> AppResult<usize> {
+    let rows: Vec<(String, String, String)> = app
+        .read(|c| {
+            let mut st = c
+                .prepare_cached(
+                    "SELECT id, a, b FROM knowledge_checks WHERE state = 'open' AND stage = 3",
+                )
+                .map_err(db_err)?;
+            let rows = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .map_err(db_err)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+        })
+        .await?;
+    let mut n = 0;
+    for (chk, a, b) in rows {
+        if nodes::get(&kg.graph, &b)?.is_some() {
+            continue;
+        }
+        resolve_unrelated(app, &chk, "대상 노드 없음").await?;
+        if let Some(id) = a.strip_prefix("cand:") {
+            exec(
+                app,
+                "UPDATE knowledge_candidates SET status = 'candidate' WHERE id = ?1 AND status = 'disputed'".into(),
+                vec![json!(id)],
+            )
+            .await?;
+        }
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// 충돌의 한쪽: 새로 들어온 후보(`cand:`) 또는 이미 저장된 지식.
+fn conflict_side(
+    key: &str,
+    cand: Option<&Candidate>,
+    kg: Option<&Indexes>,
+) -> AppResult<Option<Value>> {
+    if let Some(c) = cand {
+        let source = c.sources.as_array().and_then(|a| {
+            a.iter()
+                .find_map(|s| s.get("resource").and_then(Value::as_str))
+        });
+        return Ok(Some(json!({
+            "ref": key, "title": c.title, "value": c.value, "source": source,
+            "at": c.phenomenon_at.unwrap_or(c.created_at),
+        })));
+    }
+    let Some(n) = kg
+        .map(|kg| nodes::get(&kg.graph, key))
+        .transpose()?
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    let fm = &n.frontmatter;
+    let value = fm.get("value").map(|v| {
+        v.as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| v.to_string())
+    });
+    Ok(Some(json!({
+        "ref": key, "title": n.title, "value": value,
+        "source": fm.pointer("/sources/0/resource").and_then(Value::as_str),
+        "at": n.ts(),
+    })))
+}
+
+/// Today 의 「확인할 지식」: 사람 판정이 필요한 충돌. `candidates` 는 아직 저장 차례를 기다리는 후보다.
+pub async fn pending(app: &Store, kg: Option<&Indexes>) -> AppResult<Value> {
+    type CheckRow = (
+        String,
+        String,
+        String,
+        String,
+        Option<String>,
+        Option<f64>,
+        Ms,
+    );
+    let (cands, checks, sides): (Vec<Candidate>, Vec<CheckRow>, Vec<Candidate>) = app
+        .read(move |c| {
+            let cands = candidates_where(
+                c,
+                &format!("status IN ('candidate', 'disputed') AND (expires_at IS NULL OR expires_at > {NOW_MS})
+                   ORDER BY created_at DESC LIMIT {PENDING_MAX}"),
+                [],
+            )?;
+            let mut st = c
+                .prepare_cached(&format!(
+                    "SELECT id, a, b, verdict, reason, confidence, created_at FROM knowledge_checks
+                      WHERE state = 'open' AND stage = 3 ORDER BY created_at DESC LIMIT {PENDING_MAX}"
+                ))
+                .map_err(db_err)?;
+            let checks = st
+                .query_map([], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+                })
+                .map_err(db_err)?
+                .collect::<Result<Vec<CheckRow>, _>>()
+                .map_err(db_err)?;
+            let sides = candidates_where(
+                c,
+                "id IN (SELECT substr(a, 6) FROM knowledge_checks WHERE state = 'open' AND stage = 3 AND a LIKE 'cand:%')",
+                [],
+            )?;
+            Ok((cands, checks, sides))
+        })
+        .await?;
+    let mut conflicts = Vec::new();
+    for (id, a, b, verdict, reason, confidence, created_at) in checks {
+        let cand = a
+            .strip_prefix("cand:")
+            .and_then(|i| sides.iter().find(|c| c.id == i));
+        if a.starts_with("cand:") && cand.is_none() {
+            continue;
+        }
+        let (Some(sa), Some(sb)) = (conflict_side(&a, cand, kg)?, conflict_side(&b, None, kg)?)
+        else {
+            continue;
+        };
+        conflicts.push(json!({
+            "id": id, "verdict": verdict, "reason": reason, "confidence": confidence, "created_at": created_at.0,
+            "fact_key": cand.and_then(|c| c.fact_key.clone()), "a": sa, "b": sb,
+        }));
+    }
+    Ok(json!({"candidates": cands, "conflicts": conflicts}))
+}
+
+/// 저장 차례를 하루 넘게 기다리는 후보 수 (진단). 판정 모델이 답하지 않으면 쌓인다.
+pub async fn waiting_candidates(app: &Store) -> AppResult<i64> {
+    let before = Ms(Utc::now() - Dur::days(1));
     app.read(move |c| {
         c.query_row(
-            &format!("SELECT count(*) FROM knowledge_candidates WHERE {STALE_WHERE}"),
+            "SELECT count(*) FROM knowledge_candidates WHERE status = 'candidate' AND created_at < ?1",
             [before],
             |r| r.get(0),
         )
@@ -1314,27 +1644,12 @@ pub async fn stale_candidates(app: &Store) -> AppResult<i64> {
     .await
 }
 
-/// 7일 넘게 검토를 기다린 후보를 한꺼번에 보관(deprecated)한다 — Check 칸의 「모두 보관」.
-/// 만료 GC 와 같은 `auto` 로 남겨 사람 판정 피드백(`feedback.rs`)에 들지 않는다.
-pub async fn archive_stale(app: &Store) -> AppResult<usize> {
-    let before = stale_before();
-    app.write(move |tx| {
-        tx.execute(
-            &format!("UPDATE knowledge_candidates SET status = 'deprecated', decided_at = {NOW_MS}, decided_by = 'auto'
-               WHERE {STALE_WHERE}"),
-            [before],
-        )
-        .map_err(db_err)
-    })
-    .await
-}
-
-/// 단기 후보 GC — 만료된 short 후보는 아카이브(deprecated).
+/// 단기 후보 GC — 만료된 short 후보는 아카이브(deprecated). 사람에게 묻는 중인 후보는 두고 기다린다.
 pub async fn gc(app: &Store) -> AppResult<usize> {
     exec(
         app,
         format!("UPDATE knowledge_candidates SET status = 'deprecated', decided_at = {NOW_MS}, decided_by = 'auto'
-           WHERE tier = 'short' AND status = 'candidate' AND expires_at < {NOW_MS}"),
+           WHERE tier = 'short' AND status = 'candidate' AND expires_at < {NOW_MS} AND NOT EXISTS ({OPEN_CHECK} AND k.stage = 3)"),
         vec![],
     )
     .await

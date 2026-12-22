@@ -78,16 +78,14 @@ export default function TodayScreen({ active }: ScreenProps) {
                 <MyTurnSection
                   items={turn.data ? openTurns(turn.data.items, closed) : turn.error ? [] : undefined}
                   knowledge={
-                    check.entries.length
-                      ? { total: check.entries.length, candidates: check.candidates, conflicts: check.conflicts, onShow: () => checkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
-                      : null
+                    check.length ? { total: check.length, onShow: () => checkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } : null
                   }
                   onDone={reload}
                 />
                 <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} live={live} waits={waits} />
-                {check.entries.length || check.stale.count ? (
+                {check.length ? (
                   <div ref={checkRef} className="min-w-0 scroll-mt-4">
-                    <CheckSection entries={check.entries} stale={check.stale} reload={pending.reload} />
+                    <CheckSection conflicts={check} reload={pending.reload} />
                   </div>
                 ) : null}
               </div>

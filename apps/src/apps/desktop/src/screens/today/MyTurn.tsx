@@ -9,8 +9,6 @@ import { page, TURN_SHOWN } from './today'
 
 export interface KnowledgeCount {
   total: number
-  candidates: number
-  conflicts: number
   onShow: () => void
 }
 
@@ -48,7 +46,7 @@ export function MyTurnSection({ items, knowledge, onDone }: { items: TurnItem[] 
             data-turn="knowledge"
             leading={<Dot tone="accent" />}
             title={t('today.turn_check', { n: knowledge.total })}
-            subtitle={t('today.turn_check_detail', { candidates: knowledge.candidates, conflicts: knowledge.conflicts })}
+            subtitle={t('today.conflict')}
             actions={
               <Button size="sm" onClick={knowledge.onShow}>
                 {t('today.turn_check_show')}

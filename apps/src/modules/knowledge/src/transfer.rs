@@ -289,19 +289,23 @@ pub async fn confirm(ctx: &Ctx, ids: &[String], tally: &mut Tally) -> AppResult<
     for id in ids {
         let c = memory::get_candidate(app, id).await?;
         let at = c.decided_at.unwrap_or(c.created_at);
+        let by = c.decided_by.clone().unwrap_or_else(|| ORIGIN.into());
         let rc = ReviewCtx {
             app,
             kg: None,
             vault_root: &ctx.paths.vault_root(),
             runtime_dir: &ctx.paths.runtime_dir(),
-            verified_by: c.decided_by.clone().unwrap_or_else(|| ORIGIN.into()),
+            verified_by: match by.as_str() {
+                "auto" => memory::AUTO_VERIFIED_BY.into(),
+                _ => by.clone(),
+            },
             now_iso: tting_task_manager_vault::kst_iso(at),
         };
         if let Err(e) = memory::review(&rc, id, "confirm").await {
             tally.add(Kind::Knowledge, id, Err(e));
             continue;
         }
-        let (id, by) = (id.clone(), rc.verified_by);
+        let id = id.clone();
         app.write(move |tx| {
             exec(
                 tx,

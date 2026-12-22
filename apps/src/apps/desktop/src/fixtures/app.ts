@@ -1,8 +1,8 @@
 // 고정 자료: app.* (search/notes/timeline 제외) + knowledge 중복 검사 · 대기 지식
-import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, Run, Session, TaskDraft, TaskOrigin, TaskStatus } from '../api-types'
+import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeConflict, Run, Session, TaskDraft, TaskOrigin, TaskStatus } from '../api-types'
 import { connections } from './accounts'
 import { CLIS } from './clis'
-import { CONNECTIONS, day, EMPTY, findTask, iso, MANY, MEMOS, newId, PEOPLE, RUNS, SESSIONS, stopRun, TASKS, WAITING } from './data'
+import { CONNECTIONS, day, EMPTY, findTask, iso, MEMOS, newId, PEOPLE, RUNS, SESSIONS, stopRun, TASKS, WAITING } from './data'
 import { hasProject } from './system'
 import { receivedMail } from './mail'
 import { noteMadeTask, notePageOfTask, noteTaskRefs, noteTitle } from './note'
@@ -87,66 +87,31 @@ const hidden = (t: Item) => {
   return d && (d.action === 'ignore' || d.action === 'tomorrow' || d.action === 'date')
 }
 
-// 지식 대기열
+// 확인할 지식: 새로 들어온 내용(a)이 저장된 지식(b)과 어긋나는 것
 
-export const CANDIDATES: KnowledgeCandidate[] = [
-  {
-    id: 'K5001',
-    type: 'policy',
-    title: 'Ad billing aggregation cutoff is midnight UTC',
-    body: 'The billing batch aggregates the previous day\'s impressions as of 00:00 UTC. Using local time shifts the window and double-counts the boundary hour.',
-    topic: 'Ad billing',
-    person: 'sam',
-    tier: 'short',
-    status: 'candidate',
-    sources: [{ title: 'Slack #ads-billing thread', url: 'https://acme.slack.com/archives/C02/p1701' }],
-    created_at: iso(90),
-  },
-  {
-    id: 'K5002',
-    type: 'system',
-    title: 'The ads-billing batch runs in the Airflow ads_daily DAG',
-    body: 'The ads_daily DAG runs the billing query every day at 01:30 UTC.',
-    topic: 'Ad billing',
-    person: null,
-    tier: 'short',
-    status: 'candidate',
-    sources: [{ title: 'acme/ads-billing README', url: 'https://github.com/acme/ads-billing' }],
-    created_at: iso(240),
-  },
-]
-
-if (MANY)
-  for (let n = CANDIDATES.length + 1; n <= 100; n++)
-    CANDIDATES.push({ ...CANDIDATES[n % 2]!, id: `K5${String(n).padStart(3, '0')}`, title: `Collected fact ${n} about the ads billing pipeline`, created_at: iso(240 + n * 30) })
-if (EMPTY) CANDIDATES.length = 0
-
-/** 7일 넘게 기다린 후보 — 오래된 것부터. Check 칸의 「모두 보관」 */
-const STALE: KnowledgeCandidate[] = MANY
-  ? [1, 2, 3].map((n) => ({ ...CANDIDATES[n % 2]!, id: `K4${String(n).padStart(3, '0')}`, title: `Fact ${n} still unconfirmed after a week`, created_at: iso(60 * 24 * (11 - n)) }))
-  : []
+const side = (ref: string, title: string, value: string, source: string, days: number) => ({ ref, title, value, source, at: day(days) })
 
 export const CONFLICTS: KnowledgeConflict[] = [
   {
     id: 'C6001',
-    fact_key: 'logs.impressions.retention',
-    title: 'Impression log retention period',
-    a: { value: '90 days', source: 'Notion data retention policy', at: day(-120) },
-    b: { value: '180 days', source: 'Slack #infra (Sarah Brooks)', at: day(-3) },
+    fact_key: 'logs:impressions.retention',
+    reason: 'The same log has two different retention periods.',
+    a: side('cand:K5001', 'Impression logs are kept for 180 days', '180 days', 'https://acme.slack.com/archives/C02/p1701', -3),
+    b: side('work/knowledge:data/retention.md', 'Impression logs are kept for 90 days', '90 days', 'https://www.notion.so/acme/data-retention', -120),
   },
   {
     id: 'C6002',
-    fact_key: 'report.weekly.day',
-    title: 'Weekly performance email send day',
-    a: { value: 'Monday morning', source: 'Linear ADS-388', at: day(-40) },
-    b: { value: 'Friday afternoon', source: 'Slack #agency-shared reply', at: day(-1) },
+    fact_key: 'report:weekly.day',
+    reason: 'The weekly performance email cannot go out on both days.',
+    a: side('cand:K5002', 'The weekly performance email goes out on Friday afternoon', 'Friday afternoon', 'https://acme.slack.com/archives/C07/p1822', -1),
+    b: side('work/knowledge:report/weekly.md', 'The weekly performance email goes out on Monday morning', 'Monday morning', 'https://linear.app/acme/issue/ADS-388', -40),
   },
   {
     id: 'C6003',
-    fact_key: 'billing.currency',
-    title: 'Billing currency',
-    a: { value: 'KRW', source: 'Finance team doc', at: day(-200) },
-    b: { value: 'KRW with USD alongside', source: 'Slack #ads-global', at: day(-5) },
+    fact_key: null,
+    reason: null,
+    a: side('cand:K5003', 'Invoices show USD alongside KRW', 'KRW with USD alongside', 'https://acme.slack.com/archives/C09/p1903', -5),
+    b: side('work/knowledge:billing/currency.md', 'Invoices are issued in KRW only', 'KRW', 'memory:M2001', -200),
   },
 ]
 
@@ -617,28 +582,13 @@ const handlers = {
 
   'knowledge.judge_duplicate': ({ title }) => judgeDuplicate(title),
 
-  'knowledge.pending': () => ({ candidates: CANDIDATES, conflicts: CONFLICTS, stale: { count: STALE.length, candidates: STALE } }),
-
-  'knowledge.review': ({ id }) => {
-    for (const list of [CANDIDATES, STALE]) {
-      const i = list.findIndex((c) => c.id === id)
-      if (i >= 0) list.splice(i, 1)
-    }
-    changed('knowledge')
-    return { ok: true }
-  },
+  'knowledge.pending': () => ({ candidates: [], conflicts: CONFLICTS }),
 
   'knowledge.resolve': ({ id }) => {
     const i = CONFLICTS.findIndex((c) => c.id === id)
     if (i >= 0) CONFLICTS.splice(i, 1)
     changed('knowledge')
     return { ok: true }
-  },
-
-  'knowledge.archive_stale': () => {
-    const archived = STALE.splice(0).length
-    changed('knowledge')
-    return { archived }
   },
 } satisfies Handlers
 

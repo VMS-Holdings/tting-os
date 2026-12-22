@@ -141,6 +141,8 @@ exclusion_rules:
   - Transient CI · infra outage notices with no prevention decision
   - Brainstorming · simple questions that ended without agreement · conclusion
   - Personal DMs · private conversation · evaluations of people · secrets · tokens
+  - Anything not about the company's work (small talk, personal matters, meals · gatherings, congratulations · condolences, ads · newsletters, general news)
+  - Rules · internal regulations of company life (attendance · working hours, leave, welfare · expenses, office use, dress, internal events and who must attend, HR · admin notices, conduct among staff); rules on how the work output is made (deployment, review, documentation) are still extracted
 
 # Precedence rules [PRECEDENCE]
 precedence:

@@ -12,7 +12,7 @@ order: 1
 - Write a task in the input at the bottom and press `Enter`: it shows up in Today's tasks.
 - **My turn** holds everything that waits for your answer: approvals, questions, results to check, mail drafts, requests, tasks asking to be finished, messages to mark as a task or not, and connections that need a new sign-in. Open a row to answer it. Tool approvals are answered in the room.
 - **Today's tasks** come in this order: due today or overdue, in progress, then by priority. The full list is in the Task tab.
-- **Knowledge to check** shows five at a time; the rest opens with the button below them.
+- **Knowledge to check** lists only new information that conflicts with knowledge already saved. Pick the right one, or keep both. Work news that conflicts with nothing is saved as knowledge without asking; news unrelated to work and company-life rules are not saved.
 - **Schedule** shows today's events from the calendars you connected. Without a calendar it offers to connect one.
 - On a first run, **Get started** shows four steps: set up an AI CLI, bring in your tasks, hand over your first task and pick a work folder. It goes away once you finish or close it.
 

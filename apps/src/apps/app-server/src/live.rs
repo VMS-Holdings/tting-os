@@ -182,9 +182,11 @@ fn turn_item(t: &Turn) -> Row {
 }
 
 fn knowledge_item(pending: &Value) -> Option<Row> {
-    let n = |k: &str| pending[k].as_array().map_or(0, Vec::len);
-    let (candidates, conflicts) = (n("candidates"), n("conflicts").min(CONFLICTS_ASKED));
-    if candidates + conflicts == 0 {
+    let conflicts = pending["conflicts"]
+        .as_array()
+        .map_or(0, Vec::len)
+        .min(CONFLICTS_ASKED);
+    if conflicts == 0 {
         return None;
     }
     let mut row = plain(
@@ -195,7 +197,7 @@ fn knowledge_item(pending: &Value) -> Option<Row> {
         Value::Null,
         json!({"screen": "today"}),
     );
-    row.v["knowledge"] = json!({"candidates": candidates, "conflicts": conflicts});
+    row.v["knowledge"] = json!({"conflicts": conflicts});
     Some(row)
 }
 
@@ -302,7 +304,7 @@ pub(crate) async fn live(
         ));
     }
     items.extend(asked(ctx, in_workspace).await?.iter().map(turn_item));
-    let pending = tting_task_manager_knowledge::memory::pending(ctx.app_sqlite()?).await?;
+    let pending = tting_task_manager_knowledge::pending(ctx).await?;
     items.extend(knowledge_item(&pending));
     urgent_first(&mut items);
     let items: Vec<Value> = items.into_iter().map(|r| r.v).collect();
@@ -441,10 +443,9 @@ mod tests {
 
     #[test]
     fn knowledge_to_check_is_one_row_that_counts_two_conflicts_at_most() {
-        assert!(knowledge_item(&json!({"candidates": [], "conflicts": []})).is_none());
-        let row =
-            knowledge_item(&json!({"candidates": [1, 2, 3], "conflicts": [1, 2, 3]})).unwrap();
-        assert_eq!(row.v["knowledge"], json!({"candidates": 3, "conflicts": 2}));
+        assert!(knowledge_item(&json!({"candidates": [1, 2, 3], "conflicts": []})).is_none());
+        let row = knowledge_item(&json!({"candidates": [], "conflicts": [1, 2, 3]})).unwrap();
+        assert_eq!(row.v["knowledge"], json!({"conflicts": 2}));
         let mut items = vec![
             row,
             run_item(&live_of(LiveKind::Result, None), LiveDetail::default()),

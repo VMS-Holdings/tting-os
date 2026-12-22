@@ -1,27 +1,22 @@
 // 오늘 화면의 계산: 「내 차례」 줄 수 · 확인할 지식 묶음 · 일정 시각 · 시작하기 단계.
-import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, KnowledgePending, KnowledgeStale, StartState, StartStep } from '../../api-types'
+import type { AgendaItem, KnowledgeConflict, KnowledgePending, StartState, StartStep } from '../../api-types'
 import { shellAction } from '../../shell/actions'
 import { CONNECTIONS, go } from '../../shell/nav'
 
 /** 「내 차례」에 처음 보이는 줄 수. 나머지는 더보기 */
 export const TURN_SHOWN = 5
-/** 「확인할 지식」에 처음 보이는 수와 더보기 한 번에 늘어나는 수 */
-export const CHECK_SHOWN = 5
-export const CHECK_MORE = 20
 /** 충돌은 하루 이만큼만 묻는다 */
 const MAX_CONFLICTS = 2
 
-export type CheckEntry = { kind: 'conflict'; item: KnowledgeConflict } | { kind: 'candidate'; item: KnowledgeCandidate }
+/** 확인할 지식: 저장된 지식과 어긋나 사람이 골라야 하는 것만. 「내 차례」의 건수와 묶음이 같은 것을 센다 */
+export const toCheck = (d: KnowledgePending | undefined): KnowledgeConflict[] => (d?.conflicts ?? []).slice(0, MAX_CONFLICTS)
 
-/** 확인할 지식: 충돌 먼저, 그다음 후보. 「내 차례」의 건수와 묶음이 같은 것을 센다. 7일 넘게 기다린 후보(stale)는 따로 둔다 */
-export function toCheck(d: KnowledgePending | undefined): { entries: CheckEntry[]; conflicts: number; candidates: number; stale: KnowledgeStale } {
-  const conflicts = (d?.conflicts ?? []).slice(0, MAX_CONFLICTS)
-  const candidates = d?.candidates ?? []
-  return {
-    entries: [...conflicts.map((item) => ({ kind: 'conflict' as const, item })), ...candidates.map((item) => ({ kind: 'candidate' as const, item }))],
-    conflicts: conflicts.length,
-    candidates: candidates.length,
-    stale: d?.stale ?? { count: 0, candidates: [] },
+/** 출처 주소에서 사이트 이름만. 주소가 아니면(`memory:<id>`) 보이지 않는다 */
+export function sourceSite(source: string | null): string {
+  try {
+    return source ? new URL(source).hostname.replace(/^www\./, '') : ''
+  } catch {
+    return ''
   }
 }
 

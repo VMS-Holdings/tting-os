@@ -13,6 +13,10 @@ use crate::{facts, feedback, memory, service};
 const EXTRACT_OUTPUTS_PER_TICK: i64 = 3;
 /// 1분 tick 한 번에 판정 모델로 넘기는 후보 수.
 const JUDGE_PER_TICK: i64 = 5;
+/// 1분 tick 한 번에 업무 소식인지 가르는 후보 수 (모델 한 번에 묶어 묻는다).
+const RELEVANCE_PER_TICK: i64 = 20;
+/// 1분 tick 한 번에 저장하는 후보 수.
+const SAVE_PER_TICK: i64 = 20;
 const VAULT_LOAD_EVERY: Duration = Duration::from_secs(15);
 
 async fn tick(ctx: &Ctx) -> AppResult<()> {
@@ -39,19 +43,41 @@ async fn tick(ctx: &Ctx) -> AppResult<()> {
             }
             Err(e) => tracing::warn!(error = %e, "extract prompt missing"),
         }
-        if let (Some(kg), Ok(sys)) = (idx.as_deref(), service::conflict_system(ctx))
-            && let Err(e) = memory::judge_pending(
-                app,
-                kg,
-                &ctx.paths.vault_root(),
-                &ctx.paths.runtime_dir(),
-                &j,
-                &sys,
-                JUDGE_PER_TICK,
-            )
-            .await
-        {
-            tracing::debug!(error = %e, "stage-2 judging skipped");
+        match service::relevance_system(ctx) {
+            Ok(sys) => {
+                if let Err(e) = memory::sort_relevance(
+                    app,
+                    &ctx.paths.runtime_dir(),
+                    &j,
+                    &sys,
+                    RELEVANCE_PER_TICK,
+                )
+                .await
+                {
+                    tracing::debug!(error = %e, "relevance sorting skipped");
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "relevance prompt missing"),
+        }
+        if let Some(kg) = idx.as_deref() {
+            if let Ok(sys) = service::conflict_system(ctx)
+                && let Err(e) = memory::judge_pending(
+                    app,
+                    kg,
+                    &ctx.paths.vault_root(),
+                    &ctx.paths.runtime_dir(),
+                    &j,
+                    &sys,
+                    JUDGE_PER_TICK,
+                )
+                .await
+            {
+                tracing::debug!(error = %e, "stage-2 judging skipped");
+            }
+            memory::close_orphan_conflicts(app, kg).await?;
+            if let Err(e) = service::save_ready(ctx, SAVE_PER_TICK).await {
+                tracing::warn!(error = %e, "saving knowledge skipped");
+            }
         }
         memory::gc(app).await?;
     }

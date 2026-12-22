@@ -54,6 +54,22 @@ pub(crate) static CONFLICT: LazyLock<Value> = LazyLock::new(|| {
     })
 });
 
+pub(crate) const RELEVANCES: [&str; 3] = ["work", "company_life", "off_work"];
+
+/// 후보가 업무 소식인지 가르기.
+pub(crate) static RELEVANCE: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {
+            "items": {"type": "array", "items": {"type": "object", "properties": {
+                "i": {"type": "integer"},
+                "relevance": {"type": "string", "enum": RELEVANCES}
+            }, "required": ["i", "relevance"]}}
+        },
+        "required": ["items"]
+    })
+});
+
 /// 겹치는 일 판정 (챔피언 겨루기).
 pub(crate) static DUPLICATE: LazyLock<Value> = LazyLock::new(|| {
     json!({

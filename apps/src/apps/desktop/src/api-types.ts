@@ -816,7 +816,7 @@ export interface LiveItem {
   finished_at: string | null
   route: RouteTarget
   turn?: TurnItem
-  knowledge?: { candidates: number; conflicts: number }
+  knowledge?: { conflicts: number }
 }
 
 export interface LiveWork {
@@ -1049,22 +1049,26 @@ export interface KnowledgeCandidate {
   sources: { title?: string; url?: string }[]
   created_at: string
 }
+/** 충돌의 한쪽. `source` 는 출처 주소(없으면 `memory:<id>` 같은 참조) */
+export interface KnowledgeSide {
+  ref: string
+  title: string
+  value: string | null
+  source: string | null
+  at: string | null
+}
+/** 새로 들어온 내용(`a`)이 이미 저장된 지식(`b`)과 어긋난다. `reason` 은 판정 모델이 쓴 한 문장 */
 export interface KnowledgeConflict {
   id: string
-  fact_key: string
-  title: string
-  a: { value: string; source: string; at: string | null }
-  b: { value: string; source: string; at: string | null }
+  fact_key: string | null
+  reason: string | null
+  a: KnowledgeSide
+  b: KnowledgeSide
 }
 export interface KnowledgePending {
+  /** 저장 차례를 기다리는 후보. 충돌이 없으면 사람 확인 없이 저장된다 */
   candidates: KnowledgeCandidate[]
   conflicts: KnowledgeConflict[]
-  /** 7일 넘게 기다린 후보 — `candidates` 에는 없다. 오래된 것부터 100개, `count` 는 전체 수 */
-  stale?: KnowledgeStale
-}
-export interface KnowledgeStale {
-  count: number
-  candidates: KnowledgeCandidate[]
 }
 
 /** `~/.tting/vault/{name}` 로컬 폴더 */

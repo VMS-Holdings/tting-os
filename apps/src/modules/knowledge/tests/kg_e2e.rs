@@ -410,7 +410,7 @@ async fn fixture_vault_end_to_end() {
         .await
         .unwrap();
     assert_eq!(again.status, "merged");
-    let p = memory::pending(&app).await.unwrap();
+    let p = tting_task_manager_knowledge::pending(&ctx).await.unwrap();
     assert!(
         p["candidates"]
             .as_array()
@@ -468,12 +468,12 @@ async fn fixture_vault_end_to_end() {
     .await
     .unwrap();
     assert_eq!(r.status, "disputed");
-    let p = memory::pending(&app).await.unwrap();
+    let p = tting_task_manager_knowledge::pending(&ctx).await.unwrap();
     let chk = p["conflicts"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["a"] == format!("cand:{}", r.id))
+        .find(|c| c["a"]["ref"] == format!("cand:{}", r.id))
         .unwrap()["id"]
         .as_str()
         .unwrap()
@@ -662,7 +662,6 @@ async fn fixture_vault_end_to_end() {
         "knowledge.pending",
         "knowledge.review",
         "knowledge.resolve",
-        "knowledge.archive_stale",
         "kg.rebuild",
     ] {
         assert!(rpc.names().contains(&m), "RPC {m}");
