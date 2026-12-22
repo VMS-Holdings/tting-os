@@ -21,9 +21,9 @@ pub mod sandbox;
 mod teams;
 
 pub use display::prefer_x11_on_wayland;
-pub use focus::{FIXED_WINDOW_RESIZES, FRAME_WITHOUT_BUTTONS, activate_app, front_app, is_front};
+pub use focus::{FIXED_WINDOW_RESIZES, activate_app, front_app, is_front};
 #[cfg(target_os = "macos")]
-pub use focus::{hide_window_buttons, set_window_height, window_seen};
+pub use focus::{set_window_height, window_seen};
 pub use keys::{HoldKeys, escape_down, hold_keys};
 pub use local::{LocalListener, LocalStream, connect_local, local_endpoint};
 pub use machine::{Machine, computer_name, device_id, machine};
@@ -462,13 +462,6 @@ pub fn platform_name() -> &'static str {
 pub fn has_security_cli() -> bool {
     cfg!(target_os = "macos")
 }
-
-/// 빠른 대화를 여는 전역 단축키의 기본값. Windows 의 Alt+Space 는 창 메뉴라 피한다.
-pub const QUICK_CHAT_SHORTCUT: &str = if cfg!(target_os = "macos") {
-    "Alt+Space"
-} else {
-    "Ctrl+Alt+Space"
-};
 
 /// `#!` 스크립트를 바로 실행할 수 있는가. 가짜 엔진(셸 · 파이썬 스크립트)으로 도는 시험이 본다.
 pub fn runs_shebang_scripts() -> bool {

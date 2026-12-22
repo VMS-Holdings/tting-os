@@ -100,7 +100,7 @@ mod tests {
     use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
     use super::*;
-    use crate::{cli, desk, quick, term};
+    use crate::{cli, desk, term};
 
     fn app() -> App<MockRuntime> {
         mock_builder()
@@ -182,10 +182,9 @@ mod tests {
     }
 
     #[test]
-    fn plugin_frames_and_the_quick_window_are_refused() {
+    fn plugin_frames_are_refused() {
         let app = app();
         let main = window(&app, MAIN);
-        let quick = window(&app, quick::LABEL);
         for cmd in MAIN_ONLY {
             for (w, origin) in [
                 (&main, Some(PLUGIN.to_string())),
@@ -194,7 +193,6 @@ mod tests {
                     Some("http://tting-task-manager-plugin.hello.localhost".into()),
                 ),
                 (&main, None),
-                (&quick, Some(page(&quick))),
             ] {
                 let r = send(w, origin.as_deref(), INVOKE_KEY, cmd, json!({}));
                 let Some(Err(e)) = r else {
@@ -214,10 +212,9 @@ mod tests {
     fn app_pages_open_local_paths_and_plugin_frames_do_not() {
         let app = app();
         let main = window(&app, MAIN);
-        let quick = window(&app, quick::LABEL);
         let desk = window(&app, desk::LABEL);
         let body = || json!({ "path": "relative/a.pdf" });
-        for w in [&main, &quick, &desk] {
+        for w in [&main, &desk] {
             let r = send(w, Some(&page(w)), INVOKE_KEY, "open_local_path", body());
             assert_eq!(r, Some(Ok(())), "{}", w.label());
         }
@@ -228,7 +225,7 @@ mod tests {
             };
             e
         };
-        for w in [&main, &quick, &desk] {
+        for w in [&main, &desk] {
             for origin in [Some("null"), None] {
                 let e = refused(w, origin);
                 assert_eq!(e["code"], "forbidden", "{} {origin:?}: {e}", w.label());
@@ -272,7 +269,7 @@ mod tests {
     fn frames_cannot_call_anything_even_with_the_key() {
         let app = app();
         let line = || json!({ "line": "x" });
-        for label in [MAIN, quick::LABEL, desk::LABEL] {
+        for label in [MAIN, desk::LABEL] {
             let w = window(&app, label);
             for frame in [
                 PLUGIN,

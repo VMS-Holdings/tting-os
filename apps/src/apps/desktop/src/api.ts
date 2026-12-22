@@ -261,7 +261,7 @@ interface Methods {
   'remote.status': [{}, T.RemoteStatus]
   'usage.view': [{ path: string }, Ok]
   'usage.front': [{ on: boolean }, Ok]
-  'usage.track': [{ name: 'open_quick_chat' | 'summon_assistant' | 'start_voice' }, Ok]
+  'usage.track': [{ name: 'summon_assistant' | 'start_voice' }, Ok]
   'market.home': [{}, T.MarketHome]
   'market.search': [T.MarketQuery, T.MarketSearch]
   'market.detail': [{ sku_id: string }, T.MarketDetail]
@@ -610,28 +610,6 @@ export async function openLocalPath(path: string): Promise<'opened' | 'revealed'
   if (!env) return null
   if (!env.ok) throw new CallError(env.error)
   return (env.value as { action: 'opened' | 'revealed' }).action
-}
-
-/** 걸린 전역 단축키. `shortcut` 이 있는데 `registered` 가 거짓이면 OS 가 받아 주지 않은 것이다 */
-interface Hotkey {
-  shortcut: string
-  registered: boolean
-}
-
-/** 빠른 대화 단축키를 설정대로 걸고 걸렸는지 본다. 브라우저에서는 `?hotkey=<글>` 을 다른 앱이 쓰는 것으로 친다 */
-export async function quickShortcut(want: string): Promise<Hotkey> {
-  const got = await shell<Hotkey>('quick_shortcut')
-  return got ?? { shortcut: want, registered: want !== '' && want !== new URLSearchParams(location.search).get('hotkey') }
-}
-
-export const quickShortcutPause = (): Promise<void | undefined> => shell<void>('quick_shortcut_pause')
-
-export const quickHide = (): Promise<void | undefined> => shell<void>('quick_hide')
-
-/** 앱 창의 일반 대화 화면에서 그 대화를 연다. Tauri 밖에서는 false */
-export async function quickOpenApp(session: string): Promise<boolean> {
-  await shell('quick_open_app', { session })
-  return inTauri
 }
 
 type Listener = (e: T.ServerEvent) => void

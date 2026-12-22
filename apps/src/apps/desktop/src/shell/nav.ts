@@ -118,11 +118,11 @@ export function toHash(r: Route): string {
   return `#/${r.screen}${qs ? `?${qs}` : ''}`
 }
 
-/** `#/<screen>?...` → Route. `#/quick` 은 빠른 패널 창, 모르면 null */
-export function parseHash(hash: string): Route | 'quick' | 'desk' | null {
+/** `#/<screen>?...` → Route. `#/desk` 는 바탕화면의 AI 비서 창, 모르면 null */
+export function parseHash(hash: string): Route | 'desk' | null {
   const h = hash.replace(/^#?\/?/, '')
   if (!h) return null
-  if (h === 'quick' || h === 'desk') return h
+  if (h === 'desk') return h
   const [screen, query] = h.split('?')
   const params: Record<string, unknown> = Object.fromEntries(new URLSearchParams(query ?? ''))
   if (typeof params.seq === 'string' && /^\d+$/.test(params.seq)) params.seq = Number(params.seq)
@@ -131,7 +131,7 @@ export function parseHash(hash: string): Route | 'quick' | 'desk' | null {
 
 /** 주소창 해시를 지금 화면에 맞춘다 (replaceState 라 hashchange 는 안 난다) */
 function syncHash(): void {
-  if (window.location.hash === '#/quick' || window.location.hash === '#/desk') return
+  if (window.location.hash === '#/desk') return
   const h = toHash(route)
   if (window.location.hash !== h) window.history.replaceState(window.history.state, '', h)
 }

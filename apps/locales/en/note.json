@@ -38,7 +38,7 @@
   "inbox_desc": "Quick memos not attached to a task",
   "inbox_placeholder": "Write a memo and press Enter",
   "inbox_empty": "Inbox is empty",
-  "inbox_empty_desc": "Type above or use the quick panel — memos land here.",
+  "inbox_empty_desc": "Type above — memos land here.",
   "to_page": "Turn into a page",
   "moved_to_page": "Turned into a page",
   "to_task": "Make it a task",

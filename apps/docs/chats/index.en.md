@@ -1,6 +1,6 @@
 ---
-title: Free chats and quick chat
-summary: Chats that are not tied to a task, and a small window you can open anywhere.
+title: Free chats
+summary: Chats that are not tied to a task.
 group: runs
 order: 2
 ---
@@ -14,8 +14,3 @@ order: 2
 - **Files**: documents, code, HTML, PDFs and pictures the chat wrote or made with a command show as cards under the answer. **Preview** opens one in the next pane.
 - **Delegated**: for a big request, the AI may hand parts of it to other chats, and those chats can hand parts on again. They sit under the original chat in the list and are for reading only. Keep talking in the original chat.
 - Updating or restarting the app doesn’t interrupt an answer. What was written and any approval requested while the app was closed appear when it opens again. If you **quit** the app, the answer stops and continues the next time you open it. If it still can’t finish after a few tries, **Get the answer again** appears under what was written.
-
-## Quick chat
-
-- **Quick chat** is a small window you open from any app with `⌥Space`, or with Quick chat in the tray menu. Press it again, `Esc`, or the X at the top right to close it and go back to the app you were in. Those chats stay in Free chats, and **Open in app** continues one there.
-- Change or turn off the shortcut in Settings → General. On macOS, if another app uses the same shortcut, both open.

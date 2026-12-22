@@ -53,7 +53,6 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("notifications.quiet.to", Kind::Time, false),
     Editable::new("remote.enabled", Kind::Bool, false),
     Editable::new("telemetry.usage", Kind::Bool, false),
-    Editable::new("shortcuts.quick_chat", Kind::Shortcut, false),
     Editable::new("knowledge.skip_issues", Kind::Words, false),
     Editable::new("skills.dirs", Kind::Folders, false),
     Editable::new("assistant.name", Kind::Text(NAME_CHARS), false),
@@ -76,8 +75,6 @@ pub enum Kind {
     Url,
     /// `HH:MM`
     Time,
-    /// `Alt+Space`. 빈 글은 끔
-    Shortcut,
     /// 말 목록. 앞뒤 빈칸과 겹친 말은 뺀다
     Words,
     /// 폴더의 절대 경로 목록. 겹친 것은 뺀다
@@ -206,10 +203,6 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel, "auto_update": c.plugins.auto_update },
         "tting": { "api_url": c.tting.api_url, "mcp_url": c.tting.mcp_url, "cloud_runs": c.tting.cloud_runs },
         "notifications": c.notifications,
-        "shortcuts": {
-            "quick_chat": c.quick_chat_shortcut(),
-            "quick_chat_default": tting_task_manager_platform::QUICK_CHAT_SHORTCUT,
-        },
         "knowledge": { "skip_issues": c.knowledge.skip_issues },
         "telemetry": { "usage": c.telemetry.usage },
         "assistant": c.assistant,
@@ -277,15 +270,6 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
             let s = value.as_str().map(str::trim).ok_or_else(bad)?;
             tting_task_manager_config::minute_of(s).ok_or_else(bad)?;
             Ok(serde_yaml::Value::String(s.to_string()))
-        }
-        Kind::Shortcut => {
-            let s = value.as_str().map(str::trim).ok_or_else(bad)?;
-            let keys = if s.is_empty() {
-                String::new()
-            } else {
-                tting_task_manager_config::normalize_shortcut(s).ok_or_else(bad)?
-            };
-            Ok(serde_yaml::Value::String(keys))
         }
         Kind::Words => {
             let mut words: Vec<String> = Vec::new();
@@ -508,36 +492,6 @@ mod tests {
             ("22:30", "08:00")
         );
         assert!(n.quiet.covers(23 * 60) && n.quiet.covers(7 * 60) && !n.quiet.covers(12 * 60));
-    }
-
-    #[tokio::test]
-    async fn quick_chat_shortcut() {
-        let (_d, c) = ctx();
-        let r = rpc(c.clone());
-        let preset = tting_task_manager_platform::QUICK_CHAT_SHORTCUT;
-        let v = r.call("settings.get", json!({})).await.unwrap();
-        assert_eq!(
-            v["shortcuts"],
-            json!({ "quick_chat": preset, "quick_chat_default": preset })
-        );
-        for (value, saved) in [
-            ("Cmd+Alt+K", Some("Alt+Cmd+K")),
-            ("", Some("")),
-            ("K", None),
-        ] {
-            let got = r
-                .call(
-                    "settings.set",
-                    json!({ "path": "shortcuts.quick_chat", "value": value }),
-                )
-                .await;
-            assert_eq!(got.is_ok(), saved.is_some(), "{value}");
-            if let Some(s) = saved {
-                assert_eq!(c.config().quick_chat_shortcut(), s);
-            }
-        }
-        let v = r.call("settings.get", json!({})).await.unwrap();
-        assert_eq!(v["shortcuts"]["quick_chat"], "");
     }
 
     #[tokio::test]

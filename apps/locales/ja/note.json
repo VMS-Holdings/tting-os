@@ -38,7 +38,7 @@
   "inbox_desc": "タスクに付いていないクイックメモ",
   "inbox_placeholder": "メモを書いて Enter",
   "inbox_empty": "受信メモはありません",
-  "inbox_empty_desc": "上に書くかクイックパネルで残すとここに届きます。",
+  "inbox_empty_desc": "上に書くとここに届きます。",
   "to_page": "ページにする",
   "moved_to_page": "ページにしました",
   "to_task": "タスクにする",

@@ -1690,7 +1690,6 @@ export interface SettingsView {
   plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
   notifications: NotificationSettings
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
-  shortcuts: { quick_chat: string; quick_chat_default: string }
   knowledge: { skip_issues: string[] }
   /** 사용 정보 공개. 아직 고르지 않았으면 null */
   telemetry: { usage: boolean | null }

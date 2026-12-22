@@ -1,7 +1,7 @@
 // 앱 전체 확대 · 축소 단계 계산과 저장 (순수 함수). 화면에 거는 일은 zoom-app.ts.
 // 앱 전체 확대 · 축소 (⌘+ · ⌘- · ⌘0, Windows · Linux 는 Ctrl). WKWebView 에는 기본 확대 키가 없어 셸이 직접 받는다.
 // Tauri 에서는 webview zoom(setZoom), 브라우저(고정 자료 · 시험)에서는 CSS zoom 으로 같은 단계를 보인다.
-// 단계는 localStorage 에 둔다: 동기로 읽혀 첫 그림 전에 걸 수 있고, 같은 출처인 빠른 대화 창과 storage 이벤트로 함께 바뀐다.
+// 단계는 localStorage 에 둔다: 동기로 읽혀 첫 그림 전에 걸 수 있다.
 
 export const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const
 export const ZOOM_MIN = 0.5

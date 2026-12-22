@@ -22,7 +22,6 @@ describe('화면 규칙', () => {
   it('화면이 입력을 띄우거나 아래쪽 띠를 그리면 실패한다', () => {
     expect(check('screens/x/XScreen.tsx', "import { FloatComposer } from '@tting-task-manager/ui'")).toContain('떠 있는 입력은 셸만')
     expect(check('screens/x/XScreen.tsx', '<div className="absolute bottom-float-gap" />')).toContain('떠 있는 입력은 셸만')
-    expect(check('screens/x/XScreen.tsx', "import { Button, Composer } from '@tting-task-manager/ui'")).toContain('대화 입력칸')
     expect(check('screens/x/XScreen.tsx', '<div className="sticky bottom-0 border-t border-line" />')).toContain('아래에 붙은 띠')
     expect(check('screens/x/XScreen.tsx', '<div className="absolute inset-x-0 bottom-2 flex" />')).toContain('아래에 붙은 띠')
   })

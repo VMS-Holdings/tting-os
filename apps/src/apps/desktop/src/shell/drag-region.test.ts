@@ -5,7 +5,6 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Heading } from './Heading'
-import { QuickPanel } from './QuickPanel'
 import { NavFrame } from './Sidebar'
 
 // jsdom 에 없는 것: 화면 코드가 불러올 때 바로 쓴다 (shell/theme.ts)
@@ -80,15 +79,5 @@ describe('창 끌기 자리 (#169)', () => {
       expect(drags(el.querySelector('nav > button'))).toBe(false)
       await act(async () => root?.unmount())
     }
-  })
-
-  it('빠른 대화 창은 제목 줄로 끌고, 닫기 단추와 입력칸은 그대로다', async () => {
-    const el = await show(React.createElement(QuickPanel))
-    const bar = el.querySelector('[data-testid=quick-panel] > div')
-    expect(drags(bar)).toBe(true)
-    expect(drags(bar?.querySelector('h1'))).toBe(true)
-    expect(bar?.querySelectorAll('button').length).toBeGreaterThan(0)
-    for (const b of bar?.querySelectorAll('button') ?? []) expect(drags(b)).toBe(false)
-    expect(drags(el.querySelector('[contenteditable=true]'))).toBe(false)
   })
 })
