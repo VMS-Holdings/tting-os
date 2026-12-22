@@ -38,7 +38,7 @@
   "inbox_desc": "未关联任务的快速备忘",
   "inbox_placeholder": "写下备忘后按 Enter",
   "inbox_empty": "没有收到的备忘",
-  "inbox_empty_desc": "在上方输入或用快速面板记录，会出现在这里。",
+  "inbox_empty_desc": "在上方输入，会出现在这里。",
   "to_page": "转为页面",
   "moved_to_page": "已转为页面",
   "to_task": "转为任务",

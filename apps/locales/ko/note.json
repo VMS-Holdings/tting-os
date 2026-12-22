@@ -38,7 +38,7 @@
   "inbox_desc": "할 일에 붙지 않은 빠른 메모",
   "inbox_placeholder": "메모를 적고 Enter",
   "inbox_empty": "받은 메모가 없어요",
-  "inbox_empty_desc": "위에 적거나 빠른 패널에서 남기면 여기로 와요.",
+  "inbox_empty_desc": "위에 적으면 여기로 와요.",
   "to_page": "페이지로 옮기기",
   "moved_to_page": "페이지로 옮겼어요",
   "to_task": "할 일로 만들기",

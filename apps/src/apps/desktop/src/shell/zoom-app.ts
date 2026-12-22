@@ -1,8 +1,8 @@
-// 확대 단계를 화면에 건다: Tauri webview zoom 또는 (브라우저) CSS zoom, 저장, 다른 창 따라가기, 알림.
+// 확대 단계를 화면에 건다: Tauri webview zoom 또는 (브라우저) CSS zoom, 저장, 알림.
 import { toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { t } from '../i18n'
-import { clampZoom, loadZoom, nextZoom, saveZoom, ZOOM_KEY, zoomAction, zoomPct } from './zoom'
+import { clampZoom, loadZoom, nextZoom, saveZoom, zoomAction, zoomPct } from './zoom'
 
 type Press = Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -34,13 +34,10 @@ export function setZoom(z: number): number {
 
 export const getZoom = (): number => level
 
-/** 첫 그림 전에 앱 창과 빠른 대화 창에서 부른다 (main.tsx). 다른 창에서 바꾸면 따라간다 */
+/** 첫 그림 전에 앱 창에서 부른다 (main.tsx) */
 export function initZoom(): void {
   const s = store()
   apply(s ? loadZoom(s) : 1)
-  window.addEventListener('storage', (e) => {
-    if (e.key === ZOOM_KEY && s) apply(loadZoom(s))
-  })
 }
 
 let shown: string | number | null = null

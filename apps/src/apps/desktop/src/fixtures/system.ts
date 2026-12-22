@@ -55,7 +55,6 @@ export const SETTINGS: SettingsView = {
     quiet: { enabled: false, from: '21:00', to: '08:00' },
     tting_text: false,
   },
-  shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
   assistant: { call: { enabled: ASK.get('call') !== 'off' }, name: null, persona: null, look: null, voice: { enabled: true }, desktop: { enabled: ASK.get('desktop') !== 'off' } },
   knowledge: { skip_issues: ['atlas'] },
   telemetry: { usage: ASK.get('usage') === 'ask' ? null : false },
@@ -161,7 +160,6 @@ export default {
     const [head, key] = path.split('.')
     if (head === 'tting' && key) (SETTINGS.tting as Record<string, unknown>)[key] = value
     if (head === 'plugins' && key && SETTINGS.plugins) (SETTINGS.plugins as Record<string, unknown>)[key] = value
-    if (path === 'shortcuts.quick_chat') SETTINGS.shortcuts.quick_chat = String(value)
     if (path === 'skills.dirs') SETTINGS.skills.dirs = value as string[]
     if (path === 'assistant.name') SETTINGS.assistant.name = String(value).trim() || null
     if (path === 'assistant.persona') SETTINGS.assistant.persona = String(value).trim() || null

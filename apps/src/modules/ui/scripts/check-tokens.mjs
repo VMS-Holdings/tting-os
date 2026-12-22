@@ -33,7 +33,6 @@ const rules = [
   { name: '화면의 style={{}}', re: /style=\{\{/g, appOnly: true },
   { name: '화면 머리 줄은 Screen 부품으로만', re: /<header\b|\bPageHeader\b|<Toolbar\b/g, appOnly: true, skipFile: (f) => f.endsWith('/shell/Heading.tsx') || f.includes('/fixtures/') },
   { name: '떠 있는 입력은 셸만 그린다', re: /\bFloatDock\b|\bFloatComposer\b|(?<![\w-])(?:max-w-float|bottom-float-gap)(?![\w-])/g, appOnly: true, skipFile: (f) => f.endsWith('/shell/FloatInput.tsx') || f.endsWith('/shell/Assistant.tsx') || f.endsWith('/screens/rooms/RoomComposer.tsx') },
-  { name: '대화 입력칸은 떠 있는 입력 하나로만 (빠른 대화 창 예외)', re: /import \{[^}]*\bComposer\b[^}]*\} from '@tting-task-manager\/ui'/g, appOnly: true, skipFile: (f) => f.endsWith('/shell/QuickPanel.tsx') },
   { name: '화면 아래에 붙은 띠', re: /(?<![\w-])(?:absolute|fixed|sticky)(?= )[^"'`]* (?:bottom-0|inset-x-\S+ bottom-\S+|bottom-\S+ inset-x-\S+)(?![\w-])/g, appOnly: true },
   { name: '칸 머리는 PaneHead 부품으로만', re: /(["'`])(?=(?:(?!\1).)*(?<![\w-])h-(?:9|1[0-2])(?![\w-]))(?=(?:(?!\1).)*(?<![\w-])border-[by](?![\w-]))(?:(?!\1).)*\1/g, appOnly: true },
   { name: '할 일 줄은 TaskRow 부품으로만', re: /leading=\{\s*<StatusIcon/g, appOnly: true, skipFile: (f) => f.endsWith('/parts/task.tsx') },

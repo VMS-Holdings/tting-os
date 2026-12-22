@@ -9,7 +9,6 @@ mod local_open;
 mod page_scheme;
 mod plugin_drop;
 mod plugin_scheme;
-mod quick;
 mod quit;
 mod rpc;
 mod term;
@@ -253,7 +252,6 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let none = tting_task_manager_i18n::Vars::new();
     let t = |k: &str| shell.catalog.t(lang, k, &none);
     let open = MenuItem::with_id(app, "open", t("shell.tray.open"), true, None::<&str>)?;
-    let quick = MenuItem::with_id(app, "quick", t("shell.quick_title"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, quit::MENU_ID, t("shell.tray.quit"), true, None::<&str>)?;
     let status = app.state::<updater::Updates>().status();
@@ -265,7 +263,7 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     );
     let label = shell.catalog.t(lang, key, &vars);
     let update = MenuItem::with_id(app, id, label, enabled, None::<&str>)?;
-    Menu::with_items(app, &[&open, &quick, &update, &sep, &quit])
+    Menu::with_items(app, &[&open, &update, &sep, &quit])
 }
 
 pub(crate) fn refresh_tray(app: &AppHandle) {
@@ -293,7 +291,6 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
         .tooltip(APP_NAME)
         .on_menu_event(|app, ev| match ev.id.as_ref() {
             "open" => show_main(app),
-            "quick" => quick::open(app),
             quit::MENU_ID => quit::ask(app),
             updater::MENU_CHECK => updater::check_now(app),
             updater::MENU_RESTART => {
@@ -339,7 +336,6 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -350,7 +346,6 @@ pub fn run() {
         .manage(legacy::Notice::default())
         .manage(shell)
         .manage(updater::Updates::default())
-        .manage(quick::Quick::default())
         .manage(desk::Desk::default())
         .manage(cli::Runs::default())
         .manage(term::Term::default())
@@ -361,15 +356,12 @@ pub fn run() {
             desk::on_window_event(w, ev);
             // 창을 닫아도 트레이에 남아 서버가 돈다.
             if let WindowEvent::CloseRequested { api, .. } = ev {
-                match w.label() {
-                    "main" => {
-                        let _ = w.hide();
-                        // 창이 보이지 않는데 마이크가 열려 있지 않게 한다.
-                        w.state::<tting_task_manager_voice::Voice>().stop();
-                    }
-                    quick::LABEL => quick::hide(w.app_handle()),
-                    _ => return,
+                if w.label() != "main" {
+                    return;
                 }
+                let _ = w.hide();
+                // 창이 보이지 않는데 마이크가 열려 있지 않게 한다.
+                w.state::<tting_task_manager_voice::Voice>().stop();
                 api.prevent_close();
             }
         })
@@ -397,10 +389,6 @@ pub fn run() {
             updater::update_check,
             updater::update_restart,
             plugin_drop::plugin_drop_file,
-            quick::quick_shortcut,
-            quick::quick_shortcut_pause,
-            quick::quick_hide,
-            quick::quick_open_app,
             desk::desk_hits,
             desk::desk_state,
             desk::desk_out,
@@ -429,7 +417,6 @@ pub fn run() {
             std::thread::spawn(move || legacy::run(&h));
             sync_autostart(&handle);
             events::open_on_click(&handle);
-            quick::sync(&handle);
             desk::sync(&handle);
             desk::spawn(handle.clone());
             events::spawn(handle.clone());

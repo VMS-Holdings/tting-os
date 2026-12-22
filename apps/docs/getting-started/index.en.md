@@ -34,4 +34,4 @@ The three tabs are three ways to look at your tasks. They appear in the heading 
 
 ## Shortcuts
 
-`⌘K` search · `N` new task · in the input: `Enter` send · `⌘Enter` create and open the room · `⇧Enter` new line · `⌘,` settings (`Esc` goes back) · `⌘/` help · `⌘[` back · `⌘]` forward · `z` undo the last action · `⌥Space` quick chat (from any app). In Explorer: arrow keys · `Enter` · `⌘↑` · `F2` (rename) · `⌘⌫` (archive).
+`⌘K` search · `N` new task · in the input: `Enter` send · `⌘Enter` create and open the room · `⇧Enter` new line · `⌘,` settings (`Esc` goes back) · `⌘/` help · `⌘[` back · `⌘]` forward · `z` undo the last action. In Explorer: arrow keys · `Enter` · `⌘↑` · `F2` (rename) · `⌘⌫` (archive).

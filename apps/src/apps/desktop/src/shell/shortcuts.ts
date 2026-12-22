@@ -8,8 +8,6 @@ interface Shortcut {
   /** 보여 줄 키. Mac 기호로 적고 화면이 `keyText` 로 이 컴퓨터의 이름으로 바꾼다 */
   keys: string[]
   label: MsgKey
-  /** 설정에서 바꿀 수 있는 전역 단축키. `keys` 대신 설정 값을 보인다 */
-  setting?: 'quick_chat'
 }
 
 export const SHORTCUT_GROUPS: { id: ShortcutGroup; label: MsgKey }[] = [
@@ -34,7 +32,6 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'everywhere', keys: ['⌘', '+'], label: 'shell.sc_zoom_in' },
   { group: 'everywhere', keys: ['⌘', '-'], label: 'shell.sc_zoom_out' },
   { group: 'everywhere', keys: ['⌘', '0'], label: 'shell.sc_zoom_reset' },
-  { group: 'everywhere', keys: [], label: 'shell.sc_quick', setting: 'quick_chat' },
   { group: 'everywhere', keys: ['Ctrl', 'Ctrl'], label: 'assistant.sc_call' },
   { group: 'lists', keys: ['↑', '↓'], label: 'shell.sc_list_move' },
   { group: 'lists', keys: ['Enter'], label: 'shell.sc_list_open' },

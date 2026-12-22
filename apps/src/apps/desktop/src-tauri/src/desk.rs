@@ -726,7 +726,7 @@ mod tests {
             ..OTHER_APP
         };
         assert_eq!(count_at(focused), CountAt::Nowhere);
-        // 앱은 앞인데 앱 창만 포커스를 잃었다 (메뉴 · 빠른 대화 · 눌러 본 위젯)
+        // 앱은 앞인데 앱 창만 포커스를 잃었다 (메뉴 · 눌러 본 위젯)
         assert_eq!(count_at(front), CountAt::App);
     }
 
@@ -955,7 +955,7 @@ mod tests {
                 .manage(Desk::default())
                 .build(mock_context(noop_assets()))
                 .unwrap();
-            for label in [MAIN, LABEL, "quick"] {
+            for label in [MAIN, LABEL, "other"] {
                 if app.get_webview_window(label).is_none() {
                     WebviewWindowBuilder::new(&app, label, Default::default())
                         .build()
@@ -984,7 +984,7 @@ mod tests {
         #[test]
         fn each_window_reports_its_own_assistant() {
             let (app, _rx) = app();
-            tell(&app, "quick", true);
+            tell(&app, "other", true);
             assert_eq!(both(&app), (false, false));
             tell(&app, MAIN, true);
             assert_eq!(both(&app), (true, false));

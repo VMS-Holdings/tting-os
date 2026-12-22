@@ -51,7 +51,7 @@ impl Action {
 
 /// 화면이 `usage.track` 으로 알리는 것.
 pub(crate) fn from_screen(name: &str) -> Option<Action> {
-    let known = ["open_quick_chat", "summon_assistant", "start_voice"];
+    let known = ["summon_assistant", "start_voice"];
     known.into_iter().find(|n| *n == name).map(Action::new)
 }
 

@@ -135,22 +135,18 @@ for (const [pct, width] of [
   })
 }
 
-// 창 × 저장된 단계 × 다른 창에서 바꿈 (pairwise.mjs). 바탕화면의 비서 창은 크기가 고정이고 누름을 받을 자리를 100% 로 재므로 따라 커지지 않는다
-for (const [hash, saved, change] of [
-  ['today', null, null],
-  ['today', '0.5', '1.25'],
-  ['today', '1.5', null],
-  ['today', '2', null],
-  ['quick', null, '1.25'],
-  ['quick', '0.5', null],
-  ['quick', '1.5', '1.25'],
-  ['quick', '2', '1.25'],
-  ['desk', null, null],
-  ['desk', '0.5', '1.25'],
-  ['desk', '1.5', null],
-  ['desk', '2', null],
+// 창 × 저장된 단계. 바탕화면의 비서 창은 크기가 고정이고 누름을 받을 자리를 100% 로 재므로 따라 커지지 않는다
+for (const [hash, saved] of [
+  ['today', null],
+  ['today', '0.5'],
+  ['today', '1.5'],
+  ['today', '2'],
+  ['desk', null],
+  ['desk', '0.5'],
+  ['desk', '1.5'],
+  ['desk', '2'],
 ] as const) {
-  test(`the ${hash} window opened with ${saved ?? 'no'} zoom saved${change ? `, then ${change} picked in another window` : ''}`, async ({ page, context }) => {
+  test(`the ${hash} window opened with ${saved ?? 'no'} zoom saved`, async ({ page, context }) => {
     const desk = hash === 'desk'
     const pct = (z: string | null) => (desk ? 100 : Math.round(Number(z ?? 1) * 100))
     if (saved) await page.evaluate((z) => localStorage.setItem('tting-task-manager.zoom', z), saved)
@@ -168,10 +164,6 @@ for (const [hash, saved, change] of [
       expect(right).toBeLessThanOrEqual(14)
     }
     await sizes(saved)
-    if (!change) return
-    await page.evaluate((z) => localStorage.setItem('tting-task-manager.zoom', z), change)
-    if (desk) await win.waitForTimeout(300)
-    await sizes(change)
   })
 }
 

@@ -38,7 +38,7 @@
   "inbox_desc": "Notes rapides non rattachées à une tâche",
   "inbox_placeholder": "Écrivez une note puis Entrée",
   "inbox_empty": "La boîte est vide",
-  "inbox_empty_desc": "Écrivez ci-dessus ou utilisez le panneau rapide : les notes arrivent ici.",
+  "inbox_empty_desc": "Écrivez ci-dessus : les notes arrivent ici.",
   "to_page": "Transformer en page",
   "moved_to_page": "Transformée en page",
   "to_task": "En faire une tâche",

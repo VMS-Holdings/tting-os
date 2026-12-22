@@ -3,7 +3,6 @@
 mod edit;
 mod local;
 mod paths;
-mod shortcut;
 mod types;
 mod work;
 
@@ -13,7 +12,6 @@ pub use local::{
     valid_name, workspaces_op,
 };
 pub use paths::Paths;
-pub use shortcut::normalize_shortcut;
 pub use types::*;
 pub use work::*;
 
