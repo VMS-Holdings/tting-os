@@ -273,3 +273,44 @@ async fn a_run_that_stops_waiting_reads_its_notice() {
     ctx.events.changed("tasks");
     until(&rpc, 2, 0).await;
 }
+
+/// 읽음 처리가 끼어들어도 줄의 읽음 표시와 안 읽은 수가 같은 때의 것이다 (#327).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_rows_and_the_unread_count_are_read_together() {
+    let (ctx, _rpc, _t) = env("{}").await;
+    let db = ctx.app_sqlite().unwrap().clone();
+    db.write(|tx| {
+        tting_task_manager_db::exec(
+            tx,
+            "INSERT INTO notices (id, kind, key, vars, level, created_at) VALUES ('N1', 'work', 'server.notice.job_done', '{}', 'ok', 0)",
+            [],
+        )
+    })
+    .await
+    .unwrap();
+    let flips = db.clone();
+    let flipping = tokio::spawn(async move {
+        for i in 0..400 {
+            let sql = if i % 2 == 0 {
+                "UPDATE notices SET read_at = 1"
+            } else {
+                "UPDATE notices SET read_at = NULL"
+            };
+            flips
+                .write(move |tx| tting_task_manager_db::exec(tx, sql, []))
+                .await
+                .unwrap();
+        }
+    });
+    while !flipping.is_finished() {
+        let v = notices::list(&db, None).await.unwrap();
+        let unread_rows = v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|n| n["read"] == false)
+            .count();
+        assert_eq!(v["unread"], unread_rows);
+    }
+    flipping.await.unwrap();
+}
