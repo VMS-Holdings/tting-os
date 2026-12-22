@@ -3,6 +3,7 @@ import type { ChatFile, Topic } from '../api-types'
 import { APPROVALS, ANSWERING, MESSAGES, push, toolMeta, UNSEEN } from './chat-data'
 import { day, iso, newId, session, SESSIONS, TOPICS_SEED } from './data'
 import { changed } from './changed'
+import { withDelegated } from '../screens/rooms/room-list'
 import { kindOf, SPEC_PDF } from './previews'
 import { FixtureError, type Handlers } from './types'
 
@@ -176,8 +177,7 @@ export default {
   },
   'chat.set_topic': ({ session: id, topic: to }) => {
     if (to) topic(to)
-    const under = (x: string): string[] => [x, ...SESSIONS.filter((s) => s.parent_session_id === x).flatMap((s) => under(s.id))]
-    const all = under(room(id).id)
+    const all = withDelegated(SESSIONS, room(id).id)
     for (const s of SESSIONS) if (all.includes(s.id)) s.topic_id = to
     changed('chat')
     return { ok: true }
