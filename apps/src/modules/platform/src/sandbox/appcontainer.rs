@@ -94,18 +94,17 @@ mod imp {
         s.encode_wide().chain(Some(0)).collect()
     }
 
-    /// 같은 프로필을 여러 프로세스가 동시에 처음 만들 때 프로필 만들기 · 그 안에서 프로세스 띄우기를 다시 해 보는 횟수.
-    /// 한쪽이 만드는 도중이면 다른 쪽은 경로 없음(0x80070003) 같은 오류를 받는다. 50ms 부터 두 배씩 쉰다.
+    /// 차례([`Turn`])를 지키지 않는 예전 판의 프로세스와 같은 프로필을 동시에 처음 만들 때 프로필 만들기 · 그 안에서
+    /// 프로세스 띄우기를 다시 해 보는 횟수. 한쪽이 만드는 도중이면 다른 쪽은 경로 없음(0x80070003) 같은 오류를 받는다. 50ms 부터 두 배씩 쉰다.
     const CREATE_TRIES: u32 = 6;
-
     const TURN_WITHIN_MS: u32 = 30_000;
 
-    /// 프로필 하나를 만드는 차례. 여러 프로세스가 같은 프로필을 한꺼번에 처음 만들면 Windows 가 반쯤 만든 채로
-    /// 남기기도 하고, 그 이름은 그 뒤로 만들 수도 쓸 수도 없다(접근 거부 0x80070005).
-    struct Turn(HANDLE);
+    /// 프로필 하나를 만드는 차례. 여러 프로세스가 같은 프로필을 한꺼번에 처음 만들면 Windows 가 그 프로필을 망가진 채로
+    /// 남기기도 하고, 그 뒤로는 만들기가 늘 접근 거부(0x80070005)로 끝난다.
+    pub(super) struct Turn(HANDLE);
 
     impl Turn {
-        fn take(profile: &str) -> Self {
+        pub(super) fn take(profile: &str) -> Self {
             let name = format!("Local\\{}.profile", profile.replace('\\', "_"));
             let name = wide(OsStr::new(&name));
             // SAFETY: 이름은 NUL 로 끝난다. 쥐던 프로세스가 죽었으면 기다림이 넘겨받고, 끝내 못 쥐면 그대로 만든다.
@@ -131,26 +130,16 @@ mod imp {
         }
     }
 
-    /// PROBE: 차례도 지우고 다시 만들기도 없던 때처럼 만든다.
-    pub(super) static PROBE_OLD: std::sync::atomic::AtomicBool =
-        std::sync::atomic::AtomicBool::new(false);
-
     pub(super) fn container_sid(name: &str) -> Result<PSID, String> {
         let n = wide(OsStr::new(name));
-        if PROBE_OLD.load(std::sync::atomic::Ordering::SeqCst) {
-            return create_profile(&n);
-        }
         let _turn = Turn::take(name);
-        create_profile(&n).or_else(|e| {
-            eprintln!("PROBE heal after {e}");
-            // 차례 없이 한꺼번에 만들던 판이 망가뜨린 프로필은 지워야 다시 만들어진다.
-            // SAFETY: 이름은 NUL 로 끝난다.
+        create_profile(&n).or_else(|_| {
+            // SAFETY: 이름은 NUL 로 끝난다. 차례 없이 만들던 판이 망가뜨린 프로필은 지워야 다시 만들어진다.
             unsafe { DeleteAppContainerProfile(n.as_ptr()) };
             create_profile(&n)
         })
     }
 
-    /// 프로필을 만들고 그 SID 를 돌려준다. 이미 있으면 SID 만 구한다.
     fn create_profile(n: &[u16]) -> Result<PSID, String> {
         let mut last = 0;
         for attempt in 0..CREATE_TRIES {
@@ -180,7 +169,6 @@ mod imp {
                 }
                 return Ok(sid);
             }
-            eprintln!("PROBE sid attempt={attempt} hr={hr:#x}");
             last = hr;
         }
         Err(format!("create appcontainer profile: {last:#x}"))
@@ -349,9 +337,6 @@ mod imp {
                 )
             };
             let err = std::io::Error::last_os_error();
-            if created == 0 {
-                eprintln!("PROBE proc attempt={attempt} err={:?}", err.raw_os_error());
-            }
             attempt += 1;
             // 등록이 덜 끝났을 때의 오류는 파일 없음(2) · 경로 없음(3) · 장치 오류(31) 등 한 가지가 아니다.
             if created != 0 || !program.exists() || attempt >= CREATE_TRIES {
@@ -411,19 +396,11 @@ mod tests {
         let cmd = std::path::PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot"))
             .join("System32")
             .join("cmd.exe");
-        let rounds: usize = std::env::var("TTM_PROBE_ROUNDS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(10);
-        let old = std::env::var_os("TTM_PROBE_OLD").is_some();
-        let mut failed = 0;
-        for round in 0..rounds {
-            // 지운 이름을 곧바로 다시 만들면 접근 거부(0x80070005)가 나기도 한다. 회차마다 새 이름을 쓴다.
+        for round in 0..10 {
             let name = format!(
                 "tting-task-manager.test.race.{}.{round}",
                 std::process::id()
             );
-            imp::PROBE_OLD.store(old, std::sync::atomic::Ordering::SeqCst);
             let start = Arc::new(Barrier::new(16));
             let threads: Vec<_> = (0..16)
                 .map(|_| {
@@ -439,28 +416,33 @@ mod tests {
                     })
                 })
                 .collect();
-            let results: Vec<_> = threads.into_iter().map(|t| t.join().unwrap()).collect();
-            let bad = results.iter().filter(|r| **r != Ok(7)).count();
-            if bad > 0 {
-                failed += 1;
-                let dir = std::env::var_os("LOCALAPPDATA")
-                    .map(|d| std::path::PathBuf::from(d).join("Packages").join(&name));
-                let there = dir.as_ref().map(|d| d.exists());
-                eprintln!("PROBE round={round} bad={bad} folder={there:?} results={results:?}");
-                std::thread::sleep(std::time::Duration::from_secs(2));
-                imp::PROBE_OLD.store(false, std::sync::atomic::Ordering::SeqCst);
-                let sb = super::super::Sandbox {
-                    name: name.clone(),
-                    ..Default::default()
-                };
-                let later = imp::launch(&cmd, &["/c".into(), "exit".into(), "7".into()], &sb);
-                eprintln!("PROBE round={round} later={later:?}");
+            for t in threads {
+                assert_eq!(t.join().unwrap(), Ok(7));
             }
             let wide_name = imp::wide(OsStr::new(&name));
             // SAFETY: 이름은 NUL 로 끝난다.
             unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
         }
-        eprintln!("PROBE rounds={rounds} failed={failed}");
-        assert_eq!(failed, 0);
+    }
+
+    /// 같은 프로필의 차례는 스레드 · 프로세스를 가리지 않고 한 번에 하나만 쥔다.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn one_holds_the_turn_at_a_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let name = format!("tting-task-manager.test.turn.{}", std::process::id());
+        let inside = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..20 {
+                        let _turn = imp::Turn::take(&name);
+                        assert_eq!(inside.fetch_add(1, Ordering::SeqCst), 0);
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                        inside.fetch_sub(1, Ordering::SeqCst);
+                    }
+                });
+            }
+        });
     }
 }
