@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use tting_task_manager_base::text::{clip, clip_line};
 use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
 use tting_task_manager_db::rusqlite::params;
-use tting_task_manager_db::{Json, Ms, RowExt, Store, exec, first, scalar};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, exec, first};
 use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, enumeration, integer, req, require_str, str_arg,
     string,
@@ -19,13 +19,14 @@ use tting_task_manager_mcp::{
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_scrub::scrub;
 
+use crate::stand_in::StandIns;
 use crate::{send, set_state};
 
 pub(crate) const REPO: &str = "VMS-Holdings/tting-task-manager";
 const TARGET: &str = "tting";
 const KIND: &str = "task_manager_feedback";
-/// AI 가 잘못 알아들어 쏟아 내지 않게 막는 이 컴퓨터의 하루 상한. 모두 합친 상한(99)은 tting.ai 가 센다.
-const DAILY_LIMIT: i64 = 5;
+/// 건의사항에 그대로 두는 이름: 앱 · 공개 저장소의 이름과 기본 워크스페이스.
+const KEPT_NAMES: [&str; 4] = ["tting", "tting-task-manager", "VMS-Holdings", "default"];
 /// 이보다 오래 `sending` 이면 앱이 보내다 꺼진 것으로 보고 다시 보낸다.
 const SENDING_STALE: Duration = Duration::minutes(5);
 const SEARCH_FIRST: usize = 10;
@@ -345,7 +346,7 @@ enum Claim {
     Send(String),
 }
 
-/// 같은 키가 이미 나갔으면 그 결과, 아니면 `sending` 으로 잡는다. 하루 상한을 넘지 않을 때만.
+/// 같은 키가 이미 나갔으면 그 결과, 아니면 `sending` 으로 잡는다. 하루 상한은 tting.ai 만 센다.
 async fn claim(db: &Store, payload: Value, key: String) -> AppResult<Claim> {
     db.write(move |tx| {
         let prior = first(
@@ -371,16 +372,6 @@ async fn claim(db: &Store, payload: Value, key: String) -> AppResult<Claim> {
             && Utc::now() - *at < SENDING_STALE
         {
             return Err(AppError::conflict("this report is being sent right now"));
-        }
-        let today: i64 = scalar(
-            tx,
-            "SELECT count(*) FROM outputs WHERE target = ?1 AND kind = ?2 AND state = 'sent' AND created_at > ?3",
-            params![TARGET, KIND, Ms(Utc::now() - Duration::days(1))],
-        )?;
-        if today >= DAILY_LIMIT {
-            return Err(AppError::invalid(format!(
-                "{DAILY_LIMIT} reports were already sent from this computer today; the report was not sent"
-            )));
         }
         if let Some((id, ..)) = prior {
             exec(
@@ -410,10 +401,11 @@ fn build() -> String {
     }
 }
 
-/// tting.ai 에 보낼 본문과, 같은 것을 한 번만 보내는 키.
-fn prepare(a: &Value) -> AppResult<(Value, String)> {
-    let body = clip(&scrub(require_str(a, "body")?.trim()), BODY_CHARS);
-    let title = clip_line(&scrub(str_arg(a, "title").unwrap_or_default()), TITLE_CHARS);
+/// tting.ai 에 보낼 본문과, 같은 것을 한 번만 보내는 키. 비밀을 가리고 앱이 아는 실제 이름을 바꾼 뒤의 글로 만든다.
+fn prepare(a: &Value, names: &StandIns) -> AppResult<(Value, String)> {
+    let safe = |s: &str| names.apply(&scrub(s.trim()));
+    let body = clip(&safe(require_str(a, "body")?), BODY_CHARS);
+    let title = clip_line(&safe(str_arg(a, "title").unwrap_or_default()), TITLE_CHARS);
     if body.is_empty() || title.is_empty() {
         return Err(AppError::invalid("title and body are required"));
     }
@@ -450,7 +442,8 @@ fn prepare(a: &Value) -> AppResult<(Value, String)> {
 }
 
 async fn report(ctx: &Ctx, a: &Value) -> AppResult<ToolOutput> {
-    let (mut payload, key) = prepare(a)?;
+    let names = StandIns::of(&ctx.config(), &KEPT_NAMES);
+    let (mut payload, key) = prepare(a, &names)?;
     let db = ctx.app_sqlite()?;
     let id = match claim(db, payload.clone(), key).await? {
         Claim::Sent(result) => {
@@ -648,18 +641,32 @@ mod tests {
         assert!(version("0.1.100").unwrap() > version("0.1.99").unwrap());
     }
 
+    fn names() -> StandIns {
+        let cfg = serde_json::from_value(json!({
+            "workspaces": [{"name": "brightmart", "projects": [{"name": "tting-task-manager"}]}],
+        }))
+        .unwrap();
+        StandIns::of(&cfg, &KEPT_NAMES)
+    }
+
     #[test]
     fn report_masks_secrets_and_keeps_links() {
         // 시험용 가짜 비밀은 레포 비밀 검사에 걸리지 않게 실행 중에 조립한다.
-        let (p, _) = prepare(&json!({
-            "title": "Cancel is missing",
-            "kind": "bug",
-            "body": format!("{}=abcdef123456 shown", "token"),
-            "issue": 187,
-            "related": [187, 173, -1],
-        }))
+        let (p, _) = prepare(
+            &json!({
+                "title": "Cancel is missing in Brightmart",
+                "kind": "bug",
+                "body": format!("{}=abcdef123456 shown to kim@brightmart.io in tting-task-manager", "token"),
+                "issue": 187,
+                "related": [187, 173, -1],
+            }),
+            &names(),
+        )
         .unwrap();
-        assert!(!p["body"].as_str().unwrap().contains("abcdef123456"));
+        assert_eq!(p["title"], "Cancel is missing in workspace-1");
+        let body = p["body"].as_str().unwrap();
+        assert!(!body.contains("abcdef123456"));
+        assert!(body.ends_with("shown to person@company.example in tting-task-manager"));
         assert_eq!(p["issue"], 187);
         assert_eq!(p["related"], json!([173]));
         assert_eq!(p["kind"], "bug");
@@ -668,8 +675,11 @@ mod tests {
 
     #[test]
     fn report_needs_title_body_and_kind() {
-        assert!(prepare(&json!({"body": "x", "kind": "bug"})).is_err());
-        assert!(prepare(&json!({"body": "x", "title": "t", "kind": "question"})).is_err());
-        assert!(prepare(&json!({"body": " ", "title": "t", "kind": "bug"})).is_err());
+        let refused = |a: Value| prepare(&a, &names()).is_err();
+        assert!(refused(json!({"body": "x", "kind": "bug"})));
+        assert!(refused(
+            json!({"body": "x", "title": "t", "kind": "question"})
+        ));
+        assert!(refused(json!({"body": " ", "title": "t", "kind": "bug"})));
     }
 }

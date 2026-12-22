@@ -12,6 +12,7 @@ mod messenger;
 mod rate;
 mod send;
 mod slack;
+mod stand_in;
 mod teams;
 
 /// 통합 시험이 허용 목록을 바로 보는 것.
