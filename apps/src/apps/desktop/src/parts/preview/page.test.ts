@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BARE_RULES, BARE_VARS, followTheme, isBare, rollBy } from './page'
+import { BAR_STRIP, BARE_RULES, BARE_VARS, barRoom, followTheme, isBare, rollBy } from './page'
 
 describe('isBare', () => {
   it('is true for a body fragment and a page with no styling at all', () => {
@@ -86,5 +86,27 @@ describe('rollBy', () => {
     expect(w.at()).toEqual([0, 300])
     expect(rollBy(w, 0, -100)).toEqual([0, 0])
     expect(w.at()).toEqual([0, 200])
+  })
+})
+
+describe('barRoom', () => {
+  // 창 414 × 590. 문서가 넘치는 쪽에 스크롤 막대가 생긴다
+  const view = (bar: [number, number], over: [number, number]) => ({ clientWidth: 414 - bar[0], clientHeight: 590 - bar[1], scrollWidth: 414 - bar[0] + over[0], scrollHeight: 590 - bar[1] + over[1] })
+  it('gives a scrollbar that takes room exactly its width', () => {
+    expect(barRoom([414, 590], view([10, 0], [0, 5000]), BAR_STRIP)).toEqual([10, 0])
+    expect(barRoom([414, 590], view([10, 10], [300, 5000]), BAR_STRIP)).toEqual([10, 10])
+  })
+  it('keeps a strip for a scrollbar that floats over the page, only on the side the page overflows', () => {
+    expect(barRoom([414, 590], view([0, 0], [0, 5000]), BAR_STRIP)).toEqual([BAR_STRIP, 0])
+    expect(barRoom([414, 590], view([0, 0], [300, 0]), BAR_STRIP)).toEqual([0, BAR_STRIP])
+    expect(barRoom([414, 590], view([0, 0], [300, 5000]), 12.8)).toEqual([12.8, 12.8])
+  })
+  it('keeps nothing when the page fits, or when it shows no scrollbar on that side', () => {
+    expect(barRoom([414, 590], view([0, 0], [0, 0]), BAR_STRIP)).toEqual([0, 0])
+    expect(barRoom([414, 590], view([0, 0], [300, 5000]), BAR_STRIP, [true, false])).toEqual([0, BAR_STRIP])
+    expect(barRoom([414, 590], view([0, 0], [300, 5000]), BAR_STRIP, [true, true])).toEqual([0, 0])
+  })
+  it('reads a zoomed frame whose sizes round a pixel apart as a floating scrollbar', () => {
+    expect(barRoom([585, 390], { clientWidth: 586, clientHeight: 390, scrollWidth: 586, scrollHeight: 24090 }, BAR_STRIP / 1.25)).toEqual([12.8, 0])
   })
 })

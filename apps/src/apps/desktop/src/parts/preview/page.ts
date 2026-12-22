@@ -51,3 +51,18 @@ export function rollBy(w: Rolls, dx: number, dy: number, left: readonly [number,
   const rest = (want: number, got: number) => (Math.abs(want - got) < 1 ? want - got : 0)
   return [rest(x, w.scrollX), rest(y, w.scrollY)]
 }
+
+/** 내용 위에 겹쳐 뜨는 스크롤 막대(스크롤할 때만 보이는 것)를 잡을 수 있게 늘 비워 두는 띠의 너비. 화면 pt 다 */
+export const BAR_STRIP = 16
+
+type Box = Pick<Element, 'clientWidth' | 'clientHeight' | 'scrollWidth' | 'scrollHeight'>
+
+/**
+ * 미리보기 위의 판이 스크롤 막대에 내줄 자리 `[오른쪽, 아래]`(px).
+ * 막대가 자리를 차지하면(늘 보이는 설정) 그 폭이다. 차지하지 않으면(겹쳐 뜨는 막대) 문서가 그쪽으로 넘칠 때만 `strip` 이다.
+ * `off` 는 그쪽 막대가 아예 없는 문서(`overflow: hidden` 등)다.
+ */
+export function barRoom(inner: readonly [number, number], view: Box, strip: number, off: readonly [boolean, boolean] = [false, false]): [number, number] {
+  const room = (taken: number, over: number, none: boolean) => (taken > 0 ? taken : over > 0 && !none ? strip : 0)
+  return [room(inner[0] - view.clientWidth, view.scrollHeight - view.clientHeight, off[0]), room(inner[1] - view.clientHeight, view.scrollWidth - view.clientWidth, off[1])]
+}

@@ -93,6 +93,71 @@ test('the scrollbar of an HTML output can be grabbed and dragged: the glass leav
   await expect(page.getByTestId('comment-body')).toHaveCount(0)
 })
 
+// 스크롤 막대가 자리를 차지하지 않는 경우(내용 위에 겹쳐 뜨는 막대)를 어느 러너에서나 만든다: 굵기 0 인 막대
+const FLOATING_BAR = 'html::-webkit-scrollbar{width:0;height:0}'
+
+/** 미리보기 문서에 규칙을 넣고, 판이 자리를 다시 재게 한다(마우스가 들어올 때 잰다) */
+async function restyle(page: Page, css: string) {
+  await page.getByTestId('preview-frame').evaluate(async (f: HTMLIFrameElement, css) => {
+    const d = f.contentDocument!
+    d.head.appendChild(Object.assign(d.createElement('style'), { textContent: css }))
+    // 이미 그려진 막대는 새 규칙을 따르지 않는다: 막대를 없앴다 다시 만들게 한다
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    d.documentElement.style.setProperty('overflow', 'hidden', 'important')
+    await frames()
+    d.documentElement.style.removeProperty('overflow')
+    await frames()
+  }, css)
+  const f = (await page.getByTestId('preview-frame').boundingBox())!
+  await page.mouse.move(f.x - 40, f.y - 40)
+  await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2)
+}
+
+const edges = (page: Page) =>
+  page.evaluate(() => {
+    const [f, g] = [document.querySelector<HTMLIFrameElement>('[data-testid="preview-frame"]')!, document.querySelector<HTMLElement>('[data-testid="preview-glass"]')!]
+    const [fr, gr, v] = [f.getBoundingClientRect(), g.getBoundingClientRect(), f.contentDocument!.scrollingElement!]
+    const lanes = [...f.contentDocument!.querySelectorAll('[data-tting-task-manager-lane]')].map((l) => l.getAttribute('data-tting-task-manager-lane'))
+    return { right: fr.right - gr.right, bottom: fr.bottom - gr.bottom, bar: f.contentWindow!.innerWidth - v.clientWidth, tall: v.scrollHeight > v.clientHeight, wide: v.scrollWidth > v.clientWidth, lanes: lanes.sort() }
+  })
+
+test('with a scrollbar that floats over the page, the right edge of an HTML output is kept free for it: a press there starts no comment, next to it elements are still picked (#346)', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await expect(page.frameLocator('[data-testid="preview-frame"]').locator('h1').first()).toBeVisible()
+  await restyle(page, FLOATING_BAR)
+  // 판이 오른쪽 끝 16px(+ 테두리 1px)을 덮지 않고, 그 띠의 페이지 내용은 덮개가 가린다
+  await expect.poll(async () => (await edges(page)).right).toBe(17)
+  const e = await edges(page)
+  expect(e).toMatchObject({ bar: 0, tall: true })
+  expect(e.lanes).toContain('y')
+  expect(e.bottom).toBe(e.wide ? 17 : 0)
+  const f = (await page.getByTestId('preview-frame').boundingBox())!
+  const card = (await page.frameLocator('[data-testid="preview-frame"]').locator('[data-anchor="cpa-card"]').boundingBox())!
+  const y = card.y + card.height / 2
+  // 띠에서 누르면 페이지도 판도 받지 않는다: 코멘트 입력이 열리지 않고 문서는 그대로다
+  await page.mouse.click(f.x + f.width - 1 - 8, y)
+  await expect(page.getByTestId('comment-body')).toHaveCount(0)
+  await drag(page, f.x + f.width - 1 - 8, y, f.x + f.width - 1 - 8, y + 80)
+  await expect(page.getByTestId('comment-body')).toHaveCount(0)
+  expect(await page.getByTestId('preview-frame').evaluate((f: HTMLIFrameElement) => [f.contentDocument!.URL, f.contentWindow!.getSelection()!.toString()])).toEqual(['about:srcdoc', ''])
+  // 띠 바로 옆은 전처럼 고른다
+  await page.mouse.click(card.x + card.width / 2, y)
+  await expect(page.getByTestId('comment-body')).toBeVisible()
+})
+
+test('an HTML output that fits its pane keeps the whole glass: no strip is kept where no scrollbar can show (#346)', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await expect(page.frameLocator('[data-testid="preview-frame"]').locator('h1').first()).toBeVisible()
+  await restyle(page, FLOATING_BAR)
+  await expect.poll(async () => (await edges(page)).right).toBe(17)
+  // 넘치지 않게 줄인다: 제목만 남긴다
+  await restyle(page, 'body>*:not(h1){display:none!important}body{width:auto!important;min-width:0!important}')
+  await expect.poll(async () => await edges(page)).toMatchObject({ right: 0, bottom: 0, tall: false, wide: false, lanes: [] })
+  // 넘치는데 막대를 아예 그리지 않는 문서도 비우지 않는다
+  await restyle(page, 'body>*:not(h1){display:block!important}html{overflow:hidden}')
+  await expect.poll(async () => await edges(page)).toMatchObject({ right: 0, bottom: 0, tall: true, lanes: [] })
+})
+
 /** 그 자리의 그림에서 어두운 점(밝기 96 아래)의 비율 */
 async function darkShare(page: Page, clip: { x: number; y: number; width: number; height: number }) {
   const png = (await page.screenshot({ clip })).toString('base64')

@@ -23,7 +23,7 @@ import type { Preview, PreviewComment } from '../../api-types'
 import { useT } from '../../i18n'
 import { useLatest } from '../../shell/data'
 import { anchorSelector, bytesOf, type CommentState, cssPath, type Pick, plainOf, stateOf, textOfHtml } from './outputs'
-import { BARE_RULES, BARE_VARS, followTheme, isBare, rollBy } from './page'
+import { BAR_STRIP, BARE_RULES, BARE_VARS, barRoom, followTheme, isBare, rollBy } from './page'
 
 export interface ViewerProps {
   preview: Preview
@@ -231,8 +231,12 @@ function CodeViewer({ preview, comments, pick, onPick, focus, onText, active }: 
   )
 }
 
-/** iframe 안에 넣는 표시 규칙. 색은 frameCss 가 --tting-task-manager-* 로 바꿔 넣는다 */
+/**
+ * iframe 안에 넣는 표시 규칙. 색은 frameCss 가 --tting-task-manager-* 로 바꿔 넣는다.
+ * 스크롤 막대 자리는 판이 덮지 않아 거기서 굴린 휠은 문서가 직접 받는다. 끝에 닿아도 판 위에서 굴릴 때처럼 더 밀리지 않게 한다.
+ */
 const FRAME_RULES = `${QUOTE_CSS}
+:root{overscroll-behavior:none}
 [data-tting-task-manager-hover]{outline:2px solid var(--accent);outline-offset:2px}
 [data-tting-task-manager-pick]{outline:2px solid var(--warn)!important;outline-offset:2px}
 [data-tting-task-manager-cm]{outline:2px solid var(--accent);outline-offset:2px;position:relative}
@@ -273,6 +277,33 @@ function caretAt(d: Document, x: number, y: number): Range | null {
   return r
 }
 
+/** 그쪽 스크롤 막대가 아예 없는 문서인가 `[세로, 가로]`: `overflow: hidden` · `clip`, 막대를 숨긴 문서 */
+function barless(w: Window, d: Document): [boolean, boolean] {
+  const root = w.getComputedStyle(d.documentElement)
+  // 창의 overflow 는 <html> 것을, 거기 없으면 <body> 것을 따른다
+  const from = root.overflowX === 'visible' && root.overflowY === 'visible' && d.body ? w.getComputedStyle(d.body) : root
+  const cut = (v: string) => v === 'hidden' || v === 'clip'
+  const none = root.scrollbarWidth === 'none' || w.getComputedStyle(d.documentElement, '::-webkit-scrollbar').display === 'none'
+  return [none || cut(from.overflowY), none || cut(from.overflowX)]
+}
+
+const LANE = 'data-tting-task-manager-lane'
+
+/**
+ * 겹쳐 뜨는 스크롤 막대 자리(판이 비운 띠)의 페이지 내용을 덮는다. 막대는 문서보다 위라 그대로 잡히고,
+ * 막대가 사라진 동안 띠를 눌러도 그 밑의 링크 · 입력칸이 받지 않는다. `<body>` 밖에 두어 요소 경로(cssPath)가 달라지지 않는다.
+ */
+function lane(d: Document, axis: 'x' | 'y', size: number) {
+  const had = d.documentElement.querySelector(`:scope > [${LANE}="${axis}"]`)
+  if (size <= 0) return had?.remove()
+  const el = had ?? d.documentElement.appendChild(Object.assign(d.createElement('div'), { ariaHidden: 'true' }))
+  el.setAttribute(LANE, axis)
+  const edge = axis === 'y' ? `top:0!important;width:${size}px!important` : `left:0!important;height:${size}px!important`
+  // 페이지의 규칙(`div{…}` · `*{…}`)이 입히지 못하게 속성으로 적는다
+  const css = `all:initial!important;position:fixed!important;right:0!important;bottom:0!important;${edge};z-index:2147483647!important;cursor:default!important;user-select:none!important;-webkit-user-select:none!important`
+  if (el.getAttribute('style') !== css) el.setAttribute('style', css)
+}
+
 function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: ViewerProps) {
   const t = useT()
   const got = useContent(preview.id, active)
@@ -301,16 +332,25 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
     style.textContent = frameCss(isBare(html))
   }, [doc, html, theme])
 
-  // 스크롤 막대가 자리를 차지하면(늘 보이는 설정) 판을 그만큼 줄인다: 판이 덮으면 막대를 잡아 끌 수 없다
+  // 판이 스크롤 막대를 덮으면 막대를 잡아 끌 수 없다. 막대가 자리를 차지하면 그 폭만큼,
+  // 내용 위에 겹쳐 뜨는 막대면 문서가 넘치는 쪽 끝의 띠(BAR_STRIP)만큼 판을 줄인다. 띠에 걸친 요소는 고를 수 없다 (#346)
+  // WebKit(macOS · Linux)은 셸의 `::-webkit-scrollbar` 규칙을 iframe 의 막대에도 입혀 막대가 늘 자리를 차지한다.
+  // 겹쳐 뜨는 것은 그 규칙을 iframe 안에 입히지 않는 엔진(Chromium)이 겹침 막대를 쓸 때와, 문서가 막대 굵기를 0 으로 둘 때다
   const glass = React.useRef<HTMLDivElement>(null)
   const fit = React.useCallback(() => {
     const [g, f] = [glass.current, frame.current]
-    const view = f?.contentDocument?.scrollingElement
+    const d = f?.contentDocument
+    const view = d?.scrollingElement
     const w = f?.contentWindow
-    if (!g || !f || !view || !w) return
-    const [across, down] = [w.innerWidth - view.clientWidth, w.innerHeight - view.clientHeight]
+    if (!g || !f || !d || !view || !w) return
+    // 띠는 화면 pt 로 잡는다: 막대는 앱을 확대 · 축소해도 굵기가 그대로다
+    const zoom = Number(document.documentElement.dataset.zoom) / 100 || 1
+    const [across, down] = barRoom([w.innerWidth, w.innerHeight], view, BAR_STRIP / zoom, barless(w, d))
     g.style.right = across > 0 ? `${across + f.clientLeft}px` : ''
     g.style.bottom = down > 0 ? `${down + f.clientTop}px` : ''
+    // 막대가 자리를 차지할 때는 그 밑에 내용이 없다. 겹쳐 뜨는 막대의 띠 밑에는 내용이 있어, 눌러도 페이지가 받지 않게 덮는다
+    lane(d, 'y', w.innerWidth > view.clientWidth ? 0 : across)
+    lane(d, 'x', w.innerHeight > view.clientHeight ? 0 : down)
   }, [])
 
   // WebKit 은 srcDoc 의 load 가 React 가 듣기 전에 끝나기도 한다: 이미 읽혔으면 바로 단다
@@ -364,7 +404,7 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
   }
   const elAt = (d: Document, [x, y]: [number, number]) => {
     const el = d.elementFromPoint(x, y)
-    return !el || el === d.body || el === d.documentElement ? null : el
+    return !el || el === d.body || el === d.documentElement || el.hasAttribute(LANE) ? null : el
   }
   const setHover = (el: Element | null) => {
     if (hover.current === el) return
