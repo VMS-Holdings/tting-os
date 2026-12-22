@@ -300,13 +300,17 @@ impl CliUpdates {
         fresh
     }
 
-    /// CLI 의 업데이트 명령을 돌리고 버전을 다시 읽는다. `begin` 한 것을 끝낸다.
+    /// CLI 의 업데이트 명령을 돌리고 버전을 다시 읽는다. `begin` 한 것은 새 버전을 적은 뒤에 끝낸다.
     pub async fn update(&self, provider: &'static str) -> AppResult<Updated> {
         let _g = self.turn.lock().await;
-        let out = self.run(provider, &["update"], UPDATE_TIMEOUT).await;
-        let done = |p: &&str| *p != provider;
-        self.updating.lock().expect("updating lock").retain(done);
-        let out = out?;
+        let done = self.run_update(provider).await;
+        let others = |p: &&str| *p != provider;
+        self.updating.lock().expect("updating lock").retain(others);
+        done
+    }
+
+    async fn run_update(&self, provider: &str) -> AppResult<Updated> {
+        let out = self.run(provider, &["update"], UPDATE_TIMEOUT).await?;
         let mut all = self.load();
         let seen = all.entry(provider.into()).or_default();
         let from = seen.version.clone();
