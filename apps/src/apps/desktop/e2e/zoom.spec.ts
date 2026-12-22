@@ -78,6 +78,23 @@ test('Help lists the zoom shortcuts', async ({ page }) => {
   for (const name of ['Zoom in', 'Zoom out', 'Actual size']) await expect(page.getByText(name, { exact: true }).first()).toBeVisible()
 })
 
+test('at 125% the panes of a task room keep one size instead of flipping their scrollbars on and off', async ({ page }) => {
+  await page.setViewportSize({ width: 1700, height: 1000 })
+  await page.keyboard.press('Meta+Equal')
+  await page.keyboard.press('Meta+Equal')
+  await expect(zoom(page)).toHaveAttribute('data-zoom', '125')
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  const grid = page.getByTestId('preview-frame').locator('xpath=ancestor::*[@data-panes][1]')
+  await expect(grid).toBeVisible()
+  // 확대하면 칸 묶음의 크기가 소수가 된다: 안을 반올림한 크기로 채우면 넘쳤다 줄었다를 되풀이한다
+  const seen = new Set<string>()
+  for (let i = 0; i < 20; i++) {
+    seen.add(await grid.evaluate((el) => `${el.clientWidth}x${el.clientHeight}`))
+    await page.waitForTimeout(40)
+  }
+  expect([...seen]).toHaveLength(1)
+})
+
 // 960px 창을 150% · 200% 로 보면 CSS 폭이 640 · 480 이다. 그 폭에서 사이드바와 본문이 겹치거나 가로로 넘치지 않고,
 // heading 이 잘리지 않으며, 설정 줄의 이름이 글자마다 꺾이지 않고, 칸반 칸이 읽을 수 있는 폭을 지킨다
 for (const [pct, width] of [

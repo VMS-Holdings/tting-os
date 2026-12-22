@@ -62,9 +62,10 @@ export function PaneGrid({
   React.useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const read = () => setSize({ w: el.clientWidth, h: el.clientHeight })
-    read()
-    const ro = new ResizeObserver(read)
+    const set = (w: number, h: number) => setSize((s) => (s.w === w && s.h === h ? s : { w, h }))
+    set(el.clientWidth, el.clientHeight)
+    // 확대하면 칸의 실제 크기가 소수라, 반올림한 clientWidth 로 안을 채우면 넘쳐서 스크롤 막대가 생겼다 사라지기를 되풀이한다: 내림한다
+    const ro = new ResizeObserver(([e]) => e && set(Math.floor(e.contentRect.width), Math.floor(e.contentRect.height)))
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
