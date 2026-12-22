@@ -28,6 +28,9 @@ struct Clis {
     grok_latest: Mutex<String>,
     brew: bool,
     calls: Mutex<Vec<String>>,
+    /// 버전을 물을 때마다 화면이 「업데이트 중」으로 보는지 적어 둔다
+    watch: Mutex<Option<Arc<CliUpdates>>>,
+    updating_at_version: Mutex<Vec<bool>>,
 }
 
 impl Clis {
@@ -55,6 +58,10 @@ impl Runner for Clis {
     ) -> AppResult<Out> {
         let line = format!("{bin} {}", args.join(" "));
         self.calls.lock().unwrap().push(line.clone());
+        if let (Some(u), "claude --version") = (&*self.watch.lock().unwrap(), line.as_str()) {
+            let shown = u.view("claude")["updating"] == true;
+            self.updating_at_version.lock().unwrap().push(shown);
+        }
         let mut installed = self.installed.lock().unwrap();
         let Some((name, now)) = installed.get_key_value(bin).map(|(k, v)| (*k, v.clone())) else {
             return Err(AppError::unavailable(format!("fake: {line}")));
@@ -121,7 +128,7 @@ struct Bed {
     home: std::path::PathBuf,
     clis: Arc<Clis>,
     pages: Arc<Pages>,
-    updates: CliUpdates,
+    updates: Arc<CliUpdates>,
 }
 
 fn bed(clis: Clis) -> Bed {
@@ -134,11 +141,11 @@ fn bed(clis: Clis) -> Bed {
         clis.clone(),
         Arc::new(MemoryStore::default()),
     );
-    let updates = CliUpdates::new(
+    let updates = Arc::new(CliUpdates::new(
         Arc::new(acc),
         dir.path().join("cli-updates.json"),
         pages.clone(),
-    );
+    ));
     Bed {
         _dir: dir,
         home,
@@ -312,7 +319,14 @@ async fn update_runs_the_clis_own_command_and_reads_the_version_again() {
     assert!(b.updates.begin("claude"));
     assert!(!b.updates.begin("claude"), "한 번에 하나");
     assert_eq!(b.updates.view("claude")["updating"], true);
+    *b.clis.watch.lock().unwrap() = Some(b.updates.clone());
     let done = b.updates.update("claude").await.unwrap();
+    b.clis.watch.lock().unwrap().take();
+    assert_eq!(
+        *b.clis.updating_at_version.lock().unwrap(),
+        [true],
+        "새 버전을 읽을 때까지 업데이트 중이다"
+    );
     assert!(done.changed());
     assert_eq!(
         (done.from.as_deref(), done.to.as_deref()),
