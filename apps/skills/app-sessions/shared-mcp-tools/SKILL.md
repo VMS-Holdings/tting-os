@@ -196,7 +196,7 @@ Handle of the person.
 `set_id`: the id or address in that service.
 
 ## list_pending_knowledge
-Knowledge that is not saved yet. Only `conflicts` wait for a person: pairs that contradict each other, or new knowledge that would replace what a person confirmed. Show both sides with their sources and let the person pick; the id is the one `resolve_conflict` takes. `candidates` are saved by themselves within about a minute once they pass the conflict check, so do not ask the person to confirm them.
+Knowledge that waits for a person: `conflicts`, pairs that contradict each other or new knowledge that would replace what a person confirmed. Show both sides with their sources and let the person pick; the id is the one `resolve_conflict` takes. Other new knowledge is saved by itself within about a minute, so it is not listed here.
 
 ## get_knowledge
 One entry of the knowledge graph: its text, properties, sources and relations.

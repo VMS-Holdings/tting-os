@@ -620,3 +620,30 @@ async fn reading_tools_answer_on_an_empty_app() {
         .await;
     assert_eq!(post["text"], "Hi");
 }
+
+/// 에이전트가 받는 「확인할 지식」에는 사람이 고를 충돌만 있다. 저절로 저장될 후보는 화면이 쓰는 RPC 에만 있다.
+#[tokio::test(flavor = "multi_thread")]
+async fn pending_knowledge_tool_returns_only_conflicts() {
+    let s = Servers::new(
+        "people: [{handle: alex, name: Alex, me: true}]\nvaults:\n  work: {default: true}\n",
+    )
+    .await;
+    s.call(
+        "remember",
+        json!({"text": "운영 배포는 화요일 오전에만 한다", "kind": "rule"}),
+    )
+    .await;
+    let screen = s.rpc.call("knowledge.pending", json!({})).await.unwrap();
+    assert_eq!(
+        screen["candidates"].as_array().unwrap().len(),
+        1,
+        "{screen}"
+    );
+    let out = s
+        .connect
+        .call("list_pending_knowledge", json!({}), Default::default())
+        .await
+        .unwrap();
+    assert_eq!(out.result, json!({"conflicts": []}));
+    assert_eq!(out.summary, "0 conflicts to pick");
+}

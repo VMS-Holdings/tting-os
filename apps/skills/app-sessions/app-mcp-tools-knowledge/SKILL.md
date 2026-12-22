@@ -52,7 +52,7 @@ Time it actually happened (was decided), ISO 8601 + time zone.
 Confirms (confirm)·rejects (reject)·pins (pin) a candidate before it is saved by itself, or pins knowledge already saved. Confirming writes an OKF file to the vault, updates log.md · the index, then applies it to kg. A pin is always injected into every session (max 20 items / 2,000 chars).
 
 ## review_knowledge.args.id
-Candidate id (id from `knowledge.pending` · `remember` results).
+Candidate id (the `id` in `remember` · `get_team_memory` results).
 
 ## review_knowledge.args.verdict
 confirm · reject · pin.

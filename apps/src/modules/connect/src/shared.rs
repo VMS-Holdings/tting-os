@@ -364,13 +364,21 @@ fn edits() -> Vec<Edit> {
     ]
 }
 
-/// 저장 안 된 지식: 사람이 고를 충돌이 먼저, 후보는 저절로 저장되는 중이다.
+/// 에이전트에게 주는 「확인할 지식」: 사람이 고를 충돌만. 저절로 저장될 후보는 싣지 않는다.
+fn conflicts_only(v: Value) -> Value {
+    let conflicts = v
+        .get("conflicts")
+        .filter(|c| c.is_array())
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    json!({ "conflicts": conflicts })
+}
+
+/// 사람이 고를 충돌 수.
 fn pending_summary(v: &Value) -> String {
-    let n = |k: &str| v[k].as_array().map_or(0, Vec::len);
     format!(
-        "{} conflicts to pick · {} saving by themselves",
-        n("conflicts"),
-        n("candidates")
+        "{} conflicts to pick",
+        v["conflicts"].as_array().map_or(0, Vec::len)
     )
 }
 
@@ -379,12 +387,6 @@ fn forwards() -> Vec<Forward> {
         ("get_note", "note.get", vec![req("path", string())], |v| {
             v["title"].as_str().unwrap_or_default().into()
         }),
-        (
-            "list_pending_knowledge",
-            "knowledge.pending",
-            vec![],
-            pending_summary,
-        ),
         (
             "get_knowledge",
             "knowledge.node",
@@ -743,6 +745,16 @@ pub fn shared_tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> App
     reg.define_with(
         &c,
         &skills,
+        "list_pending_knowledge",
+        vec![],
+        |c, a, _| async move {
+            let v = conflicts_only(c.rpc.call("knowledge.pending", signed(a)).await?);
+            Ok(ToolOutput::new(pending_summary(&v), v))
+        },
+    )?;
+    reg.define_with(
+        &c,
+        &skills,
         "list_vaults",
         vec![arg("check", boolean())],
         |c, a, _| async move {
@@ -809,22 +821,94 @@ mod tests {
         assert_eq!(a, json!({"path": "a", "body": ""}));
     }
 
-    /// 왕복: 요약에서 읽은 두 수가 충돌 수 · 후보 수와 같고, 충돌이 앞에 온다.
+    /// `pairwise.mjs '{"conflicts":["absent","null","empty","one","many"],"candidates":["absent","empty","some"],"extra":["none","present"]}'` 의 15 줄.
+    const PENDING_ROWS: [(&str, &str, &str); 15] = [
+        ("absent", "absent", "none"),
+        ("absent", "empty", "present"),
+        ("absent", "some", "none"),
+        ("null", "absent", "present"),
+        ("null", "empty", "none"),
+        ("null", "some", "present"),
+        ("empty", "absent", "none"),
+        ("empty", "empty", "present"),
+        ("empty", "some", "none"),
+        ("one", "absent", "none"),
+        ("one", "empty", "present"),
+        ("one", "some", "none"),
+        ("many", "absent", "none"),
+        ("many", "empty", "present"),
+        ("many", "some", "none"),
+    ];
+
+    /// RPC `knowledge.pending` 이 돌려줄 법한 값과, 도구가 돌려줘야 할 충돌 목록.
+    fn pending_input(conflicts: &str, candidates: &str, extra: &str) -> (Value, Vec<Value>) {
+        let list = |n: usize| -> Vec<Value> {
+            (0..n)
+                .map(|i| json!({"id": format!("chk_{i}"), "a": {"ref": format!("cand:{i}")}}))
+                .collect()
+        };
+        let mut v = json!({});
+        let want = match conflicts {
+            "absent" => vec![],
+            "null" => {
+                v["conflicts"] = Value::Null;
+                vec![]
+            }
+            "empty" => list(0),
+            "one" => list(1),
+            _ => list(3),
+        };
+        if !["absent", "null"].contains(&conflicts) {
+            v["conflicts"] = json!(want);
+        }
+        match candidates {
+            "empty" => v["candidates"] = json!([]),
+            "some" => v["candidates"] = json!([{"id": "k1"}, {"id": "k2"}]),
+            _ => {}
+        }
+        if extra == "present" {
+            v["stale"] = json!([{"id": "k3"}]);
+        }
+        (v, want)
+    }
+
+    /// 에이전트가 받는 「확인할 지식」은 충돌만이다 — 후보 · 다른 칸은 싣지 않는다.
     #[test]
-    fn pending_knowledge_summary_names_conflicts_to_pick_first() {
-        for conflicts in 0..5 {
-            for candidates in 0..5 {
-                let v = json!({"conflicts": vec![json!({}); conflicts], "candidates": vec![json!({}); candidates]});
-                let s = pending_summary(&v);
-                let (a, b) = s.split_once(" · ").unwrap();
-                assert_eq!(a, format!("{conflicts} conflicts to pick"));
-                assert_eq!(b, format!("{candidates} saving by themselves"));
+    fn the_pending_knowledge_tool_keeps_only_conflicts() {
+        for (conflicts, candidates, extra) in PENDING_ROWS {
+            let row = format!("{conflicts}/{candidates}/{extra}");
+            let (v, want) = pending_input(conflicts, candidates, extra);
+            let out = conflicts_only(v);
+            assert_eq!(out, json!({"conflicts": want}), "{row}");
+            assert_eq!(
+                pending_summary(&out),
+                format!("{} conflicts to pick", want.len()),
+                "{row}"
+            );
+        }
+    }
+
+    /// 불변식: 남는 칸은 `conflicts` 하나이고 충돌은 그대로다. 왕복: 요약의 수가 충돌 수다. 멱등: 두 번 걸러도 같다.
+    #[test]
+    fn filtering_pending_knowledge_keeps_conflicts_and_settles_at_once() {
+        for n in 0..6 {
+            for k in 0..4 {
+                let conflicts: Vec<Value> = (0..n)
+                    .map(|i| json!({"id": format!("chk_{i}"), "verdict": "contradict"}))
+                    .collect();
+                let v =
+                    json!({"conflicts": conflicts, "candidates": vec![json!({}); k], "other": k});
+                let once = conflicts_only(v.clone());
+                let keys: Vec<&String> = once.as_object().unwrap().keys().collect();
+                assert_eq!(keys, ["conflicts"]);
+                assert_eq!(once["conflicts"], v["conflicts"]);
+                let s = pending_summary(&once);
+                let shown: usize = s.split_once(' ').unwrap().0.parse().unwrap();
+                assert_eq!(shown, n);
+                assert_eq!(pending_summary(&v), s, "거르기 전후 요약이 같다");
+                assert_eq!(conflicts_only(once.clone()), once);
             }
         }
-        assert_eq!(
-            pending_summary(&json!({})),
-            "0 conflicts to pick · 0 saving by themselves"
-        );
     }
 
     #[test]
