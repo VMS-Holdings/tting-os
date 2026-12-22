@@ -93,7 +93,7 @@
   "received_original": "Ouvrir l’original",
   "live_interrupted": "Interrompue",
   "guide_connect": "Connectez les services d’où viennent vos tâches",
-  "guide_connect_desc": "Ce qui vous est assigné devient aussitôt une tâche. Pour les messages et les e-mails, l’IA décide s’il s’agit d’une tâche et vous demande dans Aujourd’hui en cas de doute.",
+  "guide_connect_desc": "Ce qui vous est assigné devient aussitôt une tâche. Pour les messages, les e-mails et les demandes de revue, l’IA décide s’il s’agit d’une tâche et vous demande dans Aujourd’hui en cas de doute.",
   "guide_reading": "Importation de vos tâches",
   "guide_reading_desc": "Vos tâches s’affichent ici une fois la lecture terminée.",
   "guide_none": "Aucune tâche n’est encore arrivée",

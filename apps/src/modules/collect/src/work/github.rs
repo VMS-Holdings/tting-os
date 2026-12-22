@@ -1,4 +1,5 @@
 //! 나에게 배정된 GitHub 이슈 · PR, 나에게 온 리뷰 요청, 나를 부른 글. 등록한 프로젝트 저장소가 아니어도 읽는다.
+//! 배정된 것은 바로 할 일이고, 리뷰 요청과 나를 부른 글은 할 일인지 판정한다.
 
 use chrono::{Duration, SecondsFormat};
 use serde_json::Value;
@@ -58,7 +59,7 @@ fn work(v: &Value, why: Why) -> Option<Work> {
         status: status.into(),
         source_status: state.into(),
         review: why == Why::Review,
-        judge: why == Why::Called,
+        judge: why != Why::Assigned,
         from: ptr_str(v, "/user/login").map(str::to_string),
         created_at: parse_time(ptr_str(v, "/created_at")),
         updated_at: parse_time(ptr_str(v, "/updated_at")),
@@ -136,16 +137,20 @@ pub(super) async fn read(r: &Reader<'_>) -> AppResult<Vec<Work>> {
         names.any(|n| n == me.as_deref())
     };
     for k in lost {
-        let id = if k.judge { issue_of(&k.id) } else { &k.id };
+        // 나를 부른 글의 id 뒤에는 글의 자리가 붙는다. 리뷰 요청은 PR 그대로다
+        let id = match k.judge && !k.review {
+            true => issue_of(&k.id),
+            false => &k.id,
+        };
         let Some((repo, number)) = id.split_once('#') else {
             continue;
         };
         let Some(v) = gone(get(format!("repos/{repo}/issues/{number}")).await)? else {
             continue;
         };
-        let why = match (k.judge, k.review) {
-            (true, _) => Why::Called,
-            (_, true) => Why::Review,
+        let why = match (k.review, k.judge) {
+            (true, _) => Why::Review,
+            (_, true) => Why::Called,
             _ => Why::Assigned,
         };
         let Some(mut w) = work(&v, why) else {
@@ -153,13 +158,15 @@ pub(super) async fn read(r: &Reader<'_>) -> AppResult<Vec<Work>> {
         };
         // 검색 색인이 늦을 수 있어, 빠진 것은 원문에서 아직 내 일인지 다시 본다
         let closed = ptr_str(&v, "/state") == Some("closed");
-        if k.judge {
-            w = Work::still(k, closed_or_todo(&w), &w.source_status);
-        } else if k.review && !closed {
-            let asked = get(format!("repos/{repo}/pulls/{number}/requested_reviewers")).await?;
-            if !has_me(&asked, "/users") {
-                w.status = "done".into();
+        if k.review {
+            if !closed {
+                let asked = get(format!("repos/{repo}/pulls/{number}/requested_reviewers")).await?;
+                if !has_me(&asked, "/users") {
+                    w.status = "done".into();
+                }
             }
+        } else if k.judge {
+            w = Work::still(k, closed_or_todo(&w), &w.source_status);
         } else if !closed && !has_me(&v, "/assignees") {
             continue;
         }

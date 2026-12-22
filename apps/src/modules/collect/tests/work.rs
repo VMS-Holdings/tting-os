@@ -263,11 +263,15 @@ async fn github_tells_review_requests_from_my_work() {
         .route("GET", "issues/6", item(6, true))
         .route("GET", "issues/7", late)
         .route("GET", "issues/8", item(8, false))
+        .route("GET", "issues/9", item(9, true))
         .route("GET", "/user", json!({"login": "me"}));
-    let mut before: Vec<Known> = [4, 5, 6, 7, 8]
+    let mut before: Vec<Known> = [4, 5, 6, 7, 8, 9]
         .map(|n| known(&format!("acme/app#{n}")))
         .into();
+    // 6 은 판정이 생기기 전에 바로 할 일이 된 리뷰 요청, 9 는 판정을 거쳐 할 일이 된 리뷰 요청이다
     before[2].review = true;
+    before[5].review = true;
+    before[5].judge = true;
     let found = run(&http, "accounts: {g: {source: github}}", &before)
         .await
         .unwrap();
@@ -281,18 +285,28 @@ async fn github_tells_review_requests_from_my_work() {
             ("acme/app#5", "canceled"),
             ("acme/app#6", "done"),
             ("acme/app#7", "todo"),
+            ("acme/app#9", "done"),
         ],
         "리뷰를 마친 요청은 끝난 일이고, 담당이 풀린 이슈는 빠진다"
     );
     let of = |id: &str| found.iter().find(|w| w.id == id).unwrap();
     assert!(of("acme/app#3").review && !of("acme/app#2").review);
+    assert!(
+        of("acme/app#3").judge && !of("acme/app#3").status_only,
+        "리뷰 요청은 할 일인지 판정한다"
+    );
+    assert_eq!(
+        of("acme/app#9").title,
+        "#9",
+        "리뷰 요청은 PR 을 그대로 다시 읽는다"
+    );
     assert_eq!(
         of("acme/app#1").created_at,
         Some(at("2026-11-03T00:00:00Z"))
     );
     assert!(
-        found.iter().all(|w| !w.judge),
-        "이미 내 일이면 나를 부른 글로 세지 않는다"
+        found.iter().all(|w| w.review == w.judge),
+        "배정된 일은 판정하지 않고, 이미 받은 PR 은 나를 부른 글로 또 세지 않는다"
     );
 }
 

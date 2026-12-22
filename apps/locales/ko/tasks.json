@@ -93,7 +93,7 @@
   "received_original": "원문 열기",
   "live_interrupted": "끊김",
   "guide_connect": "할 일을 가져올 서비스를 연결하세요",
-  "guide_connect_desc": "내게 배정된 일은 바로 할 일이 됩니다. 메시지와 메일은 AI 가 할 일인지 가리고, 애매하면 오늘 화면에서 묻습니다.",
+  "guide_connect_desc": "내게 배정된 일은 바로 할 일이 됩니다. 메시지 · 메일 · 리뷰 요청은 AI 가 할 일인지 가리고, 애매하면 오늘 화면에서 묻습니다.",
   "guide_reading": "할 일을 가져오고 있습니다",
   "guide_reading_desc": "다 읽으면 이 자리에 할 일이 보입니다.",
   "guide_none": "아직 들어온 할 일이 없습니다",
