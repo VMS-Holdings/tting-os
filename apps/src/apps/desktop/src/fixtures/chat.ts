@@ -2,6 +2,7 @@
 import { emitLocal } from '../api'
 import type { AgentsOverview, Effort, RoomKind, Session, WorkArea } from '../api-types'
 import { joinModel } from '../parts/models'
+import { withDelegated } from '../screens/rooms/room-list'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN, WRITTEN } from './chat-data'
 import { cliOf, CLIS, signIn } from './clis'
 import { day, EMPTY, iso, newId, NO_CLI, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
@@ -186,8 +187,9 @@ export default {
     return { ok: true }
   },
   'chat.delete': ({ session: id }) => {
-    const i = SESSIONS.findIndex((s) => s.id === id)
-    if (i >= 0) SESSIONS.splice(i, 1)
+    const gone = new Set(withDelegated(SESSIONS, id))
+    for (const s of SESSIONS.filter((x) => gone.has(x.id))) SESSIONS.splice(SESSIONS.indexOf(s), 1)
+    changed('chat')
     return { ok: true }
   },
   'chat.trace': ({ tool_id }) => {

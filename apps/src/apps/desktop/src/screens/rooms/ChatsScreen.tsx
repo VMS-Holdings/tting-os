@@ -12,7 +12,7 @@ import { ChatBox, TURN_EVENTS } from './ChatBox'
 import { ChatList } from './ChatList'
 import { chatPane, filesPane, isChatPane, sessionOf, useDesk } from './desk'
 import { FilesPane } from './FilesPane'
-import { chatNodes } from './room-list'
+import { chatNodes, withDelegated } from './room-list'
 import { usePaneLabels } from './pane-labels'
 import { useStored } from '../../parts/stored'
 
@@ -45,12 +45,21 @@ export function ChatsScreen({ route, active }: ScreenProps) {
   const moveTopic = (id: string, to: string | null) => {
     rooms.set((d) => {
       if (!d) return d
-      // 맡긴 일은 맡긴 대화를 따라간다
-      const under = (x: string): string[] => [x, ...d.items.filter((r) => r.parent_session_id === x).flatMap((r) => under(r.id))]
-      const moved = new Set(under(id))
+      const moved = new Set(withDelegated(d.items, id))
       return { items: d.items.map((r) => (moved.has(r.id) ? { ...r, topic_id: to } : r)) }
     })
     void act('chat.set_topic', { session: id, topic: to }).then(reload)
+  }
+  /** 목록에서 지운 대화가 열려 있으면 그 칸을 닫는다: 남은 대화를 고르고, 없으면 고른 것 없이 둔다 */
+  const removed = (id: string) => {
+    const gone = new Set(withDelegated(rooms.data?.items ?? [], id))
+    if (session && gone.has(session)) {
+      const next = open.panes.filter(isChatPane).map(sessionOf).find((x) => !gone.has(x))
+      if (next) replace(chatRoute(next))
+      else go({ screen: 'chats' })
+    }
+    rooms.set((d) => d && { items: d.items.filter((r) => !gone.has(r.id)) })
+    reload()
   }
 
   const newChat = async (topic?: string | null) => {
@@ -84,6 +93,7 @@ export function ChatsScreen({ route, active }: ScreenProps) {
       onFold={() => (setFolded(!over), setPeek(false))}
       onPick={() => setPeek(false)}
       onNewChat={(topic) => void start(topic)}
+      onDeleted={removed}
     />
   )
   const topic = topics.data?.items.find((x) => x.id === open.topic)

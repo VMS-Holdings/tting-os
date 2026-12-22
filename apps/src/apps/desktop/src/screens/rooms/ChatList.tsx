@@ -22,7 +22,7 @@ import {
   usePaneDragging,
   usePaneDrop,
 } from '@tting-task-manager/ui'
-import { ChevronDown, ChevronRight, MessageSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, SquareTerminal, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, MessageSquare, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, SquareTerminal, Trash2, X } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Session, Topic } from '../../api-types'
 import { hhmm, localDay, shortDate, useT } from '../../i18n'
@@ -33,6 +33,7 @@ import { LiveBadge } from '../../parts/task'
 import { act } from '../../shell/data'
 import { useRoomChoices } from '../../shell/float'
 import { chatRoute, go } from '../../shell/nav'
+import { DeleteChatDialog } from './DeleteChat'
 import { chatPane, isChatPane, sessionOf } from './desk'
 import { below, type ChatGroup, type ChatGroupBy, chatGroups, type ChatNode, type Room, roomList, topicFor } from './room-list'
 import { useStored } from '../../parts/stored'
@@ -52,6 +53,7 @@ export function ChatList({
   onFold,
   onPick,
   onNewChat,
+  onDeleted,
 }: {
   rooms: Session[] | undefined
   topics: Topic[]
@@ -66,11 +68,14 @@ export function ChatList({
   onFold: () => void
   onPick?: () => void
   onNewChat: (topic?: string) => void
+  /** 줄에서 대화를 지웠다 (그 아래 맡긴 일도 함께 지워진다) */
+  onDeleted: (session: string) => void
 }) {
   const t = useT()
   const [by, setBy] = useStored<ChatGroupBy>('chats-group', 'topic')
   const [folded, setFolded] = React.useState<ReadonlySet<string>>(() => new Set())
   const [naming, setNaming] = React.useState<string | null>(null)
+  const [deleting, setDeleting] = React.useState<Room | null>(null)
   const [skipped, setSkipped] = useStored<string[]>('chats-no-topic', [])
   const rooms = React.useMemo(() => sessions && roomList(sessions, [], null, true), [sessions])
   const groups = React.useMemo(() => (rooms ? chatGroups(rooms, topics, by) : []), [rooms, topics, by])
@@ -118,9 +123,9 @@ export function ChatList({
     return (
       <React.Fragment key={n.room.id}>
         <Drop on={!!dragged && dragged.id !== n.room.id} onDrop={() => drop(n.room)}>
-          <ChatRow room={n.room} title={title(n.room)} topic={topic} live={urgent([live.get(n.room.id), ...below(n).map((c) => live.get(c.id))])?.kind} selected={session === n.room.id} onClick={() => pick(n.room.id)} />
+          <ChatRow room={n.room} title={title(n.room)} topic={topic} live={urgent([live.get(n.room.id), ...below(n).map((c) => live.get(c.id))])?.kind} selected={session === n.room.id} onClick={() => pick(n.room.id)} onDelete={() => setDeleting(n.room)} />
         </Drop>
-        {n.children.length ? <Delegated nodes={n.children} live={live} session={session} title={title} onPick={pick} /> : null}
+        {n.children.length ? <Delegated nodes={n.children} live={live} session={session} title={title} onPick={pick} onDelete={setDeleting} /> : null}
         {like ? (
           <div className="flex items-center gap-1.5 pl-8 text-min text-ink2" data-testid="topic-suggest">
             <span className="min-w-0 truncate">{t('chat.topic_same_folder', { name: like.title })}</span>
@@ -203,6 +208,7 @@ export function ChatList({
           {rooms?.length ? <NewTopic onCreate={(name) => void create(name)} /> : null}
         </div>
       </ScrollArea>
+      <DeleteChatDialog chat={deleting && { id: deleting.id, title: title(deleting) }} onClose={() => setDeleting(null)} onDeleted={onDeleted} />
     </aside>
   )
 }
@@ -313,7 +319,7 @@ function NewTopic({ onCreate }: { onCreate: (title: string) => void }) {
   )
 }
 
-function ChatRow({ room, title, topic, live, ...p }: { room: Room; title: string; topic?: string; live?: LiveKind; selected: boolean; onClick: () => void }) {
+function ChatRow({ room, title, topic, live, onDelete, ...p }: { room: Room; title: string; topic?: string; live?: LiveKind; selected: boolean; onClick: () => void; onDelete: () => void }) {
   const t = useT()
   const child = !!room.parent_session_id
   const note = [topic, room.kind === 'terminal' ? t('chat.terminal') : null, room.from_free && room.task_title ? t('chat.made_task', { title: room.task_title }) : null, child && room.role ? room.role : modelLabel(room.model)]
@@ -328,7 +334,15 @@ function ChatRow({ room, title, topic, live, ...p }: { room: Room; title: string
           <span className="truncate">{note.filter(Boolean).join(' · ')}</span>
         </span>
       }
-      meta={child ? undefined : <span className="tabular-nums">{hhmm(room.last_at)}</span>}
+      meta={
+        // 시각과 지우기 단추가 한 자리를 쓴다: 줄에 올리거나 초점이 오면 단추로 바뀌고 제목 폭은 그대로다
+        <span className="grid items-center justify-items-end *:col-start-1 *:row-start-1">
+          {child ? null : <span className="tabular-nums group-focus-within:invisible group-hover:invisible">{hhmm(room.last_at)}</span>}
+          <IconButton size="sm" label={t('common.delete')} className="invisible group-focus-within:visible group-hover:visible" onClick={(e) => (e.stopPropagation(), onDelete())} data-testid="chat-delete">
+            <Trash2 />
+          </IconButton>
+        </span>
+      }
       {...paneDragProps(chatPane(room.id), { title, hint: t('chat.pane_drag_open') })}
       {...p}
     />
@@ -336,7 +350,7 @@ function ChatRow({ room, title, topic, live, ...p }: { room: Room; title: string
 }
 
 /** 맡긴 일: 한 줄로 접혀 상태마다 개수를 보이고, 누르면 펼친다. 다시 맡긴 일은 그 아래에 같은 모양으로 들어간다 */
-function Delegated({ nodes, live, session, title, onPick, deep }: { nodes: ChatNode[]; deep?: boolean; live: LiveKinds; session: string | undefined; title: (r: Room) => string; onPick: (id: string) => void }) {
+function Delegated({ nodes, live, session, title, onPick, onDelete, deep }: { nodes: ChatNode[]; deep?: boolean; live: LiveKinds; session: string | undefined; title: (r: Room) => string; onPick: (id: string) => void; onDelete: (r: Room) => void }) {
   const t = useT()
   const rooms = nodes.flatMap((n) => [n.room, ...below(n)])
   const has = rooms.some((r) => r.id === session)
@@ -356,8 +370,8 @@ function Delegated({ nodes, live, session, title, onPick, deep }: { nodes: ChatN
       {open
         ? nodes.map((n) => (
             <React.Fragment key={n.room.id}>
-              <ChatRow room={n.room} title={title(n.room)} live={live.get(n.room.id)} selected={session === n.room.id} onClick={() => onPick(n.room.id)} />
-              {n.children.length ? <Delegated deep nodes={n.children} live={live} session={session} title={title} onPick={onPick} /> : null}
+              <ChatRow room={n.room} title={title(n.room)} live={live.get(n.room.id)} selected={session === n.room.id} onClick={() => onPick(n.room.id)} onDelete={() => onDelete(n.room)} />
+              {n.children.length ? <Delegated deep nodes={n.children} live={live} session={session} title={title} onPick={onPick} onDelete={onDelete} /> : null}
             </React.Fragment>
           ))
         : null}

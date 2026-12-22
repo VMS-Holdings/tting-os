@@ -1,4 +1,4 @@
-// 할 일을 지우면 대화 · Run 까지 함께, Run 만 따로. 확인 창이 함께 지워지는 것을 말하고 되돌리기로 살아난다
+// 할 일을 지우면 대화 · Run 까지 함께, Run 만 따로. 확인 창이 함께 지워지는 것을 말하고 되돌리기로 살아난다. 일반 대화는 목록의 줄에서 지운다
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
@@ -7,6 +7,13 @@ const rooms = (page: Page) => page.locator('[data-screen="rooms"]')
 const confirm = (page: Page) => page.getByRole('alertdialog')
 const BILLING = 'Automate ad billing report — clean up daily aggregation query'
 const undo = (page: Page) => page.locator('[data-sonner-toast]', { hasText: 'Deleted' }).getByRole('button', { name: /^Undo/ })
+const chatList = (page: Page) => page.locator('[data-screen="chats"] [data-tour="rooms-list"]')
+const chatRow = (page: Page, id: string) => chatList(page).locator(`[data-pane-drag="chat:${id}"]`)
+const pane = (page: Page, id: string) => page.locator(`[data-pane="chat:${id}"]`)
+const deleteFromRow = async (page: Page, id: string) => {
+  await chatRow(page, id).hover()
+  await chatRow(page, id).getByRole('button', { name: 'Delete', exact: true }).click()
+}
 const removed = async (page: Page) => {
   await confirm(page).getByRole('button', { name: 'Delete' }).click()
   await expect(confirm(page)).toHaveCount(0)
@@ -114,4 +121,81 @@ test('deleting the open Run goes back to the list of Runs', async ({ page }) => 
   await expect(rooms(page).getByTestId('run-card')).toHaveCount(1)
   await undo(page).click()
   await expect(rooms(page).getByTestId('run-card')).toHaveCount(2)
+})
+
+test('a general chat is deleted from its row in the list, after asking', async ({ page }) => {
+  await page.goto(`${APP}/#/chats`)
+  const row = chatRow(page, 'S3003')
+  await expect(row).toContainText('Billing SQL question')
+  await expect(row.getByTestId('chat-delete')).toBeHidden()
+  await row.focus()
+  await expect(row.getByTestId('chat-delete')).toBeVisible()
+
+  await deleteFromRow(page, 'S3003')
+  await expect(page).not.toHaveURL(/session=/)
+  await expect(confirm(page)).toContainText('Delete this chat?')
+  await expect(confirm(page)).toContainText('Billing SQL question')
+  await confirm(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(row).toBeVisible()
+
+  await deleteFromRow(page, 'S3003')
+  await removed(page)
+  await expect(row).toHaveCount(0)
+  await expect(chatRow(page, 'S3006')).toContainText('Neo4j index question')
+  await expect(chatRow(page, 'S3005')).toBeVisible()
+})
+
+test('deleting the open chat from the list leaves no chat picked', async ({ page }) => {
+  await page.goto(`${APP}/#/chats?session=S3003`)
+  await expect(pane(page, 'S3003')).toBeVisible()
+  await deleteFromRow(page, 'S3003')
+  await removed(page)
+  await expect(page).toHaveURL(/#\/chats$/)
+  await expect(pane(page, 'S3003')).toHaveCount(0)
+  await expect(page.locator('[data-screen="chats"]')).toContainText('Pick a chat')
+})
+
+test('deleting one of the open panes from the list closes that pane and keeps the other', async ({ page }) => {
+  await page.goto(`${APP}/?seed=topics#/chats?session=S3003`)
+  await pane(page, 'S3003').getByTestId('pane-split').click()
+  await page.getByRole('menuitem', { name: 'Neo4j index question' }).click()
+  await expect(page).toHaveURL(/session=S3006/)
+  await deleteFromRow(page, 'S3006')
+  await removed(page)
+  await expect(pane(page, 'S3006')).toHaveCount(0)
+  await expect(pane(page, 'S3003')).toBeVisible()
+  await expect(page).toHaveURL(/session=S3003/)
+  await expect(chatRow(page, 'S3006')).toHaveCount(0)
+})
+
+test('a chat deleted from the list takes the jobs it handed over with it', async ({ page }) => {
+  await page.goto(`${APP}/?seed=topics#/chats?session=S3010`)
+  const topic = chatList(page).locator('[data-topic="TP1"]')
+  await expect(pane(page, 'S3010')).toBeVisible()
+  await expect(chatRow(page, 'S3010')).toBeVisible()
+  await deleteFromRow(page, 'S3003')
+  await removed(page)
+  await expect(topic.getByTestId('delegated')).toHaveCount(0)
+  await expect(chatRow(page, 'S3010')).toHaveCount(0)
+  await expect(pane(page, 'S3010')).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/chats$/)
+  await expect(chatRow(page, 'S3006')).toBeVisible()
+})
+
+test('a handed-over job is deleted from its own row; the chat that asked stays', async ({ page }) => {
+  await page.goto(`${APP}/?seed=topics#/chats?session=S3010`)
+  await deleteFromRow(page, 'S3011')
+  await expect(confirm(page)).toContainText('Query cost')
+  await removed(page)
+  await expect(chatRow(page, 'S3011')).toHaveCount(0)
+  await expect(chatRow(page, 'S3010')).toBeVisible()
+  await expect(chatRow(page, 'S3003')).toBeVisible()
+  await expect(page).toHaveURL(/session=S3010/)
+})
+
+test('task rooms have no delete in the list: a room goes when its task is deleted', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms`)
+  const list = rooms(page).locator('[data-tour="rooms-list"]')
+  await list.getByText(BILLING).hover()
+  await expect(list.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0)
 })

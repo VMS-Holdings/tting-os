@@ -63,6 +63,9 @@ export function chatNodes(rooms: Room[]): ChatNode[] {
     .map(node)
 }
 
+/** 그 대화와 그 아래 맡긴 일 전부. 옮기거나 지울 때 함께 간다 */
+export const withDelegated = <T extends Pick<Session, 'id' | 'parent_session_id'>>(rooms: T[], id: string): string[] => [id, ...rooms.filter((r) => r.parent_session_id === id).flatMap((r) => withDelegated(rooms, r.id))]
+
 /** 맡긴 일의 표시: 그 대화와 다시 맡긴 일 가운데 가장 급한 것 */
 export function liveUnder(rooms: Room[], live: LiveKinds, id: string): LiveKind | undefined {
   const at = (nodes: ChatNode[]): ChatNode | undefined => {

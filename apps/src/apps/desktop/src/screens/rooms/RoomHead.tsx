@@ -1,5 +1,5 @@
 // 대화방 머리 동작: 터미널에서 이어 가기 (복사) · 주제로 옮기기 · 끝냄 표시 · 지우기
-import { AlertDialog, IconButton, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from '@tting-task-manager/ui'
+import { IconButton, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from '@tting-task-manager/ui'
 import { MoreHorizontal, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { Session, Topic } from '../../api-types'
@@ -7,6 +7,7 @@ import { useT } from '../../i18n'
 import { act } from '../../shell/data'
 import { copyText } from '../../shell/clipboard'
 import { go } from '../../shell/nav'
+import { DeleteChatDialog } from './DeleteChat'
 import { continueCommand } from './room-list'
 
 const NONE = '-'
@@ -66,22 +67,14 @@ export function RoomHeadActions({ session, topics, deletable, onChanged, onDelet
           ) : null}
         </MenuContent>
       </Menu>
-      <AlertDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title={t('chat.delete_room')}
-        description={session.title ?? session.id}
-        confirmLabel={t('common.delete')}
-        cancelLabel={t('common.cancel')}
-        danger
-        onConfirm={() =>
-          void act('chat.delete', { session: session.id }).then((r) => {
-            if (r === undefined) return
-            onChanged?.()
-            if (onDeleted) onDeleted()
-            else go({ screen: session.task_ref ? 'rooms' : 'chats' })
-          })
-        }
+      <DeleteChatDialog
+        chat={confirm ? { id: session.id, title: session.title ?? session.id } : null}
+        onClose={() => setConfirm(false)}
+        onDeleted={() => {
+          onChanged?.()
+          if (onDeleted) onDeleted()
+          else go({ screen: session.task_ref ? 'rooms' : 'chats' })
+        }}
       />
     </>
   )
