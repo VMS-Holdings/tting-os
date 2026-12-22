@@ -27,6 +27,12 @@ test('the side navigation and the heading stay on every screen but Settings, whi
   await expect(sidebar(page)).toHaveCount(0)
 })
 
+test('the app document does not overscroll, so a wheel nobody takes cannot push the whole app off its window', async ({ page }) => {
+  await open(page, 'today')
+  await expect(sidebar(page)).toBeVisible()
+  expect(await page.evaluate(() => [document.documentElement, document.body].map((el) => getComputedStyle(el).overscrollBehaviorY))).toEqual(['none', 'none'])
+})
+
 test('Today is the first sidebar item, above Explorer, and the app opens on it', async ({ page }) => {
   await page.goto(`${APP}/`)
   await expect(page.locator('[data-screen="today"]')).toBeVisible()

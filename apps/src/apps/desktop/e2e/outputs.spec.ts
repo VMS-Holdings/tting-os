@@ -50,8 +50,40 @@ test('dragging over text in an HTML output picks a quote; the wheel scrolls the 
   await page.getByTestId('add-comment').click()
   await expect(item(page, 3)).toContainText('Campaign performance')
   await page.mouse.move(h.x + 10, h.y + 10)
+  // 휠은 판에서 끝난다: 셸까지 넘어가면 WKWebView 가 앱 화면 전체를 함께 민다
+  await page.evaluate(() => window.addEventListener('wheel', (e) => document.documentElement.setAttribute('data-wheel-left', String(!e.defaultPrevented)), { once: true }))
   await page.mouse.wheel(0, 200)
   await expect.poll(() => page.evaluate(() => document.querySelector<HTMLIFrameElement>('[data-testid="preview-frame"]')!.contentWindow!.scrollY)).toBeGreaterThan(0)
+  await expect(page.locator('html')).toHaveAttribute('data-wheel-left', 'false')
+})
+
+/** 그 자리의 그림에서 어두운 점(밝기 96 아래)의 비율 */
+async function darkShare(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+  const png = (await page.screenshot({ clip })).toString('base64')
+  return page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    const g = c.getContext('2d')!
+    g.drawImage(img, 0, 0)
+    const d = g.getImageData(0, 0, c.width, c.height).data
+    let dark = 0
+    for (let i = 0; i < d.length; i += 4) if ((d[i]! + d[i + 1]! + d[i + 2]!) / 3 < 96) dark++
+    return dark / (d.length / 4)
+  }, png)
+}
+
+test('in the dark theme, the quote picked in an HTML output stays readable instead of being blacked out', async ({ page }) => {
+  await page.goto(`${APP}/?theme=dark#/rooms?task=%23T1002&run=R4003`)
+  const frame = page.frameLocator('[data-testid="preview-frame"]')
+  const h = (await frame.locator('h1').first().boundingBox())!
+  const before = await darkShare(page, h)
+  await drag(page, h.x + 1, h.y + h.height / 2, h.x + h.width - 1, h.y + h.height / 2)
+  await expect(comments(page)).toContainText('“Campaign performance”')
+  await expect.poll(() => frame.locator('html').evaluate(() => [...(CSS.highlights?.keys() ?? [])])).toContain('preview-draft')
+  // 표시 색이 페이지 글자를 덮지 않는다: 어두운 점은 글자뿐이라 고르기 전과 비슷하다
+  expect(await darkShare(page, h)).toBeLessThan(before + 0.1)
 })
 
 test('a picture takes a region and text typed right on it; each becomes a comment', async ({ page }) => {
