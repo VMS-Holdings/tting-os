@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tting_task_manager_base::AppResult;
 use tting_task_manager_db::rusqlite::{Connection, Row, params};
-use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, scalar};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, db_err, exec, scalar};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{EventBus, NoticeSink, Rpc};
 
@@ -107,6 +107,8 @@ const ALIVE: &str = "COALESCE(substr(route ->> '$.task', 2), '') NOT IN (SELECT 
 pub async fn list(db: &Store, limit: Option<i64>) -> AppResult<Value> {
     let limit = limit.unwrap_or(LIST_DEFAULT).clamp(1, LIST_MAX);
     db.read(move |c| {
+        // 두 질의 사이에 읽음 처리가 끼면 줄과 안 읽은 수가 어긋난다
+        let c = &c.unchecked_transaction().map_err(db_err)?;
         let items = all(
             c,
             &format!("SELECT id, kind, key, vars, level, route, subject, created_at, read_at FROM notices WHERE {ALIVE} ORDER BY created_at DESC, id DESC LIMIT ?1"),
