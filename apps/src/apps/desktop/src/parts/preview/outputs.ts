@@ -57,19 +57,22 @@ export function cssPath(el: Element): string {
 /** `css:` 로 시작하면 요소 경로, 아니면 data-anchor 값 */
 export const anchorSelector = (anchor: string) => (anchor.startsWith('css:') ? anchor.slice(4) : `[data-anchor="${CSS.escape(anchor)}"]`)
 
-/** 마크다운 원문에서 꾸밈 글자를 뺀 글 (인용이 아직 있는지 볼 때) */
-export const plainOf = (md: string) => md.replace(/[*_`#>~|\\[\]]/g, '').replace(/\s+/g, ' ')
+// 고른 글은 표의 칸 · 줄 사이에 공백이 끼고 원문에는 없다: 인용이 아직 있는지는 공백을 빼고 견준다
+const dense = (s: string) => s.replace(/\s+/g, '')
 
-/** HTML 의 보이는 글 */
+/** 마크다운 원문에서 꾸밈 글자와 공백을 뺀 글 (인용이 아직 있는지 볼 때) */
+export const plainOf = (md: string) => dense(md.replace(/[*_`#>~|\\[\]]/g, ''))
+
+/** HTML 의 보이는 글에서 공백을 뺀 것 */
 export function textOfHtml(html: string): string {
   const d = new DOMParser().parseFromString(html, 'text/html')
-  return (d.body?.textContent ?? '').replace(/\s+/g, ' ')
+  return dense(d.body?.textContent ?? '')
 }
 
-/** 인용이 지금 결과물에 없다 (고쳐져서) */
+/** 인용이 지금 결과물에 없다 (고쳐져서). text 는 plainOf · textOfHtml 의 글 */
 export function quoteGone(c: PreviewComment, text: string | null): boolean {
   if (!c.quote || text === null) return false
-  return !text.includes(c.quote.replace(/\s+/g, ' ').trim())
+  return !text.includes(dense(c.quote))
 }
 
 /** 파일 크기 */

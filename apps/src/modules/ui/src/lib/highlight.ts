@@ -4,12 +4,12 @@
 /** 이 이름들만 theme.css 에 색이 있다 */
 export type QuoteTone = 'preview-quote' | 'preview-draft' | 'preview-done'
 
-const squash = (s: string) => s.replace(/\s+/g, ' ')
+const dense = (s: string) => s.replace(/\s+/g, '')
 
-/** root 안 글에서 quote 가 처음 나오는 자리 (공백은 하나로 본다) */
+/** root 안 글에서 quote 가 처음 나오는 자리. 공백은 보지 않는다: 고른 글은 표의 칸 · 줄 사이에 공백이 끼지만 글자 마디에는 없다 */
 export function findQuote(root: Node, quote: string): Range | null {
   const doc = root.ownerDocument ?? (root as Document)
-  const want = squash(quote).trim()
+  const want = dense(quote)
   if (!want) return null
   const nodes: { node: Text; from: number }[] = []
   let all = ''
@@ -19,14 +19,13 @@ export function findQuote(root: Node, quote: string): Range | null {
     nodes.push({ node: t, from: all.length })
     all += t.data
   }
-  // 공백을 접은 글에서 찾고, 원래 글의 자리로 되돌린다
+  // 공백을 뺀 글에서 찾고, 원래 글의 자리로 되돌린다
   const map: number[] = []
   let flat = ''
   for (let i = 0; i < all.length; i++) {
-    const ws = /\s/.test(all[i]!)
-    if (ws && flat.endsWith(' ')) continue
+    if (/\s/.test(all[i]!)) continue
     map.push(i)
-    flat += ws ? ' ' : all[i]
+    flat += all[i]
   }
   const at = flat.indexOf(want)
   if (at < 0) return null

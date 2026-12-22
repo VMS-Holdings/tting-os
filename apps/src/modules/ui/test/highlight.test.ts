@@ -24,6 +24,11 @@ describe('findQuote', () => {
     expect(r?.toString().replace(/\s+/g, ' ')).toBe('vs. last week')
   })
 
+  it('표의 칸을 넘는 인용: 고른 글에만 칸 사이 공백이 있다', () => {
+    const r = findQuote(root('<table><tr><td>Winter sale</td><td>1,204</td><td>4.8%</td></tr></table>'), 'sale\t1,204\t4.8')
+    expect(r?.toString()).toBe('sale1,2044.8')
+  })
+
   it('없으면 null', () => {
     expect(findQuote(root('<p>WoW</p>'), 'vs. last week')).toBeNull()
   })

@@ -60,5 +60,10 @@ describe('결과물 코멘트', () => {
     expect(quoteGone(q, plainOf('Use **percentage points** or %?'))).toBe(false)
     expect(quoteGone(q, plainOf('Use pp.'))).toBe(true)
     expect(quoteGone(q, null)).toBe(false)
+    // 표의 칸을 넘어 고른 글: 원문에는 칸 사이 공백이 없다
+    const cells = c(2, 'a', { quote: 'Winter sale 1,204' })
+    expect(quoteGone(cells, 'Campaign' + 'Wintersale' + '1,204')).toBe(false)
+    expect(quoteGone(cells, plainOf('| Winter sale | 1,204 |'))).toBe(false)
+    expect(quoteGone(cells, plainOf('| Winter sale | 1,310 |'))).toBe(true)
   })
 })
