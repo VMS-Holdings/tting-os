@@ -83,7 +83,7 @@ test('the scrollbar of an HTML output can be grabbed and dragged: the glass leav
   const x = f.x + f.width - 1 - bar / 2
   await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2)
   await drag(page, x, f.y + 12, x, f.y + f.height - 12)
-  expect((await view()).y).toBeGreaterThan(0)
+  await expect.poll(async () => (await view()).y).toBeGreaterThan(0)
   await expect(page.getByTestId('comment-body')).toHaveCount(0)
 })
 
