@@ -56,7 +56,8 @@ mod imp {
     use std::path::Path;
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, ERROR_SUCCESS, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, HLOCAL, LocalFree,
+        CloseHandle, ERROR_SUCCESS, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, HANDLE, HLOCAL,
+        LocalFree,
     };
     use windows_sys::Win32::Security::Authorization::{
         ConvertStringSidToSidW, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW,
@@ -64,7 +65,8 @@ mod imp {
         TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
     };
     use windows_sys::Win32::Security::Isolation::{
-        CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
+        CreateAppContainerProfile, DeleteAppContainerProfile,
+        DeriveAppContainerSidFromAppContainerName,
     };
     use windows_sys::Win32::Security::{
         ACL, DACL_SECURITY_INFORMATION, FreeSid, PSID, SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES,
@@ -74,11 +76,11 @@ mod imp {
         GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     };
     use windows_sys::Win32::System::Threading::{
-        CREATE_NO_WINDOW, CreateProcessW, DeleteProcThreadAttributeList,
+        CREATE_NO_WINDOW, CreateMutexW, CreateProcessW, DeleteProcThreadAttributeList,
         EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE,
         InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
-        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
-        STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
+        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ReleaseMutex,
+        STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
     };
 
     use super::super::Sandbox;
@@ -92,12 +94,53 @@ mod imp {
         s.encode_wide().chain(Some(0)).collect()
     }
 
-    /// 같은 프로필을 여러 프로세스가 동시에 처음 만들 때 프로필 만들기 · 그 안에서 프로세스 띄우기를 다시 해 보는 횟수.
-    /// 한쪽이 만드는 도중이면 다른 쪽은 경로 없음(0x80070003) 같은 오류를 받는다. 50ms 부터 두 배씩 쉰다.
+    /// 차례([`Turn`])를 지키지 않는 예전 판의 프로세스와 같은 프로필을 동시에 처음 만들 때 프로필 만들기 · 그 안에서
+    /// 프로세스 띄우기를 다시 해 보는 횟수. 한쪽이 만드는 도중이면 다른 쪽은 경로 없음(0x80070003) 같은 오류를 받는다. 50ms 부터 두 배씩 쉰다.
     const CREATE_TRIES: u32 = 6;
+    const TURN_WITHIN_MS: u32 = 30_000;
+
+    /// 프로필 하나를 만드는 차례. 여러 프로세스가 같은 프로필을 한꺼번에 처음 만들면 Windows 가 그 프로필을 망가진 채로
+    /// 남기기도 하고, 그 뒤로는 만들기가 늘 접근 거부(0x80070005)로 끝난다.
+    pub(super) struct Turn(HANDLE);
+
+    impl Turn {
+        pub(super) fn take(profile: &str) -> Self {
+            let name = format!("Local\\{}.profile", profile.replace('\\', "_"));
+            let name = wide(OsStr::new(&name));
+            // SAFETY: 이름은 NUL 로 끝난다. 쥐던 프로세스가 죽었으면 기다림이 넘겨받고, 끝내 못 쥐면 그대로 만든다.
+            unsafe {
+                let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+                if !h.is_null() {
+                    WaitForSingleObject(h, TURN_WITHIN_MS);
+                }
+                Self(h)
+            }
+        }
+    }
+
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: 이 값만 쥔 핸들이다. 쥐지 못한 차례를 놓는 것은 실패할 뿐이다.
+                unsafe {
+                    ReleaseMutex(self.0);
+                    CloseHandle(self.0);
+                }
+            }
+        }
+    }
 
     pub(super) fn container_sid(name: &str) -> Result<PSID, String> {
         let n = wide(OsStr::new(name));
+        let _turn = Turn::take(name);
+        create_profile(&n).or_else(|_| {
+            // SAFETY: 이름은 NUL 로 끝난다. 차례 없이 만들던 판이 망가뜨린 프로필은 지워야 다시 만들어진다.
+            unsafe { DeleteAppContainerProfile(n.as_ptr()) };
+            create_profile(&n)
+        })
+    }
+
+    fn create_profile(n: &[u16]) -> Result<PSID, String> {
         let mut last = 0;
         for attempt in 0..CREATE_TRIES {
             if attempt > 0 {
@@ -354,7 +397,6 @@ mod tests {
             .join("System32")
             .join("cmd.exe");
         for round in 0..10 {
-            // 지운 이름을 곧바로 다시 만들면 접근 거부(0x80070005)가 나기도 한다. 회차마다 새 이름을 쓴다.
             let name = format!(
                 "tting-task-manager.test.race.{}.{round}",
                 std::process::id()
@@ -381,5 +423,26 @@ mod tests {
             // SAFETY: 이름은 NUL 로 끝난다.
             unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
         }
+    }
+
+    /// 같은 프로필의 차례는 스레드 · 프로세스를 가리지 않고 한 번에 하나만 쥔다.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn one_holds_the_turn_at_a_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let name = format!("tting-task-manager.test.turn.{}", std::process::id());
+        let inside = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..20 {
+                        let _turn = imp::Turn::take(&name);
+                        assert_eq!(inside.fetch_add(1, Ordering::SeqCst), 0);
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                        inside.fetch_sub(1, Ordering::SeqCst);
+                    }
+                });
+            }
+        });
     }
 }
