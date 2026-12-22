@@ -218,10 +218,13 @@ impl Subject {
         let section = |id: &str, key: &str| skills.require_section(id, key).map(String::from);
         let before = match &self.what {
             What::Area(WorkArea::TaskChat) => vec![section(CHAT, RULES)?],
-            What::Role(_) => vec![section(RUN, RULES)?],
+            What::Role(_) => vec![section(RUN, RULES)?, skills.page_rules()?],
             _ => vec![],
         };
         let mut after = Vec::new();
+        if matches!(self.what, What::Area(_)) {
+            after.push(skills.page_rules()?);
+        }
         if let What::Role(n) = &self.what
             && n == "design"
         {

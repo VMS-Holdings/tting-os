@@ -32,6 +32,7 @@
   "skill_task_room": "Reglas de la sala de tarea",
   "skill_run_rules": "Reglas de ejecución",
   "skill_run_start": "Mensaje de inicio de ejecución",
+  "skill_pages": "Reglas de resultados HTML",
   "roles": "Roles",
   "roles_hint": "Se eligen al delegar una ejecución. Las instrucciones del rol van después de las reglas de ejecución.",
   "role_builtin": "Integrado",

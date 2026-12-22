@@ -150,7 +150,7 @@ pub fn service_with(
     s
 }
 
-/// Run 시스템 규칙: run-rules + 역할 스킬 (`{{skill_dir}}` · `{{preview_dir}}` 치환).
+/// Run 시스템 규칙: run-rules + 사람이 볼 HTML 의 규칙 + 역할 스킬 (`{{skill_dir}}` · `{{preview_dir}}` 치환).
 pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
     let skills = ctx.skills.get();
     let paths = &ctx.paths;
@@ -165,6 +165,7 @@ pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
             "language" => ctx.lang_label(),
         },
     )?];
+    out.push(skills.page_rules()?);
     if let Some(role) = &run.role {
         let id = format!("roles/role-{role}");
         let dir = skills

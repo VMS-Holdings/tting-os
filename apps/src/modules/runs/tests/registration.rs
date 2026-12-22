@@ -215,6 +215,14 @@ fn prompt_skills_render() {
         let rules = tting_task_manager_runs::service::run_rules(c, &r).unwrap();
         assert!(rules.contains("Run `R1`"));
         assert!(!rules.contains("{{"), "{role}");
+        let pages = rules.find("[Pages and visuals]").expect("page rules");
+        let role_at = rules.find(&format!("[Role: {role}]")).unwrap();
+        assert!(pages < role_at, "역할의 규칙이 뒤에 온다: {role}");
+        assert!(
+            rules
+                .replace('\\', "/")
+                .contains("app-sessions/visualization-html/references/page.html")
+        );
         if role == "developer" {
             assert!(
                 rules

@@ -9,11 +9,12 @@ const TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch',
 const BUILTIN = ['developer', 'design', 'pm']
 const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/
 
+const PAGES = 'app-sessions/visualization-html'
 type AreaState = Omit<AreaSetting, 'model' | 'effort' | 'follows'>
 const AREAS: Record<WorkArea, AreaState> = {
-  chat: { ask: [], deny: [], skills: ['app-sessions/app-mcp-instructions'] },
-  task_chat: { ask: ['Bash'], deny: [], skills: ['app-sessions/app-mcp-instructions', 'app-sessions/task-chat-room-rules'] },
-  run: { ask: [], deny: ['WebFetch'], skills: ['delegated-runs/run-rules', 'delegated-runs/run-start-message'] },
+  chat: { ask: [], deny: [], skills: ['app-sessions/app-mcp-instructions', PAGES] },
+  task_chat: { ask: ['Bash'], deny: [], skills: ['app-sessions/app-mcp-instructions', 'app-sessions/task-chat-room-rules', PAGES] },
+  run: { ask: [], deny: ['WebFetch'], skills: ['delegated-runs/run-rules', 'delegated-runs/run-start-message', PAGES] },
 }
 
 const ROLES: RoleSetting[] = [
@@ -61,6 +62,15 @@ const SKILLS: Record<string, SkillState> = {
         'rules',
         'You are Run {{run}}. Finish task {{ref}} on your own.\n- Working folder: {{workspace}} · create worktrees under {{worktree_root}}.\n- If you get stuck, ask with run_ask and do whatever you can while waiting for the answer.\n- When done, leave a summary and check evidence with run_pr.',
       ),
+    ],
+  },
+  [PAGES]: {
+    title: 'Pages and visuals',
+    description: 'How the AI makes an HTML page for a person to read',
+    custom: false,
+    sections: [
+      sec('rules', '[Pages and visuals] When you write an HTML file for a person to look at, first read `{{skill_dir}}/SKILL.md` and follow it.\n- Hand over one finished page that opens on its own.'),
+      sec('guide', 'Read this before you write a page.'),
     ],
   },
   'delegated-runs/run-start-message': {

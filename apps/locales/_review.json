@@ -917,7 +917,8 @@
       "chat.delete_run",
       "chat.delete_run_title",
       "chat.delete_run_body",
-      "chat.delete_run_live"
+      "chat.delete_run_live",
+      "work.skill_pages"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1833,7 +1834,8 @@
       "chat.delete_run",
       "chat.delete_run_title",
       "chat.delete_run_body",
-      "chat.delete_run_live"
+      "chat.delete_run_live",
+      "work.skill_pages"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2740,7 +2742,8 @@
       "chat.delete_run",
       "chat.delete_run_title",
       "chat.delete_run_body",
-      "chat.delete_run_live"
+      "chat.delete_run_live",
+      "work.skill_pages"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3648,7 +3651,8 @@
       "chat.delete_run",
       "chat.delete_run_title",
       "chat.delete_run_body",
-      "chat.delete_run_live"
+      "chat.delete_run_live",
+      "work.skill_pages"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4556,7 +4560,8 @@
       "chat.delete_run",
       "chat.delete_run_title",
       "chat.delete_run_body",
-      "chat.delete_run_live"
+      "chat.delete_run_live",
+      "work.skill_pages"
     ]
   }
 }

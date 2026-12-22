@@ -55,7 +55,7 @@ test('Skills is a Settings menu with three layers: tting-task-manager first, the
   await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
   await expect(page.getByTestId('skills-scan')).toHaveText(/^Records read · /)
   expect(await screen(page).locator('[data-layer]').evaluateAll((els) => els.map((e) => e.getAttribute('data-layer')))).toEqual(['own', 'mine', 'cli'])
-  await expect(counts(page, 'own')).toHaveText('14 skills')
+  await expect(counts(page, 'own')).toHaveText('15 skills')
   await expect(counts(page, 'mine')).toHaveText('5 skills')
   await expect(counts(page, 'cli')).toHaveText('19 skills · 8 MCP servers')
   await expect(fold(page, 'cli')).toHaveAttribute('aria-expanded', 'false')

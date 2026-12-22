@@ -32,6 +32,7 @@
   "skill_task_room": "할 일 대화방 규칙",
   "skill_run_rules": "Run 규칙",
   "skill_run_start": "Run 시작 메시지",
+  "skill_pages": "HTML 결과물 규칙",
   "roles": "역할",
   "roles_hint": "Run 을 맡길 때 고르는 역할. 역할 지침은 Run 규칙 뒤에 붙어요.",
   "role_builtin": "기본",
