@@ -143,9 +143,7 @@ pub fn a_full_journal_makes_the_cli_wait() {
         // 운영체제의 파이프 버퍼보다 훨씬 많다
         say(&c, "@@lines 3000 0");
         // 느린 컴퓨터에서는 CLI 가 떠서 첫 줄을 내기까지가 `quiet` 보다 길다. 멈췄는지는 나오기 시작한 뒤에 잰다
-        let probe = std::time::Instant::now();
         let mut got = vec![a.entries.recv().await.unwrap()];
-        eprintln!("PROBE first line after {} ms", probe.elapsed().as_millis());
         let quiet = Duration::from_millis(1500);
         while let Ok(e) = tokio::time::timeout(quiet, a.entries.recv()).await {
             got.push(e.unwrap());

@@ -160,12 +160,6 @@ impl Drop for Bench {
         }
         self.end(End::Quit);
         for p in self.clis().into_iter().chain(self.children()) {
-            if pid_alive(p.pid) && !p.alive() {
-                eprintln!(
-                    "PROBE stale pid {} is another process now: left alone",
-                    p.pid
-                );
-            }
             p.kill_hard();
         }
     }
