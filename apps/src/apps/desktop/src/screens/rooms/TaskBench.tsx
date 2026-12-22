@@ -121,6 +121,8 @@ export function TaskBench({ taskRef, live, waits, runId, out, seq, active, onPan
   }
   // 끌어 놓아 여는 것: 이 할 일의 Run · 결과물 · Run 목록
   const accepts = (o: string) => o === LIST || (isRunPane(o) ? list.some((r) => r.id === idOf(o)) : isOutPane(o) && items.some((p) => p.id === idOf(o)))
+  // 하나뿐인 Run · 결과물을 제 가장자리에 끌어 놓으면, 남는 자리에 Run 목록이 열린다
+  const ownSplit = (o: string) => (o === LIST ? null : { open: LIST, note: t('chat.pane_drop_runs_beside') })
   const hint = t('chat.pane_drag_open')
   const runDrag = (r: Run, label: string) => paneDragProps(runPane(r.id), { title: label, hint })
   const outputDrag = (p: Preview) => paneDragProps(outPane(p.id), { title: p.name, hint })
@@ -141,8 +143,8 @@ export function TaskBench({ taskRef, live, waits, runId, out, seq, active, onPan
         defaultSize={expanded ? undefined : 340}
         groupResizeBehavior={expanded ? undefined : 'preserve-pixel-size'}
       >
-        {/* Run 목록만 있을 때도 칸이다: Run 카드 · 결과물 카드를 가장자리에 끌어 놓아 나눈다 */}
-        <PaneGrid tree={tree} onTree={onTree} selected={selected} onSelect={select} only={wide && expanded ? selected : null} min={expanded ? PANE_MIN : LIST_MIN} accepts={accepts} labels={labels}>
+        {/* Run 목록만 있을 때도 칸이다: Run 카드 · 결과물 카드를 가장자리에 끌어 놓아 나눈다. Run 하나만 열려 있을 때는 그 제목 줄 · 탭을 제 가장자리에 놓아 나눈다 */}
+        <PaneGrid tree={tree} onTree={onTree} selected={selected} onSelect={select} only={wide && expanded ? selected : null} min={expanded ? PANE_MIN : LIST_MIN} accepts={accepts} beside={ownSplit} labels={labels}>
           {(o, pane) => {
             const run = isRunPane(o) ? list.find((r) => r.id === idOf(o)) : undefined
             const on = active && pane.shown

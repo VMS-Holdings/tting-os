@@ -1,11 +1,14 @@
 // 나눠 놓은 패인들. 배치(pane-tree.ts)에서 자리를 계산해 한 층에 놓는다: 나누거나 옮겨도 패인이 새로 만들어지지 않아 스크롤과 쓰던 글이 남는다.
 import * as React from 'react'
 import { cn } from '../lib/cn'
-import { type DropZone, type PaneDrag, paneDragProps, usePaneDrag, usePaneDrop } from '../lib/pane-drag'
-import { hasPane, isLeaf, movePane, PANE_MIN, type PaneEdge, paneLeaves, paneMinSize, type PaneNode, type PaneRect, type PaneSide, type PaneSize, placePanes, replacePane, resizePanes, splitPane, swapPanes } from '../lib/pane-tree'
+import { type DropZone, type PaneDrag, paneDragProps, paneDragStart, usePaneDrag, usePaneDrop } from '../lib/pane-drag'
+import { dropZone, hasPane, isLeaf, movePane, PANE_MIN, type PaneEdge, paneLeaves, paneMinSize, type PaneNode, type PaneRect, type PaneSide, type PaneSize, placePanes, replacePane, resizePanes, splitPane, swapPanes } from '../lib/pane-tree'
 
 /** 키보드로 경계를 한 번 옮기는 거리 (px) */
 const STEP = 24
+/** 제 칸의 가장자리에 놓으려면 끌기 시작한 곳에서 이만큼은 와야 한다 (px): 제목 줄을 잡았다가 그 자리에 놓은 것은 나누기가 아니다 */
+const OWN_REACH = 80
+const ACROSS: Record<PaneSide, PaneSide> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }
 
 export interface PaneControl {
   rect: PaneRect
@@ -27,6 +30,12 @@ export interface PaneLabels {
   moving?: string
 }
 
+/** 칸을 제 가장자리에 놓을 때 남는 자리에 열 것과, 놓을 자리에 덧붙일 한 줄 */
+export interface PaneBeside {
+  open: string
+  note?: string
+}
+
 const SIDES: Record<PaneSide, string> = { left: 'inset-y-0 left-0 w-1/2', right: 'inset-y-0 right-0 w-1/2', top: 'inset-x-0 top-0 h-1/2', bottom: 'inset-x-0 bottom-0 h-1/2' }
 
 export function PaneGrid({
@@ -37,6 +46,7 @@ export function PaneGrid({
   only,
   min = PANE_MIN,
   accepts,
+  beside,
   note,
   labels,
   children,
@@ -51,6 +61,8 @@ export function PaneGrid({
   min?: PaneSize
   /** 목록에서 끌어온 것을 받을지 */
   accepts?: (open: string) => boolean
+  /** 칸을 제 가장자리에 끌어 놓으면 그쪽으로 가고, 남는 자리에 이것이 열린다. 없거나 이미 열려 있으면 제 칸 위에는 놓지 못한다 */
+  beside?: (open: string) => PaneBeside | null
   /** 놓을 자리에 덧붙일 한 줄 (놓으면 함께 바뀌는 것) */
   note?: (open: string) => string | null | undefined
   labels: PaneLabels
@@ -94,8 +106,17 @@ export function PaneGrid({
   const area: PaneRect = solo ? full : { ...full, w: Math.max(size.w, least.w), h: Math.max(size.h, least.h) }
   const { panes, edges } = placePanes(tree, area, min)
   const many = !isLeaf(tree)
+  const mateOf = (open: string) => {
+    const m = beside?.(open)
+    return m && m.open !== open && !hasPane(tree, m.open) ? m : null
+  }
   const drop = (target: string, zone: DropZone, { open: o, detail }: PaneDrag) => {
-    if (o === target) return
+    if (o === target) {
+      const mate = mateOf(o)
+      // 놓은 쪽에 이 칸이 가고, 맞은편에 남는 자리가 열린다
+      if (mate && zone !== 'center') onTree(splitPane(tree, o, mate.open, ACROSS[zone]), o, detail)
+      return
+    }
     if (hasPane(tree, o)) return onTree(zone === 'center' ? swapPanes(tree, o, target) : movePane(tree, o, target, zone), o, detail)
     onTree(zone === 'center' ? replacePane(tree, target, o) : splitPane(tree, target, o, zone), o, detail)
   }
@@ -107,6 +128,7 @@ export function PaneGrid({
           const rect = solo ? full : panes.get(open)!
           const shown = !solo || open === solo
           const on = open === selected
+          const mate = mateOf(open)
           return (
             <section
               key={open}
@@ -124,11 +146,12 @@ export function PaneGrid({
               }}
               onFocusCapture={() => !on && !pressing.current && onSelect(open)}
             >
-              {children(open, { rect, many, selected: on, shown, grip: (info) => (many && !solo ? paneDragProps(open, info && { hint: labels.moving, ...info }) : {}) })}
+              {children(open, { rect, many, selected: on, shown, grip: (info) => ((many || mate) && !solo ? paneDragProps(open, info && { hint: labels.moving, ...info }) : {}) })}
               {many && on && !solo ? <div aria-hidden className="pointer-events-none absolute inset-0 z-20 border-2 border-ink" /> : null}
               {/* 떠난 자리는 흐려진다. 안의 iframe 이 끌기를 가로채지 않게 덮는다 */}
               {taken === open ? <div aria-hidden data-testid="pane-leaving" className="absolute inset-0 z-30 bg-bg/60" /> : null}
               {taken && taken !== open ? <DropTarget insert={labels.insert} center={hasPane(tree, taken) ? labels.swap : labels.open} note={extra} onDrop={(z, d) => drop(open, z, d)} /> : null}
+              {taken === open && mate ? <DropTarget own insert={labels.insert} note={mate.note} onDrop={(z, d) => drop(open, z, d)} /> : null}
             </section>
           )
         })}
@@ -138,12 +161,26 @@ export function PaneGrid({
   )
 }
 
-function DropTarget({ insert, center, note, onDrop }: { insert: string; center: string; note?: string | null; onDrop: (zone: DropZone, drag: PaneDrag) => void }) {
-  const { ref, zone } = usePaneDrop<HTMLDivElement>(true, onDrop, true)
+function DropTarget({ own, insert, center, note, onDrop }: { own?: boolean; insert: string; center?: string; note?: string | null; onDrop: (zone: DropZone, drag: PaneDrag) => void }) {
+  const el = React.useRef<HTMLDivElement | null>(null)
+  const { ref, zone } = usePaneDrop<HTMLDivElement>(
+    true,
+    (z, d) => onDrop(z as DropZone, d),
+    (at) => {
+      const r = el.current?.getBoundingClientRect()
+      if (!r) return null
+      const z = dropZone(at.x - r.left, at.y - r.top, { w: r.width, h: r.height })
+      if (!own) return z
+      // 제 칸에는 가장자리만 있고, 끌기 시작한 곳 가까이에서는 받지 않는다
+      const from = paneDragStart()
+      return z === 'center' || (from && Math.hypot(at.x - from.x, at.y - from.y) < OWN_REACH) ? null : z
+    },
+  )
+  const set = React.useCallback((n: HTMLDivElement | null) => ((el.current = n), ref(n)), [ref])
   return (
-    <div ref={ref} data-testid="pane-drop" className="absolute inset-0 z-30">
+    <div ref={set} data-testid="pane-drop" data-own={own ? '' : undefined} className="absolute inset-0 z-30">
       {zone ? (
-        <div data-zone={zone} className={cn('pointer-events-none absolute flex flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-accent bg-accent-soft/60 p-2', zone === 'center' ? 'inset-0' : SIDES[zone])}>
+        <div data-zone={zone} className={cn('pointer-events-none absolute flex flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-accent bg-accent-soft/60 p-2', zone === 'center' ? 'inset-0' : SIDES[zone as PaneSide])}>
           <span className="max-w-full truncate rounded-md bg-ink px-2 py-1 text-meta text-bg">{zone === 'center' ? center : insert}</span>
           {note ? <span className="max-w-full truncate rounded-md bg-bg px-2 py-0.5 text-min text-ink2">{note}</span> : null}
         </div>

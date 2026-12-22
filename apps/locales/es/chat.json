@@ -285,6 +285,7 @@
   "pane_drag_open": "Suéltalo en un panel para abrirlo ahí",
   "pane_drop_to_topic": "Se mueve al tema «{name}»",
   "pane_drop_no_topic": "Se quita de su tema",
+  "pane_drop_runs_beside": "La lista de Runs se abre en la otra mitad",
   "view_only": "Solo lectura. Habla en el chat original",
   "write_here": "Escribir aquí",
   "send_to": "Enviar a «{name}»",

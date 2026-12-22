@@ -144,6 +144,72 @@ test('a Run tab torn off to an edge opens that Run beside, and a click on a tab 
   await expect(panes(page)).toHaveCount(1)
 })
 
+test('a Run that is open alone splits when its own tab or title bar is dropped on an edge, and the Runs list takes the rest', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1001&run=R4001`)
+  await expect(pane(page, 'run:R4001')).toBeVisible()
+  await expect(panes(page)).toHaveCount(1)
+  // 제 탭을 오른쪽 가장자리에 놓으면 Run 이 오른쪽으로 가고 왼쪽에 Run 목록이 열린다
+  await dragTo(page, pane(page, 'run:R4001').getByRole('tab', { name: 'Run A' }), 'run:R4001', 0.92, 0.5, async () => {
+    await expect(page.locator('[data-zone="right"]')).toContainText('Place here')
+    await expect(page.locator('[data-zone="right"]')).toContainText('The Runs list opens in the other half')
+  })
+  await expect(panes(page)).toHaveCount(2)
+  expect((await box(page, 'list')).x).toBeLessThan((await box(page, 'run:R4001')).x)
+  await expect(pane(page, 'run:R4001')).toHaveAttribute('data-selected', '')
+  await expect(page).toHaveURL(/run=R4001/)
+  // Run 목록이 이미 열려 있으면 제 칸에는 놓을 자리가 없다
+  const tab = (await pane(page, 'run:R4001').getByRole('tab', { name: 'Run A' }).boundingBox())!
+  const own = await box(page, 'run:R4001')
+  await page.mouse.move(tab.x + 10, tab.y + 8)
+  await page.mouse.down()
+  await page.mouse.move(own.x + own.width * 0.9, own.y + own.height / 2, { steps: 8 })
+  await expect(pane(page, 'run:R4001').getByTestId('pane-drop')).toHaveCount(0)
+  await page.mouse.up()
+  await expect(panes(page)).toHaveCount(2)
+
+  // 제목 줄의 빈 곳을 잡아 왼쪽 가장자리에 놓으면 Run 이 왼쪽으로 간다
+  await pane(page, 'list').getByTestId('pane-close').click()
+  await expect(panes(page)).toHaveCount(1)
+  const head = (await pane(page, 'run:R4001').locator('[data-pane-head]').first().boundingBox())!
+  const to = await box(page, 'run:R4001')
+  const [hx, hy] = [head.x + head.width * 0.55, head.y + head.height / 2]
+  // 잡았다가 그 자리에 놓은 것은 나누기가 아니다
+  await page.mouse.move(hx, hy)
+  await page.mouse.down()
+  await page.mouse.move(hx + 20, hy + 14, { steps: 4 })
+  await expect(pane(page, 'run:R4001').getByTestId('pane-leaving')).toBeVisible()
+  await expect(page.locator('[data-zone]')).toHaveCount(0)
+  await page.mouse.up()
+  await expect(panes(page)).toHaveCount(1)
+  await page.mouse.move(hx, hy)
+  await page.mouse.down()
+  await page.mouse.move(hx + 20, hy + 14, { steps: 4 })
+  await page.mouse.move(to.x + to.width * 0.08, to.y + to.height / 2, { steps: 8 })
+  await expect(page.locator('[data-zone="left"]')).toBeVisible()
+  // 가운데에는 놓을 자리가 없다
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 4 })
+  await expect(page.locator('[data-zone]')).toHaveCount(0)
+  await page.mouse.move(to.x + to.width * 0.08, to.y + to.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect(panes(page)).toHaveCount(2)
+  expect((await box(page, 'run:R4001')).x).toBeLessThan((await box(page, 'list')).x)
+  await expect(page.locator('[data-pane-ghost]')).toHaveCount(0)
+  // 나눈 배치는 할 일에 남는다
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('layout:#T1001') ?? '')).toMatch(/run:R4001.*list/)
+  await page.reload()
+  await expect(panes(page)).toHaveCount(2)
+})
+
+test('a task with a single Run splits the same way, top and bottom too', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await expect(pane(page, 'run:R4003')).toBeVisible()
+  await expect(panes(page)).toHaveCount(1)
+  await dragTo(page, pane(page, 'run:R4003').getByRole('tab', { name: 'Run A' }), 'run:R4003', 0.5, 0.92)
+  await expect(panes(page)).toHaveCount(2)
+  expect((await box(page, 'list')).y).toBeLessThan((await box(page, 'run:R4003')).y)
+  await expect(page).toHaveURL(/run=R4003/)
+})
+
 test('an output card dragged out of the task chat opens that output where it is dropped, and its tabs tear off too', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
   await expect(pane(page, 'run:R4003')).toBeVisible()

@@ -285,6 +285,7 @@
   "pane_drag_open": "ペインに置くとそこに開きます",
   "pane_drop_to_topic": "トピック「{name}」に移します",
   "pane_drop_no_topic": "トピックから外します",
+  "pane_drop_runs_beside": "残りの半分に Run の一覧が開きます",
   "view_only": "表示のみ。会話は元のチャットで",
   "write_here": "ここに書く",
   "send_to": "「{name}」に送る",
