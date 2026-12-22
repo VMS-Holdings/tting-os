@@ -280,7 +280,7 @@ function caretAt(d: Document, x: number, y: number): Range | null {
 /** 그쪽 스크롤 막대가 아예 없는 문서인가 `[세로, 가로]`: `overflow: hidden` · `clip`, 막대를 숨긴 문서 */
 function barless(w: Window, d: Document): [boolean, boolean] {
   const root = w.getComputedStyle(d.documentElement)
-  // 창의 overflow 는 <html> 것을, 거기 없으면 <body> 것을 따른다
+  // 창의 overflow 는 html 요소 것을, 거기 없으면 body 것을 따른다
   const from = root.overflowX === 'visible' && root.overflowY === 'visible' && d.body ? w.getComputedStyle(d.body) : root
   const cut = (v: string) => v === 'hidden' || v === 'clip'
   const none = root.scrollbarWidth === 'none' || w.getComputedStyle(d.documentElement, '::-webkit-scrollbar').display === 'none'
@@ -291,7 +291,7 @@ const LANE = 'data-tting-task-manager-lane'
 
 /**
  * 겹쳐 뜨는 스크롤 막대 자리(판이 비운 띠)의 페이지 내용을 덮는다. 막대는 문서보다 위라 그대로 잡히고,
- * 막대가 사라진 동안 띠를 눌러도 그 밑의 링크 · 입력칸이 받지 않는다. `<body>` 밖에 두어 요소 경로(cssPath)가 달라지지 않는다.
+ * 막대가 사라진 동안 띠를 눌러도 그 밑의 링크 · 입력칸이 받지 않는다. body 밖에 두어 요소 경로(cssPath)가 달라지지 않는다.
  */
 function lane(d: Document, axis: 'x' | 'y', size: number) {
   const had = d.documentElement.querySelector(`:scope > [${LANE}="${axis}"]`)
