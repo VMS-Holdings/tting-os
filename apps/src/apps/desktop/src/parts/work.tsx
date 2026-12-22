@@ -20,7 +20,7 @@ const kindName = (i: LiveItem): string => t(i.parent ? 'shell.work_delegated' : 
 
 export const workTitle = (i: LiveItem): string => {
   if (i.turn) return turnTitle(i.turn)
-  if (i.knowledge) return t('today.turn_check', { n: i.knowledge.candidates + i.knowledge.conflicts })
+  if (i.knowledge) return t('today.turn_check', { n: i.knowledge.conflicts })
   return i.title ? (i.kind === 'collect' ? sourceName(i.title) : i.title) : kindName(i)
 }
 
@@ -36,7 +36,7 @@ const when = (i: LiveItem): string =>
 /** `Run · Claude Opus 5.5 · 8분째` */
 export const workDetail = (i: LiveItem): string => {
   if (i.turn) return turnDetail(i.turn)
-  if (i.knowledge) return t('today.turn_check_detail', i.knowledge)
+  if (i.knowledge) return t('today.conflict')
   return [kindName(i), modelLabel(i.model), when(i)].filter(Boolean).join(' · ')
 }
 

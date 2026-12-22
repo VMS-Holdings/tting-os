@@ -573,7 +573,7 @@ mod tests {
 
         t.precedence.clear();
         let p = t.schema_prompt(&skills, id).unwrap();
-        assert!(!p.contains("[PRECEDENCE]") && p.ends_with("secrets · tokens"));
+        assert!(!p.contains("[PRECEDENCE]") && p.ends_with("are still extracted"));
     }
 
     #[test]

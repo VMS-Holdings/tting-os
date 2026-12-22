@@ -6,7 +6,7 @@ import { ANSWERING, APPROVALS, MESSAGES, push, simulateReply, UNSEEN } from './c
 import { HISTORY, JOBS, SEEN_JOBS } from './jobs'
 import { madeBy } from './topics'
 import { connections, toConfirm } from './accounts'
-import { CANDIDATES, CONFLICTS, requestsIn } from './app'
+import { CONFLICTS, requestsIn } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, stopRun, taskOf, TASKS, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { waitingMails } from './mail'
@@ -168,8 +168,8 @@ function asked(workspace: string | undefined): LiveItem[] {
   const out: LiveItem[] = myTurn(workspace)
     .filter((i) => !['approval', 'question', 'result'].includes(i.kind))
     .map((i) => ({ ...base, kind: i.kind, title: i.title, at: i.at, route: i.route, turn: i }))
-  const [candidates, conflicts] = [CANDIDATES.length, Math.min(CONFLICTS.length, 2)]
-  if (candidates + conflicts) out.push({ ...base, kind: 'knowledge', title: null, at: null, route: { screen: 'today' }, knowledge: { candidates, conflicts } })
+  const conflicts = Math.min(CONFLICTS.length, 2)
+  if (conflicts) out.push({ ...base, kind: 'knowledge', title: null, at: null, route: { screen: 'today' }, knowledge: { conflicts } })
   return out
 }
 

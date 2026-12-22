@@ -319,7 +319,6 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
         &[
             "doctor.run",
             "kg.rebuild",
-            "knowledge.archive_stale",
             "knowledge.feedback",
             "knowledge.mirror",
             "knowledge.proposals",

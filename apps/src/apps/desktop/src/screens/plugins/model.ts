@@ -96,7 +96,7 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
   'notes:read': ['note.tree', 'note.get', 'note.trash', 'note.image', 'note.activity'],
   'notes:write': ['note.create', 'note.save', 'note.move', 'note.delete', 'note.restore', 'note.add_image'],
   'memory:read': ['knowledge.search', 'knowledge.graph', 'knowledge.node', 'knowledge.health', 'knowledge.pending', 'knowledge.check_duplicate', 'knowledge.judge_duplicate', 'task_mcp.received'],
-  'memory:write': ['knowledge.review', 'knowledge.resolve', 'knowledge.refresh', 'knowledge.archive_stale'],
+  'memory:write': ['knowledge.review', 'knowledge.resolve', 'knowledge.refresh'],
   'people:read': ['app.people', 'app.timeline', 'app.connections'],
   'people:write': ['app.person_group', 'app.person_id'],
   'models:read': ['agents.overview', 'agents.work'],

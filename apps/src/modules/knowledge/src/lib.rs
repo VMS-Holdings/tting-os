@@ -147,16 +147,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         service::mirror(&c).await
     });
     r.handle(&ctx, "knowledge.pending", |c, _: NoArgs| async move {
-        memory::pending(c.app_sqlite()?).await
+        service::pending(&c).await
     });
     r.handle(&ctx, "knowledge.review", |c, a: ReviewArgs| async move {
         service::review(&c, &a.id, &a.verdict).await
     });
     r.handle(&ctx, "knowledge.resolve", |c, a: ResolveArgs| async move {
         service::resolve(&c, &a.id, &a.resolution).await
-    });
-    r.handle(&ctx, "knowledge.archive_stale", |c, _: NoArgs| async move {
-        service::archive_stale(&c).await
     });
 
     r.handle(&ctx, "kg.rebuild", |c, _: NoArgs| async move {
@@ -169,7 +166,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     tools::register(ctx, reg)
 }
 
-/// 15초: 빈 그래프면 vault 전체, 바뀐 vault 면 바뀐 만큼 kg 적재+embed. 1분: 출력 사실 추출 · 2단 판정 · 후보 GC. 30분: app 상태 거울,
+/// 15초: 빈 그래프면 vault 전체, 바뀐 vault 면 바뀐 만큼 kg 적재+embed. 1분: 출력 사실 추출 · 업무 소식 가르기 · 2단 판정 · 자동 저장 · 후보 GC. 30분: app 상태 거울,
 /// 하루 한 번 롤업 · 커뮤니티 요약, 월요일 진화 제안. 6시간: 메타 백업.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     loops::spawn(ctx)

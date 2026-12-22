@@ -67,7 +67,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                     "Saved as a candidate, but it conflicts with existing knowledge ({})",
                     r.stage1.join(", ")
                 ),
-                _ => "Saved as a candidate memory (a person confirms it under Check on the Today screen)".to_string(),
+                _ => "Saved as a candidate memory (it becomes knowledge by itself unless it conflicts with what is already known)".to_string(),
             };
             Ok(ToolOutput::new(summary, r))
         },

@@ -9,6 +9,7 @@ export function ChoiceTile({
   value,
   caption,
   selected,
+  wrap,
   className,
   ...p
 }: Omit<React.ComponentProps<'button'>, 'value'> & {
@@ -16,6 +17,8 @@ export function ChoiceTile({
   /** 출처 · 날짜 */
   caption?: React.ReactNode
   selected?: boolean
+  /** 값이 문장이면 세 줄까지 보인다 */
+  wrap?: boolean
 }) {
   return (
     <button
@@ -29,7 +32,7 @@ export function ChoiceTile({
       )}
       {...p}
     >
-      <span className="w-full truncate text-sub text-ink">{value}</span>
+      <span className={cn('w-full text-sub text-ink', wrap ? 'line-clamp-3 break-words' : 'truncate')}>{value}</span>
       {caption ? <span className="mt-0.5 w-full truncate text-meta text-ink2">{caption}</span> : null}
     </button>
   )

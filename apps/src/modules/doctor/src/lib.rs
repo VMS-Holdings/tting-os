@@ -327,13 +327,13 @@ async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
         "tting-task-manager work overview",
     );
     if let Ok(app) = ctx.app_sqlite() {
-        // 후보는 14~28일이면 저절로 보관되고 Check 칸에서 한꺼번에 보관할 수 있어, 쌓여도 실패로 치지 않고 수만 보인다
+        // 후보는 판정 모델이 답하면 저절로 저장되고 14~28일이면 보관돼, 쌓여도 실패로 치지 않고 수만 보인다
         count_check(
             out,
-            "knowledge candidate backlog",
-            tting_task_manager_knowledge::memory::stale_candidates(app).await,
+            "knowledge waiting to be saved (over a day)",
+            tting_task_manager_knowledge::memory::waiting_candidates(app).await,
             i64::MAX,
-            "Check screen → Archive all",
+            "Settings → Models: the judge model saves them once it answers",
         );
     }
     if let Ok(n) = tting_task_manager_outputs::failed_recent(pool).await {

@@ -1,5 +1,6 @@
 //! OKF 개념 파일 쓰기 — 확정 지식 기록 (지식 쓰기는 로컬 전용 vault 에서도 된다).
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde_yaml::Mapping;
@@ -53,17 +54,27 @@ pub fn write_concept(vault_root: &Path, c: &NewConcept) -> AppResult<String> {
         return Err(AppError::invalid(format!("invalid folder: {dir_rel}")));
     }
     let base = if c.slug.is_empty() { "note" } else { c.slug };
+    // `id` 는 번들 안에서 하나뿐이어야 한다(OKF `duplicate_id`). 다른 폴더의 같은 이름도 피한다.
+    let taken: HashSet<String> = okf::bundle_md_files(&vdir, c.bundle)
+        .iter()
+        .filter_map(|f| Path::new(f).file_stem()?.to_str().map(str::to_string))
+        .collect();
     let mut slug = base.to_string();
     let mut n = 2;
-    while vdir.join(&dir_rel).join(format!("{slug}.md")).exists() {
+    while taken.contains(&slug) {
         slug = format!("{base}-{n}");
         n += 1;
+    }
+    let mut frontmatter = c.frontmatter.clone();
+    let id = serde_yaml::Value::String("id".into());
+    if frontmatter.contains_key(&id) {
+        frontmatter.insert(id, serde_yaml::Value::String(slug.clone()));
     }
     let rel = format!("{dir_rel}/{slug}.md");
     let path = vdir.join(&rel);
     std::fs::create_dir_all(vdir.join(&dir_rel)).map_err(AppError::internal)?;
-    std::fs::write(&path, fm::render(&c.frontmatter, c.body)).map_err(AppError::internal)?;
-    let title = fm::get_str(&c.frontmatter, "title").unwrap_or_else(|| slug.clone());
+    std::fs::write(&path, fm::render(&frontmatter, c.body)).map_err(AppError::internal)?;
+    let title = fm::get_str(&frontmatter, "title").unwrap_or_else(|| slug.clone());
     let link = rel.strip_prefix(&format!("{}/", c.bundle)).unwrap_or(&rel);
     okf::append_log(
         &vdir.join(c.bundle).join("log.md"),
@@ -188,5 +199,29 @@ mod tests {
         };
         assert_eq!(write_concept(d.path(), &c).unwrap(), "knowledge/note.md");
         assert_eq!(write_concept(d.path(), &c).unwrap(), "knowledge/note-2.md");
+    }
+
+    #[test]
+    fn same_slug_in_another_folder_gets_its_own_id() {
+        let d = tempfile::tempdir().unwrap();
+        let mut frontmatter = Mapping::new();
+        frontmatter.insert("id".into(), "rule-deploy".into());
+        let write = |dir: &str| {
+            let c = NewConcept {
+                vault: "work",
+                bundle: "knowledge",
+                dir,
+                slug: "rule-deploy",
+                frontmatter: frontmatter.clone(),
+                body: "x",
+                date: "2026-12-22",
+            };
+            write_concept(d.path(), &c).unwrap()
+        };
+        assert_eq!(write("ops"), "knowledge/ops/rule-deploy.md");
+        let second = write("infra");
+        assert_eq!(second, "knowledge/infra/rule-deploy-2.md");
+        let text = std::fs::read_to_string(d.path().join("work").join(second)).unwrap();
+        assert!(text.contains("id: rule-deploy-2"), "{text}");
     }
 }

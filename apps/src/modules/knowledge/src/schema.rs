@@ -46,11 +46,27 @@ pub(crate) static CONFLICT: LazyLock<Value> = LazyLock::new(|| {
     json!({
         "type": "object",
         "properties": {
-            "verdict": {"type": "string", "enum": ["contradict", "supersede", "scoped_coexist", "unrelated"]},
+            "verdict": {"type": "string", "enum": ["contradict", "supersede", "duplicate", "scoped_coexist", "unrelated"]},
             "confidence": {"type": "number", "minimum": 0, "maximum": 1},
             "reason": {"type": "string"}
         },
         "required": ["verdict", "confidence", "reason"]
+    })
+});
+
+pub(crate) const RELEVANCES: [&str; 3] = ["work", "company_life", "off_work"];
+
+/// 후보가 업무 소식인지 가르기.
+pub(crate) static RELEVANCE: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {
+            "items": {"type": "array", "items": {"type": "object", "properties": {
+                "i": {"type": "integer"},
+                "relevance": {"type": "string", "enum": RELEVANCES}
+            }, "required": ["i", "relevance"]}}
+        },
+        "required": ["items"]
     })
 });
 

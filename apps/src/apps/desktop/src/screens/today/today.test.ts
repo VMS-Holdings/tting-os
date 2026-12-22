@@ -3,30 +3,25 @@ import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, StartState, Tur
 import { handleShellActions } from '../../shell/actions'
 import { peekRoute } from '../../shell/nav'
 import { openTurns } from '../../parts/closed-turns'
-import { agendaDetail, CHECK_SHOWN, isPast, openSetupStep, page, setupProgress, toCheck } from './today'
+import { agendaDetail, isPast, openSetupStep, setupProgress, sourceSite, toCheck } from './today'
 
 const candidate = (id: string) => ({ id, title: id }) as KnowledgeCandidate
-const conflict = (id: string) => ({ id, title: id }) as KnowledgeConflict
+const conflict = (id: string) => ({ id }) as KnowledgeConflict
 const event = (o: Partial<AgendaItem>): AgendaItem => ({ title: 'e', start: '2026-12-15T01:00:00Z', end: null, all_day: false, location: null, calendar: null, url: null, people: [], more_people: 0, ...o })
 
 describe('today', () => {
-  it('counts the same knowledge the list shows: two conflicts at most, then candidates', () => {
-    const many = Array.from({ length: 100 }, (_, i) => candidate(`K${i}`))
-    const c = toCheck({ candidates: many, conflicts: [conflict('C1'), conflict('C2'), conflict('C3')] })
-    expect([c.conflicts, c.candidates, c.entries.length]).toEqual([2, 100, 102])
-    expect(c.entries.slice(0, 3).map((e) => e.kind)).toEqual(['conflict', 'conflict', 'candidate'])
-    const first = page(c.entries, CHECK_SHOWN)
-    expect([first.head.length, first.rest]).toEqual([5, 97])
-    expect(page(c.entries, 200).rest).toBe(0)
-    expect(toCheck(undefined).entries).toEqual([])
+  it('asks about two conflicts a day at most and never about knowledge that only waits to be saved', () => {
+    const waiting = Array.from({ length: 100 }, (_, i) => candidate(`K${i}`))
+    expect(toCheck({ candidates: waiting, conflicts: [conflict('C1'), conflict('C2'), conflict('C3')] }).map((c) => c.id)).toEqual(['C1', 'C2'])
+    expect(toCheck({ candidates: waiting, conflicts: [] })).toEqual([])
+    expect(toCheck(undefined)).toEqual([])
   })
 
-  it('keeps knowledge waiting over a week apart from what My turn counts', () => {
-    const stale = { count: 536, candidates: [candidate('K1'), candidate('K2')] }
-    const c = toCheck({ candidates: [candidate('K3')], conflicts: [], stale })
-    expect([c.candidates, c.entries.length]).toEqual([1, 1])
-    expect(c.stale).toEqual(stale)
-    expect(toCheck({ candidates: [], conflicts: [] }).stale).toEqual({ count: 0, candidates: [] })
+  it('names the site a piece of knowledge came from, and nothing when the source is not an address', () => {
+    expect(sourceSite('https://www.notion.so/acme/data-retention')).toBe('notion.so')
+    expect(sourceSite('https://acme.slack.com/archives/C02/p1701')).toBe('acme.slack.com')
+    expect(sourceSite('memory:M2001')).toBe('')
+    expect(sourceSite(null)).toBe('')
   })
 
   it('drops the finish questions closed in this visit', () => {
