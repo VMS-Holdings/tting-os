@@ -23,7 +23,7 @@ import type { Preview, PreviewComment } from '../../api-types'
 import { useT } from '../../i18n'
 import { useLatest } from '../../shell/data'
 import { anchorSelector, bytesOf, type CommentState, cssPath, type Pick, plainOf, stateOf, textOfHtml } from './outputs'
-import { BARE_RULES, BARE_VARS, followTheme, isBare } from './page'
+import { BARE_RULES, BARE_VARS, followTheme, isBare, rollBy } from './page'
 
 export interface ViewerProps {
   preview: Preview
@@ -423,6 +423,7 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
 
   // 휠은 판이 받아 문서를 굴리고 거기서 끝낸다: 넘기면 WKWebView 가 스크롤되지 않는 앱 화면 전체를 함께 민다
   const shown = html !== null
+  const left = React.useRef<[number, number]>([0, 0])
   React.useEffect(() => {
     const el = glass.current
     if (!el) return
@@ -430,7 +431,7 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
       const d = frame.current?.contentDocument
       if (!d?.body || d.URL !== 'about:srcdoc') return
       e.preventDefault()
-      d.defaultView?.scrollBy(e.deltaX, e.deltaY)
+      if (d.defaultView) left.current = rollBy(d.defaultView, e.deltaX, e.deltaY, left.current)
       fit()
     }
     el.addEventListener('wheel', wheel, { passive: false })
