@@ -26,8 +26,10 @@ use tting_task_manager_secrets::{SecretKey, SecretStore, SecretString};
 
 mod live;
 mod login;
+mod updates;
 mod usage;
 
+pub use updates::{CliUpdates, LiveWeb, News, Web};
 pub use usage::{PollPlan, READABLE, UsageCache, UsagePoller, providers_view, view_id};
 
 pub const PROVIDERS: [&str; 4] = ["claude", "antigravity", "codex", "grok"];
@@ -100,6 +102,9 @@ pub trait Runner: Send + Sync {
     fn has(&self, bin: &str) -> bool;
     fn has_keychain(&self) -> bool {
         true
+    }
+    fn is_homebrew(&self, _bin: &str) -> bool {
+        false
     }
 }
 
@@ -188,6 +193,12 @@ impl Runner for LiveRunner {
     fn has_keychain(&self) -> bool {
         tting_task_manager_platform::has_security_cli()
     }
+    fn is_homebrew(&self, bin: &str) -> bool {
+        let real = tting_task_manager_platform::canonicalize(
+            &tting_task_manager_platform::resolve_bin(bin),
+        );
+        real.is_ok_and(|p| p.components().any(|c| c.as_os_str() == "Caskroom"))
+    }
 }
 
 fn argv(v: &[&str]) -> Vec<String> {
@@ -226,7 +237,8 @@ pub trait Holder: Send + Sync {
 }
 
 /// 대화 · Run · 판정을 맡길 수 있는 CLI 와 그 제공자.
-const WORKERS: [(Engine, &str); 2] = [(Engine::Claude, "claude"), (Engine::Agy, "antigravity")];
+pub(crate) const WORKERS: [(Engine, &str); 2] =
+    [(Engine::Claude, "claude"), (Engine::Agy, "antigravity")];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CliState {

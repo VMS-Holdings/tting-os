@@ -27,7 +27,7 @@ use tting_task_manager_runtime::Ctx;
 use crate::acp::{self, AcpIn};
 use crate::authorize::{Authorizer, LocalAuthorizer};
 use crate::claude::{self, Parsed, StreamParser};
-use crate::cli_accounts::{Accounts, Holder, UsageCache, UsagePoller};
+use crate::cli_accounts::{Accounts, CliUpdates, Holder, LiveWeb, UsageCache, UsagePoller};
 use crate::command_files::Ran;
 use crate::events::ChatEvent;
 use crate::files::{self, File, Image};
@@ -244,6 +244,9 @@ pub struct ChatEngine {
     spawn_lock: tokio::sync::Mutex<()>,
     accounts: Arc<Accounts>,
     usage: Arc<UsagePoller>,
+    updates: Arc<CliUpdates>,
+    /// 업데이트하고 있는 CLI 와, 그동안 답하다 끝난 프로세스. 업데이트가 끝나면 이어 간다
+    updating: Mutex<Vec<(Engine, Vec<Arc<Running>>)>>,
     authorizer: Arc<dyn Authorizer>,
 }
 
@@ -287,6 +290,12 @@ pub fn engine_with(
         hooks: RwLock::new(Vec::new()),
         spawn_lock: tokio::sync::Mutex::new(()),
         usage: Arc::new(UsagePoller::new(accounts.clone(), usage)),
+        updates: Arc::new(CliUpdates::new(
+            accounts.clone(),
+            ctx.paths.data_dir().join("cli-updates.json"),
+            Arc::new(LiveWeb::default()),
+        )),
+        updating: Mutex::new(Vec::new()),
         accounts,
         authorizer,
     });
@@ -354,8 +363,43 @@ impl ChatEngine {
     pub fn usage(&self) -> Arc<UsagePoller> {
         self.usage.clone()
     }
+    pub fn updates(&self) -> Arc<CliUpdates> {
+        self.updates.clone()
+    }
     pub fn authorizer(&self) -> Arc<dyn Authorizer> {
         self.authorizer.clone()
+    }
+
+    /// 이 CLI 를 업데이트하는 동안 답하다 끝난 프로세스는 실패로 적지 않고 모아 둔다.
+    pub fn begin_update(&self, engine: Engine) {
+        let mut all = self.updating.lock().expect("updating lock");
+        if !all.iter().any(|(e, _)| *e == engine) {
+            all.push((engine, Vec::new()));
+        }
+    }
+
+    /// 모아 둔 대화와 Run 을 새 CLI 로 이어 간다. 이어 간 수.
+    pub async fn end_update(&self, engine: Engine) -> usize {
+        let parked = {
+            let mut all = self.updating.lock().expect("updating lock");
+            let at = all.iter().position(|(e, _)| *e == engine);
+            at.map(|i| all.remove(i).1).unwrap_or_default()
+        };
+        for r in &parked {
+            self.pick_up(r).await;
+        }
+        parked.len()
+    }
+
+    fn park_for_update(&self, r: &Arc<Running>) -> bool {
+        let mut all = self.updating.lock().expect("updating lock");
+        match all.iter_mut().find(|(e, _)| *e == r.engine) {
+            Some((_, parked)) => {
+                parked.push(r.clone());
+                true
+            }
+            None => false,
+        }
     }
 
     /// 다시 인가된 세션: 턴이 끝나면 프로세스를 새로 띄운다. 실행 중이 아니면 false
@@ -1094,6 +1138,12 @@ impl ChatEngine {
         };
         drop(waiters); // 기다리던 ACP 호출은 실패로 끝난다
         let failed = busy && !cut && !tripped;
+        if failed && self.park_for_update(r) {
+            tracing::info!(session = %r.session_id, "cli ended during its update; resumes after");
+            return self.emit(ChatEvent::Closed {
+                session_id: r.session_id.clone(),
+            });
+        }
         if open {
             // 끊고 곧바로 다시 띄웠으면 그 턴의 것이라 건드리지 않는다
             if self.get(&r.session_id).is_none()

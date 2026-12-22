@@ -98,6 +98,7 @@ const NOTICES: Notice[] = [
   { id: 'N1', kind: 'approval', key: 'server.notice.approval_run', vars: {}, level: 'info', route: { screen: 'rooms', task: '#T1001' }, at: iso(2), read: false },
   { id: 'N2', kind: 'result', key: 'server.notice.run_result', vars: { title: 'Automate ad billing report' }, level: 'info', route: { screen: 'rooms', task: '#T1001', run: 'R4002' }, at: iso(25), read: false },
   { id: 'N3', kind: 'mail', key: 'server.notice.mail_draft_ready', vars: { subject: 'Re: Quote for the Q1 rollout' }, level: 'info', route: { screen: 'mail' }, at: iso(60), read: false },
+  { id: 'N5', kind: 'system', key: 'server.notice.agent_cli_update', vars: { cli: 'Claude Code', version: '2.1.355' }, level: 'info', route: { screen: 'settings', tab: 'models' }, at: iso(70), read: false },
   { id: 'tting:n1', kind: 'tting', key: 'server.notice.tting_message', vars: { title: 'Weekly Release Briefing', body: 'The workflow finished.' }, level: 'info', route: { url: 'https://app.tting.ai/notifications' }, at: iso(90), read: false },
   { id: 'N4', kind: 'work', key: 'server.notice.job_done', vars: { title: 'Morning summary' }, level: 'ok', route: { screen: 'trigger', tab: 'scheduler' }, at: iso(180), read: true },
 ]

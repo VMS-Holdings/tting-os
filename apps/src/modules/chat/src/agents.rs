@@ -15,13 +15,17 @@ use tting_task_manager_model::catalog::{self, Catalog, EngineModels};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::NoticeLevel;
 
-use crate::cli_accounts::{self, ClaudeWatch, CliState, PROVIDERS, PollPlan};
+use crate::cli_accounts::{self, ClaudeWatch, CliState, News, PROVIDERS, PollPlan};
 use crate::design::{self, AreaArgs, area_default};
 use crate::engine::{EngineHolder, engine};
 
 pub fn overview(ctx: &Arc<Ctx>) -> Value {
     let eng = engine(ctx);
     let mut providers = cli_accounts::providers_view(&eng.accounts(), eng.usage().cache());
+    let cli = eng.updates().views();
+    for (p, key) in providers.iter_mut().zip(PROVIDERS) {
+        p["cli"] = cli(key);
+    }
     let list = catalog::current();
     for (id, e) in LISTED {
         if let Some(p) = providers.iter_mut().find(|p| p["id"] == id)
@@ -300,6 +304,7 @@ fn label(provider: &str) -> &str {
         "claude" => "Claude Code",
         "antigravity" => "Antigravity",
         "codex" => "Codex",
+        "grok" => "Grok",
         other => other,
     }
 }
@@ -417,6 +422,109 @@ fn refresh_soon(ctx: &Arc<Ctx>, provider: &'static str) {
         let _ = refresh_usage(&ctx, Some(provider)).await;
         let _ = refresh_models(&ctx, Some(cli_accounts::view_id(provider))).await;
     });
+}
+
+fn update_subject(provider: &str) -> String {
+    format!("cli_update:{}", cli_accounts::view_id(provider))
+}
+
+/// `agents.check_cli_updates` — 깔린 CLI 의 버전과 최신 버전을 다시 읽고, 처음 본 새 버전을 알림으로 남긴다. 켠 뒤와 6시간마다도 돈다.
+pub async fn check_cli_updates(ctx: &Arc<Ctx>, only: Option<&str>) -> AppResult<Value> {
+    let only = only.map(provider_key).transpose()?;
+    for n in engine(ctx).updates().check(only).await? {
+        match n {
+            News::Current(p) => ctx.events.resolved(&update_subject(p)),
+            News::Out {
+                provider, latest, ..
+            } => {
+                let subject = update_subject(provider);
+                ctx.events.resolved(&subject);
+                ctx.events.notice_about(
+                    &subject,
+                    NoticeLevel::Info,
+                    "server.notice.agent_cli_update",
+                    json!({"cli": label(provider), "version": latest}),
+                    Some(json!({"screen": "settings", "tab": "models"})),
+                );
+            }
+        }
+    }
+    ctx.events.changed("agents");
+    Ok(json!({"providers": overview(ctx)["providers"].clone()}))
+}
+
+/// `agents.update_cli` — CLI 의 업데이트 명령을 뒤에서 돌리고 바로 돌아온다. 끝나면 알림과 `changed { scope: 'agents' }`.
+/// 하던 대화와 Run 은 끊지 않고, 그동안 CLI 가 끝나 버린 것은 업데이트 뒤에 이어 간다.
+pub fn update_cli(ctx: &Arc<Ctx>, provider: &str) -> AppResult<Value> {
+    let provider = provider_key(provider)?;
+    let eng = engine(ctx);
+    if !eng.accounts().installed(provider) {
+        return Err(AppError::invalid(format!("{provider} is not installed")));
+    }
+    if eng.updates().begin(provider) {
+        ctx.events.changed("agents");
+        let ctx = ctx.clone();
+        tokio::spawn(async move { run_update(&ctx, provider).await });
+    }
+    Ok(json!({"ok": true}))
+}
+
+async fn run_update(ctx: &Arc<Ctx>, provider: &'static str) {
+    let eng = engine(ctx);
+    let worker = cli_accounts::WORKERS
+        .into_iter()
+        .find(|(_, p)| *p == provider);
+    let worker = worker.map(|(e, _)| e);
+    if let Some(e) = worker {
+        eng.begin_update(e);
+    }
+    let out = eng.updates().update(provider).await;
+    let resumed = match worker {
+        Some(e) => eng.end_update(e).await,
+        None => 0,
+    };
+    let id = cli_accounts::view_id(provider);
+    if let Err(e) = check_cli_updates(ctx, Some(id)).await {
+        tracing::warn!(provider, error = %e, "cli versions not read after the update");
+        ctx.events.changed("agents");
+    }
+    let now = eng.updates().view(provider);
+    let cli = label(provider);
+    let (level, key, vars) = match out {
+        Ok(u) if u.changed() => (
+            NoticeLevel::Ok,
+            "server.notice.agent_cli_updated",
+            json!({"cli": cli, "version": u.to}),
+        ),
+        Ok(_) if now["behind"] == false => (
+            NoticeLevel::Info,
+            "server.notice.agent_cli_current",
+            json!({"cli": cli, "version": now["version"]}),
+        ),
+        Ok(u) => (
+            NoticeLevel::Error,
+            "server.notice.agent_cli_update_failed",
+            json!({"cli": cli, "reason": u.said}),
+        ),
+        Err(e) => (
+            NoticeLevel::Error,
+            "server.notice.agent_cli_update_failed",
+            json!({"cli": cli, "reason": e.text()}),
+        ),
+    };
+    tracing::info!(provider, key, resumed, "cli update finished");
+    ctx.events.notice(level, key, vars, None);
+    if resumed > 0 {
+        ctx.events.notice(
+            NoticeLevel::Info,
+            "server.notice.agent_cli_update_resumed",
+            json!({"cli": cli}),
+            None,
+        );
+    }
+    if worker.is_some() && key == "server.notice.agent_cli_updated" {
+        let _ = refresh_models(ctx, Some(id)).await;
+    }
 }
 
 const RUN_ENDED: [&str; 3] = ["done", "failed", "stopped"];

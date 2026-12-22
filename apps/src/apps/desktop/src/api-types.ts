@@ -532,6 +532,15 @@ export interface Provider {
   /** CLI 에서 읽은 모델 id (Claude Code · Antigravity 만) */
   models?: string[]
   models_at?: string
+  /** 깔린 버전과 배포된 최신 버전. 아직 확인하지 않았으면 null */
+  cli?: CliVersion | null
+}
+export interface CliVersion {
+  version: string | null
+  latest: string | null
+  behind: boolean
+  updating: boolean
+  checked_at: string | null
 }
 /** `agents.refresh_usage`: 새로 읽은 제공자마다 결과. 형식을 읽지 못했으면 `unreadable`, 실행이 실패했으면 `failed` */
 export interface UsageRefresh {

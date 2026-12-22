@@ -9,6 +9,8 @@ In Settings → **Models**, choose the model and effort for each kind of work. C
 
 Press **Add account** to sign in to another Claude Code, Antigravity or Codex account with your browser. **Switch** changes the account that tting-task-manager and your terminal use.
 
+When a new version of the Claude Code, Antigravity, Codex or Grok CLI is out, a notification tells you. Open the notification, or go to **CLI version** in Settings → **Models**, and press **Update**: the app runs that CLI's own update command for you. Chats and runs in progress keep going during the update, and you can carry on with them afterwards.
+
 If the CLI of a chosen model cannot be used, the app works with the other CLI's model instead. It goes back to your choice once that CLI works again. A chat that has already started keeps its model.
 
 ## Skills

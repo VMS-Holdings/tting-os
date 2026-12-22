@@ -88,6 +88,7 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
       description={installed ? t('settings.accounts_n', { n: p.accounts.length }) : undefined}
       actions={<Status tone={installed ? 'ok' : 'idle'} label={installed ? t('settings.cli_installed') : t('settings.cli_missing')} />}
     >
+      {installed ? <CliVersion p={p} onChanged={onSwitched} /> : null}
       {installed ? <Accounts p={p} onChanged={onSwitched} /> : null}
       {readsUsage ? (
         <SettingsRow
@@ -134,6 +135,49 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
       ) : null}
       {!installed || (!readsUsage && !p.accounts.length) ? <SettingsRow hint={installed ? '—' : t('settings.not_installed_cli')} /> : null}
     </SettingsSection>
+  )
+}
+
+/** 깔린 버전과 새 버전. 업데이트는 서버가 뒤에서 돌리고 끝나면 알림으로 알린다 */
+function CliVersion({ p, onChanged }: { p: Provider; onChanged: () => void }) {
+  const t = useT()
+  const [checking, setChecking] = React.useState(false)
+  const cli = p.cli
+  const hint = cli?.updating
+    ? t('settings.cli_updating')
+    : !cli
+      ? t('settings.cli_version_unknown')
+      : !cli.version
+        ? t('settings.cli_version_unread')
+        : cli.behind && cli.latest
+        ? t('settings.cli_version_behind', { version: cli.version, latest: cli.latest })
+        : cli.latest
+          ? t('settings.cli_version_current', { version: cli.version })
+          : cli.version
+  const update = async () => {
+    if ((await act('agents.update_cli', { provider: p.id })) !== undefined) onChanged()
+  }
+  const check = async () => {
+    setChecking(true)
+    const r = await act('agents.check_cli_updates', { provider: p.id })
+    setChecking(false)
+    if (r === undefined) return
+    const now = r.providers.find((x) => x.id === p.id)?.cli
+    if (now?.latest && !now.behind) toast(t('settings.cli_no_update', { name: providerName(p.id) }), { level: 'ok' })
+    onChanged()
+  }
+  return (
+    <SettingsRow data-cli-version={p.id} data-behind={!!cli?.behind} label={t('settings.cli_version')} hint={hint}>
+      {cli?.behind ? (
+        <Button size="sm" variant="primary" disabled={cli.updating} onClick={() => void update()}>
+          {t('settings.cli_update')}
+        </Button>
+      ) : (
+        <Button size="sm" disabled={checking || !!cli?.updating} onClick={() => void check()}>
+          {t('settings.cli_check')}
+        </Button>
+      )}
+    </SettingsRow>
   )
 }
 

@@ -120,6 +120,8 @@ interface Methods {
   'agents.remove_account': [{ provider: string; account: string }, T.AgentsOverview]
   'agents.refresh_usage': [{ provider?: string }, T.UsageRefresh]
   'agents.refresh_models': [{ provider?: string }, T.ModelsRefresh]
+  'agents.check_cli_updates': [{ provider?: string }, { providers: T.Provider[] }]
+  'agents.update_cli': [{ provider: string }, Ok]
   'agents.work': [{}, T.WorkDesign]
   'agents.set_area': [{ area: T.WorkArea; model?: string; effort?: T.Effort; ask?: string[]; deny?: string[] }, T.WorkDesign]
   'agents.save_role': [{ name: string; title?: string; model?: string; effort?: T.Effort; rules?: string }, T.WorkDesign]
