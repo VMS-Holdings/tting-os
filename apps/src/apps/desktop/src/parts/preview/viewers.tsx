@@ -282,6 +282,18 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
     setDoc(d)
   }, [])
 
+  // 스크롤 막대가 자리를 차지하면(늘 보이는 설정) 판을 그만큼 줄인다: 판이 덮으면 막대를 잡아 끌 수 없다
+  const glass = React.useRef<HTMLDivElement>(null)
+  const fit = React.useCallback(() => {
+    const [g, f] = [glass.current, frame.current]
+    const view = f?.contentDocument?.scrollingElement
+    const w = f?.contentWindow
+    if (!g || !f || !view || !w) return
+    const [across, down] = [w.innerWidth - view.clientWidth, w.innerHeight - view.clientHeight]
+    g.style.right = across > 0 ? `${across + f.clientLeft}px` : ''
+    g.style.bottom = down > 0 ? `${down + f.clientTop}px` : ''
+  }, [])
+
   // WebKit 은 srcDoc 의 load 가 React 가 듣기 전에 끝나기도 한다: 이미 읽혔으면 바로 단다
   React.useEffect(() => {
     if (html === null) return
@@ -290,10 +302,16 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
       if (d?.readyState === 'complete' && d.URL === 'about:srcdoc') {
         window.clearInterval(timer)
         wire()
+        fit()
       }
     }, 50)
-    return () => window.clearInterval(timer)
-  }, [html, wire])
+    const ro = new ResizeObserver(fit)
+    if (frame.current) ro.observe(frame.current)
+    return () => {
+      window.clearInterval(timer)
+      ro.disconnect()
+    }
+  }, [html, wire, fit])
   useQuotePaint(doc?.defaultView, doc?.body, quoteGroups(comments, addressed, pick))
   React.useEffect(() => {
     if (!doc) return
@@ -385,7 +403,6 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
   }
 
   // 휠은 판이 받아 문서를 굴리고 거기서 끝낸다: 넘기면 WKWebView 가 스크롤되지 않는 앱 화면 전체를 함께 민다
-  const glass = React.useRef<HTMLDivElement>(null)
   const shown = html !== null
   React.useEffect(() => {
     const el = glass.current
@@ -395,10 +412,11 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
       if (!d?.body || d.URL !== 'about:srcdoc') return
       e.preventDefault()
       d.defaultView?.scrollBy(e.deltaX, e.deltaY)
+      fit()
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [shown])
+  }, [shown, fit])
 
   if (html === null) return <Loading error={got.error} reload={got.reload} />
   return (
@@ -410,7 +428,7 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
           title={t('chat.preview')}
           sandbox="allow-same-origin"
           srcDoc={html}
-          onLoad={wire}
+          onLoad={() => (wire(), fit())}
           tabIndex={-1}
           className="absolute inset-0 size-full rounded-lg border border-line bg-panel"
           data-testid="preview-frame"
@@ -419,6 +437,7 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
           ref={glass}
           className="absolute inset-0 cursor-pointer touch-none"
           data-testid="preview-glass"
+          onPointerEnter={fit}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}

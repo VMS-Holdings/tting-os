@@ -57,6 +57,26 @@ test('dragging over text in an HTML output picks a quote; the wheel scrolls the 
   await expect(page.locator('html')).toHaveAttribute('data-wheel-left', 'false')
 })
 
+test('the scrollbar of an HTML output can be grabbed and dragged: the glass leaves its strip uncovered', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  const frame = page.getByTestId('preview-frame')
+  await expect(page.frameLocator('[data-testid="preview-frame"]').locator('h1').first()).toBeVisible()
+  const view = () =>
+    frame.evaluate((f: HTMLIFrameElement) => {
+      const [w, v] = [f.contentWindow!, f.contentDocument!.scrollingElement!]
+      return { bar: w.innerWidth - v.clientWidth, y: w.scrollY, range: v.scrollHeight - v.clientHeight }
+    })
+  const { bar, range } = await view()
+  test.skip(bar === 0, 'scrollbars that take no room have no strip to grab')
+  expect(range).toBeGreaterThan(0)
+  const f = (await frame.boundingBox())!
+  const x = f.x + f.width - 1 - bar / 2
+  await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2)
+  await drag(page, x, f.y + 12, x, f.y + f.height - 12)
+  expect((await view()).y).toBeGreaterThan(0)
+  await expect(page.getByTestId('comment-body')).toHaveCount(0)
+})
+
 /** 그 자리의 그림에서 어두운 점(밝기 96 아래)의 비율 */
 async function darkShare(page: Page, clip: { x: number; y: number; width: number; height: number }) {
   const png = (await page.screenshot({ clip })).toString('base64')
