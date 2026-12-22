@@ -334,4 +334,38 @@ async fn work_news_is_saved_without_a_person_and_only_conflicts_wait() {
             .await
             .contains("rel: supersedes")
     );
+
+    // 7) 이미 저장된 지식을 다시 적은 것은 묻지도 새로 쓰지도 않는다
+    let again = remember(
+        &ctx,
+        &RememberArgs {
+            text: "주간 보고는 매주 월요일 오전에 보낸다".into(),
+            kind: Some("rule".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let duplicate =
+        |_: &str| json!({"verdict": "duplicate", "confidence": 0.6, "reason": "같은 규칙"});
+    let judged = memory::judge_pending(
+        &app,
+        &idx(&ctx),
+        &ctx.paths.vault_root(),
+        &runtime,
+        &judge(duplicate),
+        "sys",
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(judged, 1);
+    assert_eq!(state(&ctx, &again.id).await, "deprecated auto");
+    assert_eq!(save_ready(&ctx, 20).await.unwrap(), 0);
+    assert!(
+        pending(&ctx).await.unwrap()["conflicts"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 }
