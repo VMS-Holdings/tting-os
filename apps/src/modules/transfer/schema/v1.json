@@ -606,7 +606,14 @@
         },
         "pr_url": {
           "type": "string",
-          "description": "Pull request."
+          "description": "Pull request (the last one the run handed in)."
+        },
+        "prs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Every pull request the run handed in, oldest first."
         },
         "ticket_ref": {
           "type": "string",

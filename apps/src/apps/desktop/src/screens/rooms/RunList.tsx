@@ -12,6 +12,8 @@ import { WorkPlaceLine } from '../../parts/work-place'
 import { act, useLatest } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
 import { DeleteRunDialog } from './DeleteRun'
+import { PrBadge } from './PrBadge'
+import { runPrs, sortRuns } from './prs'
 import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone, waitingKind } from './runs'
 
 const GROUPS: RunGroup[] = ['live', 'check', 'done', 'stopped']
@@ -72,7 +74,7 @@ export function RunList({
             adding ? null : <EmptyState compact icon={<Bot />} title={t('chat.no_runs')} description={t('chat.no_runs_hint')} />
           ) : (
             GROUPS.map((g) => {
-              const list = runs.filter((r) => runGroup(r) === g).sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+              const list = sortRuns(runs.filter((r) => runGroup(r) === g), g)
               if (!list.length) return null
               return (
                 <Section key={g} title={t(groupKey(g))} count={list.length} bodyClassName="flex flex-col gap-2">
@@ -102,6 +104,9 @@ export function RunList({
                           <span>{modelLabel(r.model)}</span>
                           {r.branch ? <span className="truncate font-mono text-min">{r.branch}</span> : null}
                           <span>{ago(r.updated_at)}</span>
+                          {runPrs(r).map((p) => (
+                            <PrBadge key={p.url} pr={p} />
+                          ))}
                         </>
                       }
                       error={r.last_error ?? undefined}

@@ -11,6 +11,7 @@ mod merge;
 pub mod model;
 mod preview;
 mod projects;
+pub mod prs;
 mod recur;
 mod rules;
 mod schedules;
@@ -180,6 +181,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "runs.get", |c, a: RunArgs| async move {
         run_detail(&c, &a.run).await
+    });
+    r.handle(&ctx, "runs.read_prs", |c, a: TaskArgs| async move {
+        prs::refresh(&c, &a.task).await
     });
     r.handle(&ctx, "runs.start", |c, a: StartArgs| async move {
         start_run(&c, a).await

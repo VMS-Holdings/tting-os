@@ -28,6 +28,8 @@ import { act } from '../../shell/data'
 import { lastReport, resultPlace, seqAt } from './blocks'
 import { ChatPane } from './ChatPane'
 import { DeleteRunDialog } from './DeleteRun'
+import { PrBadge } from './PrBadge'
+import { runPrs } from './prs'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
 import type { RunDrag } from './RunList'
@@ -226,9 +228,15 @@ export function RunBench({
               { k: t('common.model'), v: modelLabel(run.model) || '—' },
               ...(run.role ? [{ k: t('chat.role'), v: roleLabel(run.role, roles) }] : []),
               { k: t('explorer.place'), v: <WorkPlaceLine task={taskRef} run={run.id} active={active} label={false} /> },
-              ...(run.pr_url
-                ? [{ k: 'PR', v: <Button variant="link" size="sm" onClick={() => void openUrl(run.pr_url!)}>{run.pr_url}</Button> }]
-                : []),
+              ...runPrs(run).map((p) => ({
+                k: 'PR',
+                v: (
+                  <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" data-testid="run-pr">
+                    <Button variant="link" size="sm" onClick={() => void openUrl(p.url)}>{p.url}</Button>
+                    {p.state ? <PrBadge pr={p} bare /> : null}
+                  </span>
+                ),
+              })),
               { k: t('chat.updated'), v: ago(run.updated_at) },
             ]}
           />

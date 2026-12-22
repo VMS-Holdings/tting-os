@@ -43,6 +43,7 @@ fn record(r: Run) -> Value {
         "id": r.id, "task": r.task_id, "chat": r.session_id, "state": r.state, "origin": r.origin,
         "note": r.note, "plan": r.plan, "summary": r.summary, "kind": r.kind, "role": r.role,
         "model": r.model, "project": r.project, "branch": r.branch, "pr_url": r.pr_url,
+        "prs": r.prs.iter().map(|p| p.url.as_str()).collect::<Vec<_>>(),
         "ticket_ref": r.ticket_ref, "ticket_url": r.ticket_url, "draft_title": r.draft_title,
         "draft_body": r.draft_body, "questions": r.questions, "estimate_minutes": r.estimate_minutes,
         "merged_from": r.merged_from, "last_error": r.last_error, "started_at": r.started_at,
@@ -66,6 +67,8 @@ struct In {
     project: Option<String>,
     branch: Option<String>,
     pr_url: Option<String>,
+    #[serde(default)]
+    prs: Vec<String>,
     ticket_ref: Option<String>,
     ticket_url: Option<String>,
     draft_title: Option<String>,
@@ -151,6 +154,12 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
             last_error, Ms(r.started_at.unwrap_or(at)), Ms(at), Ms(r.finished_at.unwrap_or(at)),
         ],
     )?;
+    // 옛 내보내기에는 `prs` 가 없다. 마지막 PR 하나는 `pr_url` 에 있다
+    for url in r.prs.iter().chain(&r.pr_url) {
+        if crate::rules::check_pr_url(url).is_ok() {
+            crate::prs::add_in(tx, &id, url)?;
+        }
+    }
     model::touched(tx, &id)?;
     Ok(if ours.is_some() {
         Outcome::Updated

@@ -23,7 +23,7 @@ Role: `developer` (code implementation) · `design` (screen preview HTML) · `pm
 Model for this Run only (e.g. `claude-sonnet-5-5`, `agy:gemini-4-neon-high`). Empty means the system Run model. Effort goes at the end: `claude-opus-5-5-low` · `-medium` · `-high` · `-xhigh` · `-max`; without it, the default effort is used.
 
 ## list_runs
-Shows the Run list, most recent first. Can filter by task · state.
+Shows the Run list, most recent first. Can filter by task · state. Each Run carries every PR it handed in (`prs`), with the state last read from GitHub (`draft` · `open` · `merged` · `closed`, or null when it has not been read).
 
 ## list_runs.args.task
 Task reference (`#<id>`).
@@ -98,7 +98,7 @@ Absolute paths of the files a person should look at (document `.md`/`.txt`, `.ht
 Only questions a person must decide, `[{question, why, assumed}]`. `why` at least 40 characters (otherwise rejected); `assumed` is the value assumed if there is no answer.
 
 ## run_pr
-Finishes code work with a GitHub PR. If another Run of the same task is live, the result is held (pending_result); if it is the last Run, the task goes to In Review + 「Finish this task?」. Calling it again with the same PR when nothing new was made since the last result changes nothing.
+Finishes code work with a GitHub PR. If another Run of the same task is live, the result is held (pending_result); if it is the last Run, the task goes to In Review + 「Finish this task?」. Calling it again with the same PR when nothing new was made since the last result changes nothing. A Run that hands in another PR later keeps the earlier ones too.
 
 ## run_pr.args.run
 This Run's id.

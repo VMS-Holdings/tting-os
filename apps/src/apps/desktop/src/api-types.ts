@@ -747,6 +747,14 @@ interface RunQuestion {
   assumed: string
 }
 
+/** GitHub 에서 마지막으로 읽은 PR 상태. 읽은 적이 없으면 `null` (GitHub 연결이 없거나 볼 수 없는 저장소) */
+export type PrState = 'draft' | 'open' | 'merged' | 'closed'
+
+export interface RunPr {
+  url: string
+  state: PrState | null
+}
+
 export interface Run {
   id: string
   task_id: string
@@ -769,7 +777,10 @@ export interface Run {
   branch: string | null
   /** git project 에서 이 Run 이 쓰는 worktree 폴더 */
   worktree?: string | null
+  /** 마지막으로 낸 PR */
   pr_url: string | null
+  /** 낸 PR 모두 (낸 순서) */
+  prs?: RunPr[]
   draft_title: string | null
   draft_body: string | null
   preview: string | null
