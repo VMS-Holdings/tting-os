@@ -7658,6 +7658,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tting-task-manager-accounts",
  "tting-task-manager-app",
  "tting-task-manager-base",
  "tting-task-manager-chat",

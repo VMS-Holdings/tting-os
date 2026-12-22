@@ -24,6 +24,7 @@ tting-task-manager-server-kit.workspace = true
 tting-task-manager-scrub.workspace = true
 tting-task-manager-model.workspace = true
 tting-task-manager-app.workspace = true
+tting-task-manager-accounts.workspace = true
 tting-task-manager-chat.workspace = true
 tting-task-manager-knowledge.workspace = true
 tting-task-manager-outputs.workspace = true
@@ -40,6 +41,7 @@ async-trait.workspace = true
 [dev-dependencies]
 tting-task-manager-runs = { workspace = true, features = ["fake", "testing"] }
 tting-task-manager-db.workspace = true
+tting-task-manager-mcp = { workspace = true, features = ["fake"] }
 tting-task-manager-testkit.workspace = true
 proptest.workspace = true
 tting-task-manager-watch.workspace = true

@@ -360,7 +360,7 @@ async fn list_runs(c: Arc<Ctx>, a: Value) -> AppResult<ToolOutput> {
         .iter()
         .map(|r| {
             json!({"id": r.id, "task": to_ref(&r.task_id), "state": r.state, "role": r.role, "kind": r.kind,
-               "note": r.note.as_deref().map(|n| clip(n, 400)), "summary": r.summary, "pr_url": r.pr_url,
+               "note": r.note.as_deref().map(|n| clip(n, 400)), "summary": r.summary, "pr_url": r.pr_url, "prs": r.prs,
                "waiting_for": r.waiting_for, "pending_result": r.pending_result, "started_at": r.started_at})
         })
         .collect();
@@ -572,10 +572,12 @@ async fn run_pr(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
             json!({"run": run.id, "state": run.state, "pending_result": run.pending_result, "repeated": true}),
         ));
     }
+    let summary = require_str(&a, "summary")?;
+    crate::prs::add(pool, &run.id, url).await?;
     model::patch(
         pool,
         &run.id,
-        &json!({"pr_url": url, "summary": require_str(&a, "summary")?, "questions": qs, "before_reply": null}),
+        &json!({"pr_url": url, "summary": summary, "questions": qs, "before_reply": null}),
     )
     .await?;
     model::set_state(pool, &run.id, "done", None).await?;

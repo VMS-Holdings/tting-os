@@ -922,7 +922,11 @@
       "shell.cli_state_desktop",
       "shell.cli_desktop_note",
       "shell.cli_strip_desktop",
-      "today.setup_model_desktop"
+      "today.setup_model_desktop",
+      "chat.pr_draft",
+      "chat.pr_open",
+      "chat.pr_merged",
+      "chat.pr_closed"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1843,7 +1847,11 @@
       "shell.cli_state_desktop",
       "shell.cli_desktop_note",
       "shell.cli_strip_desktop",
-      "today.setup_model_desktop"
+      "today.setup_model_desktop",
+      "chat.pr_draft",
+      "chat.pr_open",
+      "chat.pr_merged",
+      "chat.pr_closed"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2755,7 +2763,11 @@
       "shell.cli_state_desktop",
       "shell.cli_desktop_note",
       "shell.cli_strip_desktop",
-      "today.setup_model_desktop"
+      "today.setup_model_desktop",
+      "chat.pr_draft",
+      "chat.pr_open",
+      "chat.pr_merged",
+      "chat.pr_closed"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3668,7 +3680,11 @@
       "shell.cli_state_desktop",
       "shell.cli_desktop_note",
       "shell.cli_strip_desktop",
-      "today.setup_model_desktop"
+      "today.setup_model_desktop",
+      "chat.pr_draft",
+      "chat.pr_open",
+      "chat.pr_merged",
+      "chat.pr_closed"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4581,7 +4597,11 @@
       "shell.cli_state_desktop",
       "shell.cli_desktop_note",
       "shell.cli_strip_desktop",
-      "today.setup_model_desktop"
+      "today.setup_model_desktop",
+      "chat.pr_draft",
+      "chat.pr_open",
+      "chat.pr_merged",
+      "chat.pr_closed"
     ]
   }
 }

@@ -20,6 +20,8 @@ export const TOPICS_SEED = SEED === 'topics'
 export const LINKED = SEED === 'linked'
 /** `?seed=waiting`: 예정 · 진행 중 · 끝난 할 일이 저마다 승인 · 결과 확인 · 질문을 기다리는 상태 */
 export const WAITS = SEED === 'waiting'
+/** `?seed=prs`: 끝난 Run 다섯이 PR 을 냈고 상태는 아직 읽지 않았다. 할 일을 열면(`runs.read_prs`) 머지됨 · Draft · 열림 · 닫힘이 붙는다 */
+export const PRS = SEED === 'prs'
 /** `?seed=asks`: 질문이 여럿인 Run · 질문만 남긴 Run · 결과를 낸 뒤 오래 일한 Run 이 있는 상태 (asks.ts) */
 export const ASKS = SEED === 'asks'
 
@@ -198,6 +200,7 @@ export const SESSIONS: Session[] = [
   session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 9, 3),
   session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
   session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),
+  ...(PRS ? ['A', 'B', 'C', 'D', 'E'].map((n, i) => session(`S340${i + 1}`, 'run', 'T1004', `Run ${n} — retention`, 'claude-opus-5-5', 3, 10)) : []),
   ...(LINKED ? [{ ...session('S3007', 'app', 'T1003', 'Fill in the loan plan PDF', 'claude-opus-5-5', 3, 20), from_free: true }] : []),
   ...(WAITS
     ? [
@@ -239,6 +242,7 @@ const run = (id: string, task_id: string, session_id: string, state: Run['state'
   project: null,
   branch: null,
   pr_url: null,
+  prs: [],
   draft_title: null,
   draft_body: null,
   preview: null,
@@ -254,6 +258,28 @@ const run = (id: string, task_id: string, session_id: string, state: Run['state'
   seen_at: null,
   ...o,
 })
+
+const prUrl = (n: number) => `https://github.com/acme/infra/pull/${n}`
+function prRun(i: number, note: string, minAgo: number, prs: number[]): Run {
+  return run(`R440${i}`, 'T1004', `S340${i}`, 'done', {
+    note,
+    summary: 'Opened the pull request.',
+    pr_url: prUrl(prs[prs.length - 1]!),
+    prs: prs.map((n) => ({ url: prUrl(n), state: null })),
+    started_at: iso(200 - i),
+    updated_at: iso(minAgo),
+    finished_at: iso(minAgo),
+    seen_at: iso(minAgo),
+  })
+}
+/** GitHub 에 물으면 나오는 상태 (`runs.read_prs`). 53 은 볼 수 없는 저장소라 답이 없다 */
+export const PR_STATES: Record<string, NonNullable<Run['prs']>[number]['state']> = {
+  [prUrl(49)]: 'merged',
+  [prUrl(272)]: 'merged',
+  [prUrl(273)]: 'draft',
+  [prUrl(51)]: 'open',
+  [prUrl(52)]: 'closed',
+}
 
 /** 도는 Run 이면 중단으로 (지우기) */
 export function stopRun(r: Run): void {
@@ -303,6 +329,16 @@ export const RUNS: Run[] = [
     updated_at: iso(50),
     finished_at: iso(50),
   }),
+  // 한 할 일의 끝난 Run 들: 머지된 것이 가장 최근에 바뀌었고, 아직 남은 것(Draft · 열림)은 더 오래됐다
+  ...(PRS
+    ? [
+        prRun(1, 'Move the retention setting to Terraform', 5, [49]),
+        prRun(2, 'Switch the lifecycle rule to 180 days', 30, [272, 273]),
+        prRun(3, 'Add the cost alarm', 60, [51]),
+        prRun(4, 'Try compressing old logs instead', 10, [52]),
+        prRun(5, 'Document the retention policy', 8, [53]),
+      ]
+    : []),
   ...(WAITS
     ? [
         run('R4301', 'T1014', 'S3302', 'waiting', { kind: 'reply', waiting_for: 'draft', draft_title: 'Rotation notice', draft_body: 'Keys rotate on the first Monday of each month.', updated_at: iso(15) }),

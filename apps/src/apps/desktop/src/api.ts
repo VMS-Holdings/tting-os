@@ -149,6 +149,8 @@ interface Methods {
   'skills.save': [{ id: string; sections: Record<string, string> }, T.SkillDoc]
   'skills.reset': [{ id: string }, T.SkillDoc]
   'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
+  /** 할 일을 열 때: 그 할 일의 Run 이 낸 PR 상태를 GitHub 에서 다시 읽는다. 바뀌면 `changed` 이벤트(`runs`)가 온다 */
+  'runs.read_prs': [{ task: string }, { changed: number }]
   'runs.live': [Ws, { items: T.LiveTask[] }]
   /** `since`(YYYY-MM-DD) 를 주면 그날부터 끝난 일도 */
   'app.live': [Ws & { since?: string }, T.LiveWork]

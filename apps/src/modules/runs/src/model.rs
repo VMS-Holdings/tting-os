@@ -50,11 +50,16 @@ pub struct Run {
     /// 결과를 낸 뒤 이어서 말했을 때 돌아갈 자리. 화면에는 내지 않는다
     #[serde(skip)]
     pub before_reply: Option<Value>,
+    /// 이 Run 이 낸 PR 모두 (낸 순서). `pr_url` 은 그 가운데 마지막이다
+    #[serde(default)]
+    pub prs: Vec<crate::prs::RunPr>,
 }
 
 pub const COLS: &str = "id, task_id, session_id, state, origin, start_after, schedule_id, waiting_for, prev_status, note, model, role, kind,
   estimate_minutes, plan, project, branch, worktree, ticket_ref, ticket_url, pr_url, draft_title, draft_body, preview, summary, questions,
-  nudges, resumes, pending_result, merged_from, last_error, started_at, updated_at, finished_at, seen_at, before_reply";
+  nudges, resumes, pending_result, merged_from, last_error, started_at, updated_at, finished_at, seen_at, before_reply,
+  (SELECT json_group_array(json_object('url', url, 'state', state))
+     FROM (SELECT url, state FROM run_prs WHERE run_id = runs.id ORDER BY created_at, rowid)) AS prs";
 
 impl Run {
     pub fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
@@ -95,6 +100,7 @@ impl Run {
             finished_at: r.time_opt("finished_at")?,
             seen_at: r.time_opt("seen_at")?,
             before_reply: r.json_opt("before_reply")?,
+            prs: r.json("prs")?,
         })
     }
 

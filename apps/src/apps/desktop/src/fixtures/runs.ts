@@ -7,7 +7,7 @@ import { HISTORY, JOBS, SEEN_JOBS } from './jobs'
 import { madeBy } from './topics'
 import { connections, toConfirm } from './accounts'
 import { CONFLICTS, requestsIn } from './app'
-import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, stopRun, taskOf, TASKS, workspaceOf } from './data'
+import { day, EMPTY, findTask, iso, newId, PR_STATES, RUNS, SESSIONS, stopRun, taskOf, TASKS, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { waitingMails } from './mail'
 import { waitingMessages } from './messenger'
@@ -242,6 +242,18 @@ export default {
         .slice(0, limit)
         .map((r) => ({ ...r, task_status: findTask(r.task_id)?.status ?? null, live: kindOf(r, !!APPROVALS.get(r.session_id ?? '')?.length) })),
     }
+  },
+  'runs.read_prs': ({ task }) => {
+    let changed = 0
+    for (const r of RUNS.filter((r) => `#${r.task_id}` === task || r.task_id === task))
+      for (const p of r.prs ?? []) {
+        const state = PR_STATES[p.url]
+        if (!state || p.state === state) continue
+        p.state = state
+        changed += 1
+      }
+    if (changed) emitLocal({ kind: 'changed', data: { scope: 'runs' } })
+    return { changed }
   },
   'runs.start': ({ task, note, role, model }) => {
     const tid = task.replace(/^#/, '')

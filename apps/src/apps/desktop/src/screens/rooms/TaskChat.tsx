@@ -9,6 +9,7 @@ import { OutputCard } from '../../parts/preview/cards'
 import { kindIcon } from '../../parts/preview/OutputView'
 import { useStored } from '../../parts/stored'
 import { LiveBadge } from '../../parts/task'
+import { call } from '../../api'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { ChatPane } from './ChatPane'
 import { RoomComposer } from './RoomComposer'
@@ -27,6 +28,10 @@ export function useTaskRoom(taskRef: string, active: boolean) {
   const detail = useLatest('app.item', { ref: taskRef }, { active, scopes: ['tasks'] })
   const runs = useLatest('runs.list', { task: taskRef }, { active, scopes: ['runs'] })
   const outputs = useLatest('preview.list', { task: taskRef }, { active, scopes: ['previews'] })
+  // 할 일을 열 때 이 할 일의 Run 이 낸 PR 상태를 다시 읽는다. 바뀌면 서버가 Run 목록을 다시 읽게 한다. 못 읽어도 알리지 않는다
+  React.useEffect(() => {
+    if (active) void call('runs.read_prs', { task: taskRef }).catch(() => undefined)
+  }, [taskRef, active])
   useServerEvent((e) => {
     // Run 의 도구 승인은 대화 이벤트로 온다
     if (e.kind === 'chat' && changesLive(e) && runs.data?.items.some((r) => r.session_id === e.data.sessionId)) runs.reload()

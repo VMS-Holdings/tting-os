@@ -316,6 +316,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "할 일을 열 때 화면이 PR 상태를 GitHub 에서 다시 읽는다. 읽은 상태는 `list_runs` 의 `prs` 에 있다",
+        &["runs.read_prs"],
+    ),
+    (
         "글 속 경로를 링크로 그리는 화면의 일이다. 에이전트는 경로를 바로 읽는다",
         &["chat.find_files"],
     ),

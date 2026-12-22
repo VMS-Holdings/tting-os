@@ -1072,3 +1072,178 @@ async fn a_commit_after_the_result_needs_a_new_result() {
     assert_eq!(nudged(&e, &sa), 1);
     assert_eq!(run(&e, &a.id).await.state, "working");
 }
+
+fn pr_urls(r: &model::Run) -> Vec<(&str, Option<&str>)> {
+    r.prs
+        .iter()
+        .map(|p| (p.url.as_str(), p.state.as_deref()))
+        .collect()
+}
+
+/// #344: 한 Run 이 낸 PR 은 모두 남고, 상태는 할 일을 열 때 GitHub 에서 읽는다.
+#[tokio::test]
+async fn every_pr_of_a_run_is_kept_and_its_state_is_read() {
+    use tting_task_manager_mcp::fake::FakeHttp;
+    use tting_task_manager_runs::prs;
+
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "전환").await;
+    let (a, b) = two_runs(&e, &t).await;
+    let (sa, sb) = (a.session_id.clone().unwrap(), b.session_id.clone().unwrap());
+    let svc = service(&e.ctx);
+    let db = e.ctx.app_sqlite().unwrap();
+    let url = |n: u32| format!("https://github.com/acme/ads-api/pull/{n}");
+    let pr = |run: &str, n: u32| json!({"run": run, "pr_url": url(n), "summary": "S"});
+
+    // 같은 Run 이 PR 을 둘 냈다: 둘 다 남고 `pr_url` 은 마지막이다
+    call(&e, "run_pr", pr(&a.id, 272), Some(&sa)).await.unwrap();
+    svc.reply(&a.id, "남은 것도 이어서 해 줘").await.unwrap();
+    call(&e, "run_pr", pr(&a.id, 273), Some(&sa)).await.unwrap();
+    // 끝에 `/` 를 붙여 같은 PR 을 다시 내도 한 줄이다
+    svc.reply(&a.id, "리뷰 반영해 줘").await.unwrap();
+    let again = json!({"run": a.id, "pr_url": format!("{}/", url(273)), "summary": "S2"});
+    call(&e, "run_pr", again, Some(&sa)).await.unwrap();
+    call(&e, "run_pr", pr(&b.id, 49), Some(&sb)).await.unwrap();
+    let ra = run(&e, &a.id).await;
+    assert_eq!(
+        pr_urls(&ra),
+        [(url(272).as_str(), None), (url(273).as_str(), None)]
+    );
+    assert_eq!(ra.to_json()["prs"][1]["url"], url(273));
+    assert!(ra.pr_url.as_deref().unwrap().starts_with(&url(273)));
+
+    // GitHub 연결이 없으면 묻지 않고 상태도 없다
+    let none = FakeHttp::default();
+    assert_eq!(
+        prs::refresh_with(db, &t, &none, "https://api.test", &[])
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(none.calls.lock().unwrap().is_empty());
+
+    // 읽은 상태를 적는다. 읽지 못한 PR(#49)은 상태 없이 둔다
+    let http = FakeHttp::default()
+        .route(
+            "GET",
+            "/repos/acme/ads-api/pulls/272",
+            json!({"state": "closed", "merged": true}),
+        )
+        .route(
+            "GET",
+            "/repos/acme/ads-api/pulls/273",
+            json!({"state": "open", "draft": true}),
+        );
+    let tokens = ["tok".to_string()];
+    let changed = prs::refresh_with(db, &t, &http, "https://api.test", &tokens)
+        .await
+        .unwrap();
+    assert_eq!(changed, 2);
+    assert_eq!(
+        pr_urls(&run(&e, &a.id).await),
+        [
+            (url(272).as_str(), Some("merged")),
+            (url(273).as_str(), Some("draft"))
+        ]
+    );
+    assert_eq!(pr_urls(&run(&e, &b.id).await), [(url(49).as_str(), None)]);
+    assert_eq!(http.calls.lock().unwrap().len(), 3);
+
+    // 방금 읽은 PR 은 다시 묻지 않는다 (읽지 못한 것만 다시 묻는다)
+    prs::refresh_with(db, &t, &http, "https://api.test", &tokens)
+        .await
+        .unwrap();
+    assert_eq!(http.calls.lock().unwrap().len(), 4);
+
+    // 시간이 지나 다시 열면 머지된 것은 빼고 다시 읽는다: Draft 가 열림이 됐다
+    db.write(|tx| {
+        tx.execute("UPDATE run_prs SET checked_at = 0", [])
+            .map_err(AppError::internal)?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let later = FakeHttp::default().route(
+        "GET",
+        "/repos/acme/ads-api/pulls/273",
+        json!({"state": "open", "draft": false}),
+    );
+    let changed = prs::refresh_with(db, &t, &later, "https://api.test", &tokens)
+        .await
+        .unwrap();
+    assert_eq!(changed, 1);
+    let asked = later.calls.lock().unwrap().join("\n");
+    assert!(!asked.contains("/pulls/272"), "{asked}");
+    assert_eq!(
+        pr_urls(&run(&e, &a.id).await)[1],
+        (url(273).as_str(), Some("open"))
+    );
+
+    // 지운 Run 의 PR 은 읽지 않는다
+    svc.delete(&b.id).await.unwrap();
+    let gone = FakeHttp::default();
+    db.write(|tx| {
+        tx.execute("UPDATE run_prs SET checked_at = 0", [])
+            .map_err(AppError::internal)?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    prs::refresh_with(db, &t, &gone, "https://api.test", &tokens)
+        .await
+        .unwrap();
+    assert!(!gone.calls.lock().unwrap().join("\n").contains("/pulls/49"));
+}
+
+/// 내보내기에 PR 이 모두 실리고, `prs` 가 없는 옛 내보내기는 `pr_url` 하나를 PR 로 들인다.
+#[tokio::test]
+async fn prs_travel_with_exported_runs() {
+    use tting_task_manager_runs::transfer;
+    use tting_task_manager_transfer::Mode;
+
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "전환").await;
+    let (a, _b) = two_runs(&e, &t).await;
+    let sa = a.session_id.clone().unwrap();
+    let url = |n: u32| format!("https://github.com/acme/ads-api/pull/{n}");
+    let pr = |n: u32| json!({"run": a.id, "pr_url": url(n), "summary": "S"});
+    call(&e, "run_pr", pr(1), Some(&sa)).await.unwrap();
+    service(&e.ctx).reply(&a.id, "하나 더").await.unwrap();
+    call(&e, "run_pr", pr(2), Some(&sa)).await.unwrap();
+    let db = e.ctx.app_sqlite().unwrap();
+    let page = db
+        .read(|c| transfer::page(c, None, 1_000_000))
+        .await
+        .unwrap();
+    let rec = page
+        .records
+        .iter()
+        .find(|r| r["id"] == a.id.as_str())
+        .unwrap();
+    assert_eq!(rec["prs"], json!([url(1), url(2)]));
+
+    let task_id = t.clone();
+    let old = json!({"id": "run-from-old-export", "task": task_id, "state": "done", "pr_url": url(7), "updated_at": "2026-12-01T00:00:00Z"});
+    let new = json!({"id": "run-from-new-export", "task": t, "state": "done", "pr_url": url(9), "prs": [url(8), url(9)], "updated_at": "2026-12-01T00:00:00Z"});
+    db.write(move |tx| {
+        transfer::import(tx, &old, Mode::Merge)?;
+        transfer::import(tx, &new, Mode::Merge)?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let runs = model::list(db, &model::ListFilter::default())
+        .await
+        .unwrap();
+    let urls = |n: u32| -> Vec<String> {
+        runs.iter()
+            .find(|r| r.pr_url.as_deref() == Some(url(n).as_str()))
+            .unwrap()
+            .prs
+            .iter()
+            .map(|p| p.url.clone())
+            .collect()
+    };
+    assert_eq!(urls(7), [url(7)]);
+    assert_eq!(urls(9), [url(8), url(9)]);
+}
