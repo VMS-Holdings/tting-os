@@ -345,6 +345,57 @@ mod tests {
         assert_eq!(quote_arg(OsStr::new(r"end\ x\")), r#""end\ x\\""#);
     }
 
+    /// PROBE: 망가진 프로필이 레지스트리와 폴더에 남긴 것.
+    #[cfg(target_os = "windows")]
+    fn probe_dump(name: &str) {
+        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+        use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
+        let n = imp::wide(OsStr::new(name));
+        let mut sid = std::ptr::null_mut();
+        let mut text: *mut u16 = std::ptr::null_mut();
+        // SAFETY: 이름은 NUL 로 끝나고 나머지는 출력 칸이다. 시험이라 돌려받은 것을 풀지 않는다.
+        let sid = unsafe {
+            DeriveAppContainerSidFromAppContainerName(n.as_ptr(), &mut sid);
+            ConvertSidToStringSidW(sid, &mut text);
+            let len = (0..).take_while(|i| *text.add(*i) != 0).count();
+            String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
+        };
+        eprintln!("PROBE dump sid={sid}");
+        let script = format!(
+            r#"$ErrorActionPreference='Continue'
+$root='HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer'
+foreach ($k in 'Mappings','Storage') {{
+  Get-ChildItem "$root\$k" -ErrorAction SilentlyContinue | ForEach-Object {{
+    $p=$_.PSPath; $v=$null
+    try {{ $v=(Get-ItemProperty $p -ErrorAction Stop | Out-String) }} catch {{ $v="unreadable: $($_.Exception.Message)" }}
+    if ($_.PSChildName -eq '{sid}' -or $_.PSChildName -like '*{name}*' -or $v -like '*{name}*' -or $v -like 'unreadable*') {{
+      "KEY $k\$($_.PSChildName)"; $v.Trim()
+      try {{ "SDDL " + (Get-Acl $p -ErrorAction Stop).Sddl }} catch {{ "SDDL unreadable: $($_.Exception.Message)" }}
+    }}
+  }}
+}}
+foreach ($k in 'Mappings','Storage') {{ "TEST $k\{sid} " + (Test-Path "$root\$k\{sid}"); (reg query "HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppContainer\$k\{sid}" /s 2>&1 | Out-String).Trim() }}
+$dir=Join-Path $env:LOCALAPPDATA 'Packages\{name}'
+"DIR exists=" + (Test-Path $dir)
+if (Test-Path $dir) {{ (icacls $dir) ; Get-ChildItem $dir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {{ $_.FullName }} }}
+"#
+        );
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output();
+        match out {
+            Ok(o) => {
+                for l in String::from_utf8_lossy(&o.stdout).lines() {
+                    eprintln!("PROBE dump {l}");
+                }
+                for l in String::from_utf8_lossy(&o.stderr).lines().take(20) {
+                    eprintln!("PROBE dump! {l}");
+                }
+            }
+            Err(e) => eprintln!("PROBE dump failed {e}"),
+        }
+    }
+
     /// 같은 이름의 프로필을 여러 곳에서 동시에 처음 만들고 곧바로 그 안에서 프로세스를 띄워도 모두 뜬다.
     /// 만드는 도중이면 프로필 만들기가 경로 없음(0x80070003) 등으로, 프로세스 만들기가 파일 없음(os error 2)으로
     /// 실패하던 경합이다(Windows CI 의 플러그인 시험).
@@ -398,6 +449,12 @@ mod tests {
                 };
                 let later = imp::launch(&cmd, &["/c".into(), "exit".into(), "7".into()], &sb);
                 eprintln!("PROBE round={round} later={later:?}");
+                probe_dump(&name);
+                let wide_name = imp::wide(OsStr::new(&name));
+                // SAFETY: 이름은 NUL 로 끝난다.
+                let hr = unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
+                let healed = imp::launch(&cmd, &["/c".into(), "exit".into(), "7".into()], &sb);
+                eprintln!("PROBE round={round} delete={hr:#x} healed={healed:?}");
             }
             let wide_name = imp::wide(OsStr::new(&name));
             // SAFETY: 이름은 NUL 로 끝난다.

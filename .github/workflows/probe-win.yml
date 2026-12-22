@@ -50,7 +50,7 @@ jobs:
             $secs = [int]((Get-Date) - $t).TotalSeconds
             if ($code -ne 0) { $failed++ }
             Write-Output "run $i exit=$code secs=$secs"
-            Select-String -Path "probe-$i.log" -Pattern "PROBE round" | ForEach-Object { $_.Line }
+            Select-String -Path "probe-$i.log" -Pattern "PROBE round|PROBE dump" | ForEach-Object { $_.Line }
           }
           $rounds = (Select-String -Path "probe-*.log" -Pattern "PROBE rounds=(\d+) failed=(\d+)")
           $badRounds = ($rounds | ForEach-Object { [int]$_.Matches[0].Groups[2].Value } | Measure-Object -Sum).Sum
