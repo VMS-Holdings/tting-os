@@ -211,6 +211,8 @@
   "output_narrow": "Reducir",
   "output_wide": "Ampliar",
   "output_open": "Abrir",
+  "output_take_down": "Quitar de resultados",
+  "output_taken_down": "Quitado de resultados. El archivo sigue en el disco",
   "output_other": "Este archivo no se puede previsualizar aquí. Ábrelo con su app predeterminada.",
   "output_preview": "Vista previa",
   "outputs": "Resultados",

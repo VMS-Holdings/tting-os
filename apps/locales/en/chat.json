@@ -211,6 +211,8 @@
   "output_narrow": "Smaller",
   "output_wide": "Larger",
   "output_open": "Open",
+  "output_take_down": "Remove from outputs",
+  "output_taken_down": "Removed from outputs. The file is still on disk",
   "output_other": "This file can’t be previewed here. Open it in its default app.",
   "output_preview": "Preview",
   "outputs": "Outputs",

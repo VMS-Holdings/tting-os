@@ -47,11 +47,14 @@ pub struct Run {
     pub updated_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
     pub seen_at: Option<DateTime<Utc>>,
+    /// 결과를 낸 뒤 이어서 말했을 때 돌아갈 자리. 화면에는 내지 않는다
+    #[serde(skip)]
+    pub before_reply: Option<Value>,
 }
 
 pub const COLS: &str = "id, task_id, session_id, state, origin, start_after, schedule_id, waiting_for, prev_status, note, model, role, kind,
   estimate_minutes, plan, project, branch, worktree, ticket_ref, ticket_url, pr_url, draft_title, draft_body, preview, summary, questions,
-  nudges, resumes, pending_result, merged_from, last_error, started_at, updated_at, finished_at, seen_at";
+  nudges, resumes, pending_result, merged_from, last_error, started_at, updated_at, finished_at, seen_at, before_reply";
 
 impl Run {
     pub fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
@@ -91,6 +94,7 @@ impl Run {
             updated_at: r.time("updated_at")?,
             finished_at: r.time_opt("finished_at")?,
             seen_at: r.time_opt("seen_at")?,
+            before_reply: r.json_opt("before_reply")?,
         })
     }
 
@@ -357,7 +361,7 @@ pub async fn set_state(
         .await
 }
 
-const PATCHABLE: [&str; 23] = [
+const PATCHABLE: [&str; 24] = [
     "session_id",
     "model",
     "kind",
@@ -381,12 +385,14 @@ const PATCHABLE: [&str; 23] = [
     "prev_status",
     "seen_at",
     "start_after",
+    "before_reply",
 ];
 
 fn patch_value(k: &str, v: &Value) -> AppResult<SqlValue> {
     Ok(match (k, v) {
         ("questions", v) => SqlValue::Text(v.to_string()),
         (_, Value::Null) => SqlValue::Null,
+        ("before_reply", v) => SqlValue::Text(v.to_string()),
         ("estimate_minutes" | "nudges" | "resumes", v) => {
             v.as_i64().map_or(SqlValue::Null, SqlValue::Integer)
         }

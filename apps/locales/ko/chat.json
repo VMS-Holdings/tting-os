@@ -211,6 +211,8 @@
   "output_narrow": "작게",
   "output_wide": "크게",
   "output_open": "열기",
+  "output_take_down": "결과물에서 내리기",
+  "output_taken_down": "결과물에서 내렸어요. 파일은 그대로 있어요",
   "output_other": "여기서 미리 볼 수 없는 파일이에요. 기본 앱으로 여세요.",
   "output_preview": "미리 보기",
   "outputs": "결과물",

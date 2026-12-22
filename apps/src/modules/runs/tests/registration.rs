@@ -210,6 +210,7 @@ fn prompt_skills_render() {
             updated_at: chrono::Utc::now(),
             finished_at: None,
             seen_at: None,
+            before_reply: None,
         };
         let rules = tting_task_manager_runs::service::run_rules(c, &r).unwrap();
         assert!(rules.contains("Run `R1`"));

@@ -499,6 +499,13 @@ impl RunService {
             self.fail(&run, msg).await?;
             return Ok(());
         }
+        // 결과를 낸 뒤 이어진 말에 답만 했다: 결과를 다시 요구하지 않는다
+        if let Some(before) = &run.before_reply
+            && !crate::follow::worked_since(&self.ctx, &run, before).await?
+        {
+            self.back_to_result(&run, before).await?;
+            return Ok(());
+        }
         // 결과 도구 없이 턴이 끝났다
         if run.nudges < MAX_NUDGES {
             model::patch(pool, &run.id, &json!({"nudges": run.nudges + 1})).await?;
@@ -616,7 +623,7 @@ impl RunService {
         model::patch(
             &pool,
             &run.id,
-            &json!({"pending_result": false, "nudges": 0, "last_error": null}),
+            &json!({"pending_result": false, "nudges": 0, "last_error": null, "before_reply": null}),
         )
         .await?;
         match &run.session_id {
@@ -937,11 +944,12 @@ impl RunService {
         let r = if run.state == "working" || run.state == "planning" {
             run
         } else {
+            let before = crate::follow::before(&self.ctx, &run, &task).await?;
             tasks::set_meta(pool, &task.id, "finish_ask", None).await?;
             model::patch(
                 pool,
                 &run.id,
-                &json!({"nudges": 0, "pending_result": false}),
+                &json!({"nudges": 0, "pending_result": false, "before_reply": before}),
             )
             .await?;
             if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {

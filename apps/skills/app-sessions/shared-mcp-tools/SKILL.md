@@ -127,10 +127,10 @@ Task reference (`#<id>`).
 Chat session id, for the files of one chat.
 
 ## edit_file
-Attachments of a task. `attach`: copies a file on this computer into the task. `remove`: deletes an attachment for good.
+Attachments and outputs of a task. `attach`: copies a file on this computer into the task. `remove`: deletes an attachment for good. `remove_output`: takes an output off the task's outputs (the file stays on disk). `restore_output`: puts it back.
 
 ## edit_file.args.action
-`attach` · `remove`.
+`attach` · `remove` · `remove_output` · `restore_output`.
 
 ## edit_file.args.task
 `attach`: task reference.
@@ -139,7 +139,7 @@ Attachments of a task. `attach`: copies a file on this computer into the task. `
 `attach`: absolute path of the file (up to 50 MB).
 
 ## edit_file.args.id
-`remove`: attachment id (`list_task_files`).
+`remove`: attachment id (`list_task_files`). `remove_output` · `restore_output`: output id (`outputs` of `list_task_files`).
 
 ## edit_preview_comment
 Comments on the outputs of a task. `add`: a comment on an output. `edit` · `remove`: a comment that has not been sent. `send`: gives the unsent comments to the agent that made the output, which starts working on them.

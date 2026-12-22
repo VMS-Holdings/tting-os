@@ -211,6 +211,8 @@
   "output_narrow": "缩小",
   "output_wide": "放大",
   "output_open": "打开",
+  "output_take_down": "从成果中移除",
+  "output_taken_down": "已从成果中移除，文件仍保留",
   "output_other": "此文件无法在这里预览，请用默认应用打开。",
   "output_preview": "预览",
   "outputs": "成果",

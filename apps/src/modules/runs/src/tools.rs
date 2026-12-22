@@ -184,7 +184,11 @@ pub(crate) fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         &ctx,
         &skills,
         "preview_add",
-        vec![req("path", string()), arg("ref", string())],
+        vec![
+            req("path", string()),
+            arg("action", enumeration(&["add", "remove"])),
+            arg("ref", string()),
+        ],
         preview_add,
     )?;
     reg.define_with(
@@ -264,6 +268,17 @@ async fn task_for(c: &Arc<Ctx>, a: &Value, tc: &ToolCtx) -> AppResult<String> {
 async fn preview_add(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     let task_id = task_for(&c, &a, &tc).await?;
     let path = require_str(&a, "path")?;
+    match optional_text(&a, "action").as_deref() {
+        None | Some("add") => {}
+        Some("remove") => {
+            let id = preview::remove_path(&c, &task_id, path).await?;
+            return Ok(ToolOutput::new(
+                format!("Output removed from {}: {path}", to_ref(&task_id)),
+                json!({"preview": id, "task": to_ref(&task_id), "removed": true}),
+            ));
+        }
+        Some(x) => return Err(AppError::invalid(format!("unknown action: {x}"))),
+    }
     let run_id = match tc.session_id.as_deref() {
         Some(s) => preview::run_of_session(&c, s).await?,
         None => None,
@@ -521,7 +536,7 @@ async fn run_draft(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> 
     model::patch(
         pool,
         &run.id,
-        &json!({"draft_title": require_str(&a, "title")?, "draft_body": require_str(&a, "body")?, "preview": preview, "questions": qs}),
+        &json!({"draft_title": require_str(&a, "title")?, "draft_body": require_str(&a, "body")?, "preview": preview, "questions": qs, "before_reply": null}),
     )
     .await?;
     hand_outputs(&c, &run, &outputs, &tc).await?;
@@ -546,10 +561,21 @@ async fn run_pr(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     let url = require_str(&a, "pr_url")?.trim();
     rules::check_pr_url(url)?;
     let pool = c.app_sqlite()?;
+    // 새로 한 일 없이 같은 PR 을 다시 냈다: 새 결과가 아니다
+    if let Some(before) = &run.before_reply
+        && run.pr_url.as_deref().map(|u| u.trim_end_matches('/')) == Some(url.trim_end_matches('/'))
+        && !crate::follow::worked_since(&c, &run, before).await?
+    {
+        let run = service(&c).back_to_result(&run, before).await?;
+        return Ok(ToolOutput::new(
+            "This PR is already the result of this run and nothing new was made since, so the result stays as it was. Answer follow-up questions in plain text, without a result tool",
+            json!({"run": run.id, "state": run.state, "pending_result": run.pending_result, "repeated": true}),
+        ));
+    }
     model::patch(
         pool,
         &run.id,
-        &json!({"pr_url": url, "summary": require_str(&a, "summary")?, "questions": qs}),
+        &json!({"pr_url": url, "summary": require_str(&a, "summary")?, "questions": qs, "before_reply": null}),
     )
     .await?;
     model::set_state(pool, &run.id, "done", None).await?;
@@ -568,7 +594,7 @@ async fn run_done(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     model::patch(
         pool,
         &run.id,
-        &json!({"summary": require_str(&a, "summary")?, "questions": qs}),
+        &json!({"summary": require_str(&a, "summary")?, "questions": qs, "before_reply": null}),
     )
     .await?;
     let done = model::set_state(pool, &run.id, "done", None).await?;

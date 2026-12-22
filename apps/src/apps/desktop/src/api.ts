@@ -178,6 +178,8 @@ interface Methods {
   'preview.add': [T.NewPreviewComment, T.PreviewComment]
   'preview.edit': [{ id: string; body: string }, T.PreviewComment]
   'preview.remove': [{ id: string }, Ok]
+  'preview.hide': [{ id: string }, Ok]
+  'preview.show': [{ id: string }, Ok]
   'preview.send': [T.SendComments, { sent: number; to: string[] }]
   'schedules.list': [{}, { items: T.Schedule[] }]
   'schedules.save': [

@@ -5,6 +5,7 @@ import {
   CountBadge,
   DragTabs,
   EmptyState,
+  IconButton,
   Menu,
   MenuContent,
   MenuItem,
@@ -21,13 +22,14 @@ import {
   Textarea,
   toast,
 } from '@tting-task-manager/ui'
-import { Braces, ChevronDown, ExternalLink, FileCode, FileImage, FileText, FileType, Maximize2, Minimize2, MousePointerClick, Send, X } from 'lucide-react'
+import { Braces, ChevronDown, ExternalLink, FileCode, FileImage, FileText, FileType, ListX, Maximize2, Minimize2, MousePointerClick, Send, X } from 'lucide-react'
 import * as React from 'react'
 import { openPreview } from '../../api'
 import type { Preview, PreviewComment, Run } from '../../api-types'
 import { useT } from '../../i18n'
 import { runLetters } from '../../screens/rooms/runs'
 import { act, useLatest } from '../../shell/data'
+import { pushUndo } from '../../shell/undo'
 import { makerOf, ordered, type Pick, previewOf, quoteGone, splitByMaker, stateOf, unsentOf } from './outputs'
 import { shotsFor } from './snap'
 import { Viewer } from './viewers'
@@ -78,6 +80,10 @@ export function OutputView({
   // 만든 곳이 둘 넘을 때만 탭에 적는다
   const byMaker = !!showMaker && new Set(list.map(makerOf)).size > 1
 
+  const takeDown = async (id: string) => {
+    if ((await act('preview.hide', { id })) !== undefined) pushUndo(t('chat.output_taken_down'), () => act('preview.show', { id }))
+  }
+
   if (!current) return <EmptyState className="h-full" icon={<FileText />} title={t('chat.outputs_none')} description={t('chat.outputs_none_hint')} />
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg" data-testid="output-view">
@@ -117,6 +123,9 @@ export function OutputView({
                 {t(wide ? 'chat.output_narrow' : 'chat.output_wide')}
               </Button>
             ) : null}
+            <IconButton label={t('chat.output_take_down')} size="sm" onClick={() => void takeDown(current.id)} data-testid="output-take-down">
+              <ListX />
+            </IconButton>
           </>
         }
       />

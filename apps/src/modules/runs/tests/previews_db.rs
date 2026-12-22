@@ -616,3 +616,68 @@ async fn files_a_run_changed_in_its_worktree_are_outputs() {
             .all(|p| p["run_id"] == json!(run.id) && p["origin"] == "found")
     );
 }
+
+#[tokio::test]
+async fn an_output_taken_off_the_list_stays_off_until_it_is_handed_again() {
+    let e = env().await;
+    let (t, run, chat) = room(&e, "내리기").await;
+    let rs = run.session_id.clone().unwrap();
+    let task = json!({"task": format!("#{t}")});
+    let names = |list: &Value| -> Vec<String> {
+        let items = list["items"].as_array().unwrap();
+        let mut names: Vec<String> = items
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let doc = e.file("verification.md", b"# Check\n");
+    let found = e.file("found.md", b"# Found\n");
+    wrote(&e, &rs, "Write", &found, true).await;
+    let add = json!({"path": doc.to_string_lossy()});
+    let first = e.tool("preview_add", add.clone(), &rs).await.unwrap();
+    let before = e.call("preview.list", task.clone()).await.unwrap();
+    assert_eq!(names(&before), ["found.md", "verification.md"]);
+
+    // 같은 파일을 다시 넘겨도 같은 결과물이고 자리도 그대로다
+    let again = e.tool("preview_add", add.clone(), &rs).await.unwrap();
+    assert_eq!(again["preview"], first["preview"]);
+    let same = e.call("preview.list", task.clone()).await.unwrap();
+    let pick = |l: &Value| {
+        (
+            by_name(l, "verification.md")["seq"].clone(),
+            by_name(l, "verification.md")["created_at"].clone(),
+        )
+    };
+    assert_eq!(pick(&same), pick(&before));
+
+    // AI 가 내린다. 파일은 남는다
+    let off = json!({"path": doc.to_string_lossy(), "action": "remove"});
+    let gone = e.tool("preview_add", off.clone(), &rs).await.unwrap();
+    assert_eq!(gone["removed"], true);
+    assert!(doc.is_file());
+    assert_eq!(
+        names(&e.call("preview.list", task.clone()).await.unwrap()),
+        ["found.md"]
+    );
+    assert!(matches!(
+        e.tool("preview_add", off, &chat).await,
+        Err(AppError::NotFound(_))
+    ));
+
+    // 화면에서 내린다. 찾은 파일도 다시 올라오지 않고, 되돌리면 돌아온다
+    let id = by_name(&before, "found.md")["id"].clone();
+    e.call("preview.hide", json!({"id": id})).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(names(&e.call("preview.list", task.clone()).await.unwrap()).is_empty());
+    e.call("preview.show", json!({"id": id})).await.unwrap();
+    assert_eq!(
+        names(&e.call("preview.list", task.clone()).await.unwrap()),
+        ["found.md"]
+    );
+
+    // 다시 넘기면 올라온다
+    e.tool("preview_add", add, &rs).await.unwrap();
+    assert_eq!(names(&e.call("preview.list", task).await.unwrap()).len(), 2);
+}

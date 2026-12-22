@@ -171,8 +171,10 @@ function deliver(list: PreviewComment[], to: string, said: string) {
   }, 2600)
 }
 
+const HIDDEN = new Set<string>()
+
 export default {
-  'preview.list': ({ task }) => ({ items: ROWS.filter((r) => `#${r.task_id}` === task || r.task_id === task).map(view) }),
+  'preview.list': ({ task }) => ({ items: ROWS.filter((r) => !HIDDEN.has(r.id) && (`#${r.task_id}` === task || r.task_id === task)).map(view) }),
   'preview.get': ({ id }) => {
     const r = row(id)
     const p = view(r)
@@ -192,7 +194,7 @@ export default {
   'preview.comments': (a) => {
     const items =
       'task' in a ? commentsOfTask(taskOfRef(a.task)) : 'preview' in a ? COMMENTS.filter((c) => c.preview_id === a.preview) : COMMENTS.filter((c) => c.run_id === a.run)
-    return { items: [...items].sort((x, y) => x.n - y.n) }
+    return { items: items.filter((c) => !c.preview_id || !HIDDEN.has(c.preview_id)).sort((x, y) => x.n - y.n) }
   },
   'preview.add': (a) => {
     const r = row(a.preview)
@@ -230,6 +232,16 @@ export default {
     if (i < 0) throw new FixtureError('not_found', `comment ${id}`)
     if (COMMENTS[i]!.sent_at) throw new FixtureError('conflict', 'already sent')
     COMMENTS.splice(i, 1)
+    changed()
+    return { ok: true }
+  },
+  'preview.hide': ({ id }) => {
+    HIDDEN.add(row(id).id)
+    changed()
+    return { ok: true }
+  },
+  'preview.show': ({ id }) => {
+    HIDDEN.delete(row(id).id)
     changed()
     return { ok: true }
   },
