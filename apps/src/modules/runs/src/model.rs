@@ -47,7 +47,7 @@ pub struct Run {
     pub updated_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
     pub seen_at: Option<DateTime<Utc>>,
-    /// 결과를 낸 뒤 이어서 말했을 때 돌아갈 자리 (`follow::Before`). 화면에는 내지 않는다
+    /// 결과를 낸 뒤 이어서 말했을 때 돌아갈 자리. 화면에는 내지 않는다
     #[serde(skip)]
     pub before_reply: Option<Value>,
 }

@@ -15,7 +15,6 @@ use tting_task_manager_runtime::Ctx;
 use crate::model::{self, Run};
 use crate::service::RunService;
 
-/// Run 이 새 일을 시작할 때 부르는 도구.
 const STEP_TOOLS: [&str; 3] = ["run_plan", "run_ticket", "run_workspace"];
 
 /// 작업 폴더의 커밋과 커밋하지 않은 변경. 폴더를 치웠으면 브랜치의 커밋.

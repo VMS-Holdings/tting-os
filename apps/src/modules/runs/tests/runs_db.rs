@@ -949,6 +949,16 @@ async fn item(e: &Env, t: &str) -> tting_task_manager_app::tasks::Item {
         .unwrap()
 }
 
+/// 끝난 Run 의 작업 폴더는 뒤에서 치운다.
+async fn gone(dir: &Path) {
+    for _ in 0..200 {
+        if !dir.exists() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 const PR: &str = "https://github.com/o/r/pull/49";
 
 #[tokio::test]
@@ -1043,24 +1053,14 @@ async fn a_commit_after_the_result_needs_a_new_result() {
     let wt = Path::new(w["worktree"].as_str().unwrap()).to_path_buf();
     let pr = json!({"run": a.id, "pr_url": PR, "summary": "S1"});
     call(&e, "run_pr", pr, Some(&sa)).await.unwrap();
-    for _ in 0..100 {
-        if !wt.exists() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    gone(&wt).await;
 
     // 커밋이 그대로면 답만 한 것이다
     svc.reply(&a.id, "이 브랜치 이름이 뭐야?").await.unwrap();
     call(&e, "run_workspace", place, Some(&sa)).await.unwrap();
     svc.on_chat_event(&turn_end(&sa)).await.unwrap();
     assert_eq!(run(&e, &a.id).await.state, "done");
-    for _ in 0..100 {
-        if !wt.exists() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    gone(&wt).await;
 
     svc.reply(&a.id, "한 줄 더 고쳐 줘").await.unwrap();
     let again = json!({"run": a.id, "project": "acme/ads-api", "branch": "feat/x"});

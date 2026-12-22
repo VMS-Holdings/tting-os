@@ -42,7 +42,6 @@ pub(crate) struct Preview {
 
 const ALIVE: &str =
     "(run_id IS NULL OR run_id NOT IN (SELECT id FROM runs WHERE deleted_at IS NOT NULL))";
-/// 결과물에서 내리지 않은 것.
 const SHOWN: &str = "hidden_at IS NULL";
 const P_COLS: &str =
     "id, task_id, run_id, session_id, path, kind, origin, seq, created_at, updated_at";
@@ -192,7 +191,6 @@ pub(crate) async fn set_hidden(ctx: &Arc<Ctx>, id: &str, hidden: bool) -> AppRes
     Ok(json!({"ok": true}))
 }
 
-/// 그 할 일의 결과물 가운데 그 경로의 것을 내린다.
 pub(crate) async fn remove_path(ctx: &Arc<Ctx>, task_id: &str, path: &str) -> AppResult<String> {
     let (task, at) = (task_id.to_owned(), path.trim().to_owned());
     let id: Option<String> = ctx

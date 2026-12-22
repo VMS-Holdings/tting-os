@@ -80,7 +80,6 @@ export function OutputView({
   // 만든 곳이 둘 넘을 때만 탭에 적는다
   const byMaker = !!showMaker && new Set(list.map(makerOf)).size > 1
 
-  /** 목록에서만 내린다. 파일은 그대로 있고 되돌릴 수 있다 */
   const takeDown = async (id: string) => {
     if ((await act('preview.hide', { id })) !== undefined) pushUndo(t('chat.output_taken_down'), () => act('preview.show', { id }))
   }

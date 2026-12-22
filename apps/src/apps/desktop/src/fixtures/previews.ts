@@ -171,7 +171,6 @@ function deliver(list: PreviewComment[], to: string, said: string) {
   }, 2600)
 }
 
-/** 결과물에서 내린 것 */
 const HIDDEN = new Set<string>()
 
 export default {
