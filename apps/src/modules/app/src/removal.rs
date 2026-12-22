@@ -128,7 +128,9 @@ pub(crate) fn restore_in(tx: &Transaction<'_>, id: &str) -> AppResult<Option<Ite
     )?;
     exec(
         tx,
-        "DELETE FROM task_tombstones WHERE reason = 'deleted' AND (source, source_id) IN (SELECT source, source_id FROM items WHERE id = ?1)",
+        "DELETE FROM task_tombstones WHERE reason = 'deleted' AND (source, source_id) IN (
+           SELECT source, source_id FROM items WHERE id = ?1
+           UNION ALL SELECT meta ->> '$.task_mcp.linked[0]', meta ->> '$.task_mcp.linked[1]' FROM items WHERE id = ?1)",
         [id],
     )?;
     for root in rooms(tx, id)? {

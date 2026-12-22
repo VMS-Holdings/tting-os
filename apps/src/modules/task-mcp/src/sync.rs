@@ -73,6 +73,9 @@ struct Seen {
     priority: Option<String>,
     updated_at: Option<DateTime<Utc>>,
     seen_at: DateTime<Utc>,
+    /// 다른 길로 먼저 만든 할 일에 이었을 때, 따라가는 원본의 `(source, source_id)`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    linked: Option<(String, String)>,
 }
 
 pub(crate) fn is_open(status: &str) -> bool {
@@ -104,6 +107,7 @@ impl Seen {
             priority: w.priority.clone(),
             updated_at: w.updated_at,
             seen_at: now,
+            linked: None,
         }
     }
 
@@ -116,7 +120,7 @@ impl Seen {
 pub(crate) fn known(c: &Connection, account: &str) -> AppResult<Vec<Known>> {
     let rows = all(
         c,
-        "SELECT source_id, url, meta -> '$.task_mcp' AS seen FROM items
+        "SELECT COALESCE(meta ->> '$.task_mcp.linked[1]', source_id), url, meta -> '$.task_mcp' AS seen FROM items
          WHERE kind = 'task' AND invalid_at IS NULL
            AND meta ->> '$.task_mcp.account' = ?1 AND meta ->> '$.task_mcp.open' = 1",
         [account],
@@ -177,8 +181,16 @@ pub(crate) fn apply(
                 item
             }
             None if is_open(&w.status) && !deleted(tx, &p.source, &w.id)? => {
-                round.created += 1;
-                create(tx, p, &w, now)?
+                match twin(tx, p, &w)? {
+                    Some(item) => {
+                        link(tx, p, &item, &w, now)?;
+                        item
+                    }
+                    None => {
+                        round.created += 1;
+                        create(tx, p, &w, now)?
+                    }
+                }
             }
             None => continue,
         };
@@ -193,12 +205,54 @@ pub(crate) fn task(c: &Connection, source: &str, id: &str) -> AppResult<Option<I
     first(
         c,
         &format!(
-            "SELECT {} FROM items WHERE source = ?1 AND source_id = ?2 AND kind = 'task' AND invalid_at IS NULL",
+            "SELECT {} FROM items WHERE kind = 'task' AND invalid_at IS NULL
+               AND ((source = ?1 AND source_id = ?2)
+                 OR (meta ->> '$.task_mcp.linked[0]' = ?1 AND meta ->> '$.task_mcp.linked[1]' = ?2))
+             ORDER BY (source = ?1 AND source_id = ?2) DESC LIMIT 1",
             tasks::ITEM_COLUMNS
         ),
         [source, id],
         Item::from_row,
     )
+}
+
+/// 다른 길(손으로 · 가져오기 · 맡긴 일)로 먼저 만든, 같은 원본을 가리키는 할 일. 열린 것이 먼저다.
+/// 판정을 거치는 글은 잇지 않는다: 「할 일 아님」으로 정하면 만든 할 일을 지우기 때문이다.
+fn twin(c: &Connection, p: &Place, w: &Work) -> AppResult<Option<Item>> {
+    if w.judge {
+        return Ok(None);
+    }
+    // `ticket_ref` 와 주소의 `/issue/<키>` 는 Linear 이슈 키다
+    let key = (p.source == "linear").then_some(w.id.as_str());
+    first(
+        c,
+        &format!(
+            "SELECT {} FROM items i WHERE kind = 'task' AND invalid_at IS NULL AND meta -> '$.task_mcp' IS NULL
+               AND (url = ?1
+                 OR meta ->> '$.ticket_ref' = ?2
+                 OR url LIKE '%/issue/' || ?2 || '/%' OR url LIKE '%/issue/' || ?2
+                 OR EXISTS (SELECT 1 FROM external_ref e WHERE e.item_id = i.id AND e.rel = 'ticket'
+                             AND (e.url = ?1 OR e.ref = ?2)))
+             ORDER BY COALESCE(status, 'todo') IN ('done', 'canceled'), updated_at DESC LIMIT 1",
+            tasks::ITEM_COLUMNS
+        ),
+        params![w.url, key],
+        Item::from_row,
+    )
+}
+
+fn link(
+    tx: &Transaction<'_>,
+    p: &Place,
+    item: &Item,
+    w: &Work,
+    now: DateTime<Utc>,
+) -> AppResult<()> {
+    let seen = Seen {
+        linked: Some((p.source.clone(), w.id.clone())),
+        ..Seen::of(p, w, now)
+    };
+    remember(tx, &item.id, &seen, w)
 }
 
 /// 같은 대화에서 만든 열린 할 일이 있는가. 있으면 새 글은 그 할 일의 댓글이다.
@@ -321,6 +375,7 @@ fn follow(
         return Ok(false);
     };
     let mut new = Seen::of(p, w, now);
+    new.linked = old.linked.clone();
     // 판정을 거친 것의 제목과 기한은 글에서 뽑은 것이라 원본과 견줄 수 없다
     if w.judge {
         new.title = old.title.clone();
@@ -596,6 +651,183 @@ pub(crate) mod tests {
             !round(db, place, vec![old]).await.any(),
             "끝난 일은 새로 들이지 않는다"
         );
+    }
+
+    async fn mine(db: &Store, new: NewTask) -> Item {
+        db.write(move |tx| tasks::insert(tx, new)).await.unwrap()
+    }
+
+    async fn tasks_in(db: &Store) -> i64 {
+        let sql = "SELECT count(*) FROM items WHERE kind = 'task' AND invalid_at IS NULL";
+        db.read(move |c| scalar(c, sql, [])).await.unwrap()
+    }
+
+    /// 이미 그 이슈에 이어 둔 할 일이 있으면 새로 만들지 않고 그 할 일이 원본을 따라간다.
+    #[tokio::test]
+    async fn an_issue_already_tied_to_a_task_joins_it() {
+        let t = TestCtx::sqlite("{}").await;
+        let db = t.ctx.app_sqlite().unwrap();
+        let old = mine(
+            db,
+            NewTask {
+                title: "내가 적은 제목".into(),
+                body: Some("내 메모".into()),
+                meta: Some(json!({"ticket_ref": "T-1"})),
+                ..Default::default()
+            },
+        )
+        .await;
+        let r = round(db, place, vec![issue("in_progress")]).await;
+        assert_eq!(r.created, 0);
+        assert_eq!(tasks_in(db).await, 1, "같은 일이 둘이 되지 않는다");
+        let now = the_task(db).await.unwrap();
+        assert_eq!(now.id, old.id);
+        assert_eq!(
+            (
+                now.title.as_deref(),
+                now.body.as_deref(),
+                now.status.as_deref()
+            ),
+            (Some("내가 적은 제목"), Some("내 메모"), Some("todo")),
+            "이을 때는 내 것을 그대로 둔다"
+        );
+        assert!(!round(db, place, vec![issue("in_progress")]).await.any());
+
+        round(db, place, vec![issue("done")]).await;
+        let done = the_task(db).await.unwrap();
+        assert_eq!(
+            done.status.as_deref(),
+            Some("done"),
+            "이은 뒤로는 원본을 따라간다"
+        );
+        assert_eq!(done.title.as_deref(), Some("내가 적은 제목"));
+        assert_eq!(tasks_in(db).await, 1);
+    }
+
+    /// 주소 · 가져온 참조로 이어 둔 것도 같은 일이다. 제목이 바뀌어 주소 끝이 달라져도 알아본다.
+    #[tokio::test]
+    async fn the_same_issue_is_known_by_its_address_or_reference() {
+        let t = TestCtx::sqlite("{}").await;
+        let db = t.ctx.app_sqlite().unwrap();
+        let by_url = mine(
+            db,
+            NewTask {
+                title: "주소로 이은 일".into(),
+                source: Some("memory".into()),
+                url: Some("https://linear.app/x/issue/T-1/old-title".into()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(round(db, place, vec![issue("todo")]).await.created, 0);
+        assert_eq!(the_task(db).await.unwrap().id, by_url.id);
+
+        let by_ref = mine(
+            db,
+            NewTask {
+                title: "참조로 이은 일".into(),
+                ..Default::default()
+            },
+        )
+        .await;
+        let id = by_ref.id.clone();
+        db.write(move |tx| {
+            tting_task_manager_db::exec(
+                tx,
+                "INSERT INTO external_ref (item_id, rel, ref) VALUES (?1, 'ticket', 'T-2')",
+                [id],
+            )
+        })
+        .await
+        .unwrap();
+        let mut other = issue("todo");
+        other.id = "T-2".into();
+        other.url = Some("https://linear.app/x/issue/T-2".into());
+        let r = round(db, place, vec![issue("todo"), other]).await;
+        assert_eq!(r.created, 0);
+        assert_eq!(tasks_in(db).await, 2);
+        let found = db.read(|c| task(c, "linear", "T-2")).await.unwrap();
+        assert_eq!(found.unwrap().id, by_ref.id);
+
+        let mut unrelated = issue("todo");
+        unrelated.id = "T-10".into();
+        unrelated.url = Some("https://linear.app/x/issue/T-10".into());
+        let all = vec![issue("todo"), unrelated];
+        assert_eq!(
+            round(db, place, all).await.created,
+            1,
+            "키가 앞부분만 같은 이슈는 다른 일이다"
+        );
+    }
+
+    /// 앱에서 끝낸 일의 이슈가 원본에 열려 있어도 진행 중인 할 일이 새로 생기지 않는다. 지우면 다시 들어오지 않는다.
+    #[tokio::test]
+    async fn a_tied_task_i_finished_or_deleted_does_not_come_back() {
+        let t = TestCtx::sqlite("{}").await;
+        let db = t.ctx.app_sqlite().unwrap();
+        let old = mine(
+            db,
+            NewTask {
+                title: "끝낸 일".into(),
+                meta: Some(json!({"ticket_ref": "T-1"})),
+                ..Default::default()
+            },
+        )
+        .await;
+        tting_task_manager_app::finish::move_to(db, &old.id, "done")
+            .await
+            .unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                round(db, place, vec![issue("in_progress")]).await.created,
+                0
+            );
+        }
+        let now = the_task(db).await.unwrap();
+        assert_eq!(
+            (now.id.as_str(), now.status.as_deref()),
+            (old.id.as_str(), Some("done"))
+        );
+        assert_eq!(tasks_in(db).await, 1);
+
+        tasks::delete(db, &old.id).await.unwrap();
+        assert!(!round(db, place, vec![issue("in_progress")]).await.any());
+        assert_eq!(
+            tasks_in(db).await,
+            0,
+            "지운 일은 원본에서 다시 들이지 않는다"
+        );
+
+        tting_task_manager_app::removal::restore(db, &old.id)
+            .await
+            .unwrap();
+        assert!(!round(db, place, vec![issue("in_progress")]).await.any());
+        assert_eq!(
+            the_task(db).await.unwrap().id,
+            old.id,
+            "되살리면 다시 그 할 일이 따라간다"
+        );
+        assert_eq!(tasks_in(db).await, 1);
+    }
+
+    /// 판정을 거치는 글은 잇지 않는다. 「할 일 아님」으로 정하면 만든 할 일을 지우기 때문이다.
+    #[tokio::test]
+    async fn a_judged_note_never_takes_over_my_task() {
+        let t = TestCtx::sqlite("{}").await;
+        let db = t.ctx.app_sqlite().unwrap();
+        mine(
+            db,
+            NewTask {
+                title: "내 일".into(),
+                url: issue("todo").url,
+                ..Default::default()
+            },
+        )
+        .await;
+        let mut w = issue("todo");
+        w.judge = true;
+        assert_eq!(round(db, place, vec![w]).await.created, 1);
+        assert_eq!(tasks_in(db).await, 2);
     }
 
     #[tokio::test]
