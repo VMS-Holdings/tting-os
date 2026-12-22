@@ -56,7 +56,8 @@ mod imp {
     use std::path::Path;
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, ERROR_SUCCESS, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, HLOCAL, LocalFree,
+        CloseHandle, ERROR_SUCCESS, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, HANDLE, HLOCAL,
+        LocalFree,
     };
     use windows_sys::Win32::Security::Authorization::{
         ConvertStringSidToSidW, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW,
@@ -74,11 +75,11 @@ mod imp {
         GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     };
     use windows_sys::Win32::System::Threading::{
-        CREATE_NO_WINDOW, CreateProcessW, DeleteProcThreadAttributeList,
+        CREATE_NO_WINDOW, CreateMutexW, CreateProcessW, DeleteProcThreadAttributeList,
         EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE,
         InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
-        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
-        STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
+        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, ReleaseMutex,
+        STARTF_USESTDHANDLES, STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
     };
 
     use super::super::Sandbox;
@@ -96,7 +97,41 @@ mod imp {
     /// 한쪽이 만드는 도중이면 다른 쪽은 경로 없음(0x80070003) 같은 오류를 받는다. 50ms 부터 두 배씩 쉰다.
     const CREATE_TRIES: u32 = 6;
 
+    const TURN_WITHIN_MS: u32 = 30_000;
+
+    /// 프로필 하나를 만드는 차례. 여러 프로세스가 같은 프로필을 한꺼번에 처음 만들면 Windows 가 반쯤 만든 채로
+    /// 남기기도 하고, 그 이름은 그 뒤로 만들 수도 쓸 수도 없다(접근 거부 0x80070005).
+    struct Turn(HANDLE);
+
+    impl Turn {
+        fn take(profile: &str) -> Self {
+            let name = format!("Local\\{}.profile", profile.replace('\\', "_"));
+            let name = wide(OsStr::new(&name));
+            // SAFETY: 이름은 NUL 로 끝난다. 쥐던 프로세스가 죽었으면 기다림이 넘겨받고, 끝내 못 쥐면 그대로 만든다.
+            unsafe {
+                let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+                if !h.is_null() {
+                    WaitForSingleObject(h, TURN_WITHIN_MS);
+                }
+                Self(h)
+            }
+        }
+    }
+
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: 이 값만 쥔 핸들이다. 쥐지 못한 차례를 놓는 것은 실패할 뿐이다.
+                unsafe {
+                    ReleaseMutex(self.0);
+                    CloseHandle(self.0);
+                }
+            }
+        }
+    }
+
     pub(super) fn container_sid(name: &str) -> Result<PSID, String> {
+        let _turn = Turn::take(name);
         let n = wide(OsStr::new(name));
         let mut last = 0;
         for attempt in 0..CREATE_TRIES {
