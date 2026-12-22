@@ -1,4 +1,4 @@
-//! 피드백 도구 — 가짜 GitHub(토큰 없음) · 가짜 tting.ai 로 찾아보기 · 보내기 · 같은 제목 한 번 · 이 컴퓨터 하루 상한 · 서버 거절.
+//! 피드백 도구 — 가짜 GitHub(토큰 없음) · 가짜 tting.ai 로 찾아보기 · 보내기 · 실제 이름 바꾸기 · 같은 제목 한 번 · 서버 거절.
 
 use std::sync::{Arc, Mutex};
 
@@ -140,7 +140,10 @@ async fn feedback_tools() {
     let (base, m) = serve().await;
     // SAFETY: 이 시험 파일 안에서만 쓰는 환경 변수.
     unsafe { std::env::set_var("TTING_TASK_MANAGER_GITHUB_API_URL", &base) };
-    let t = TestCtx::sqlite(&format!("tting:\n  api_url: {base}/\n")).await;
+    let t = TestCtx::sqlite(&format!(
+        "tting:\n  api_url: {base}/\nworkspaces:\n  - name: brightmart\n    projects:\n      - name: ads-console\npeople:\n  - handle: mina\n    name: 박미나\n"
+    ))
+    .await;
     let mut reg = ToolRegistry::new("tting-task-manager", &SKILLS);
     tting_task_manager_outputs::feedback_tools(&t.ctx, &mut reg).unwrap();
 
@@ -244,18 +247,30 @@ async fn feedback_tools() {
         .await
         .unwrap();
 
-    // 이 컴퓨터의 하루 상한: 둘 보냈으니 셋 더, 그다음은 보내지 않는다.
-    for i in 1..4 {
+    // 이 컴퓨터는 수를 세지 않는다: 하루 상한은 tting.ai 만 센다.
+    for i in 1..8 {
         call(&reg, "feedback_report", report(&format!("문제 {i}")))
             .await
             .unwrap();
     }
-    let before = m.count("feedback");
-    let err = call(&reg, "feedback_report", report("여섯 번째"))
-        .await
-        .unwrap_err();
-    assert!(err.to_string().contains("from this computer today"));
-    assert_eq!(m.count("feedback"), before);
+
+    // 앱이 아는 실제 이름 · 메일 주소 · 홈 폴더는 바꿔서 보낸다.
+    call(
+        &reg,
+        "feedback_report",
+        json!({
+            "title": "ads-console 할 일의 Run 이 멈춘다", "kind": "bug",
+            "body": "박미나가 Brightmart 의 /Users/mina/ads-console/plan.md 를 kim@brightmart.io 에게 보내려 했다.",
+        }),
+    )
+    .await
+    .unwrap();
+    let sent = m.last("feedback");
+    assert_eq!(sent["title"], "project-1 할 일의 Run 이 멈춘다");
+    assert_eq!(
+        sent["body"],
+        "person-1가 workspace-1 의 /Users/user/project-1/plan.md 를 person@company.example 에게 보내려 했다."
+    );
 
     let rows = tting_task_manager_outputs::list(t.ctx.app_sqlite().unwrap(), None, 50)
         .await
@@ -264,6 +279,6 @@ async fn feedback_tools() {
         rows.iter()
             .filter(|r| r.target == "tting" && r.state == "sent")
             .count(),
-        5
+        10
     );
 }
