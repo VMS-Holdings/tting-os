@@ -4,9 +4,11 @@
 //! 줄 번호가 붙은 글을 내므로 빠지거나 겹친 줄이 바로 보인다.
 
 use std::io::{BufRead, Write};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tting_task_manager_platform::process_mark;
 
 pub const LOG_ENV: &str = "FAKE_CLI_LOG";
 pub const CHILD_ENV: &str = "FAKE_CLI_CHILD";
@@ -20,6 +22,15 @@ fn log(v: Value) {
         .open(path)
         .unwrap();
     f.write_all(format!("{v}\n").as_bytes()).unwrap();
+}
+
+/// 이 프로세스의 일로 적는다. PID 는 끝난 뒤 다른 프로세스가 물려받으므로 시작한 때를 함께 적는다.
+fn log_mine(mut v: Value) {
+    static MARK: OnceLock<Option<String>> = OnceLock::new();
+    let pid = std::process::id();
+    v["pid"] = json!(pid);
+    v["mark"] = json!(MARK.get_or_init(|| process_mark(pid)));
+    log(v);
 }
 
 fn say(v: Value) {
@@ -74,8 +85,7 @@ fn spawn_child() -> std::process::Child {
         .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    let mark = tting_task_manager_platform::process_mark(child.id());
-    log(json!({"child": child.id(), "mark": mark}));
+    log(json!({"child": child.id(), "mark": process_mark(child.id())}));
     child
 }
 
@@ -95,10 +105,7 @@ pub fn main() -> ! {
     let sid = resumed.clone().or_else(|| after("--session-id"));
     let mcp = after("--mcp-config");
     let agy = args.first().is_some_and(|a| a == "acp");
-    let mark = tting_task_manager_platform::process_mark(std::process::id());
-    log(
-        json!({"pid": std::process::id(), "mark": mark, "agy": agy, "session": sid, "resumed": resumed.is_some(), "mcp": mcp}),
-    );
+    log_mine(json!({"agy": agy, "session": sid, "resumed": resumed.is_some(), "mcp": mcp}));
     if agy {
         acp()
     } else {
@@ -118,7 +125,7 @@ fn claude(sid: &str) -> ! {
         }
         turn += 1;
         let said = inp["message"]["content"].as_str().unwrap_or("").to_string();
-        log(json!({"pid": std::process::id(), "said": said}));
+        log_mine(json!({"said": said}));
         say(json!({"type":"system","subtype":"init","session_id":sid}));
         let o = order(&said);
         wait_gate(&o);
@@ -133,7 +140,7 @@ fn claude(sid: &str) -> ! {
                     json!({"type":"control_request","request_id":format!("r{turn}"),"request":{"subtype":"can_use_tool","tool_name":ASK_TOOL,"input":input,"tool_use_id":format!("t{turn}")}}),
                 );
                 let ok = read()["response"]["response"]["behavior"] == "allow";
-                log(json!({"pid": std::process::id(), "allowed": ok}));
+                log_mine(json!({"allowed": ok}));
                 say(
                     json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":format!("t{turn}"),"content":"sent","is_error":!ok}]},"parent_tool_use_id":null}),
                 );
@@ -183,7 +190,7 @@ fn acp() -> ! {
                     .as_str()
                     .unwrap_or("")
                     .to_string();
-                log(json!({"pid": std::process::id(), "said": said}));
+                log_mine(json!({"said": said}));
                 let o = order(&said);
                 wait_gate(&o);
                 match o.first().map(String::as_str) {
@@ -200,7 +207,7 @@ fn acp() -> ! {
                             json!({"jsonrpc":"2.0","id":format!("r{turn}"),"method":"session/request_permission","params":{"toolCall":call,"options":[{"optionId":"allow","kind":"allow_once"},{"optionId":"deny","kind":"reject_once"}]}}),
                         );
                         let ok = read()["result"]["outcome"]["optionId"] == "allow";
-                        log(json!({"pid": std::process::id(), "allowed": ok}));
+                        log_mine(json!({"allowed": ok}));
                         started["sessionUpdate"] = json!("tool_call_update");
                         started["status"] = json!(if ok { "completed" } else { "failed" });
                         say(
