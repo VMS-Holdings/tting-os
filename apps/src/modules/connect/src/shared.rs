@@ -65,6 +65,8 @@ const TASK_ACTS: &[Act] = &[
 const FILE_ACTS: &[Act] = &[
     ("attach", "files.attach", &["task", "path"]),
     ("remove", "files.remove", &["id"]),
+    ("remove_output", "preview.hide", &["id"]),
+    ("restore_output", "preview.show", &["id"]),
 ];
 const COMMENT_ACTS: &[Act] = &[
     ("add", "preview.add", &["preview", "body"]),

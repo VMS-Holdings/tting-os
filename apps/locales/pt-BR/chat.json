@@ -211,6 +211,8 @@
   "output_narrow": "Reduzir",
   "output_wide": "Ampliar",
   "output_open": "Abrir",
+  "output_take_down": "Remover dos resultados",
+  "output_taken_down": "Removido dos resultados. O arquivo continua no disco",
   "output_other": "Este arquivo não pode ser visualizado aqui. Abra-o no app padrão.",
   "output_preview": "Visualizar",
   "outputs": "Resultados",

@@ -3,6 +3,7 @@
 mod bulk;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+mod follow;
 mod handoffs;
 mod jobs;
 mod live;
@@ -251,6 +252,12 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "preview.remove", |c, a: IdArgs| async move {
         preview::remove(&c, &a.id).await
+    });
+    r.handle(&ctx, "preview.hide", |c, a: IdArgs| async move {
+        preview::set_hidden(&c, &a.id, true).await
+    });
+    r.handle(&ctx, "preview.show", |c, a: IdArgs| async move {
+        preview::set_hidden(&c, &a.id, false).await
     });
     r.handle(&ctx, "preview.send", |c, a: preview::SendArgs| async move {
         preview::send(&c, a).await

@@ -5,7 +5,7 @@ description: Run tool descriptions for the app MCP — run_request · list_runs 
 # Run tools
 
 Task Chat hands off work with `run_request`, and a Run session moves its own state with the 6 `run_*` tools.
-Pass the `run` id written in the start message to every `run_*` call. Always finish with one of the result tools (`run_draft` · `run_pr` · `run_done`).
+Pass the `run` id written in the start message to every `run_*` call. Always finish with one of the result tools (`run_draft` · `run_pr` · `run_done`). Once the result is delivered, answer follow-up questions in plain text and call a result tool again only for something new.
 
 ## run_request
 Hands one Run (work agent) to a task. The Run cannot see this chat, so `note` is its only spec. Rejected if the same task already has a live Run with the same spec — in that case, continue talking to that Run. For mutually independent topics, call once per topic (no limit on concurrent runs).
@@ -98,7 +98,7 @@ Absolute paths of the files a person should look at (document `.md`/`.txt`, `.ht
 Only questions a person must decide, `[{question, why, assumed}]`. `why` at least 40 characters (otherwise rejected); `assumed` is the value assumed if there is no answer.
 
 ## run_pr
-Finishes code work with a GitHub PR. If another Run of the same task is live, the result is held (pending_result); if it is the last Run, the task goes to In Review + 「Finish this task?」.
+Finishes code work with a GitHub PR. If another Run of the same task is live, the result is held (pending_result); if it is the last Run, the task goes to In Review + 「Finish this task?」. Calling it again with the same PR when nothing new was made since the last result changes nothing.
 
 ## run_pr.args.run
 This Run's id.
@@ -134,10 +134,13 @@ Absolute paths of the files a person should look at (document, HTML, PDF, image,
 Questions a person must decide `[{question, why (at least 40 characters), assumed}]`.
 
 ## preview_add
-Adds a file you made to the task's outputs so the user can preview it and leave comments (document `.md`/`.txt`, `.html`, `.pdf`, image, office file). Call it once per file right after writing it. Calling again with the same path only refreshes it.
+Adds a file you made to the task's outputs so the user can preview it and leave comments (document `.md`/`.txt`, `.html`, `.pdf`, image, office file). Call it once per file right after writing it. Calling again with the same path only refreshes it. With `action: remove` it takes an output off the list instead (the file stays on disk).
 
 ## preview_add.args.path
-Absolute path of an existing file.
+Absolute path of an existing file. With `remove`: the path of the output to take off.
+
+## preview_add.args.action
+`add` (default) · `remove`: takes the output at `path` off the task's outputs when it is no longer worth looking at. Adding the same path again brings it back.
 
 ## preview_add.args.ref
 Task reference (`#<id>`). Empty means the task of this session.

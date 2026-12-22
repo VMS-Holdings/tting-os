@@ -211,6 +211,8 @@
   "output_narrow": "小さく",
   "output_wide": "大きく",
   "output_open": "開く",
+  "output_take_down": "成果物から外す",
+  "output_taken_down": "成果物から外しました。ファイルは残っています",
   "output_other": "ここではプレビューできないファイルです。既定のアプリで開いてください。",
   "output_preview": "プレビュー",
   "outputs": "成果物",

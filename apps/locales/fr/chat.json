@@ -211,6 +211,8 @@
   "output_narrow": "Réduire",
   "output_wide": "Agrandir",
   "output_open": "Ouvrir",
+  "output_take_down": "Retirer des livrables",
+  "output_taken_down": "Retiré des livrables. Le fichier reste sur le disque",
   "output_other": "Ce fichier ne peut pas être prévisualisé ici. Ouvrez-le avec son app par défaut.",
   "output_preview": "Aperçu",
   "outputs": "Livrables",

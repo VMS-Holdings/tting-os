@@ -40,6 +40,16 @@ test('a Run with outputs opens on them; clicking an HTML element adds a comment,
   await expect(rooms(page).getByTestId('sent-comments').last()).toContainText('Same size as the conversion card')
 })
 
+test('an output is taken off the list from its pane and comes back with undo', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await expect(page.getByTestId('output-tab')).toHaveCount(3)
+  await page.getByTestId('output-take-down').click()
+  await expect(page.getByTestId('output-tab')).toHaveCount(2)
+  await expect(page.getByText('Removed from outputs. The file is still on disk')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo (z)' }).click()
+  await expect(page.getByTestId('output-tab')).toHaveCount(3)
+})
+
 test('dragging over text in an HTML output picks a quote; the wheel scrolls the page under the glass', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
   const frame = page.frameLocator('[data-testid="preview-frame"]')

@@ -23,7 +23,7 @@ use crate::command_files::Ran;
 use crate::store;
 
 /// 파일을 쓰는 도구. 경로는 `input.file_path`, 입력이 크면 줄 글(`이름: 경로`)에만 남는다.
-const WRITE_TOOLS: [&str; 4] = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
+pub const WRITE_TOOLS: [&str; 4] = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
 const SKIP_DIRS: [&str; 4] = ["node_modules", ".git", "target", ".venv"];
 const TEXT_MAX: u64 = 5 * 1024 * 1024;
 const FILE_MAX: u64 = 64 * 1024 * 1024;

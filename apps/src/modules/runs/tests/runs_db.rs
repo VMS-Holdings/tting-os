@@ -916,3 +916,159 @@ async fn a_task_from_linear_already_has_its_ticket() {
     assert_eq!(out["ticket_ref"], "OPS-7");
     assert_eq!(out["ticket_url"], url);
 }
+
+/// 턴 끝. 결과 도구를 부르지 않았다.
+fn turn_end(session: &str) -> Value {
+    json!({"type": "done", "sessionId": session, "text": "답", "costUsd": 0.0, "isError": false, "subtype": "success", "continues": false})
+}
+
+fn nudged(e: &Env, session: &str) -> usize {
+    let sends = e.fake.sends.lock().unwrap();
+    sends
+        .iter()
+        .filter(|(s, m)| s == session && m.contains("without a result"))
+        .count()
+}
+
+async fn used_tool(e: &Env, session: &str, name: &str) {
+    let meta = json!({"tool": {"id": name, "name": name, "input": {}}});
+    tting_task_manager_chat::store::add_message(
+        e.ctx.app_sqlite().unwrap(),
+        session,
+        "tool",
+        Some(name),
+        meta,
+    )
+    .await
+    .unwrap();
+}
+
+async fn item(e: &Env, t: &str) -> tting_task_manager_app::tasks::Item {
+    tting_task_manager_app::tasks::get(e.ctx.app_sqlite().unwrap(), t)
+        .await
+        .unwrap()
+}
+
+const PR: &str = "https://github.com/o/r/pull/49";
+
+#[tokio::test]
+async fn an_answer_after_the_result_asks_for_no_new_result() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "전환").await;
+    let (a, b) = two_runs(&e, &t).await;
+    let (sa, sb) = (a.session_id.clone().unwrap(), b.session_id.clone().unwrap());
+    let svc = service(&e.ctx);
+    let pr = json!({"run": a.id, "pr_url": PR, "summary": "S1"});
+    call(&e, "run_pr", pr, Some(&sa)).await.unwrap();
+    assert!(run(&e, &a.id).await.pending_result);
+
+    // 다른 Run 이 도는 동안: 물음에 답만 하면 확인을 기다리던 그대로다
+    svc.reply(&a.id, "배포 순서가 어떻게 돼?").await.unwrap();
+    assert_eq!(run(&e, &a.id).await.state, "working");
+    used_tool(&e, &sa, "Bash").await;
+    svc.on_chat_event(&turn_end(&sa)).await.unwrap();
+    let ra = run(&e, &a.id).await;
+    assert_eq!(
+        (ra.state.as_str(), ra.pending_result, ra.nudges),
+        ("done", true, 0)
+    );
+    assert_eq!(ra.summary.as_deref(), Some("S1"));
+    assert_eq!(nudged(&e, &sa), 0);
+
+    // 마지막 Run: 「끝낼까요」와 In Review 도 그대로다
+    let done = json!({"run": b.id, "summary": "S2"});
+    call(&e, "run_done", done, Some(&sb)).await.unwrap();
+    let ask = item(&e, &t).await.meta["finish_ask"].clone();
+    assert_eq!(ask["run"], json!(b.id));
+    svc.reply(&b.id, "적재는 어디서 확인해?").await.unwrap();
+    let asked = item(&e, &t).await;
+    assert_eq!(asked.status.as_deref(), Some("in_progress"));
+    assert!(asked.meta.get("finish_ask").is_none());
+    svc.on_chat_event(&turn_end(&sb)).await.unwrap();
+    let answered = item(&e, &t).await;
+    assert_eq!(answered.status.as_deref(), Some("in_review"));
+    assert_eq!(answered.meta["finish_ask"], ask);
+    assert_eq!(run(&e, &b.id).await.state, "done");
+    assert_eq!(nudged(&e, &sb), 0);
+
+    // 그 말 뒤에 파일을 썼으면 새 결과를 내야 한다
+    svc.reply(&b.id, "이것도 고쳐 줘").await.unwrap();
+    used_tool(&e, &sb, "Edit").await;
+    svc.on_chat_event(&turn_end(&sb)).await.unwrap();
+    assert_eq!(nudged(&e, &sb), 1);
+    assert_eq!(run(&e, &b.id).await.state, "working");
+}
+
+#[tokio::test]
+async fn the_same_pr_again_is_not_a_new_result() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "전환").await;
+    let (a, _b) = two_runs(&e, &t).await;
+    let sa = a.session_id.clone().unwrap();
+    let svc = service(&e.ctx);
+    let pr = |summary: &str| json!({"run": a.id, "pr_url": PR, "summary": summary});
+    call(&e, "run_pr", pr("S1"), Some(&sa)).await.unwrap();
+    svc.accept(&a.id).await.unwrap();
+    assert!(!run(&e, &a.id).await.pending_result);
+
+    svc.reply(&a.id, "머지는 언제 해?").await.unwrap();
+    let again = json!({"run": a.id, "pr_url": format!("{PR}/"), "summary": "답만 함"});
+    let out = call(&e, "run_pr", again, Some(&sa)).await.unwrap();
+    assert_eq!(out["repeated"], true);
+    let ra = run(&e, &a.id).await;
+    assert_eq!((ra.state.as_str(), ra.pending_result), ("done", false));
+    assert_eq!(ra.summary.as_deref(), Some("S1"));
+
+    // 고친 뒤 같은 PR 로 내면 새 결과다
+    svc.reply(&a.id, "리뷰 반영해 줘").await.unwrap();
+    used_tool(&e, &sa, "mcp__tting-task-manager__run_plan").await;
+    let out = call(&e, "run_pr", pr("S2"), Some(&sa)).await.unwrap();
+    assert!(out.get("repeated").is_none());
+    let ra = run(&e, &a.id).await;
+    assert_eq!((ra.state.as_str(), ra.pending_result), ("done", true));
+    assert_eq!(ra.summary.as_deref(), Some("S2"));
+}
+
+#[tokio::test]
+async fn a_commit_after_the_result_needs_a_new_result() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "전환").await;
+    let (a, _b) = two_runs(&e, &t).await;
+    let sa = a.session_id.clone().unwrap();
+    let svc = service(&e.ctx);
+    let place = json!({"run": a.id, "project": "acme/ads-api", "branch": "feat/x"});
+    let w = call(&e, "run_workspace", place.clone(), Some(&sa))
+        .await
+        .unwrap();
+    let wt = Path::new(w["worktree"].as_str().unwrap()).to_path_buf();
+    let pr = json!({"run": a.id, "pr_url": PR, "summary": "S1"});
+    call(&e, "run_pr", pr, Some(&sa)).await.unwrap();
+    for _ in 0..100 {
+        if !wt.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // 커밋이 그대로면 답만 한 것이다
+    svc.reply(&a.id, "이 브랜치 이름이 뭐야?").await.unwrap();
+    call(&e, "run_workspace", place, Some(&sa)).await.unwrap();
+    svc.on_chat_event(&turn_end(&sa)).await.unwrap();
+    assert_eq!(run(&e, &a.id).await.state, "done");
+    for _ in 0..100 {
+        if !wt.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    svc.reply(&a.id, "한 줄 더 고쳐 줘").await.unwrap();
+    let again = json!({"run": a.id, "project": "acme/ads-api", "branch": "feat/x"});
+    call(&e, "run_workspace", again, Some(&sa)).await.unwrap();
+    std::fs::write(wt.join("more.txt"), "y").unwrap();
+    git(&wt, &["add", "."]);
+    git(&wt, &["commit", "-q", "-m", "more"]);
+    svc.on_chat_event(&turn_end(&sa)).await.unwrap();
+    assert_eq!(nudged(&e, &sa), 1);
+    assert_eq!(run(&e, &a.id).await.state, "working");
+}

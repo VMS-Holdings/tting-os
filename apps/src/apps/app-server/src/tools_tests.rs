@@ -102,7 +102,16 @@ const COVERED: &[(&str, &[&str])] = &[
             "preview.path",
         ],
     ),
-    ("edit_file", &["files.attach", "files.put", "files.remove"]),
+    (
+        "edit_file",
+        &[
+            "files.attach",
+            "files.put",
+            "files.remove",
+            "preview.hide",
+            "preview.show",
+        ],
+    ),
     (
         "edit_preview_comment",
         &[

@@ -42,6 +42,8 @@ pub(crate) struct Preview {
 
 const ALIVE: &str =
     "(run_id IS NULL OR run_id NOT IN (SELECT id FROM runs WHERE deleted_at IS NOT NULL))";
+/// 결과물에서 내리지 않은 것.
+const SHOWN: &str = "hidden_at IS NULL";
 const P_COLS: &str =
     "id, task_id, run_id, session_id, path, kind, origin, seq, created_at, updated_at";
 
@@ -157,7 +159,7 @@ pub(crate) async fn hand(ctx: &Arc<Ctx>, src: Source<'_>, path: &str) -> AppResu
                 &format!(
                     "INSERT INTO previews (id, task_id, run_id, session_id, path, kind, origin, seq, created_at, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'handed', ?7, ?8, ?8)
-                     ON CONFLICT (task_id, path) DO UPDATE SET origin = 'handed', updated_at = excluded.updated_at,
+                     ON CONFLICT (task_id, path) DO UPDATE SET origin = 'handed', updated_at = excluded.updated_at, hidden_at = NULL,
                        run_id = COALESCE(previews.run_id, excluded.run_id),
                        session_id = COALESCE(previews.session_id, excluded.session_id),
                        seq = COALESCE(previews.seq, excluded.seq)
@@ -171,6 +173,42 @@ pub(crate) async fn hand(ctx: &Arc<Ctx>, src: Source<'_>, path: &str) -> AppResu
         .await?;
     ctx.events.changed("previews");
     Ok(p)
+}
+
+/// 결과물에서 내리거나(`hidden`) 다시 올린다. 파일은 그대로 두고, 내린 것은 다시 넘기면 올라온다.
+pub(crate) async fn set_hidden(ctx: &Arc<Ctx>, id: &str, hidden: bool) -> AppResult<Value> {
+    let p = get(ctx, id).await?;
+    let at = hidden.then(Ms::now);
+    ctx.app_sqlite()?
+        .write(move |tx| {
+            exec(
+                tx,
+                "UPDATE previews SET hidden_at = ?2 WHERE id = ?1",
+                params![p.id, at],
+            )
+        })
+        .await?;
+    ctx.events.changed("previews");
+    Ok(json!({"ok": true}))
+}
+
+/// 그 할 일의 결과물 가운데 그 경로의 것을 내린다.
+pub(crate) async fn remove_path(ctx: &Arc<Ctx>, task_id: &str, path: &str) -> AppResult<String> {
+    let (task, at) = (task_id.to_owned(), path.trim().to_owned());
+    let id: Option<String> = ctx
+        .app_sqlite()?
+        .read(move |c| {
+            first(
+                c,
+                &format!("SELECT id FROM previews WHERE task_id = ?1 AND path = ?2 AND {SHOWN}"),
+                [&task, &at],
+                |r| r.get(0),
+            )
+        })
+        .await?;
+    let id = id.ok_or_else(|| AppError::not_found(format!("output {path}")))?;
+    set_hidden(ctx, &id, true).await?;
+    Ok(id)
 }
 
 /// 세션의 마지막 메시지 순번 (결과물 카드를 그 답 아래에 그린다).
@@ -347,7 +385,7 @@ pub(crate) async fn list(ctx: &Arc<Ctx>, task: &str) -> AppResult<Value> {
             all(
                 c,
                 &format!(
-                    "SELECT {P_COLS} FROM previews WHERE task_id = ?1 AND {ALIVE} ORDER BY created_at, id"
+                    "SELECT {P_COLS} FROM previews WHERE task_id = ?1 AND {ALIVE} AND {SHOWN} ORDER BY created_at, id"
                 ),
                 [&task_id],
                 Preview::from_row,
@@ -500,7 +538,7 @@ pub(crate) async fn comments_of(ctx: &Arc<Ctx>, a: &CommentsArgs) -> AppResult<V
             all(
                 c,
                 &format!("SELECT {C_COLS} FROM preview_comments WHERE {sql} AND {ALIVE}
-                       AND (preview_id IS NULL OR preview_id IN (SELECT id FROM previews WHERE {ALIVE})) ORDER BY n"),
+                       AND (preview_id IS NULL OR preview_id IN (SELECT id FROM previews WHERE {ALIVE} AND {SHOWN})) ORDER BY n"),
                 [&key],
                 Comment::from_row,
             )
