@@ -285,6 +285,7 @@
   "pane_drag_open": "칸에 놓으면 거기에 열려요",
   "pane_drop_to_topic": "「{name}」 주제로 옮겨요",
   "pane_drop_no_topic": "주제에서 빼요",
+  "pane_drop_runs_beside": "남는 자리에 Run 목록이 열려요",
   "view_only": "보기 전용이에요. 말은 원래 대화에서 해요",
   "write_here": "여기에 쓰기",
   "send_to": "「{name}」에 보내기",

@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DragTabs } from '../src/components/tabs'
-import { type DropZone, endPaneDrag, type PaneDrag, paneDragProps, remoteDrag, usePaneDrag, usePaneDrop, watchPaneDrag } from '../src/lib/pane-drag'
+import { type DropZone, endPaneDrag, type PaneDrag, paneDragProps, paneDragStart, remoteDrag, usePaneDrag, usePaneDrop, watchPaneDrag } from '../src/lib/pane-drag'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -88,6 +88,19 @@ describe('끌어서 칸에 놓기', () => {
     expect(ghost()).toBeNull()
     expect(q('target').dataset.zone).toBeUndefined()
     expect(document.documentElement.dataset.paneDragging).toBeUndefined()
+  })
+
+  it('끄는 동안 끌기가 시작된 자리를 알려 주고, 끝나면 잊는다', () => {
+    act(() => root.render(<div data-testid="card" {...paneDragProps('run:R1', { title: 'Run A' })} />))
+    expect(paneDragStart()).toBeNull()
+    pointer(q('card'), 'pointerdown', 10, 20)
+    pointer(window, 'pointermove', 12, 22)
+    expect(paneDragStart()).toBeNull()
+    pointer(window, 'pointermove', 30, 40)
+    pointer(window, 'pointermove', 300, 200)
+    expect(paneDragStart()).toEqual({ x: 30, y: 40 })
+    pointer(window, 'pointerup', 300, 200)
+    expect(paneDragStart()).toBeNull()
   })
 
   it('끌고 나서 뗄 때의 click 은 삼키고, 움직이지 않고 뗀 click 은 그대로 둔다', () => {

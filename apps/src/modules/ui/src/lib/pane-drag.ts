@@ -38,6 +38,8 @@ interface Target {
 
 let dragging: PaneDrag | null = null
 let pointer: DragPoint = { x: 0, y: 0 }
+/** 끌기가 시작된 자리 */
+let origin: DragPoint | null = null
 let over: { el: Element; zone: string } | null = null
 /** 마지막 끌기가 떼어서 끝났는가 (Esc · 끊김이 아니라) */
 let released = false
@@ -120,6 +122,7 @@ function begin(d: PaneDrag, at: DragPoint) {
   released = false
   dragging = d
   pointer = at
+  origin = at
   document.documentElement.dataset.paneDragging = ''
   window.getSelection()?.removeAllRanges()
   showGhost(d, at.x, at.y)
@@ -135,11 +138,15 @@ function end() {
   ghost?.remove()
   ghost = null
   if (typeof document !== 'undefined') delete document.documentElement.dataset.paneDragging
+  origin = null
   if (!dragging && !over) return
   dragging = null
   over = null
   notify()
 }
+
+/** 지금 끌기가 시작된 자리. 끌고 있지 않으면 null */
+export const paneDragStart = (): DragPoint | null => origin
 
 /** 끌기를 끝낸다. 놓을 곳 위였으면 거기에 놓는다 */
 function finish(drop: boolean) {
