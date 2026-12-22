@@ -86,6 +86,24 @@ test('in the dark theme, the quote picked in an HTML output stays readable inste
   expect(await darkShare(page, h)).toBeLessThan(before + 0.1)
 })
 
+test('a quote dragged across table cells in an HTML output is marked, and is not flagged as changed once sent', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  const frame = page.frameLocator('[data-testid="preview-frame"]')
+  const first = frame.locator('td', { hasText: 'Winter sale retargeting' })
+  await first.scrollIntoViewIfNeeded()
+  const a = (await first.boundingBox())!
+  const b = (await frame.locator('td', { hasText: '1,204' }).boundingBox())!
+  await drag(page, a.x + 9, a.y + a.height / 2, b.x + b.width / 2, b.y + b.height / 2)
+  await expect(comments(page)).toContainText('“Winter sale retargeting 1,204”')
+  // 고른 글에는 칸 사이 공백이 있고 문서의 글자 마디에는 없다: 그래도 그 자리를 찾아 칠한다
+  await expect.poll(() => frame.locator('html').evaluate(() => [...(CSS.highlights?.get('preview-draft') ?? [])].map(String).join('|'))).toMatch(/Winter sale retargeting\s*1,204/)
+  await page.getByTestId('comment-body').fill('Round to the nearest hundred')
+  await page.getByTestId('add-comment').click()
+  await page.getByTestId('send-comments').click()
+  await expect(item(page, 3)).toContainText('Sent · Run A')
+  await expect(item(page, 3)).not.toContainText('Text changed')
+})
+
 test('a picture takes a region and text typed right on it; each becomes a comment', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
   await page.getByTestId('output-tab').filter({ hasText: 'daily-conversions' }).click()
