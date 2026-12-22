@@ -5,16 +5,45 @@ const APP = 'http://127.0.0.1:4803'
 test('the bell counts unread notices; opening one goes to its screen and reads it', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
   const bell = page.getByTestId('notices')
-  await expect(page.getByTestId('notices-unread')).toHaveText('4')
+  await expect(page.getByTestId('notices-unread')).toHaveText('5')
   await bell.click()
   const list = page.getByTestId('notices-list')
-  await expect(list.locator('[data-notice]')).toHaveCount(5)
-  await expect(list.locator('[data-read="false"]')).toHaveCount(4)
+  await expect(list.locator('[data-notice]')).toHaveCount(6)
+  await expect(list.locator('[data-read="false"]')).toHaveCount(5)
   await expect(list.locator('[data-notice="approval"]')).toContainText('Asking to start a new Run')
   await list.locator('[data-notice="mail"]').click()
   await expect(page).toHaveURL(/#\/mail$/)
   await expect(list).toBeHidden()
-  await expect(page.getByTestId('notices-unread')).toHaveText('3')
+  await expect(page.getByTestId('notices-unread')).toHaveText('4')
+})
+
+test('a new CLI version is told in the bell and updated on Models while the work in progress keeps going', async ({ page }) => {
+  await page.goto(`${APP}/#/today`)
+  await page.getByTestId('notices').click()
+  const told = page.getByTestId('notices-list').locator('[data-notice="system"]')
+  await expect(told).toHaveText(/Claude Code 2\.1\.355 is out\. Update it in Settings → Models\./)
+  await told.click()
+  await expect(page).toHaveURL(/#\/settings\?tab=models$/)
+
+  const claude = page.locator('[data-cli-version="claude"]')
+  await expect(claude).toContainText('2.1.354 · Version 2.1.355 is out. Chats and runs in progress keep going when you update.')
+  await claude.getByRole('button', { name: 'Update' }).click()
+  await expect(claude).toContainText('Updating. Chats and runs in progress keep going.')
+  await expect(claude.getByRole('button', { name: 'Update' })).toBeDisabled()
+  await expect(page.getByText('Updated Claude Code to 2.1.355.')).toBeVisible()
+  await expect(claude).toContainText('2.1.355 · Up to date.')
+  await expect(claude).toHaveAttribute('data-behind', 'false')
+
+  const agy = page.locator('[data-cli-version="agy"]')
+  await expect(agy).toContainText('1.6.2 · Up to date.')
+  await agy.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(page.getByText('Antigravity is already up to date.')).toBeVisible()
+
+  const codex = page.locator('[data-cli-version="codex"]')
+  await codex.getByRole('button', { name: 'Update' }).click()
+  await expect(page.getByText('Could not update Codex: npm error code EACCES')).toBeVisible()
+  await expect(codex).toContainText('0.178.0 · Version 0.179.0 is out.')
+  await expect(page.locator('[data-cli-version="grok"]')).toHaveCount(0)
 })
 
 test('a notification from tting opens in the browser and is read, and the screen stays', async ({ page }) => {
@@ -31,7 +60,7 @@ test('a notification from tting opens in the browser and is read, and the screen
   await row.click()
   expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual(['https://app.tting.ai/notifications'])
   await expect(page).toHaveURL(/#\/today$/)
-  await expect(page.getByTestId('notices-unread')).toHaveText('3')
+  await expect(page.getByTestId('notices-unread')).toHaveText('4')
 })
 
 test('mark all read clears the count, and the settings link opens Notifications', async ({ page }) => {

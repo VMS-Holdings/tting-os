@@ -35,7 +35,9 @@ use tting_task_manager_server_kit::{NoArgs, Rpc};
 pub use agents::{clis, set_system_model};
 pub use approvals::CALL_READS;
 pub use authorize::{AuthOutcome, Authorizer};
-pub use cli_accounts::{Accounts, CliState, Home, Out, PollPlan, Runner, UsageCache, UsagePoller};
+pub use cli_accounts::{
+    Accounts, CliState, CliUpdates, Home, News, Out, PollPlan, Runner, UsageCache, UsagePoller, Web,
+};
 pub use engine::{ChatEngine, ExtrasHook, SessionExtras, cli_bin, engine, engine_with};
 pub use store::{NewSession, Session};
 
@@ -482,6 +484,17 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             agents::refresh_models(&c, provider).await
         },
     );
+    r.handle(
+        &ctx,
+        "agents.check_cli_updates",
+        |c, a: UsageArgs| async move {
+            let provider = a.provider.as_deref().filter(|p| !p.is_empty());
+            agents::check_cli_updates(&c, provider).await
+        },
+    );
+    r.handle(&ctx, "agents.update_cli", |c, a: ProviderArgs| async move {
+        agents::update_cli(&c, &a.provider)
+    });
     r
 }
 
@@ -565,7 +578,9 @@ pub async fn go_on(ctx: &Arc<Ctx>) {
     engine(ctx).go_on().await;
 }
 
-/// 끊긴 답 `cut_off` 이어 가기 (켤 때 한 번) · 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
+const CLI_UPDATES_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// 끊긴 답 `cut_off` 이어 가기 (켤 때 한 번) · 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다) · CLI 새 버전 확인 (6시간마다).
 pub fn spawn_loops(ctx: Arc<Ctx>, cut_off: Vec<String>) {
     let e = engine(&ctx);
     tokio::spawn(async move {
@@ -591,6 +606,11 @@ pub fn spawn_loops(ctx: Arc<Ctx>, cut_off: Vec<String>) {
     tting_task_manager_runtime::every("chat.models", Duration::from_secs(60 * 60), move || {
         let m = m.clone();
         async move { agents::refresh_models(&m, None).await.map(drop) }
+    });
+    let u = ctx.clone();
+    tting_task_manager_runtime::every("chat.cli_updates", CLI_UPDATES_EVERY, move || {
+        let u = u.clone();
+        async move { agents::check_cli_updates(&u, None).await.map(drop) }
     });
     let f = ctx.clone();
     tting_task_manager_runtime::every(

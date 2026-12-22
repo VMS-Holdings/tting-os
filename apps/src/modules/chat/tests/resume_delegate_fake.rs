@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tting_task_manager_base::chat_models::Engine;
 use tting_task_manager_chat::{engine, store};
 use tting_task_manager_db::{Store, exec};
 use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
@@ -243,6 +244,33 @@ async fn cut_off_answers_delegated_work_and_made_files() {
     );
     let auto = msgs.iter().find(|m| m.meta["auto"] == "resume").unwrap();
     assert!(auto.text.as_deref().unwrap().contains("요약해 줘"));
+
+    // CLI 를 업데이트하는 동안 죽은 답은 실패로 적지 않고, 업데이트가 끝나면 스스로 이어 간다
+    set_env("FAKE_FIXTURE", dying.to_str().unwrap());
+    set_env("FAKE_DIE", "1");
+    eng.begin_update(Engine::Claude);
+    let u = room().await.unwrap();
+    let mut events = ctx.events.subscribe();
+    eng.send(&u.id, "표로 정리해 줘", json!({})).await.unwrap();
+    until("the cli ended", || {
+        let mut closed = false;
+        while let Ok(e) = events.try_recv() {
+            closed |= e.data["type"] == "closed" && e.data["sessionId"] == u.id;
+        }
+        async move { closed }
+    })
+    .await;
+    let left = store::get(&db, &u.id).await.unwrap();
+    assert!(left.interrupted_at.is_none(), "답을 기다리는 채로 둔다");
+    set_env("FAKE_DIE", "0");
+    set_env("FAKE_FIXTURE", plain.to_str().unwrap());
+    assert_eq!(eng.end_update(Engine::Claude).await, 1);
+    idle(&ctx, &db, &u.id).await;
+    let msgs = store::messages(&db, &u.id, None, 50).await.unwrap();
+    assert!(msgs.iter().all(|m| m.meta["is_error"] != true));
+    let auto = msgs.iter().find(|m| m.meta["auto"] == "resume").unwrap();
+    assert!(auto.text.as_deref().unwrap().contains("표로 정리해 줘"));
+    assert_eq!(eng.end_update(Engine::Claude).await, 0);
 
     // 4. 맡긴 일 넷: 모두 끝나야 답을 모아 한 번만 전한다
     let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-chat"]);

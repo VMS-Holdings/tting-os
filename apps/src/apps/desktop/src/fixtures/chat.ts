@@ -26,6 +26,10 @@ const inKind = (s: Session, kind: RoomKind = 'app'): boolean => {
 const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5']
 const AGY_MODELS = ['agy:gemini-4-neon-high', 'agy:gemini-4-neon-medium', 'agy:gemini-4-neon-low', 'agy:gemini-4-flash', 'agy:claude-opus-5-5-high']
 
+const UPDATE_MS = 400
+/** 서버가 알림에 적는 CLI 이름 */
+const CLI_NAMES: Record<string, string> = { claude: 'Claude Code', agy: 'Antigravity', codex: 'Codex', grok: 'Grok' }
+
 export const AGENTS: AgentsOverview = {
   providers: [
     {
@@ -45,6 +49,7 @@ export const AGENTS: AgentsOverview = {
       usage_at: iso(30),
       models: CLAUDE_MODELS,
       models_at: iso(12),
+      cli: { version: '2.1.354', latest: '2.1.355', behind: true, updating: false, checked_at: iso(40) },
     },
     {
       id: 'agy',
@@ -59,6 +64,7 @@ export const AGENTS: AgentsOverview = {
       usage_at: iso(1),
       models: AGY_MODELS,
       models_at: iso(12),
+      cli: { version: '1.6.2', latest: '1.6.2', behind: false, updating: false, checked_at: iso(40) },
     },
     {
       id: 'codex',
@@ -69,8 +75,9 @@ export const AGENTS: AgentsOverview = {
       accounts: [{ id: 'x-work', name: 'alex@acme.example', primary: true, usage_cached_at: iso(1440) }],
       usage: [{ label: 'Weekly', percent: 12, resets_at: null }],
       usage_at: iso(1),
+      cli: { version: '0.178.0', latest: '0.179.0', behind: true, updating: false, checked_at: iso(40) },
     },
-    { id: 'grok', installed: false, primary: null, switchable: false, accounts: [], usage: [] },
+    { id: 'grok', installed: false, primary: null, switchable: false, accounts: [], usage: [], cli: null },
   ],
   system_models: { conversation: 'claude-opus-5-5', run: 'claude-opus-5-5', judge: 'claude-sonnet-5-5', batch: 'agy:gemini-4-flash' },
   chat_models: [...CLAUDE_MODELS, ...AGY_MODELS],
@@ -281,5 +288,27 @@ export default {
   'agents.refresh_models': ({ provider }) => {
     for (const p of AGENTS.providers) if (p.models && (!provider || p.id === provider)) p.models_at = new Date().toISOString()
     return { errors: {}, overview: AGENTS }
+  },
+  'agents.check_cli_updates': ({ provider }) => {
+    for (const p of AGENTS.providers) if (p.cli && (!provider || p.id === provider)) p.cli.checked_at = new Date().toISOString()
+    return { providers: AGENTS.providers }
+  },
+  // 잠깐 뒤에 끝난다. Codex 는 업데이트 명령이 실패한 것처럼 그대로 남는다
+  'agents.update_cli': ({ provider }) => {
+    const cli = AGENTS.providers.find((p) => p.id === provider)?.cli
+    if (!cli) throw new FixtureError('invalid', `${provider} is not installed`)
+    if (cli.updating) return { ok: true }
+    cli.updating = true
+    setTimeout(() => {
+      const done = provider !== 'codex'
+      Object.assign(cli, { updating: false, ...(done ? { version: cli.latest, behind: false } : {}) })
+      const name = CLI_NAMES[provider] ?? provider
+      const vars: Record<string, string> = done ? { cli: name, version: cli.version ?? '' } : { cli: name, reason: 'npm error code EACCES' }
+      const data = { key: `server.notice.agent_cli_${done ? 'updated' : 'update_failed'}`, vars, level: done ? ('ok' as const) : ('error' as const) }
+      emitLocal({ kind: 'notice', data })
+      changed('agents')
+    }, UPDATE_MS)
+    changed('agents')
+    return { ok: true }
   },
 } satisfies Handlers

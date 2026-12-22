@@ -578,7 +578,7 @@ impl ChatEngine {
     }
 
     /// 답이 끝나지 않은 채 CLI 를 잃은 대화를 이어 간다.
-    async fn pick_up(&self, r: &Arc<Running>) {
+    pub(super) async fn pick_up(&self, r: &Arc<Running>) {
         self.detach_if_same(r);
         if let Err(e) = self.try_pick_up(&r.session_id).await {
             tracing::warn!(session = %r.session_id, error = %e, "lost conversation not resumed");
