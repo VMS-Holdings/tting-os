@@ -842,7 +842,7 @@ impl ChatEngine {
         })
     }
 
-    /// 앱 대화 규칙: app-mcp-instructions (+ Task Chat 이면 task-chat-room-rules).
+    /// 앱 대화 규칙: app-mcp-instructions (+ Task Chat 이면 task-chat-room-rules) + 사람이 볼 HTML 의 규칙.
     pub fn app_rules(&self, s: &Session) -> AppResult<String> {
         let skills = self.ctx.skills.get();
         let cfg = self.ctx.config();
@@ -866,6 +866,7 @@ impl ChatEngine {
                 &tting_task_manager_skills::slots! {"ref" => tting_task_manager_base::refs::to_ref(task)},
             )?);
         }
+        out.push(skills.page_rules()?);
         Ok(out.join("\n\n"))
     }
 

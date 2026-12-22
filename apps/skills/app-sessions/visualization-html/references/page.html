@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order service review, week 50</title>
+<style>
+  /* == Tokens: copy whole. You may swap the accent and neutral colors for the subject; keep every name and both dark blocks == */
+  :root {
+    --ground: #F2F4F6;  --surface: #FCFCFD;  --surface-2: #F6F7F9;
+    --ink: #17202A;  --muted: #4F5B66;  --faint: #616D78;
+    --line: #E3E6EA;  --line-strong: #CBD1D7;
+    --accent: #1F6F8B;  --accent-deep: #14495C;
+    --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--surface));
+    --panel: #101B24;
+    --ok: #2E7D5B;  --warn: #8C6817;  --info: #4E6A99;  --bad: #B4552F;
+    --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100;
+    --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948;
+    --r-sm: 6px; --r-md: 10px; --r-lg: 14px;
+    --shadow: 0 1px 2px rgb(16 24 32 / 0.05);
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Hiragino Sans", "Yu Gothic UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK KR", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    color-scheme: light;
+  }
+  /* Dark is picked again for a dark surface, not inverted. The app sets data-theme on <html>; a browser follows the system. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0E1215; --surface: #161B20; --surface-2: #1C2228;
+      --ink: #E6EBEF; --muted: #A8B3BC; --faint: #8B97A1;
+      --line: #262E35; --line-strong: #36404A;
+      --accent: #5FB3D1; --accent-deep: #9AD0E4; --panel: #0A0F13;
+      --ok: #4FBF8A; --warn: #D9A93F; --info: #8EA8D8; --bad: #E7845C;
+      --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
+      --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767;
+      --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0E1215; --surface: #161B20; --surface-2: #1C2228;
+    --ink: #E6EBEF; --muted: #A8B3BC; --faint: #8B97A1;
+    --line: #262E35; --line-strong: #36404A;
+    --accent: #5FB3D1; --accent-deep: #9AD0E4; --panel: #0A0F13;
+    --ok: #4FBF8A; --warn: #D9A93F; --info: #8EA8D8; --bad: #E7845C;
+    --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
+    --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+    color-scheme: dark;
+  }
+
+  /* == Page: copy whole == */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.65; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+  :lang(ko), :lang(ja), :lang(zh) { word-break: keep-all; }
+  .page { max-width: 1040px; margin: 0 auto; padding: 40px 32px 80px; }
+  .page-head { padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); font-weight: 650; margin: 0; }
+  h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.12; letter-spacing: -0.025em; font-weight: 800; margin: 8px 0 8px; text-wrap: balance; }
+  h2 { font-size: 22px; line-height: 1.25; letter-spacing: -0.015em; font-weight: 750; margin: 44px 0 6px; }
+  h3 { font-size: 17px; font-weight: 700; margin: 28px 0 6px; }
+  p { margin: 0 0 14px; max-width: 72ch; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; max-width: 72ch; }
+  li { margin: 3px 0; }
+  .lead { color: var(--muted); font-size: 17px; margin: 0 0 6px; }
+  .stamp { font-family: var(--mono); font-size: 12px; color: var(--faint); margin: 0; }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
+  img, svg { max-width: 100%; height: auto; }
+  code { font-family: var(--mono); font-size: 0.86em; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-deep); padding: 0.1em 0.38em; border-radius: 4px; }
+  pre { background: var(--panel); color: #C7D4DC; font-family: var(--mono); font-size: 13px; line-height: 1.6; padding: 16px 18px; border-radius: var(--r-md); overflow-x: auto; margin: 18px 0; }
+  pre code { background: none; color: inherit; padding: 0; }
+  blockquote { margin: 18px 0; padding: 2px 16px; border-left: 3px solid var(--line-strong); color: var(--muted); }
+
+  /* == Parts: copy the blocks you use, as they are == */
+  /* Callout: the conclusion, a decision to make, a caution, a side note */
+  .callout { border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--r-md) var(--r-md) 0; padding: 14px 18px; margin: 20px 0; box-shadow: var(--shadow); }
+  .callout .k { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  .callout p { margin: 6px 0 0; }
+  .callout.ask { border-left-color: var(--bad); }   .callout.ask .k { color: var(--bad); }
+  .callout.warn { border-left-color: var(--warn); } .callout.warn .k { color: var(--warn); }
+  .callout.note { border-left-color: var(--line-strong); background: var(--surface-2); box-shadow: none; } .callout.note .k { color: var(--muted); }
+
+  /* Badge: a state as a dot and a word, never color alone */
+  .badge { --c: var(--muted); display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 0.03em; line-height: 1.5; padding: 1px 9px 1px 8px; border-radius: 999px; white-space: nowrap; color: color-mix(in oklab, var(--c) 80%, var(--ink)); background: color-mix(in oklab, var(--c) 9%, var(--surface)); border: 1px solid color-mix(in oklab, var(--c) 24%, transparent); }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; flex: none; }
+  .badge.ok { --c: var(--ok); } .badge.warn { --c: var(--warn); } .badge.info { --c: var(--info); } .badge.bad { --c: var(--bad); }
+
+  /* KPI tiles: three or four headline numbers. .hero makes one tile twice as wide; use it once at most */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0; }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 18px 15px; box-shadow: var(--shadow); min-width: 0; }
+  .kpi .label { font-size: 13px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .kpi .value { font-size: 30px; line-height: 1.1; font-weight: 750; letter-spacing: -0.02em; margin: 8px 0; }
+  .kpi .value small { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
+  .kpi .foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12.5px; color: var(--faint); }
+  .kpi.hero { grid-column: span 2; } .kpi.hero .value { font-size: clamp(40px, 5vw, 56px); }
+  /* Change: sign, triangle for direction (up, down, flat), and good or bad as a separate choice */
+  .delta { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .delta::before { content: ""; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; }
+  .delta.up::before { border-bottom: 6px solid currentColor; } .delta.down::before { border-top: 6px solid currentColor; }
+  .delta.flat::before { width: 8px; height: 2px; border: 0; background: currentColor; }
+  .delta.good { color: var(--ok); } .delta.bad { color: var(--bad); }
+
+  /* Cards: one repeated item per article.card */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 20px 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px 18px; box-shadow: var(--shadow); min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .card h3 { margin: 0; font-size: 16px; line-height: 1.35; }
+  .card > p, .card > ul { margin: 0; font-size: 14.5px; color: var(--muted); }
+  .card > .eyebrow { font-size: 11px; color: var(--accent); }
+  .card .meta { margin-top: auto; padding-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--faint); }
+
+  /* Table: wrap every table in .table. Numbers right-aligned with .num. A wide table scrolls inside its box */
+  .table { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); margin: 20px 0; overflow-x: auto; box-shadow: var(--shadow); }
+  .table table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  .table caption { caption-side: top; text-align: left; padding: 12px 16px 10px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .table caption b { color: var(--ink); }
+  .table th, .table td { text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .table thead th { background: var(--surface-2); font-size: 12px; font-weight: 650; color: var(--muted); white-space: nowrap; }
+  .table tbody th { font-weight: 650; }
+  .table tbody tr:last-child > * { border-bottom: none; }
+  .table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .table .sub { display: block; font-size: 12px; color: var(--faint); font-weight: 400; }
+  .table tr.total > * { font-weight: 700; border-top: 1px solid var(--line-strong); background: var(--surface-2); }
+  .table tr.picked > * { background: var(--accent-soft); }
+  .table tr.picked > :first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+  /* Timeline: a schedule or what happened, in order */
+  .timeline { list-style: none; margin: 20px 0; padding: 0; position: relative; max-width: none; }
+  .timeline::before { content: ""; position: absolute; left: 7px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+  .timeline > li { position: relative; padding: 0 0 18px 32px; margin: 0; }
+  .timeline > li::before { content: ""; position: absolute; left: 1px; top: 5px; width: 10px; height: 10px; border-radius: 999px; background: var(--surface); border: 2px solid var(--line-strong); }
+  .timeline > li.done::before { background: var(--ok); border-color: var(--ok); }
+  .timeline > li.now::before { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .timeline time { display: block; font-family: var(--mono); font-size: 12px; color: var(--faint); }
+  .timeline h3 { margin: 2px 0 4px; font-size: 15.5px; }
+  .timeline p { margin: 0; font-size: 14.5px; color: var(--muted); }
+
+  /* Before and after: one value */
+  .compare { display: grid; grid-template-columns: 1fr auto 1fr; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); margin: 20px 0; box-shadow: var(--shadow); }
+  .compare .side { padding: 16px 20px; min-width: 0; }
+  .compare .side.before { background: var(--surface-2); border-radius: var(--r-lg) 0 0 var(--r-lg); }
+  .compare .k { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); font-weight: 650; }
+  .compare .v { font-size: 26px; font-weight: 750; letter-spacing: -0.02em; margin: 6px 0 4px; }
+  .compare .before .v { color: var(--muted); }
+  .compare p { margin: 0; font-size: 14px; color: var(--muted); }
+  .compare .mid { display: flex; align-items: center; padding: 0 14px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+
+  /* Figure card: every chart and diagram sits in one, with a title, what it shows, and the source */
+  .figure { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px 20px 14px; margin: 20px 0; box-shadow: var(--shadow); min-width: 0; }
+  .figure h3 { margin: 0; font-size: 16px; line-height: 1.35; }
+  .figure .sub { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); max-width: none; }
+  .figure .source { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); max-width: none; }
+  .figure > svg { display: block; margin: 14px auto 0; }
+  .figure-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; margin: 20px 0; }
+  .figure-row > .figure { margin: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); max-width: none; }
+  .legend li { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+  /* Series color: put s1 … s8 on a bar, a line, a legend swatch. Use them in order and keep one color per item */
+  .s1 { --c: var(--series-1); } .s2 { --c: var(--series-2); } .s3 { --c: var(--series-3); } .s4 { --c: var(--series-4); }
+  .s5 { --c: var(--series-5); } .s6 { --c: var(--series-6); } .s7 { --c: var(--series-7); } .s8 { --c: var(--series-8); }
+
+  /* Bar list (CSS): compare named items. --v is the share of the longest bar, 0% to 100% */
+  .bars { list-style: none; margin: 14px 0 0; padding: 0; max-width: none; }
+  .bars > li { display: grid; grid-template-columns: minmax(90px, 180px) 1fr minmax(48px, auto); align-items: center; gap: 12px; font-size: 13.5px; margin: 9px 0; }
+  .bars .track { display: block; height: 12px; border-radius: 3px; background: color-mix(in oklab, var(--c, var(--series-1)) 12%, var(--surface)); }
+  .bars .fill { display: block; height: 100%; width: var(--v, 0%); background: var(--c, var(--series-1)); border-radius: 3px; }
+  .bars .num { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; text-align: right; white-space: nowrap; }
+
+  /* Columns (CSS): a short series over time, up to about 12 columns. --v is the share of the tallest column */
+  .cols { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; height: 220px; margin-top: 14px; }
+  .cols > div { display: grid; grid-template-rows: 1fr auto; gap: 6px; min-width: 0; text-align: center; font-size: 12px; color: var(--faint); }
+  .cols .plot { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; border-bottom: 1px solid var(--line-strong); }
+  .cols .plot b { font-size: 12px; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cols .plot i { display: block; width: min(100%, 28px); height: var(--v, 0%); background: var(--c, var(--series-1)); border-radius: 4px 4px 0 0; }
+
+  /* Steps (CSS): a flow that runs in one line. .down stacks it. .hl marks the step the text is about */
+  .flow { list-style: none; display: flex; flex-wrap: wrap; gap: 12px 30px; margin: 14px 0 0; padding: 0; max-width: none; }
+  .flow > li { position: relative; flex: 1 1 150px; margin: 0; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-md); font-size: 13.5px; color: var(--muted); }
+  .flow > li b { display: block; color: var(--ink); font-size: 14.5px; }
+  .flow > li + li::before { content: "\2192"; position: absolute; left: -23px; top: 50%; transform: translateY(-50%); color: var(--faint); font-size: 16px; }
+  .flow > li.hl { background: var(--accent-soft); border-color: var(--accent); }
+  .flow.down { flex-direction: column; gap: 26px; max-width: 420px; }
+  .flow.down > li { flex: none; }
+  .flow.down > li + li::before { content: "\2193"; left: 50%; top: -24px; transform: translateX(-50%); }
+
+  /* SVG chart: lines and anything the CSS charts cannot draw. Colors come from the classes, never from fill="#…" */
+  svg text { font-family: var(--sans); }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .axis { stroke: var(--line-strong); stroke-width: 1; }
+  .chart text { font-size: 11.5px; fill: var(--faint); }
+  .chart text.val { fill: var(--ink); font-weight: 600; }
+  .chart .line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .area { fill: var(--c); opacity: 0.1; }
+  .chart .dot { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
+  .chart .bar { fill: var(--c); }
+
+  /* SVG diagram: boxes and arrows that branch or loop */
+  .diagram .node { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1.5; }
+  .diagram .node.hl { fill: var(--accent-soft); stroke: var(--accent); }
+  .diagram .node.store { fill: var(--surface); }
+  /* Tints say what kind of step it is (who acts, how it ends). Explain them in an HTML .legend with the same classes */
+  .diagram .ok, .legend .ok { --k: var(--ok); } .diagram .warn, .legend .warn { --k: var(--warn); } .diagram .info, .legend .info { --k: var(--info); } .diagram .bad, .legend .bad { --k: var(--bad); }
+  .diagram .node.ok, .diagram .node.warn, .diagram .node.info, .diagram .node.bad { fill: color-mix(in oklab, var(--k) 14%, var(--surface)); stroke: var(--k); }
+  .legend i.ok, .legend i.warn, .legend i.info, .legend i.bad { background: color-mix(in oklab, var(--k) 14%, var(--surface)); border: 1.5px solid var(--k); }
+  .diagram .group { fill: none; stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 5 4; }
+  .diagram .edge { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  .diagram .edge.dash { stroke-dasharray: 5 4; }
+  .diagram .tip { fill: var(--muted); }
+  .diagram text { font-size: 13px; fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+  .diagram text.note { font-size: 11.5px; fill: var(--faint); }
+  .diagram text.title { font-size: 11px; fill: var(--faint); font-family: var(--mono); letter-spacing: 0.08em; text-anchor: start; }
+
+  /* == Narrow and print: copy whole == */
+  @media (max-width: 720px) {
+    .page { padding: 28px 18px 60px; }
+    .kpi.hero { grid-column: auto; }
+    .compare { grid-template-columns: 1fr; }
+    .compare .mid { border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 20px; }
+    .compare .side.before { border-radius: var(--r-lg) var(--r-lg) 0 0; }
+  }
+  @media print { .kpi, .card, .table, .figure, .compare, .callout { box-shadow: none; break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <!-- Head: what this is, the title, one sentence that says what the page covers, when and from what it was made -->
+  <header class="page-head">
+    <p class="eyebrow">Weekly review</p>
+    <h1>Order service review, week 50</h1>
+    <p class="lead">Checkout got slower on Wednesday after the address lookup changed. Everything else held.</p>
+    <p class="stamp">Dec 7 to Dec 13, read from the orders dashboard on Dec 14 09:00. All numbers here are sample data.</p>
+  </header>
+
+  <!-- The conclusion comes first. One callout, two or three sentences -->
+  <div class="callout" data-anchor="conclusion">
+    <span class="k">Conclusion</span>
+    <p>Orders grew 6.2% over last week, but checkout time rose from 1.8 s to 2.6 s on Wednesday and has not come back. Rolling the address lookup back is the fastest fix.</p>
+  </div>
+
+  <h2>Headline numbers</h2>
+  <p class="lead">Changes are against week 49 (Nov 30 to Dec 6).</p>
+  <div class="kpis">
+    <article class="kpi" data-anchor="kpi-orders">
+      <div class="label">Orders</div>
+      <div class="value">18,420</div>
+      <div class="foot"><span class="delta up good">+6.2%</span><span>week 49: 17,345</span></div>
+    </article>
+    <article class="kpi" data-anchor="kpi-checkout-time">
+      <div class="label">Checkout time <span class="badge bad">slower</span></div>
+      <div class="value">2.6<small>s</small></div>
+      <div class="foot"><span class="delta up bad">+0.8 s</span><span>week 49: 1.8 s</span></div>
+    </article>
+    <article class="kpi" data-anchor="kpi-failed-payments">
+      <div class="label">Failed payments</div>
+      <div class="value">1.1<small>%</small></div>
+      <div class="foot"><span class="delta flat">0.0 pt</span><span>week 49: 1.1%</span></div>
+    </article>
+  </div>
+
+  <h2>Where the time goes</h2>
+  <p>The address lookup is the only step that changed. It now takes longer than payment.</p>
+  <div class="figure-row">
+    <!-- Bar list: named items, longest first. --v is each value as a share of the longest -->
+    <figure class="figure" data-anchor="step-times">
+      <h3>Checkout time by step</h3>
+      <p class="sub">Median on Dec 13, seconds</p>
+      <ul class="bars" role="img" aria-label="Median checkout time by step. Address lookup is the longest at 1.1 seconds">
+        <li class="s2"><span>Address lookup</span><span class="track"><span class="fill" style="--v: 100%"></span></span><span class="num">1.1 s</span></li>
+        <li><span>Payment</span><span class="track"><span class="fill" style="--v: 73%"></span></span><span class="num">0.8 s</span></li>
+        <li><span>Cart check</span><span class="track"><span class="fill" style="--v: 45%"></span></span><span class="num">0.5 s</span></li>
+        <li><span>Confirmation</span><span class="track"><span class="fill" style="--v: 18%"></span></span><span class="num">0.2 s</span></li>
+      </ul>
+      <p class="source">Source: orders dashboard, sample data</p>
+    </figure>
+    <!-- Columns: one short series over time. --v is each value as a share of the tallest -->
+    <figure class="figure" data-anchor="daily-orders">
+      <h3>Orders per day</h3>
+      <p class="sub">Dec 7 to Dec 13</p>
+      <div class="cols" role="img" aria-label="Orders per day for seven days. Saturday is the highest at 3,120">
+        <div><div class="plot"><b>2,410</b><i style="--v: 77%"></i></div><span>Mon</span></div>
+        <div><div class="plot"><b>2,380</b><i style="--v: 76%"></i></div><span>Tue</span></div>
+        <div><div class="plot"><b>2,290</b><i style="--v: 73%"></i></div><span>Wed</span></div>
+        <div><div class="plot"><b>2,450</b><i style="--v: 79%"></i></div><span>Thu</span></div>
+        <div><div class="plot"><b>2,890</b><i style="--v: 93%"></i></div><span>Fri</span></div>
+        <div><div class="plot"><b>3,120</b><i style="--v: 100%"></i></div><span>Sat</span></div>
+        <div><div class="plot"><b>2,880</b><i style="--v: 92%"></i></div><span>Sun</span></div>
+      </div>
+      <p class="source">Source: orders dashboard, sample data</p>
+    </figure>
+  </div>
+
+  <!-- SVG line chart. viewBox is the drawing area; x = 60 + i * step, y = 190 - (value - min) / (max - min) * 160.
+       Two or more series get an HTML legend above the SVG. Label the ends, not every point -->
+  <figure class="figure" data-anchor="checkout-trend">
+    <h3>Checkout time, this week and last</h3>
+    <p class="sub">Median per day, seconds</p>
+    <ul class="legend">
+      <li class="s1"><i></i>Week 50</li>
+      <li class="s2"><i></i>Week 49</li>
+    </ul>
+    <svg class="chart" viewBox="0 0 640 230" width="640" role="img" aria-label="Median checkout time per day. Week 50 jumps from 1.8 to 2.6 seconds on Wednesday; week 49 stays near 1.8">
+      <line class="grid" x1="60" y1="30" x2="600" y2="30"/><text x="50" y="34" text-anchor="end">3.0</text>
+      <line class="grid" x1="60" y1="110" x2="600" y2="110"/><text x="50" y="114" text-anchor="end">2.0</text>
+      <line class="axis" x1="60" y1="190" x2="600" y2="190"/><text x="50" y="194" text-anchor="end">1.0</text>
+      <text x="60" y="212" text-anchor="middle">Mon</text><text x="150" y="212" text-anchor="middle">Tue</text><text x="240" y="212" text-anchor="middle">Wed</text><text x="330" y="212" text-anchor="middle">Thu</text><text x="420" y="212" text-anchor="middle">Fri</text><text x="510" y="212" text-anchor="middle">Sat</text><text x="600" y="212" text-anchor="middle">Sun</text>
+      <polyline class="line s2" points="60,128 150,126 240,124 330,127 420,125 510,122 600,126"/>
+      <polyline class="line s1" points="60,126 150,125 240,62 330,60 420,64 510,61 600,62"/>
+      <circle class="dot s1" cx="600" cy="62" r="4"/><text class="val" x="608" y="58">2.6</text>
+      <circle class="dot s2" cx="600" cy="126" r="4"/><text class="val" x="608" y="130">1.8</text>
+    </svg>
+    <p class="source">Source: orders dashboard, sample data</p>
+  </figure>
+
+  <h2>How an order is checked out</h2>
+  <!-- Steps: a flow in one line. Put .hl on the step the text is about -->
+  <figure class="figure" data-anchor="checkout-steps">
+    <h3>Checkout steps</h3>
+    <ol class="flow">
+      <li><b>Cart check</b>Stock and prices</li>
+      <li class="hl"><b>Address lookup</b>Changed on Dec 9</li>
+      <li><b>Payment</b>Card or wallet</li>
+      <li><b>Confirmation</b>Mail and receipt</li>
+    </ol>
+  </figure>
+  <!-- SVG diagram: use it when the flow branches, loops or groups. Lay the shapes on a grid (boxes 160 x 48, columns every 210),
+       draw edges from shape edge to shape edge, put each edge label beside its line on empty ground, and keep every label inside its shape
+       (about 7 px per Latin letter, 13 px per Korean, Japanese or Chinese letter). A decision is a diamond; tints mark the kind of step -->
+  <figure class="figure" data-anchor="lookup-paths">
+    <h3>Address lookup paths</h3>
+    <p class="sub">A miss in the cache now calls two services in a row</p>
+    <ul class="legend">
+      <li><i class="info"></i>Our service</li>
+      <li><i class="warn"></i>Outside service, slow</li>
+      <li><i class="ok"></i>Answer</li>
+    </ul>
+    <svg class="diagram" viewBox="0 0 680 250" width="680" role="img" aria-label="The checkout API asks the address cache. On a hit it answers at once. On a miss it calls the postcode service, then the map service, stores the result and answers">
+      <defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tip" d="M0 0L10 5L0 10z"/></marker></defs>
+      <rect class="node info" x="20" y="36" width="160" height="48" rx="8"/><text x="100" y="60">Checkout API</text>
+      <polygon class="node" points="330,20 420,60 330,100 240,60"/><text x="330" y="60">In the cache?</text>
+      <rect class="node ok" x="500" y="36" width="160" height="48" rx="8"/><text x="580" y="60">Answer</text>
+      <rect class="group" x="230" y="134" width="410" height="100" rx="10"/><text class="title" x="244" y="150">ON A MISS</text>
+      <rect class="node warn" x="250" y="166" width="160" height="48" rx="8"/><text x="330" y="190">Postcode service</text>
+      <rect class="node warn" x="460" y="166" width="160" height="48" rx="8"/><text x="540" y="190">Map service</text>
+      <path class="edge" d="M180 60H238" marker-end="url(#tip)"/>
+      <path class="edge" d="M420 60H498" marker-end="url(#tip)"/><text class="note" x="459" y="48">hit</text>
+      <path class="edge" d="M330 100V164" marker-end="url(#tip)"/><text class="note" x="352" y="118">miss</text>
+      <path class="edge" d="M410 190H458" marker-end="url(#tip)"/>
+      <path class="edge dash" d="M580 166V86" marker-end="url(#tip)"/><text class="note" x="606" y="118">store</text>
+    </svg>
+  </figure>
+
+  <h2>Options</h2>
+  <!-- Comparison table: options in rows, criteria in columns, the pick marked with tr.picked and said in the caption -->
+  <div class="table">
+    <table>
+      <caption><b>Three ways to bring checkout time back.</b> Rolling back is the pick: it is the only one that works today.</caption>
+      <thead><tr><th>Option</th><th>State</th><th class="num">Checkout time</th><th class="num">Work</th><th>Risk</th></tr></thead>
+      <tbody>
+        <tr class="picked" data-anchor="option-roll-back"><th>Roll the lookup back<span class="sub">Dec 9 change off</span></th><td><span class="badge ok">ready</span></td><td class="num">1.8 s</td><td class="num">1 hour</td><td>New-building addresses fail again</td></tr>
+        <tr data-anchor="option-parallel"><th>Call both services at once</th><td><span class="badge warn">needs work</span></td><td class="num">2.1 s</td><td class="num">3 days</td><td>Twice the map service calls</td></tr>
+        <tr data-anchor="option-warm-cache"><th>Fill the cache every night</th><td><span class="badge info">idea</span></td><td class="num">1.9 s</td><td class="num">2 weeks</td><td>Stale addresses for a day</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <!-- Before and after: one value that changed -->
+  <div class="compare" data-anchor="rollback-effect">
+    <div class="side before"><div class="k">Now</div><div class="v">2.6 s</div><p>Lookup calls two services on a miss.</p></div>
+    <div class="mid"><span class="delta down good">-0.8 s</span></div>
+    <div class="side after"><div class="k">After rollback</div><div class="v">1.8 s</div><p>Same as week 49.</p></div>
+  </div>
+
+  <h2>Work this week</h2>
+  <!-- Cards: one item per card, same structure in each -->
+  <div class="cards">
+    <article class="card" data-anchor="work-rollback">
+      <p class="eyebrow">Checkout</p>
+      <h3>Roll the address lookup back</h3>
+      <p>Turn the Dec 9 change off and watch checkout time for a day.</p>
+      <div class="meta"><span class="badge ok">ready</span><span>Dec 15</span></div>
+    </article>
+    <article class="card" data-anchor="work-new-buildings">
+      <p class="eyebrow">Addresses</p>
+      <h3>Handle new buildings without the second call</h3>
+      <p>Load the monthly postcode file instead of asking the map service.</p>
+      <div class="meta"><span class="badge warn">needs work</span><span>Dec 22</span></div>
+    </article>
+  </div>
+
+  <h2>Schedule</h2>
+  <ul class="timeline">
+    <li class="done" data-anchor="step-change-shipped"><time datetime="2026-12-09">Dec 9</time><h3>Lookup change shipped</h3><p>Checkout time rose the same afternoon.</p></li>
+    <li class="now" data-anchor="step-rollback"><time datetime="2026-12-15">Dec 15</time><h3>Roll back</h3><p>One hour of work, one day of watching.</p></li>
+    <li data-anchor="step-review"><time datetime="2026-12-22">Dec 22</time><h3>Review the postcode file approach</h3><p>Decide whether the second call can go for good.</p></li>
+  </ul>
+
+  <!-- What the reader has to decide goes last, as .callout.ask. A caution is .callout.warn, a side note .callout.note -->
+  <div class="callout ask" data-anchor="decision-rollback">
+    <span class="k">Decision needed</span>
+    <p>Roll back on Dec 15 and accept failed lookups for new buildings until Dec 22?</p>
+  </div>
+</main>
+</body>
+</html>

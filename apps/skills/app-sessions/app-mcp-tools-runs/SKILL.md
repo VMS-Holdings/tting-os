@@ -92,7 +92,7 @@ Draft body (Markdown).
 Absolute path of the design preview HTML (`.html`, an actual file). Design Runs only.
 
 ## run_draft.args.outputs
-Absolute paths of the files a person should look at (document `.md`/`.txt`, `.html`, `.pdf`, image, office file), each an actual file. They appear in the app's output preview, where the user leaves comments.
+Absolute paths of the files a person should look at (document `.md`/`.txt`, `.html`, `.pdf`, image, office file), each an actual file. They appear in the app's output preview, where the user leaves comments. An `.html` output is a finished page that opens on its own, made by the [Pages and visuals] rules, never a body fragment.
 
 ## run_draft.args.questions
 Only questions a person must decide, `[{question, why, assumed}]`. `why` at least 40 characters (otherwise rejected); `assumed` is the value assumed if there is no answer.
@@ -128,13 +128,13 @@ If true, it could not be finished: the task returns to its original state and no
 If true, the conclusion is that the task itself is unnecessary: the task is canceled. Write the rationale in summary.
 
 ## run_done.args.outputs
-Absolute paths of the files a person should look at (document, HTML, PDF, image, office file), each an actual file. They appear in the app's output preview.
+Absolute paths of the files a person should look at (document, HTML, PDF, image, office file), each an actual file. They appear in the app's output preview. An `.html` output is a finished page that opens on its own, made by the [Pages and visuals] rules, never a body fragment.
 
 ## run_done.args.questions
 Questions a person must decide `[{question, why (at least 40 characters), assumed}]`.
 
 ## preview_add
-Adds a file you made to the task's outputs so the user can preview it and leave comments (document `.md`/`.txt`, `.html`, `.pdf`, image, office file). Call it once per file right after writing it. Calling again with the same path only refreshes it. With `action: remove` it takes an output off the list instead (the file stays on disk).
+Adds a file you made to the task's outputs so the user can preview it and leave comments (document `.md`/`.txt`, `.html`, `.pdf`, image, office file). Call it once per file right after writing it. Calling again with the same path only refreshes it. An `.html` file is a finished page that opens on its own, made by the [Pages and visuals] rules, never a body fragment. With `action: remove` it takes an output off the list instead (the file stays on disk).
 
 ## preview_add.args.path
 Absolute path of an existing file. With `remove`: the path of the output to take off.

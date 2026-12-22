@@ -1,0 +1,37 @@
+// HTML 결과물을 미리 보기에 맞춘다: 꾸밈이 없는 문서의 기본 모양, 앱 테마 알리기 (화면 없이 시험한다)
+
+/** 꾸밈이 하나도 없는 HTML: `<style>` · 스타일시트 링크 · style 속성이 없다. 본문 조각만 쓴 파일이 여기 든다 */
+export const isBare = (html: string) => !/<style[\s>]|<link\b[^>]*\brel\s*=\s*["']?[^"'>]*stylesheet|<[a-z][^<>]*\sstyle\s*=/i.test(html)
+
+/** 꾸밈이 없는 결과물에 입히는 모양. 색은 frameCss 가 셸 토큰 값을 --tting-task-manager-* 로 넘긴다 */
+export const BARE_VARS = ['panel', 'ink', 'ink2', 'line', 'tertiary']
+export const BARE_RULES = `:root[data-theme="dark"]{color-scheme:dark}
+html{background:var(--panel)}
+body{max-width:820px;margin:0 auto;padding:32px 28px 64px;color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic","Hiragino Sans","PingFang SC",sans-serif;overflow-wrap:break-word}
+h1{font-size:28px;line-height:1.25;letter-spacing:-.02em;margin:0 0 14px}
+h2{font-size:21px;line-height:1.3;margin:36px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;margin:26px 0 6px}
+h4,h5,h6{font-size:15px;margin:20px 0 4px}
+p,ul,ol,dl{margin:0 0 14px}
+ul,ol{padding-left:22px}
+li{margin:3px 0}
+a{color:var(--accent);text-underline-offset:2px}
+nav a{display:inline-block;margin-right:12px}
+img,svg,video{max-width:100%;height:auto}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+code,kbd,samp{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.86em;background:var(--tertiary);border-radius:4px;padding:.1em .35em}
+pre{background:var(--tertiary);font-size:13px;line-height:1.6;padding:14px 16px;border-radius:10px;overflow-x:auto}
+pre code{background:none;padding:0;font-size:inherit}
+blockquote{margin:16px 0;padding:2px 16px;border-left:3px solid var(--line);color:var(--ink2)}
+table{border-collapse:collapse;margin:16px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--tertiary);font-weight:650}`
+
+const OURS = 'data-tting-task-manager-theme'
+
+/** 앱 테마를 결과물의 `<html data-theme>` 로 알린다. 문서가 스스로 정한 테마는 건드리지 않는다 */
+export function followTheme(root: Pick<Element, 'hasAttribute' | 'setAttribute'>, theme: 'light' | 'dark'): void {
+  if (root.hasAttribute('data-theme') && !root.hasAttribute(OURS)) return
+  root.setAttribute('data-theme', theme)
+  root.setAttribute(OURS, '')
+}

@@ -23,6 +23,7 @@ import type { Preview, PreviewComment } from '../../api-types'
 import { useT } from '../../i18n'
 import { useLatest } from '../../shell/data'
 import { anchorSelector, bytesOf, type CommentState, cssPath, type Pick, plainOf, stateOf, textOfHtml } from './outputs'
+import { BARE_RULES, BARE_VARS, followTheme, isBare } from './page'
 
 export interface ViewerProps {
   preview: Preview
@@ -244,14 +245,23 @@ const FRAME_RULES = `${QUOTE_CSS}
 const FRAME_VARS = ['accent', 'on-accent', 'warn', 'ok']
 
 // 셸 토큰을 그대로 넣으면 결과물 페이지의 같은 이름 변수(--accent 등)를 덮는다: 이름 앞에 tting-task-manager 를 붙여 값만 넘긴다
-function frameCss(): string {
+function frameCss(bare: boolean): string {
   const cs = getComputedStyle(document.documentElement)
-  const vars = FRAME_VARS.map((n) => `--tting-task-manager-${n}:${cs.getPropertyValue(`--${n}`).trim()}`).join(';')
-  return `:root{${vars}}\n${FRAME_RULES.replaceAll('var(--', 'var(--tting-task-manager-')}`
+  const names = bare ? [...FRAME_VARS, ...BARE_VARS] : FRAME_VARS
+  const vars = names.map((n) => `--tting-task-manager-${n}:${cs.getPropertyValue(`--${n}`).trim()}`).join(';')
+  const rules = bare ? `${BARE_RULES}\n${FRAME_RULES}` : FRAME_RULES
+  return `:root{${vars}}\n${rules.replaceAll('var(--', 'var(--tting-task-manager-')}`
 }
 
-/** 표시 규칙을 넣은 iframe 문서 */
-const wired = new WeakSet<Document>()
+/** iframe 문서에 넣은 표시 규칙 */
+const wired = new WeakMap<Document, HTMLStyleElement>()
+
+const watchTheme = (f: () => void) => {
+  const o = new MutationObserver(f)
+  o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  return () => o.disconnect()
+}
+const useAppTheme = () => React.useSyncExternalStore(watchTheme, () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'))
 
 /** 그 점의 글자 자리 (WebKit · Chromium 은 caretRangeFromPoint, 그 밖은 caretPositionFromPoint) */
 function caretAt(d: Document, x: number, y: number): Range | null {
@@ -269,18 +279,27 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
   const frame = React.useRef<HTMLIFrameElement>(null)
   const [doc, setDoc] = React.useState<Document | null>(null)
   const html = got.data?.html ?? null
+  const theme = useAppTheme()
   const addressed = React.useMemo(() => new Set((got.data?.addressed ?? []).map((c) => Number(c.slice(1)))), [got.data])
   React.useEffect(() => onText(html === null ? null : textOfHtml(html)), [html, onText])
 
   const wire = React.useCallback(() => {
     const d = frame.current?.contentDocument
-    if (!d?.body || wired.has(d)) return
-    wired.add(d)
+    if (!d?.body || wired.has(d) || html === null) return
     const style = d.createElement('style')
-    style.textContent = frameCss()
+    wired.set(d, style)
+    followTheme(d.documentElement, theme)
+    style.textContent = frameCss(isBare(html))
     d.head.appendChild(style)
     setDoc(d)
-  }, [])
+  }, [html, theme])
+  // 앱 테마가 바뀌면 결과물에 알리고, 넘긴 색 값도 새 테마의 것으로 바꾼다
+  React.useEffect(() => {
+    const style = doc && wired.get(doc)
+    if (!doc || !style || html === null) return
+    followTheme(doc.documentElement, theme)
+    style.textContent = frameCss(isBare(html))
+  }, [doc, html, theme])
 
   // 스크롤 막대가 자리를 차지하면(늘 보이는 설정) 판을 그만큼 줄인다: 판이 덮으면 막대를 잡아 끌 수 없다
   const glass = React.useRef<HTMLDivElement>(null)

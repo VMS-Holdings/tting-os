@@ -96,9 +96,21 @@ impl Skills {
     pub fn has_user_copy(&self, id: &str) -> bool {
         self.user.contains_key(id)
     }
+
+    /// 사람이 볼 HTML 을 만들 때의 규칙. 일반 대화 · 할 일 대화 · Run 의 규칙 뒤에 붙는다.
+    pub fn page_rules(&self) -> AppResult<String> {
+        let dir = self.dir(PAGES).map(|d| d.to_string_lossy().to_string());
+        self.render(
+            PAGES,
+            "rules",
+            &slots! {"skill_dir" => dir.unwrap_or_default()},
+        )
+    }
 }
 
 pub type Slots = BTreeMap<String, Option<String>>;
+
+pub const PAGES: &str = "app-sessions/visualization-html";
 
 #[macro_export]
 macro_rules! slots {
@@ -278,6 +290,37 @@ mod tests {
             let bad = skill.sections.keys().find(|k| k.ends_with(".schema"));
             assert_eq!(bad, None, "{id}");
         }
+    }
+
+    /// 미리 보기는 스크립트를 끄고 밖의 자원을 받지 않는다: 견본 페이지도 그 조건에서 다 보여야 한다.
+    #[test]
+    fn the_page_skill_ships_a_page_the_preview_can_show() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let s = Skills::load(&dir, Path::new("/nonexistent"));
+        let rules = s.page_rules().unwrap();
+        let at = s.dir(PAGES).unwrap().to_string_lossy().to_string();
+        assert!(rules.contains(&format!("`{at}/SKILL.md`")) && !rules.contains("{{"));
+        let guide = s.section(PAGES, "guide").unwrap();
+        assert!(guide.contains("data-anchor") && guide.contains("data-theme"));
+        assert!(slots_in(guide).is_empty());
+
+        let page = std::fs::read_to_string(s.dir(PAGES).unwrap().join("references/page.html"))
+            .unwrap()
+            .to_lowercase();
+        assert!(page.starts_with("<!doctype html>"));
+        for banned in [
+            "<script", "http://", "https://", "@import", "<link", "<iframe",
+        ] {
+            assert!(!page.contains(banned), "{banned}");
+        }
+        assert_eq!(page.matches("<style>").count(), 1);
+        assert!(
+            page.contains("prefers-color-scheme: dark")
+                && page.contains(":root[data-theme=\"dark\"]")
+        );
+        let body = page.split("</style>").nth(1).unwrap();
+        assert!(!body.contains("fill=\"#") && !body.contains("stroke=\"#"));
+        assert!(body.contains("data-anchor="));
     }
 
     #[test]

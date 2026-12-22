@@ -13,6 +13,7 @@ use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::{BUILTIN_ROLES, Config, EFFORTS, EditOp, ROLE_SLOTS, WorkArea};
 use tting_task_manager_model::catalog;
 use tting_task_manager_runtime::Ctx;
+use tting_task_manager_skills::PAGES;
 
 /// 승인 · 막기 칩으로 고르는 도구 (Claude Code 도구 이름, `mcp__<서버>` 는 그 서버 도구 전부)
 const TOOLS: [&str; 12] = [
@@ -59,11 +60,12 @@ pub(crate) struct RoleNameArgs {
 
 fn area_skills(a: WorkArea) -> &'static [&'static str] {
     match a {
-        WorkArea::Chat => &["app-sessions/app-mcp-instructions"],
-        WorkArea::TaskChat => &["app-sessions/task-chat-room-rules"],
+        WorkArea::Chat => &["app-sessions/app-mcp-instructions", PAGES],
+        WorkArea::TaskChat => &["app-sessions/task-chat-room-rules", PAGES],
         WorkArea::Run => &[
             "delegated-runs/run-rules",
             "delegated-runs/run-start-message",
+            PAGES,
         ],
     }
 }

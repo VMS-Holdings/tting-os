@@ -32,6 +32,7 @@
   "skill_task_room": "任务聊天室规则",
   "skill_run_rules": "Run 规则",
   "skill_run_start": "Run 开始消息",
+  "skill_pages": "HTML 成果规则",
   "roles": "角色",
   "roles_hint": "委派 Run 时选择。角色指令排在 Run 规则之后。",
   "role_builtin": "内置",

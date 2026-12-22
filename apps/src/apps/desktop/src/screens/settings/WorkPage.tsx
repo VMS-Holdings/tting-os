@@ -35,6 +35,7 @@ const SKILL_NAMES: Record<string, MsgKey> = {
   'app-sessions/task-chat-room-rules': 'work.skill_task_room',
   'delegated-runs/run-rules': 'work.skill_run_rules',
   'delegated-runs/run-start-message': 'work.skill_run_start',
+  'app-sessions/visualization-html': 'work.skill_pages',
 }
 
 /** mcp__tting-task-manager__queue_output → tting-task-manager:queue_output · mcp__tting-task-manager(서버 전체) → tting-task-manager:* */

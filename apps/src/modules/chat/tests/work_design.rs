@@ -146,3 +146,51 @@ async fn a_system_model_keeps_its_effort() {
             .is_err()
     );
 }
+
+/// 사람이 볼 HTML 의 규칙은 영역마다 지침 목록에 있고, 일반 대화 · 할 일 대화의 규칙 끝에 스킬 폴더를 채워 붙는다.
+#[tokio::test]
+async fn every_area_carries_the_page_rules() {
+    use tting_task_manager_chat::{NewSession, store};
+    use tting_task_manager_skills::PAGES;
+
+    let t = TestCtx::sqlite("{}").await;
+    let ctx = t.ctx.clone();
+    let v = tting_task_manager_chat::rpc(ctx.clone())
+        .call("agents.work", json!({}))
+        .await
+        .unwrap();
+    for area in ["chat", "task_chat", "run"] {
+        let skills = v["areas"][area]["skills"].as_array().unwrap();
+        assert!(skills.iter().any(|s| s == PAGES), "{area}: {skills:?}");
+    }
+
+    let db = ctx.app_sqlite().unwrap().clone();
+    db.write(|tx| {
+        tting_task_manager_db::exec(
+            tx,
+            "INSERT INTO items (id, kind, title, status, source, source_id, workspace, created_at)
+             VALUES ('T1', 'task', 'T1', 'todo', 'manual', 'T1', 'main', 0)",
+            [],
+        )
+    })
+    .await
+    .unwrap();
+    let eng = tting_task_manager_chat::engine(&ctx);
+    let dir = ctx.skills.get().dir(PAGES).unwrap().to_path_buf();
+    assert!(dir.join("references/page.html").is_file());
+    for task_id in [None, Some("T1".to_string())] {
+        let new = NewSession {
+            kind: "app".into(),
+            task_id: task_id.clone(),
+            ..Default::default()
+        };
+        let s = store::create(&db, new).await.unwrap();
+        let rules = eng.app_rules(&s).unwrap();
+        let at = rules.find("[Pages and visuals]").expect("page rules");
+        assert!(!rules.contains("{{"), "{rules}");
+        assert!(rules[at..].contains(&format!("{}/SKILL.md", dir.to_string_lossy())));
+        if task_id.is_some() {
+            assert!(rules.find("cockpit").unwrap() < at);
+        }
+    }
+}

@@ -32,6 +32,7 @@
   "skill_task_room": "タスクの会話のルール",
   "skill_run_rules": "Run のルール",
   "skill_run_start": "Run 開始メッセージ",
+  "skill_pages": "HTML 成果物のルール",
   "roles": "役割",
   "roles_hint": "Run を任せるときに選ぶ役割。役割の指示は Run のルールの後に付きます。",
   "role_builtin": "標準",

@@ -116,6 +116,29 @@ test('in the dark theme, the quote picked in an HTML output stays readable inste
   expect(await darkShare(page, h)).toBeLessThan(before + 0.1)
 })
 
+test('an HTML output with no styling of its own gets a readable page, and every HTML output is told the app theme', async ({ page }) => {
+  const frame = page.frameLocator('[data-testid="preview-frame"]')
+  const look = () =>
+    frame.locator('body').evaluate((el) => {
+      const [body, root, cell] = [getComputedStyle(el), getComputedStyle(el.ownerDocument.documentElement), getComputedStyle(el.querySelector('td')!)]
+      return { font: body.fontFamily, width: body.maxWidth, ink: body.color, ground: root.backgroundColor, line: cell.borderTopWidth, theme: el.ownerDocument.documentElement.dataset.theme }
+    })
+  await page.goto(`${APP}/#/rooms?task=%23T1016`)
+  await rooms(page).getByTestId('task-outputs').click()
+  const light = await look()
+  expect(light.font).toContain('-apple-system')
+  expect(light).toMatchObject({ width: '820px', line: '1px', theme: 'light' })
+  await page.goto(`${APP}/?theme=dark#/rooms?task=%23T1016`)
+  await rooms(page).getByTestId('task-outputs').click()
+  const dark = await look()
+  expect(dark.theme).toBe('dark')
+  expect([dark.ink, dark.ground]).not.toEqual([light.ink, light.ground])
+  // 스스로 꾸민 결과물은 모양을 건드리지 않고 테마만 알린다
+  await page.goto(`${APP}/?theme=dark#/rooms?task=%23T1002&run=R4003`)
+  await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark')
+  expect(await frame.locator('body').evaluate((el) => getComputedStyle(el).maxWidth)).not.toBe('820px')
+})
+
 test('a quote dragged across table cells in an HTML output is marked, and is not flagged as changed once sent', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
   const frame = page.frameLocator('[data-testid="preview-frame"]')
