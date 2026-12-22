@@ -648,6 +648,7 @@ pub fn delete_in(tx: &Transaction<'_>, id: &str) -> AppResult<&'static str> {
             [&item.source, &item.source_id],
         )?;
     }
+    bury_linked(tx, id, "deleted")?;
     if item.kind == "task" {
         crate::removal::delete_task(tx, id)?;
     } else {
@@ -655,6 +656,18 @@ pub fn delete_in(tx: &Transaction<'_>, id: &str) -> AppResult<&'static str> {
         removed(tx, id)?;
     }
     Ok("deleted")
+}
+
+/// Task MCP 가 다른 원본에 이어 둔 할 일(`meta.task_mcp.linked`)이면 그 원본도 다시 들이지 않게 한다.
+pub(crate) fn bury_linked(tx: &Transaction<'_>, id: &str, reason: &str) -> AppResult<usize> {
+    exec(
+        tx,
+        "INSERT INTO task_tombstones (source, source_id, reason)
+         SELECT meta ->> '$.task_mcp.linked[0]', meta ->> '$.task_mcp.linked[1]', ?2 FROM items
+          WHERE id = ?1 AND meta ->> '$.task_mcp.linked[1]' IS NOT NULL
+         ON CONFLICT DO NOTHING",
+        [id, reason],
+    )
 }
 
 /// 지운 것을 없던 일로 한다. 지운 할 일이 있으면 되살린다.

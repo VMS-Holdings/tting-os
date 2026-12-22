@@ -51,6 +51,7 @@ pub fn merge_items(tx: &Transaction<'_>, keep: &Item, merged: &Item) -> AppResul
             [&merged.source, &merged.source_id],
         )?;
     }
+    tasks::bury_linked(tx, merged_id, "merged")?;
     let turns: i64 = scalar(
         tx,
         "SELECT COALESCE(sum(turns), 0) FROM chat_sessions WHERE task_id = ?1",
