@@ -74,7 +74,8 @@ fn spawn_child() -> std::process::Child {
         .stderr(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    log(json!({"child": child.id()}));
+    let mark = tting_task_manager_platform::process_mark(child.id());
+    log(json!({"child": child.id(), "mark": mark}));
     child
 }
 
@@ -94,8 +95,9 @@ pub fn main() -> ! {
     let sid = resumed.clone().or_else(|| after("--session-id"));
     let mcp = after("--mcp-config");
     let agy = args.first().is_some_and(|a| a == "acp");
+    let mark = tting_task_manager_platform::process_mark(std::process::id());
     log(
-        json!({"pid": std::process::id(), "agy": agy, "session": sid, "resumed": resumed.is_some(), "mcp": mcp}),
+        json!({"pid": std::process::id(), "mark": mark, "agy": agy, "session": sid, "resumed": resumed.is_some(), "mcp": mcp}),
     );
     if agy {
         acp()

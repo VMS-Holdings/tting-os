@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tting_task_manager_db::rusqlite::{Connection, OpenFlags, params};
-use tting_task_manager_platform::{kill_tree, pid_alive};
+use tting_task_manager_platform::{describe_exit, kill_tree, pid_alive, process_mark};
 use tting_task_manager_server_kit::AgentClient;
 
 use crate::fake;
@@ -108,6 +108,20 @@ fn free_port() -> u16 {
     }
 }
 
+/// PROBE: 지금 도는 앱 서버 (PID, 시험 이름).
+static SERVERS: Mutex<Vec<(u32, String)>> = Mutex::new(Vec::new());
+
+fn probe_image(pid: u32) -> String {
+    if !windows() {
+        return String::new();
+    }
+    let out = Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+        .output();
+    out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
 pub struct Bench {
     home: tempfile::TempDir,
     port: u16,
@@ -128,9 +142,27 @@ impl Drop for Bench {
                 tail.iter().rev().for_each(|l| eprintln!("{l}"));
             }
         }
+        if std::thread::panicking()
+            && let Some(c) = self.server.as_mut()
+        {
+            let status = c.try_wait().ok().flatten().map(|s| describe_exit(&s));
+            eprintln!("PROBE server pid={} ended={status:?}", c.id());
+        }
         self.end(End::Quit);
-        for p in self.clis().into_iter().chain(self.children()) {
+        let me = std::thread::current().name().unwrap_or("?").to_string();
+        for (p, mark) in self.probe_started() {
             if alive(p) {
+                if process_mark(p) != mark {
+                    let servers = SERVERS.lock().unwrap().clone();
+                    let victim = servers
+                        .iter()
+                        .find(|(s, _)| *s == p)
+                        .map(|(_, n)| n.clone());
+                    eprintln!(
+                        "PROBE wrong-kill by={me} pid={p} server_of={victim:?} image={}",
+                        probe_image(p)
+                    );
+                }
                 kill_hard(p);
             }
         }
@@ -210,6 +242,8 @@ impl Bench {
             assert!(t.elapsed() < WAIT, "timed out: the server answers");
             std::thread::sleep(Duration::from_millis(50));
         }
+        let me = std::thread::current().name().unwrap_or("?").to_string();
+        SERVERS.lock().unwrap().push((child.id(), me));
         self.server = Some(child);
         // 데스크톱은 이벤트 흐름을 늘 열어 둔다
         let mut s = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
@@ -220,6 +254,7 @@ impl Bench {
 
     pub fn end(&mut self, how: End) {
         if let Some(mut c) = self.server.take() {
+            SERVERS.lock().unwrap().retain(|(p, _)| *p != c.id());
             match how {
                 End::Graceful | End::Quit => {
                     let t = Instant::now();
@@ -258,7 +293,11 @@ impl Bench {
     pub fn until(&self, what: &str, check: impl Fn() -> bool) {
         let t = Instant::now();
         while !check() {
-            assert!(t.elapsed() < WAIT, "timed out: {what}");
+            let server = self.server.as_ref().map(|c| pid_alive(c.id()));
+            assert!(
+                t.elapsed() < WAIT,
+                "timed out: {what} (PROBE server alive: {server:?})"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -414,6 +453,19 @@ impl Bench {
                 .then(|| v["pid"].as_u64().unwrap() as u32)
         };
         self.log().iter().filter_map(started).collect()
+    }
+
+    /// PROBE: 띄운 CLI 와 그 자식의 (PID, 시작한 때).
+    fn probe_started(&self) -> Vec<(u32, Option<String>)> {
+        let of = |v: &Value| {
+            let pid = if v["agy"].is_boolean() {
+                v["pid"].as_u64()
+            } else {
+                v["child"].as_u64()
+            };
+            Some((pid? as u32, v["mark"].as_str().map(String::from)))
+        };
+        self.log().iter().filter_map(of).collect()
     }
 
     pub fn children(&self) -> Vec<u32> {
