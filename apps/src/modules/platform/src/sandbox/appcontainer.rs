@@ -126,6 +126,7 @@ mod imp {
                 }
                 return Ok(sid);
             }
+            eprintln!("PROBE sid attempt={attempt} hr={hr:#x}");
             last = hr;
         }
         Err(format!("create appcontainer profile: {last:#x}"))
@@ -294,6 +295,9 @@ mod imp {
                 )
             };
             let err = std::io::Error::last_os_error();
+            if created == 0 {
+                eprintln!("PROBE proc attempt={attempt} err={:?}", err.raw_os_error());
+            }
             attempt += 1;
             // 등록이 덜 끝났을 때의 오류는 파일 없음(2) · 경로 없음(3) · 장치 오류(31) 등 한 가지가 아니다.
             if created != 0 || !program.exists() || attempt >= CREATE_TRIES {
@@ -353,7 +357,12 @@ mod tests {
         let cmd = std::path::PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot"))
             .join("System32")
             .join("cmd.exe");
-        for round in 0..10 {
+        let rounds: usize = std::env::var("TTM_PROBE_ROUNDS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(10);
+        let mut failed = 0;
+        for round in 0..rounds {
             // 지운 이름을 곧바로 다시 만들면 접근 거부(0x80070005)가 나기도 한다. 회차마다 새 이름을 쓴다.
             let name = format!(
                 "tting-task-manager.test.race.{}.{round}",
@@ -374,12 +383,27 @@ mod tests {
                     })
                 })
                 .collect();
-            for t in threads {
-                assert_eq!(t.join().unwrap(), Ok(7));
+            let results: Vec<_> = threads.into_iter().map(|t| t.join().unwrap()).collect();
+            let bad = results.iter().filter(|r| **r != Ok(7)).count();
+            if bad > 0 {
+                failed += 1;
+                let dir = std::env::var_os("LOCALAPPDATA")
+                    .map(|d| std::path::PathBuf::from(d).join("Packages").join(&name));
+                let there = dir.as_ref().map(|d| d.exists());
+                eprintln!("PROBE round={round} bad={bad} folder={there:?} results={results:?}");
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let sb = super::super::Sandbox {
+                    name: name.clone(),
+                    ..Default::default()
+                };
+                let later = imp::launch(&cmd, &["/c".into(), "exit".into(), "7".into()], &sb);
+                eprintln!("PROBE round={round} later={later:?}");
             }
             let wide_name = imp::wide(OsStr::new(&name));
             // SAFETY: 이름은 NUL 로 끝난다.
             unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
         }
+        eprintln!("PROBE rounds={rounds} failed={failed}");
+        assert_eq!(failed, 0);
     }
 }
