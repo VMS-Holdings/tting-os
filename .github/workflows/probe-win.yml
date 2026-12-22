@@ -41,6 +41,10 @@ jobs:
       - run: bash scripts/lindera/fetch.sh
       - name: build
         run: cargo test -p tting-task-manager-app-server --test cli_host --no-run
+      # 시험이 폴링마다 새 TCP 연결을 열어, 쉬지 않고 되풀이하면 Windows 의 임시 포트(16384개, 닫힌 뒤 120초 묶임)가 바닥난다.
+      - name: 임시 포트 넓히기
+        shell: pwsh
+        run: netsh int ipv4 set dynamicport tcp start=10000 num=55000
       - name: probe
         shell: pwsh
         run: |
@@ -62,7 +66,9 @@ jobs:
               Select-String -Path "probe-$i.log" -Pattern "PROBE" | ForEach-Object { $_.Line }
             }
             Write-Output "::endgroup::"
-            Write-Output "run $i exit=$code secs=$secs wrong_kills=$wrong"
+            $bad = @(Select-String -Path "probe-$i.log" -Pattern "^test .* FAILED$" | ForEach-Object { $_.Line }) -join "; "
+            Write-Output "run $i exit=$code secs=$secs wrong_kills=$wrong $bad"
+            Start-Sleep -Seconds 30
           }
           $line = "shard ${{ matrix.shard }}: failed $failed / $runs, wrong kills $wrongAll"
           Write-Output $line
