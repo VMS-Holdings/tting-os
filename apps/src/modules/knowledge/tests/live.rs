@@ -250,7 +250,16 @@ async fn live_haiku_conflict_gate_and_community() {
     eprintln!(
         "[live-model] conflict gate: verdict={v} stage={stage} confidence={conf:?} reason={reason:?}"
     );
-    assert!(["contradict", "supersede", "scoped_coexist", "unrelated"].contains(&v.as_str()));
+    assert!(
+        [
+            "contradict",
+            "supersede",
+            "duplicate",
+            "scoped_coexist",
+            "unrelated"
+        ]
+        .contains(&v.as_str())
+    );
 
     // 커뮤니티 요약 1건
     let c = tting_task_manager_knowledge::communities(&ctx, &j)

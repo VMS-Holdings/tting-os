@@ -32,7 +32,6 @@ const MAX_SHORT_DAYS: i64 = 28;
 const PIN_MAX: usize = 20;
 const PIN_MAX_CHARS: usize = 2000;
 const STAGE2_SIMILARITY: f64 = 0.45;
-const STAGE3_CONFIDENCE: f64 = 0.7;
 const STAGE2_MAX: usize = 3;
 const PENDING_MAX: i64 = 100;
 /// 사람이 확정하지 않고 저장한 지식의 `verified.by`. `human:` 이 아니라 더 새 사실이 자동으로 대체할 수 있다.
@@ -819,8 +818,9 @@ pub async fn judge_pending(
             .is_some_and(|x| x.starts_with("human:"));
         let (stage, state, v) = match verdict.as_str() {
             "contradict" => (3, "open", "contradict"),
-            "supersede" if human || conf < STAGE3_CONFIDENCE => (3, "open", "supersede"),
+            "supersede" if human => (3, "open", "supersede"),
             "supersede" => (2, "resolved", "supersede"),
+            "duplicate" => (2, "resolved", "duplicate"),
             "scoped_coexist" => (2, "resolved", "scoped_coexist"),
             _ => (2, "resolved", "unrelated"),
         };
@@ -855,6 +855,26 @@ pub async fn judge_pending(
                     app,
                     "UPDATE knowledge_candidates SET supersedes = coalesce(supersedes, ?2) WHERE id = ?1".into(),
                     vec![json!(cid), json!(b)],
+                )
+                .await?;
+            }
+            "duplicate" => {
+                // 이미 저장된 지식을 다시 적은 것은 새 문서로 쓰지 않는다
+                exec(
+                    app,
+                    format!("UPDATE knowledge_candidates SET status = 'deprecated', decided_at = {NOW_MS}, decided_by = 'auto'
+                       WHERE id = ?1 AND status = 'candidate'"),
+                    vec![json!(cid)],
+                )
+                .await?;
+                record_truth(
+                    app,
+                    runtime_dir,
+                    &a,
+                    "deprecated",
+                    "judge",
+                    Some(&reason),
+                    Some(&b),
                 )
                 .await?;
             }

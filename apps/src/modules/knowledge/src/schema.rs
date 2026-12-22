@@ -46,7 +46,7 @@ pub(crate) static CONFLICT: LazyLock<Value> = LazyLock::new(|| {
     json!({
         "type": "object",
         "properties": {
-            "verdict": {"type": "string", "enum": ["contradict", "supersede", "scoped_coexist", "unrelated"]},
+            "verdict": {"type": "string", "enum": ["contradict", "supersede", "duplicate", "scoped_coexist", "unrelated"]},
             "confidence": {"type": "number", "minimum": 0, "maximum": 1},
             "reason": {"type": "string"}
         },
