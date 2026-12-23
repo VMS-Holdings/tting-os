@@ -1968,33 +1968,10 @@ async fn the_screen_sees_a_waiting_login_and_a_cancel_keeps_the_app_quiet() {
     assert_eq!(waiting_at(&rpc, &url).await, None);
 }
 
-/// 이 시험이 도는 동안의 로그를 모은다.
-fn capture_logs() -> (Arc<Mutex<Vec<u8>>>, tracing::subscriber::DefaultGuard) {
-    let logs = Arc::new(Mutex::new(Vec::<u8>::new()));
-    let sink = logs.clone();
-    let sub = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_max_level(tracing::Level::INFO)
-        .with_writer(move || Writer(sink.clone()))
-        .finish();
-    (logs, tracing::subscriber::set_default(sub))
-}
-
-/// 모은 로그에서 `after` 번째 줄 뒤의 줄들.
-fn lines_after(logs: &Arc<Mutex<Vec<u8>>>, after: usize) -> Vec<String> {
-    let all = String::from_utf8_lossy(&logs.lock().unwrap()).to_string();
-    all.lines().skip(after).map(str::to_string).collect()
-}
-
-fn count(logs: &Arc<Mutex<Vec<u8>>>) -> usize {
-    lines_after(logs, 0).len()
-}
-
 /// Linear 처럼 `tools/list` 에서 뺀 도구도 부르면 답하는 서버는 그대로 연결된다 (#364).
-/// 아는 도구가 정말 없으면 서비스 이름으로 이유를 알리고, 멈춘 자리를 로그에 남긴다.
+/// 아는 도구가 정말 없으면 서비스 이름으로 이유를 알린다. 로그는 `login_logs.rs` 가 본다.
 #[tokio::test]
 async fn an_identity_tool_that_is_no_longer_listed_is_still_asked() {
-    let (logs, _g) = capture_logs();
     let linear = providers::provider("linear").unwrap();
 
     let f = start(Shape {
@@ -2018,118 +1995,10 @@ async fn an_identity_tool_that_is_no_longer_listed_is_still_asked() {
     let r = rig(CONFIG);
     let t = at(linear, &[&format!("{}/mcp", gone.base())]);
     let url = begin_for(&r, &t, None).await;
-    let before = count(&logs);
     let e = finish_code(&r, &url).await.unwrap_err();
     assert_eq!(e.key(), Some("server.error.identity_unavailable"));
     assert_eq!(e.vars()["provider"], "Linear", "서비스 이름으로 알린다");
-    let said = lines_after(&logs, before).join("\n");
-    assert!(said.contains("login failed"), "{said}");
-    assert!(said.contains("provider=linear"), "{said}");
-    assert!(said.contains("step=identity"), "{said}");
     assert!(r.env.cfg.connections.is_empty());
-}
-
-/// 로그인이 시작되고 멈추는 길마다 서비스와 멈춘 자리가 로그에 남는다. `state` · 코드 · 토큰은 남지 않는다 (#364).
-#[tokio::test]
-async fn every_way_a_login_stops_is_logged_with_its_service_and_step() {
-    let (logs, _g) = capture_logs();
-    let f = start(Shape::default()).await;
-    let r = rig(CONFIG);
-    let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
-    let said = |after: usize| lines_after(&logs, after).join("\n");
-
-    // 시작
-    let n = count(&logs);
-    let url = begin_for(&r, &t, None).await;
-    let state = query(&url, "state").unwrap();
-    assert!(said(n).contains("login started"), "{}", said(n));
-    assert!(said(n).contains("provider=custom"), "{}", said(n));
-    assert!(said(n).contains("method=dcr"), "{}", said(n));
-
-    // 동의 화면에서 거절
-    let n = count(&logs);
-    let q = CallbackQuery {
-        state: Some(state.clone()),
-        error: Some("access_denied".into()),
-        ..Default::default()
-    };
-    r.flows.finish(&r.env, q).await.unwrap_err();
-    assert!(
-        said(n).contains("login canceled in the browser"),
-        "{}",
-        said(n)
-    );
-    assert!(said(n).contains("step=consent"), "{}", said(n));
-
-    // 쓰인 state 로 다시 온 콜백
-    let n = count(&logs);
-    finish_code(&r, &url).await.unwrap_err();
-    assert!(said(n).contains("matched no waiting login"), "{}", said(n));
-    assert!(said(n).contains("has_state=true"), "{}", said(n));
-
-    // 인가 서버가 돌려준 다른 오류
-    let url = begin_for(&r, &t, None).await;
-    let n = count(&logs);
-    let q = CallbackQuery {
-        state: query(&url, "state"),
-        error: Some("server_error".into()),
-        ..Default::default()
-    };
-    r.flows.finish(&r.env, q).await.unwrap_err();
-    assert!(said(n).contains("login failed"), "{}", said(n));
-    assert!(said(n).contains("step=consent"), "{}", said(n));
-
-    // 앱에서 취소
-    begin_for(&r, &t, None).await;
-    let n = count(&logs);
-    assert!(r.flows.cancel(&r.flows.waiting()[0].id));
-    assert!(said(n).contains("login canceled in the app"), "{}", said(n));
-
-    // 토큰 교환이 거절됨
-    let refusing = start(Shape {
-        token_error: Some("invalid_grant"),
-        ..Default::default()
-    })
-    .await;
-    let t2 = Target::custom(&format!("{}/mcp", refusing.base())).unwrap();
-    let url = begin_for(&r, &t2, None).await;
-    let n = count(&logs);
-    let e = finish_code(&r, &url).await.unwrap_err();
-    assert_eq!(e.key(), Some("server.error.oauth_token_failed"));
-    assert_eq!(e.vars()["code"], "invalid_grant");
-    assert!(said(n).contains("step=token"), "{}", said(n));
-    assert!(said(n).contains("invalid_grant"), "{}", said(n));
-
-    // 스스로 등록할 길이 없어 시작하지 못함
-    let closed = start(Shape {
-        dcr: false,
-        ..Default::default()
-    })
-    .await;
-    let n = count(&logs);
-    refused(&r, &closed).await;
-    assert!(said(n).contains("login failed"), "{}", said(n));
-    assert!(said(n).contains("step=start"), "{}", said(n));
-
-    // 브라우저에서 마치지 않고 시간이 지남
-    let mut quick = rig(CONFIG);
-    quick.flows = Flows::lasting(Duration::from_millis(300));
-    begin_for(&quick, &t, None).await;
-    tokio::time::sleep(Duration::from_millis(450)).await;
-    let n = count(&logs);
-    let lapsed = quick.flows.take_lapsed();
-    assert_eq!(lapsed.len(), 1);
-    assert_eq!(lapsed[0].provider, "custom");
-    assert_eq!(lapsed[0].connection, None);
-    assert!(said(n).contains("login expired"), "{}", said(n));
-    assert!(quick.flows.take_lapsed().is_empty(), "한 번만 준다");
-    assert!(quick.flows.waiting().is_empty());
-
-    let all = said(0);
-    assert!(!all.contains(&state), "state 는 남기지 않는다");
-    for issued in f.tokens() {
-        assert!(!all.contains(&issued), "토큰은 남기지 않는다");
-    }
 }
 
 /// 이 주소로 로그인하다 실패한 것의 `accounts.list` 항목. 다른 시험의 것과 섞이지 않게 이유로 찾는다.
