@@ -131,6 +131,7 @@
   "connections.custom_hint": "输入远程 MCP 地址后，在浏览器中登录。",
   "connections.mcp_url": "MCP 服务器地址",
   "connections.continue_in_browser": "请在浏览器中完成登录。",
+  "connections.browser_not_opened": "无法打开浏览器。请点击“重新打开浏览器”。",
   "connections.login_starting": "正在打开浏览器…",
   "connections.login_waiting": "正在等待你在浏览器中登录",
   "connections.login_reopen": "重新打开浏览器",

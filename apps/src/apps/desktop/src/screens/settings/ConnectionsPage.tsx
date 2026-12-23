@@ -22,10 +22,10 @@ import {
   toast,
 } from '@tting-task-manager/ui'
 import { Cable, MoreHorizontal, Plus } from 'lucide-react'
-import type { AccountConnection, ConnectedAccount, ConnectOutcome, PendingLogin } from '../../api-types'
+import type { AccountConnection, ConnectedAccount, ConnectOutcome, LoginFailure, PendingLogin } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { CopyButton } from '../../parts/code-line'
-import { loginOf, LoginStarting, LoginWaiting, useStarting, useWaiting } from '../../parts/login-wait'
+import { failureOf, LoginFailed, loginOf, LoginStarting, LoginWaiting, useStarting, useWaiting } from '../../parts/login-wait'
 import { act, useLatest } from '../../shell/data'
 import { CliMcpSection } from './CliMcp'
 import { useConnectFlow } from './connect-flow'
@@ -65,6 +65,8 @@ export function ConnectionsPage() {
   const items = [...(list.data?.items ?? [])].sort((a, b) => order(a) - order(b))
   // 브라우저에서 마치기를 기다리는 로그인. 그 줄의 단추 자리에 보인다
   const logins = useWaiting(list.data?.logins)
+  // 방금 실패한 로그인. 그 줄의 설명 자리에 이유를 보이고 단추가 「다시 시도」가 된다
+  const failures = list.data?.failures
   const error = catalog.error ?? list.error ?? tasks.error
   const reload = () => {
     catalog.reload()
@@ -97,6 +99,7 @@ export function ConnectionsPage() {
   const row = (w: Way) => {
     const used = usedBy(w)
     const waiting = inBrowser(w.setup) ? loginOf(logins, { provider: w.provider }) : undefined
+    const failed = waiting || !inBrowser(w.setup) ? undefined : failureOf(failures, { provider: w.provider })
     const can = w.setup.kind === 'mail' ? w.setup.caps.map((c) => tKey(`settings.connections.cap.${c}`)).join(' · ') : tKey(`settings.connections.desc.${w.provider}`)
     return (
       <SettingsRow
@@ -108,10 +111,14 @@ export function ConnectionsPage() {
             {used.length > 0 ? <Badge tone="outline">{used.length}</Badge> : null}
           </span>
         }
-        hint={used.length > 0 ? used.map((c) => c.identity ?? c.name).join(', ') : can}
+        hint={failed ? <LoginFailed failure={failed} /> : used.length > 0 ? used.map((c) => c.identity ?? c.name).join(', ') : can}
       >
         {waiting ? (
           <LoginWaiting login={waiting} />
+        ) : failed ? (
+          <Button size="sm" variant="secondary" onClick={() => open({ provider: w.provider, setup: w.setup.id })}>
+            {t('common.retry')}
+          </Button>
         ) : (
           <Button size="sm" variant="secondary" onClick={() => open({ provider: w.provider, setup: w.setup.id })}>
             <Plus />
@@ -122,6 +129,7 @@ export function ConnectionsPage() {
     )
   }
   const customWaiting = loginOf(logins, { provider: CUSTOM })
+  const customFailed = customWaiting ? undefined : failureOf(failures, { provider: CUSTOM })
 
   return (
     <SettingsPage title={t('settings.menu.connections')} description={t('settings.menu_desc.connections')}>
@@ -143,6 +151,7 @@ export function ConnectionsPage() {
             service={service(c)}
             password={!!wayOf(c) && !inBrowser(wayOf(c)!.setup)}
             login={loginOf(logins, { connection: c.key })}
+            failure={failureOf(failures, { connection: c.key })}
             onReconnect={again(c)}
             onRename={() => setRename(c)}
             isTask={c.accounts.some((a) => tasks.data?.items.some((r) => r.account === a.name && r.enabled))}
@@ -157,9 +166,17 @@ export function ConnectionsPage() {
 
       <SettingsSection title={t('settings.connections.services')} description={t('settings.connections.services_hint')}>
         {tools.map(row)}
-        <SettingsRow data-service={CUSTOM} label={t('settings.connections.custom')} hint={t('settings.connections.custom_hint')}>
+        <SettingsRow
+          data-service={CUSTOM}
+          label={t('settings.connections.custom')}
+          hint={customFailed ? <LoginFailed failure={customFailed} /> : t('settings.connections.custom_hint')}
+        >
           {customWaiting ? (
             <LoginWaiting login={customWaiting} />
+          ) : customFailed ? (
+            <Button size="sm" variant="secondary" onClick={() => setCustom(true)}>
+              {t('common.retry')}
+            </Button>
           ) : (
             <Button size="sm" variant="secondary" onClick={() => setCustom(true)}>
               <Plus />
@@ -245,6 +262,7 @@ function ConnectionRow({
   password,
   isTask,
   login,
+  failure,
   onReconnect,
   onRename,
   onWrite,
@@ -258,6 +276,8 @@ function ConnectionRow({
   isTask: boolean
   /** 이 연결을 다시 잇는 로그인이 브라우저에서 기다리는 중 */
   login: PendingLogin | undefined
+  /** 이 연결을 다시 잇던 로그인이 방금 실패했다 */
+  failure: LoginFailure | undefined
   /** 브라우저로 다시 이으면 그 결과(기다리게 됐는가)를, 창을 여는 길이면 아무것도 돌려주지 않는다 */
   onReconnect: (() => Promise<boolean> | void) | undefined
   onRename: () => void
@@ -269,6 +289,7 @@ function ConnectionRow({
   const stale = c.status !== 'connected'
   const local = isLocalApp(c)
   const fix = localHint(c)
+  const failed = login ? undefined : failure
   const again = password ? t('settings.connections.change_login') : t('settings.connections.reconnect')
   // 브라우저 로그인은 주소를 받아 오는 동안 한 번만 눌린다. 창을 여는 길(비밀번호 · 주소)은 기다릴 것이 없다
   const [starting, start] = useStarting(login)
@@ -287,7 +308,7 @@ function ConnectionRow({
           {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${c.status}`)}</Badge> : null}
         </AccountLabel>
       }
-      hint={fix ?? (c.note ?? (stale && !local && !onReconnect ? t('settings.connections.no_browser_login') : null))}
+      hint={failed ? <LoginFailed failure={failed} /> : (fix ?? c.note ?? (stale && !local && !onReconnect ? t('settings.connections.no_browser_login') : null))}
       below={
         <div className="flex flex-col gap-1.5 pl-5">
           {c.accounts.map((a) =>
@@ -311,9 +332,9 @@ function ConnectionRow({
         <LocalFix provider={c.provider} status={c.status} />
       ) : login ? (
         <LoginWaiting login={login} />
-      ) : (stale || starting) && onReconnect ? (
+      ) : (stale || starting || failed) && onReconnect ? (
         <Button size="sm" variant="accent" disabled={starting} onClick={reconnect}>
-          {starting ? <LoginStarting /> : again}
+          {starting ? <LoginStarting /> : failed ? t('common.retry') : again}
         </Button>
       ) : null}
       <Menu>

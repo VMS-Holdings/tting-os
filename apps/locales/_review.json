@@ -926,7 +926,12 @@
       "chat.pr_draft",
       "chat.pr_open",
       "chat.pr_merged",
-      "chat.pr_closed"
+      "chat.pr_closed",
+      "server.error.oauth_token_failed",
+      "server.error.oauth_unreachable",
+      "server.error.oauth_wait_ended",
+      "server.notice.account_login_expired",
+      "settings.connections.browser_not_opened"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1851,7 +1856,12 @@
       "chat.pr_draft",
       "chat.pr_open",
       "chat.pr_merged",
-      "chat.pr_closed"
+      "chat.pr_closed",
+      "server.error.oauth_token_failed",
+      "server.error.oauth_unreachable",
+      "server.error.oauth_wait_ended",
+      "server.notice.account_login_expired",
+      "settings.connections.browser_not_opened"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2767,7 +2777,12 @@
       "chat.pr_draft",
       "chat.pr_open",
       "chat.pr_merged",
-      "chat.pr_closed"
+      "chat.pr_closed",
+      "server.error.oauth_token_failed",
+      "server.error.oauth_unreachable",
+      "server.error.oauth_wait_ended",
+      "server.notice.account_login_expired",
+      "settings.connections.browser_not_opened"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3684,7 +3699,12 @@
       "chat.pr_draft",
       "chat.pr_open",
       "chat.pr_merged",
-      "chat.pr_closed"
+      "chat.pr_closed",
+      "server.error.oauth_token_failed",
+      "server.error.oauth_unreachable",
+      "server.error.oauth_wait_ended",
+      "server.notice.account_login_expired",
+      "settings.connections.browser_not_opened"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4601,7 +4621,12 @@
       "chat.pr_draft",
       "chat.pr_open",
       "chat.pr_merged",
-      "chat.pr_closed"
+      "chat.pr_closed",
+      "server.error.oauth_token_failed",
+      "server.error.oauth_unreachable",
+      "server.error.oauth_wait_ended",
+      "server.notice.account_login_expired",
+      "settings.connections.browser_not_opened"
     ]
   }
 }

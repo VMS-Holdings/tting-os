@@ -131,6 +131,7 @@
   "connections.custom_hint": "Escribe la dirección de un MCP remoto e inicia sesión en el navegador.",
   "connections.mcp_url": "Dirección del servidor MCP",
   "connections.continue_in_browser": "Termina de iniciar sesión en el navegador.",
+  "connections.browser_not_opened": "No se pudo abrir el navegador. Pulsa «Abrir el navegador de nuevo».",
   "connections.login_starting": "Abriendo el navegador…",
   "connections.login_waiting": "Esperando el inicio de sesión en el navegador",
   "connections.login_reopen": "Abrir el navegador de nuevo",

@@ -131,6 +131,7 @@
   "connections.custom_hint": "リモート MCP のアドレスを入れると、ブラウザーでログインします。",
   "connections.mcp_url": "MCP サーバーのアドレス",
   "connections.continue_in_browser": "ブラウザーでログインを完了してください。",
+  "connections.browser_not_opened": "ブラウザーを開けませんでした。「ブラウザーをもう一度開く」を押してください。",
   "connections.login_starting": "ブラウザーを開いています…",
   "connections.login_waiting": "ブラウザーでのログインを待っています",
   "connections.login_reopen": "ブラウザーをもう一度開く",

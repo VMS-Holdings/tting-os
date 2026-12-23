@@ -9,7 +9,7 @@ use tokio::io::{AsyncBufReadExt, BufReader, Lines};
 use tokio::process::{Child, ChildStderr, Command};
 use tting_task_manager_base::{AppError, AppResult};
 
-use crate::flow::{Connected, Env, Grantee, Outcome, complete};
+use crate::flow::{Connected, Env, Grantee, Outcome, complete, stopped};
 use crate::oauth::Grant;
 use crate::providers::Method;
 
@@ -142,7 +142,16 @@ pub(crate) async fn start(env: &Env, who: Grantee) -> AppResult<(Outcome, GhWait
     ))
 }
 
+/// 브라우저에서 마치기를 기다렸다가 계정을 만든다. 멈춘 자리는 로그에 남긴다.
 pub async fn finish(env: &Env, mut w: GhWait) -> AppResult<Connected> {
+    let provider = w.who.target.provider.clone();
+    let grant = token(&mut w)
+        .await
+        .map_err(|e| stopped(&provider, "device", e))?;
+    complete(env, &w.who, grant).await
+}
+
+async fn token(w: &mut GhWait) -> AppResult<Grant> {
     let wait = async {
         let mut last = String::new();
         while let Ok(Some(line)) = w.lines.next_line().await {
@@ -171,13 +180,12 @@ pub async fn finish(env: &Env, mut w: GhWait) -> AppResult<Connected> {
     if !out.status.success() || token.is_empty() {
         return Err(failed("no token"));
     }
-    let grant = Grant {
+    Ok(Grant {
         access_token: token,
         refresh_token: None,
         expires_at: None,
         scope: None,
-    };
-    complete(env, &w.who, grant).await
+    })
 }
 
 #[cfg(test)]

@@ -1,8 +1,8 @@
-// 브라우저 로그인을 누른 뒤: 주소가 준비될 때까지 단추의 진행 상태, 브라우저에서 마치기를 기다리는 동안 그 자리에 보이는 상태와 「브라우저 다시 열기」 · 「취소」.
+// 브라우저 로그인을 누른 뒤: 주소가 준비될 때까지 단추의 진행 상태, 브라우저에서 마치기를 기다리는 동안 그 자리에 보이는 상태와 「브라우저 다시 열기」 · 「취소」, 실패로 끝났을 때 그 줄에 남는 이유.
 import * as React from 'react'
 import { Button, type ButtonProps, cn, Spinner, toast } from '@tting-task-manager/ui'
-import { fixtureMode, openUrl } from '../api'
-import type { PendingLogin } from '../api-types'
+import { errorText, fixtureMode, openUrl } from '../api'
+import type { LoginFailure, PendingLogin } from '../api-types'
 import { useT } from '../i18n'
 import { act } from '../shell/data'
 
@@ -12,6 +12,19 @@ export const stillWaiting = (logins: readonly PendingLogin[], now: number): Pend
 /** 이 줄이 기다리는 로그인. 다시 잇는 연결은 그 키로, 새 계정을 더하는 줄과 tting 로그인은 서비스로 찾는다 */
 export const loginOf = (logins: readonly PendingLogin[], row: { connection: string } | { provider: string }): PendingLogin | undefined =>
   'connection' in row ? logins.find((l) => l.connection === row.connection) : logins.find((l) => l.connection === null && l.provider === row.provider)
+
+/** 이 줄에서 방금 실패한 로그인. 찾는 법은 [`loginOf`] 와 같다 */
+export const failureOf = (failures: readonly LoginFailure[] | null | undefined, row: { connection: string } | { provider: string }): LoginFailure | undefined =>
+  'connection' in row ? failures?.find((f) => f.connection === row.connection) : failures?.find((f) => f.connection === null && f.provider === row.provider)
+
+/** 실패한 로그인의 이유. 줄의 설명 자리에 놓는다. 다시 시도는 그 줄의 단추가 한다 */
+export function LoginFailed({ failure }: { failure: LoginFailure }) {
+  return (
+    <span role="alert" className="text-danger" data-login-failed={failure.connection ?? failure.provider}>
+      {failure.reason}
+    </span>
+  )
+}
 
 /** 기다리는 로그인만. 끝나는 시각(시작하고 15분)이 되면 서버에 다시 묻지 않고 화면이 스스로 치운다 */
 export function useWaiting(logins: readonly PendingLogin[] | null | undefined): PendingLogin[] {
@@ -57,7 +70,8 @@ export function LoginWaiting({ login, size = 'sm', labelClassName }: { login: Pe
   const t = useT()
   const reopen = async () => {
     const r = await act('accounts.login_url', { id: login.id })
-    if (r && !fixtureMode) await openUrl(r.url)
+    // 브라우저를 열지 못하면 왜인지 알린다
+    if (r && !fixtureMode) await openUrl(r.url).catch((e) => toast(t('common.error', { message: errorText(e) }), { level: 'error' }))
   }
   return (
     <span className="flex items-center gap-1.5" data-login-waiting={login.connection ?? login.provider}>

@@ -1,7 +1,7 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, LocalApp, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, LocalApp, LoginFailure, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
 import { tKey } from '../i18n'
-import { EMPTY, FIGMA, KAKAOTALK, SLACK, TEAMS } from './data'
+import { EMPTY, FIGMA, KAKAOTALK, LOGIN_FAILED, SLACK, TEAMS } from './data'
 import { statusOf } from './messenger'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
@@ -133,11 +133,24 @@ const waiting = (provider: string, connection: string | null = null): PendingLog
 /** 브라우저에서 마치기를 기다리는 로그인. Trello 는 브라우저를 닫아 둔 채 남은 것이고, tting 로그인(market)도 여기에 둔다 */
 const LOGINS: PendingLogin[] = EMPTY ? [] : [waiting('trello')]
 export const logins = (): PendingLogin[] => LOGINS
+/** 방금 실패한 로그인 (`?seed=loginfail`): 새 계정을 더하다 실패한 Notion, 다시 잇다 실패한 Linear */
+const FAILURES: LoginFailure[] = LOGIN_FAILED
+  ? [
+      { provider: 'notion', connection: null, reason: 'Could not tell who signed in to Notion.', at: new Date().toISOString() },
+      { provider: 'linear', connection: 'linear_browser', reason: 'Sign-in was not finished in the browser, so the app stopped waiting.', at: new Date().toISOString() },
+    ].filter((f) => !EMPTY || f.connection === null)
+  : []
+/** 같은 대상에서 다시 시작하거나 연결되면 지난 실패는 없다 */
+const forgetFailure = (provider: string, connection: string | null) => {
+  const at = FAILURES.findIndex((f) => f.provider === provider && f.connection === connection)
+  if (at >= 0) FAILURES.splice(at, 1)
+}
 const login = (id: string) => LOGINS.findIndex((l) => l.id === id)
 
 /** 브라우저 로그인을 시작한다. 같은 대상에서 앞서 기다리던 것은 지우고, 그사이 취소하지 않았으면 조금 뒤 `done` 으로 마친다 */
 export function startLogin(provider: string, connection: string | null, done: () => void): void {
   const started = waiting(provider, connection)
+  forgetFailure(provider, connection)
   LOGINS.splice(0, LOGINS.length, ...LOGINS.filter((l) => l.id !== started.id), started)
   setTimeout(() => {
     const at = LOGINS.indexOf(started)
@@ -270,7 +283,7 @@ const unused = (base: string) => {
 
 export default {
   'accounts.catalog': () => ({ items: PROVIDERS, custom_name_key: 'server.provider.custom' }),
-  'accounts.list': () => ({ items: listed(), logins: LOGINS.filter((l) => l.provider !== 'tting') }),
+  'accounts.list': () => ({ items: listed(), logins: LOGINS.filter((l) => l.provider !== 'tting'), failures: FAILURES }),
   'accounts.login_url': ({ id }) => {
     const l = LOGINS[login(id)]
     if (!l) throw new FixtureError('invalid', 'unknown or expired state')
@@ -304,6 +317,7 @@ export default {
       changed('accounts')
       return { kind: 'browser', url: 'https://example.com/authorize', method: 'cimd' }
     }
+    forgetFailure(id, key ?? null)
     if (key || same) Object.assign(find(key ?? same!.key), { status: 'connected' })
     else {
       const c = connection(id, s.auth, name ? freeName(name) : unused(local ? ME : tKey(s.name_key)), identity, { username: username ?? null, note: note || null })

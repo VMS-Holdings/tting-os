@@ -66,6 +66,11 @@ impl Env {
         );
         names::for_account(&self.cfg, &base, &identity.label)
     }
+
+    /// 화면 언어로 쓴 서비스 이름. 사람에게 보이는 오류 문구에 싣는다.
+    pub(crate) fn service(&self, t: &Target) -> String {
+        tting_task_manager_i18n::Catalog::embedded().t(&self.lang, t.name_key, &Default::default())
+    }
 }
 
 /// 연결할 곳의 끝점 하나.
@@ -301,14 +306,68 @@ pub struct Connected {
     pub renewed: bool,
 }
 
+/// 기다리던 로그인의 대상. 대상 하나에 대기는 하나다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waited {
+    pub provider: String,
+    /// 다시 잇던 연결의 키
+    pub connection: Option<String>,
+    /// 로그인하던 MCP 주소. 사용자 지정 MCP 는 이것으로 가른다.
+    pub resource: String,
+}
+
+impl Waited {
+    pub(crate) fn of(target: &Target, connection: Option<&str>) -> Self {
+        Self {
+            provider: target.provider.clone(),
+            connection: connection.map(str::to_string),
+            resource: canonical_resource(target.mcp_url()),
+        }
+    }
+}
+
 pub struct Flows {
     pending: Mutex<HashMap<String, Pending>>,
+    /// 브라우저에서 마치지 않아 기다리기를 멈춘 로그인. [`Flows::take_lapsed`] 가 가져간다.
+    lapsed: Mutex<Vec<Waited>>,
     ttl: Duration,
+}
+
+/// 가져가지 않은 채 쌓아 두는 가장 많은 수.
+const LAPSED_KEPT: usize = 32;
+
+/// 로그인이 멈춘 자리를 로그에 남긴다. `state` · `code` · 토큰은 싣지 않는다.
+/// `step`: `start`(주소 만들기) · `consent`(동의 화면) · `token`(토큰 교환) · `identity`(사람 확인) · `account`(같은 계정) · `save`(저장) · `device`(gh).
+pub(crate) fn stopped(provider: &str, step: &'static str, e: AppError) -> AppError {
+    let error = tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300);
+    if e.key() == Some(CANCELED) {
+        tracing::info!(%provider, %step, "login canceled in the browser");
+    } else {
+        tracing::warn!(%provider, %step, %error, "login failed");
+    }
+    e
 }
 
 impl Default for Flows {
     fn default() -> Self {
         Self::lasting(PENDING_TTL)
+    }
+}
+
+impl Pending {
+    fn waited(&self) -> Waited {
+        Waited::of(&self.who.target, self.who.connection.as_deref())
+    }
+
+    fn login(&self, ttl: Duration) -> PendingLogin {
+        let rfc3339 = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Millis, true);
+        PendingLogin {
+            id: self.id.clone(),
+            provider: self.who.target.provider.clone(),
+            connection: self.who.connection.clone(),
+            started_at: rfc3339(self.started_at),
+            expires_at: rfc3339(self.started_at + ttl),
+        }
     }
 }
 
@@ -381,11 +440,70 @@ impl Flows {
     pub fn lasting(ttl: Duration) -> Self {
         Self {
             pending: Mutex::default(),
+            lapsed: Mutex::default(),
             ttl,
         }
     }
 
+    /// 브라우저에서 마치기를 기다리는 시간.
+    pub fn ttl(&self) -> Duration {
+        self.ttl
+    }
+
+    /// 시간이 지난 대기를 지우고 로그에 남긴다. `pending` 을 잠근 채 부른다.
+    fn sweep(&self, pending: &mut HashMap<String, Pending>) {
+        let ttl = self.ttl;
+        let mut gone = Vec::new();
+        pending.retain(|_, p| {
+            let keep = p.created.elapsed() < ttl;
+            if !keep {
+                gone.push(p.waited());
+            }
+            keep
+        });
+        if gone.is_empty() {
+            return;
+        }
+        let mut lapsed = self.lapsed.lock().expect("lapsed");
+        for l in gone {
+            tracing::info!(provider = %l.provider, connection = ?l.connection, "login expired: not finished in the browser");
+            lapsed.push(l);
+        }
+        let over = lapsed.len().saturating_sub(LAPSED_KEPT);
+        lapsed.drain(..over);
+    }
+
+    /// 브라우저에서 마치지 않아 기다리기를 멈춘 로그인. 한 번만 준다.
+    pub fn take_lapsed(&self) -> Vec<Waited> {
+        self.sweep(&mut self.pending.lock().expect("pending"));
+        std::mem::take(&mut *self.lapsed.lock().expect("lapsed"))
+    }
+
+    /// 로그인을 시작한다. 시작한 것과 시작하지 못한 것을 로그에 남긴다.
     pub async fn begin(
+        &self,
+        env: &Env,
+        target: Target,
+        req: Request,
+    ) -> AppResult<(Outcome, Option<GhWait>)> {
+        let provider = target.provider.clone();
+        let connection = req.connection.clone();
+        match self.start(env, target, req).await {
+            Ok(out) => {
+                let method = match &out.0 {
+                    Outcome::Browser { method, .. } | Outcome::Device { method, .. } => {
+                        method.as_str()
+                    }
+                    Outcome::Saved { .. } => "",
+                };
+                tracing::info!(%provider, ?connection, %method, "login started");
+                Ok(out)
+            }
+            Err(e) => Err(stopped(&provider, "start", e)),
+        }
+    }
+
+    async fn start(
         &self,
         env: &Env,
         target: Target,
@@ -501,7 +619,8 @@ impl Flows {
         let slot = who.slot();
         let mut pending = self.pending.lock().expect("pending");
         // 지난 것과, 같은 대상에서 앞서 시작한 것을 지운다
-        pending.retain(|_, p| p.created.elapsed() < self.ttl && p.who.slot() != slot);
+        self.sweep(&mut pending);
+        pending.retain(|_, p| p.who.slot() != slot);
         pending.insert(
             state,
             Pending {
@@ -520,19 +639,10 @@ impl Flows {
     /// 브라우저에서 기다리는 로그인. 먼저 시작한 것부터, 지난 것은 지우고 뺀다.
     pub fn waiting(&self) -> Vec<PendingLogin> {
         let mut pending = self.pending.lock().expect("pending");
-        pending.retain(|_, p| p.created.elapsed() < self.ttl);
+        self.sweep(&mut pending);
         let mut left: Vec<&Pending> = pending.values().collect();
         left.sort_by_key(|p| p.created);
-        let rfc3339 = |t: DateTime<Utc>| t.to_rfc3339_opts(SecondsFormat::Millis, true);
-        left.into_iter()
-            .map(|p| PendingLogin {
-                id: p.id.clone(),
-                provider: p.who.target.provider.clone(),
-                connection: p.who.connection.clone(),
-                started_at: rfc3339(p.started_at),
-                expires_at: rfc3339(p.started_at + self.ttl),
-            })
-            .collect()
+        left.into_iter().map(|p| p.login(self.ttl)).collect()
     }
 
     /// 기다리는 로그인의 인가 주소. 새 `state` 를 만들지 않고 처음 연 주소 그대로다.
@@ -549,44 +659,61 @@ impl Flows {
     pub fn cancel(&self, id: &str) -> bool {
         let mut pending = self.pending.lock().expect("pending");
         let before = pending.len();
-        pending.retain(|_, p| p.id != id);
+        pending.retain(|_, p| {
+            let keep = p.id != id;
+            if !keep {
+                tracing::info!(provider = %p.who.target.provider, connection = ?p.who.connection, "login canceled in the app");
+            }
+            keep
+        });
         pending.len() < before
     }
 
     /// `state` 하나에 한 번. 모르는 · 지난 `state` 는 토큰 교환 없이 실패한다.
     fn take(&self, state: Option<&str>) -> AppResult<Pending> {
-        state
-            .and_then(|s| self.pending.lock().expect("pending").remove(s))
-            .filter(|p| p.created.elapsed() < self.ttl)
-            .ok_or_else(expired)
+        let mut pending = self.pending.lock().expect("pending");
+        // 기다리던 시간이 지난 뒤에 돌아온 것은 지난 것으로 남기고 받지 않는다
+        self.sweep(&mut pending);
+        state.and_then(|s| pending.remove(s)).ok_or_else(expired)
     }
 
     pub async fn finish(&self, env: &Env, q: CallbackQuery) -> AppResult<Connected> {
         self.settle(env, q).await.1
     }
 
-    /// 콜백 하나를 마친다. 앞의 값은 `state` 가 가리킨 진행 중이던 로그인의 제공자. 모르는 · 지난 `state` 면 없다.
+    /// 콜백 하나를 마친다. 앞의 값은 `state` 가 가리킨 진행 중이던 로그인. 모르는 · 지난 `state` 면 없다.
     pub async fn settle(
         &self,
         env: &Env,
         q: CallbackQuery,
-    ) -> (Option<String>, AppResult<Connected>) {
+    ) -> (Option<Waited>, AppResult<Connected>) {
         match self.take(q.state.as_deref()) {
-            Ok(p) => (
-                Some(p.who.target.provider.clone()),
-                self.exchange(env, p, q).await,
-            ),
-            Err(e) => (None, Err(e)),
+            Ok(p) => (Some(p.waited()), self.exchange(env, p, q).await),
+            Err(e) => {
+                // 이 주소는 어느 웹 페이지든 부를 수 있다. 값은 남기지 않고 있었는지만 남긴다
+                tracing::warn!(
+                    step = %"callback",
+                    has_state = q.state.is_some(),
+                    has_code = q.code.is_some(),
+                    has_error = q.error.is_some(),
+                    "login callback matched no waiting login (unknown, used or expired)"
+                );
+                (None, Err(e))
+            }
         }
     }
 
     async fn exchange(&self, env: &Env, p: Pending, q: CallbackQuery) -> AppResult<Connected> {
+        let provider = p.who.target.provider.clone();
+        let service = env.service(&p.who.target);
         if let Some(code) = q.error {
-            return Err(denied(&code, q.error_description.as_deref()));
+            let e = denied(&code, q.error_description.as_deref());
+            return Err(stopped(&provider, "consent", e));
         }
         let code = q.code.filter(|c| !c.is_empty()).ok_or_else(|| {
-            AppError::invalid("no authorization code")
-                .with_key("server.error.oauth_state_invalid", Default::default())
+            let e = AppError::invalid("no authorization code")
+                .with_key("server.error.oauth_state_invalid", Default::default());
+            stopped(&provider, "consent", e)
         })?;
         let mut form = vec![
             ("grant_type".to_string(), "authorization_code".to_string()),
@@ -609,15 +736,25 @@ impl Flows {
                 &[("Accept".into(), "application/json".into())],
                 Some(Body::Form(form)),
             )
-            .await?;
+            .await
+            .map_err(|e| stopped(&provider, "token", unreachable(&service, e)))?;
         let v = r.json();
         let Some(grant) = Grant::from_response(&v).filter(|_| r.ok()) else {
             if p.who.method == Method::Dcr && v["error"] == "invalid_client" {
                 env.clients.delete_client(&p.who.client_id).await?;
             }
-            return Err(token_failed(&p.who.target, r.status, &v));
+            let e = token_failed(&service, r.status, &v);
+            return Err(stopped(&provider, "token", e));
         };
         complete(env, &p.who, grant).await
+    }
+}
+
+/// 인가 서버에 닿지 못했다. 원인은 그대로 두고 사람에게 보일 문구만 붙인다.
+fn unreachable(service: &str, e: AppError) -> AppError {
+    match e.key() {
+        Some(_) => e,
+        None => e.keyed("server.error.oauth_unreachable", "provider", service),
     }
 }
 
@@ -633,27 +770,43 @@ fn denied(code: &str, description: Option<&str>) -> AppError {
     }
 }
 
-fn token_failed(t: &Target, status: u16, v: &Value) -> AppError {
+fn token_failed(service: &str, status: u16, v: &Value) -> AppError {
     let err = v.get("error").and_then(Value::as_str).unwrap_or("?");
-    AppError::unavailable(format!(
-        "token exchange failed {status}: {}",
-        tting_task_manager_scrub::scrubbed_line(err, 80)
-    ))
-    .keyed(
-        "server.error.oauth_token_failed",
-        "provider",
-        t.provider.clone(),
-    )
+    let code = tting_task_manager_scrub::scrubbed_line(err, 80);
+    let vars = tting_task_manager_base::vars(&[("provider", service), ("code", &code)]);
+    AppError::unavailable(format!("token exchange failed {status}: {code}"))
+        .with_key("server.error.oauth_token_failed", vars)
 }
 
-/// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 연결의 토큰만 바꾼다.
+/// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 연결의 토큰만 바꾼다. 멈춘 자리는 로그에 남긴다.
 pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
-    let t = &who.target;
+    let provider = who.target.provider.as_str();
+    let service = env.service(&who.target);
     let http = env.http.as_ref();
-    let identity = match t.own_app {
-        Some(_) => slack::identify(http, &g.access_token).await?,
-        None => identify(http, t, &g.access_token).await?,
+    let identity = match who.target.own_app {
+        Some(_) => slack::identify(http, &g.access_token).await,
+        None => identify(http, &who.target, &service, &g.access_token).await,
     };
+    let identity =
+        identity.map_err(|e| stopped(provider, "identity", unidentified(&service, e)))?;
+    save(env, who, g, identity)
+        .await
+        .map_err(|e| match e.key() {
+            Some("server.error.account_already_connected") => stopped(provider, "account", e),
+            _ => stopped(provider, "save", e),
+        })
+}
+
+/// 로그인한 사람을 묻다가 난 오류. 원인은 그대로 두고 사람에게 보일 문구만 붙인다.
+fn unidentified(service: &str, e: AppError) -> AppError {
+    match e.key() {
+        Some(_) => e,
+        None => e.keyed("server.error.identity_unavailable", "provider", service),
+    }
+}
+
+async fn save(env: &Env, who: &Grantee, g: Grant, identity: Identity) -> AppResult<Connected> {
+    let t = &who.target;
     let mut b = TokenBundle {
         token_endpoint: who.auth.token_endpoint.clone(),
         client_id: who.client_id.clone(),
@@ -772,47 +925,61 @@ fn host_of(url: &str) -> String {
         .unwrap_or_else(|| url.to_string())
 }
 
-async fn identify(http: &dyn Http, t: &Target, token: &str) -> AppResult<Identity> {
+/// 목록에 든 도구 이름을 로그에 다 싣지 않는다 (Linear 는 160개가 넘는다).
+const TOOLS_LOGGED: usize = 12;
+
+async fn identify(http: &dyn Http, t: &Target, service: &str, token: &str) -> AppResult<Identity> {
     let mut s = Session::open(http, t.mcp_url(), token).await?;
     let tools = s.tools().await?;
-    let Some((tool, args)) = t
-        .oauth
-        .whoami
-        .iter()
-        .find(|(n, _)| tools.iter().any(|x| x == n))
-    else {
-        if t.provider != CUSTOM {
-            return Err(AppError::unavailable(format!(
-                "{}: no identity tool among {}",
-                t.provider,
-                tools.join(", ")
-            ))
-            .keyed(
-                "server.error.identity_unavailable",
-                "provider",
-                t.provider.clone(),
-            ));
-        }
-        return Ok(Identity {
-            id: canonical_resource(t.mcp_url()),
-            label: host_of(t.mcp_url()),
-            ..Default::default()
-        });
+    let listed = |n: &str| tools.iter().any(|x| x == n);
+    let ask = |args: &str| serde_json::from_str(args).unwrap_or(json!({}));
+    let unknown = |why: String| {
+        AppError::unavailable(format!("{}: {why}", t.provider)).keyed(
+            "server.error.identity_unavailable",
+            "provider",
+            service,
+        )
     };
-    let v = s
-        .call(tool, serde_json::from_str(args).unwrap_or(json!({})))
-        .await?;
+    let known = t.oauth.whoami.iter().find(|(n, _)| listed(n));
+    let v = match known {
+        Some((tool, args)) => s.call(tool, ask(args)).await?,
+        None if t.provider == CUSTOM => {
+            return Ok(Identity {
+                id: canonical_resource(t.mcp_url()),
+                label: host_of(t.mcp_url()),
+                ..Default::default()
+            });
+        }
+        // 목록에서 뺀 도구도 부르면 답하는 서버가 있다 (Linear). 아는 이름을 차례로 불러 본다
+        None => {
+            let mut found = None;
+            for (tool, args) in t.oauth.whoami {
+                if let Ok(v) = s.call(tool, ask(args)).await
+                    && parse_identity(&v).is_some()
+                {
+                    found = Some(v);
+                    break;
+                }
+            }
+            found.ok_or_else(|| {
+                let shown: Vec<&str> = tools
+                    .iter()
+                    .take(TOOLS_LOGGED)
+                    .map(String::as_str)
+                    .collect();
+                unknown(format!(
+                    "no identity tool among {} tools ({}…)",
+                    tools.len(),
+                    shown.join(", ")
+                ))
+            })?
+        }
+    };
     let Some(mut id) = parse_identity(&v) else {
-        return Err(
-            AppError::unavailable(format!("{}: unreadable identity", t.provider)).keyed(
-                "server.error.identity_unavailable",
-                "provider",
-                t.provider.clone(),
-            ),
-        );
+        return Err(unknown("unreadable identity".into()));
     };
     if v.get("workspace").is_none()
-        && let Some(ws_tool) = t.oauth.workspace.filter(|w| tools.iter().any(|x| x == w))
+        && let Some(ws_tool) = t.oauth.workspace.filter(|w| listed(w) || known.is_none())
         && let Ok(ws) = s.call(ws_tool, json!({})).await
         && let Some(name) = text(ws.get("workspace").unwrap_or(&ws), "/name")
     {

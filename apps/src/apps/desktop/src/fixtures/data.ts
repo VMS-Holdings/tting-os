@@ -5,8 +5,12 @@ import type { Connection, Item, Person, Run, Session, TaskStatus } from '../api-
 const SEED = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('seed')
 export const DESKTOP_ONLY = SEED === 'desktop'
 export const NO_CLI = SEED === 'nocli' || DESKTOP_ONLY
-export const EMPTY = SEED === 'empty' || NO_CLI
+/** 할 일도 연결도 없는데, 연결하다 방금 실패한 것이 남아 있다 (할 일 화면의 안내) */
+const GUIDE_FAILED = SEED === 'guidefail'
+export const EMPTY = SEED === 'empty' || NO_CLI || GUIDE_FAILED
 export const MANY = SEED === 'many'
+/** 방금 실패한 로그인이 남아 있는 연결 화면 */
+export const LOGIN_FAILED = SEED === 'loginfail' || GUIDE_FAILED
 export const NO_MODEL = SEED === 'nomodel'
 export const PLUGIN_VIEWS = SEED === 'views'
 export const ALL_AGENTS = SEED === 'agents'

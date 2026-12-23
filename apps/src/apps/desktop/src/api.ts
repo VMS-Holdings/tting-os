@@ -234,7 +234,7 @@ interface Methods {
   'notices.list': [{ limit?: number }, { items: T.Notice[]; unread: number }]
   'notices.read': [{ id?: string }, { read: number }]
   'accounts.catalog': [{}, T.ConnectionCatalog]
-  'accounts.list': [{}, { items: T.AccountConnection[]; logins: T.PendingLogin[] }]
+  'accounts.list': [{}, { items: T.AccountConnection[]; logins: T.PendingLogin[]; failures: T.LoginFailure[] }]
   /** 기다리는 로그인의 인가 주소 (처음 연 것 그대로) */
   'accounts.login_url': [{ id: string }, { url: string }]
   /** 앱이 기다리던 것만 지운다. 브라우저에서 마쳐도 연결되지 않는다 */

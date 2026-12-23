@@ -25,6 +25,12 @@ pub struct Shape {
     pub cimd_doc: bool,
     /// `tools/call` 이 돌려줄 사용자 JSON. 없으면 Ada · Acme.
     pub whoami: Option<&'static str>,
+    /// `tools/list` 에서 `whoami` 를 뺀다. 부르면 답한다 (Linear 가 옛 도구를 이렇게 둔다).
+    pub whoami_unlisted: bool,
+    /// `whoami` 가 없다. 목록에도 없고 부르면 「없는 도구」 오류다.
+    pub whoami_gone: bool,
+    /// 코드를 토큰으로 바꿔 주지 않고 400 과 이 오류 코드를 돌려준다.
+    pub token_error: Option<&'static str>,
     pub dcr: bool,
     pub dcr_secret: bool,
     /// 등록 주소를 알리지만 403 으로 거절한다.
@@ -43,6 +49,9 @@ impl Default for Shape {
             cimd: false,
             cimd_doc: false,
             whoami: None,
+            whoami_unlisted: false,
+            whoami_gone: false,
+            token_error: None,
             dcr: true,
             dcr_secret: false,
             dcr_refused: false,
@@ -176,14 +185,24 @@ async fn mcp(State(f): S, h: HeaderMap, Json(m): Json<Value>) -> Response {
     let result = match m["method"].as_str().unwrap_or_default() {
         "initialize" => json!({"protocolVersion": "2025-06-18", "capabilities": {}}),
         "tools/list" => {
+            let hidden = s.whoami_unlisted || s.whoami_gone;
             let names = ["whoami", "search"]
                 .into_iter()
+                .filter(|n| !(hidden && *n == "whoami"))
                 .chain(f.tools.iter().map(|(n, _)| *n));
             json!({"tools": names.map(|n| json!({"name": n})).collect::<Vec<_>>()})
         }
         "tools/call" => {
             let params = &m["params"];
             let name = params["name"].as_str().unwrap_or_default();
+            let known = name == "whoami" && !s.whoami_gone;
+            if (s.whoami_unlisted || s.whoami_gone)
+                && !known
+                && !f.tools.iter().any(|(n, _)| *n == name)
+            {
+                let error = json!({"code": -32602, "message": format!("Tool {name} not found")});
+                return Json(json!({"jsonrpc": "2.0", "id": id, "error": error})).into_response();
+            }
             let v = match f.tools.iter().find(|(n, _)| *n == name) {
                 Some((_, tool)) => tool(&params["arguments"]),
                 None => match s.whoami {
@@ -257,7 +276,10 @@ async fn token(State(f): S, Form(form): Form<HashMap<String, String>>) -> Respon
             f.code_exchanges.fetch_add(1, Ordering::SeqCst);
             assert!(form.contains_key("code_verifier"));
             assert!(form.contains_key("resource"));
-            Json(f.issue()).into_response()
+            match s.token_error {
+                Some(e) => (StatusCode::BAD_REQUEST, Json(json!({"error": e}))).into_response(),
+                None => Json(f.issue()).into_response(),
+            }
         }
         Some("refresh_token") => {
             f.refreshes.fetch_add(1, Ordering::SeqCst);

@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PendingLogin } from '../api-types'
 import { t } from '../i18n'
-import { loginOf, LoginWaiting, stillWaiting, TtingSignIn } from './login-wait'
+import { failureOf, loginOf, LoginWaiting, stillWaiting, TtingSignIn } from './login-wait'
 
 const { act, openUrl } = vi.hoisted(() => ({ act: vi.fn(), openUrl: vi.fn(async () => undefined) }))
 vi.mock('../shell/data', () => ({ act }))
@@ -56,6 +56,16 @@ describe('브라우저에서 기다리는 로그인', () => {
     expect(loginOf(logins, { provider: 'linear' })).toBe(added)
     expect(loginOf(logins, { connection: 'notion_browser' })).toBeUndefined()
     expect(loginOf([again], { provider: 'linear' })).toBeUndefined()
+  })
+
+  it('실패한 로그인도 같은 줄에 놓인다: 다시 잇던 것은 그 연결에, 새 계정을 더하던 것은 서비스에', () => {
+    const failed = (provider: string, connection: string | null = null) => ({ provider, connection, reason: 'why', at: new Date(NOW).toISOString() })
+    const again = failed('linear', 'linear_browser')
+    const added = failed('notion')
+    expect(failureOf([again, added], { connection: 'linear_browser' })).toBe(again)
+    expect(failureOf([again, added], { provider: 'notion' })).toBe(added)
+    expect(failureOf([again], { provider: 'linear' })).toBeUndefined()
+    expect(failureOf(undefined, { provider: 'linear' })).toBeUndefined()
   })
 
   it('줄에는 기다리는 상태와 「브라우저 다시 열기」 · 「취소」가 보이고, 다시 열면 같은 로그인의 주소를 연다', async () => {
