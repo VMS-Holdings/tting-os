@@ -235,11 +235,14 @@ export interface Work {
   steps?: number
   answers?: number
   text?: string
+  /** 도구를 쓰기 전에 끝난 글: 서버처럼 도구 단계보다 먼저 기록에 남긴다 */
+  say?: string
 }
 
 if (typeof window !== 'undefined')
   window.addEventListener('tting-task-manager-fixture:work', (e) => {
-    const { session, steps = 0, answers = 0, text } = (e as CustomEvent<Work>).detail
+    const { session, steps = 0, answers = 0, text, say } = (e as CustomEvent<Work>).detail
+    if (say) push(session, 'assistant', say)
     const every = answers ? Math.max(1, Math.floor((steps + answers) / answers)) : 0
     for (let i = 1; i <= steps + answers; i++) {
       const n = (MESSAGES[session]?.length ?? 0) + 1

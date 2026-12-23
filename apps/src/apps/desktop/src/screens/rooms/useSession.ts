@@ -5,7 +5,7 @@ import { useChatEvents } from '../../parts/live-chat'
 import { useLatest } from '../../shell/data'
 import { debounce } from '../../shell/debounce'
 import { type RoomTarget, useRoomTarget } from '../../shell/float'
-import { flowMore, flowOver, flowShown, NO_FLOW } from './answer-flow'
+import { flowCut, flowMore, flowOver, flowShown, flowWritten, NO_FLOW } from './answer-flow'
 import { keepEarlier, linesToAsk } from './keep-earlier'
 
 /** 이벤트가 몰릴 때 메시지를 한 번만 다시 읽도록 기다리는 시간 */
@@ -57,7 +57,8 @@ export function useSession(session: string | null | undefined, active: boolean):
     if (c.type === 'turn' || c.type === 'tool') setFailure(null)
     if (c.type === 'text') {
       setBusy(true)
-      setFlow((f) => flowMore(f, c.text))
+      const last = kept.current.at(-1)?.seq ?? -1
+      setFlow((f) => flowMore(f, c.text, last))
     } else if (c.type === 'done') {
       setBusy(false)
       const had = records.current
@@ -71,12 +72,14 @@ export function useSession(session: string | null | undefined, active: boolean):
       soon()
     } else {
       if (c.type === 'tool') setBusy(true)
+      // 도구를 쓰기 전의 글은 서버가 기록에 남겼다. 다음 읽기에 보이면 흘러나온 글에서 뺀다
+      if (c.type === 'tool' && c.parent === null) setFlow(flowCut)
       soon()
     }
   })
 
   const own = room.data?.id === session ? room.data : undefined
-  const live = flowShown(flow, q.data)
+  const live = React.useMemo(() => flowShown(flow, q.data, flowWritten(flow, messages)), [flow, q.data, messages])
   return { messages, live, busy, running: !!own?.busy, approvals: own?.approvals ?? [], session: own, failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
 }
 
