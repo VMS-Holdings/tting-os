@@ -419,8 +419,7 @@ impl<'a> LinearMcp<'a> {
                 break;
             }
         }
-        out.truncate(limit);
-        Ok(out)
+        Ok(out.into_iter().take(limit).collect())
     }
 }
 
