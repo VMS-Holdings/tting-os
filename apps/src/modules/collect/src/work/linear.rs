@@ -1,21 +1,14 @@
 //! 나에게 배정된 Linear 이슈와 다른 이슈에서 나를 부른 댓글. MCP 로그인이면 Linear MCP, API 키면 GraphQL.
 
-use std::collections::HashMap;
-
-use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
-use tting_task_manager_mcp::Session;
 
 use super::{Comment, Known, Reader, Work, called_since, closed_or_todo, gone, is_open, issue_of};
 use crate::common::{parse_time, ptr_str};
 use crate::env::Body;
-use crate::linear::{
-    GRAPHQL, Issue, MCP_FIELDS, authorization, from_graphql, from_mcp, normalize_state,
-    review_names,
-};
+use crate::linear::{GRAPHQL, Issue, authorization, from_graphql, normalize_state, review_names};
+use crate::linear_mcp::LinearMcp;
 
-const OPEN_STATES: [&str; 4] = ["triage", "backlog", "unstarted", "started"];
 const PAGES_MAX: usize = 10;
 const NOTICES: usize = 100;
 const NOTICE: &str = "id category createdAt ... on IssueNotification { actor { name } issue { title url } comment { body url } }";
@@ -77,16 +70,12 @@ fn call(v: &Value, mine: &[Work], r: &Reader<'_>) -> Option<Work> {
 }
 
 /// 알림을 읽을 권한이 없는 로그인도 있다. 그래도 배정된 이슈는 들어와야 한다.
-fn calls(notices: AppResult<Value>, at: &str, mine: &[Work], r: &Reader<'_>) -> Vec<Work> {
-    let v = notices.unwrap_or_else(|e| {
+fn calls(notices: AppResult<Vec<Value>>, mine: &[Work], r: &Reader<'_>) -> Vec<Work> {
+    let list = notices.unwrap_or_else(|e| {
         tracing::warn!(account = %r.acc.name, error = %e, "linear notifications not read");
-        Value::Null
+        Vec::new()
     });
-    let list = v.pointer(at).and_then(Value::as_array);
-    list.into_iter()
-        .flatten()
-        .filter_map(|v| call(v, mine, r))
-        .collect()
+    list.iter().filter_map(|v| call(v, mine, r)).collect()
 }
 
 fn key(k: &Known) -> &str {
@@ -103,65 +92,42 @@ pub(super) async fn read(r: &Reader<'_>) -> AppResult<Vec<Work>> {
 
 async fn read_mcp(r: &Reader<'_>) -> AppResult<Vec<Work>> {
     let review = review_names(r.acc);
-    let people = HashMap::new();
-    let mut s = r.acc.mcp(r.http, r.tokens).await?;
-    let mut out = Vec::new();
-    for state in OPEN_STATES {
-        let mut cursor: Option<String> = None;
-        for _ in 0..PAGES_MAX {
-            let mut args =
-                json!({"assignee": "me", "state": state, "limit": 250, "fields": MCP_FIELDS});
-            if let Some(c) = &cursor {
-                args["cursor"] = json!(c);
-            }
-            let v = s.call("list_issues", args).await?;
-            let issues = v.get("issues").and_then(Value::as_array);
-            let issues = issues.ok_or_else(|| AppError::unavailable("Linear: no issue list"))?;
-            out.extend(issues.iter().map(|n| work(from_mcp(n, &people), &review)));
-            cursor = ptr_str(&v, "/cursor").map(str::to_string);
-            if v.get("hasNextPage").and_then(Value::as_bool) != Some(true) {
-                break;
-            }
-        }
-    }
-    let args = json!({"limit": NOTICES});
-    let notices = s.call("get_notifications", args).await;
-    let found = calls(notices, "/notifications", &out, r);
+    let mut linear = LinearMcp::open(r.acc, r.http, r.tokens).await?;
+    let assigned = linear.assigned_open().await?;
+    let mut out: Vec<Work> = assigned.into_iter().map(|i| work(i, &review)).collect();
+    let notices = linear.notifications(called_since()).await;
+    let found = calls(notices, &out, r);
     out.extend(found);
     let me = r.my_id();
     for k in r.missing(&out) {
-        let Some(v) = gone(s.call("get_issue", json!({"id": key(k)})).await)? else {
+        let Some(i) = linear.issue(key(k)).await? else {
             continue;
         };
-        let w = work(from_mcp(&v, &people), &review);
+        let mine = me.is_none() || i.assignee_id == me;
+        let w = work(i, &review);
         if k.judge {
             out.push(Work::still(k, closed_or_todo(&w), &w.source_status));
             continue;
         }
-        let mine = me.is_none() || ptr_str(&v, "/assigneeId") == me.as_deref();
         if mine || !is_open(&w.status) {
             out.push(w);
         }
     }
     for w in &mut out {
         if let Some(since) = r.comments_since(w) {
-            w.comments = comments(&mut s, &w.id, since).await?;
+            let notes = linear.comments(&w.id).await?;
+            let read = notes.into_iter().filter_map(|n| {
+                Some(Comment {
+                    at: n.at?,
+                    id: n.id,
+                    author: n.author,
+                    body: n.body,
+                })
+            });
+            w.comments = read.filter(|c| c.at > since).collect();
         }
     }
     Ok(out)
-}
-
-async fn comments(s: &mut Session<'_>, key: &str, since: DateTime<Utc>) -> AppResult<Vec<Comment>> {
-    let v = s
-        .call("list_comments", json!({"issueId": key, "limit": 100}))
-        .await?;
-    let list = v.get("comments").and_then(Value::as_array);
-    Ok(list
-        .into_iter()
-        .flatten()
-        .filter_map(comment)
-        .filter(|c| c.at > since)
-        .collect())
 }
 
 fn comment(v: &Value) -> Option<Comment> {
@@ -215,8 +181,11 @@ async fn read_graphql(r: &Reader<'_>) -> AppResult<Vec<Work>> {
         }
     }
     let q = format!("query {{ notifications(first: {NOTICES}) {{ nodes {{ {NOTICE} }} }} }}");
-    let notices = ask(q, json!({})).await;
-    let found = calls(notices, "/data/notifications/nodes", &out, r);
+    let notices = ask(q, json!({})).await.map(|v| {
+        let list = v.pointer("/data/notifications/nodes");
+        list.and_then(Value::as_array).cloned().unwrap_or_default()
+    });
+    let found = calls(notices, &out, r);
     out.extend(found);
     for k in r.missing(&out) {
         let q = format!("query($id: String!) {{ issue(id: $id) {{ {ISSUE} }} }}");

@@ -16,6 +16,7 @@ use super::Reader;
 use crate::common::{parse_time, ptr_str};
 use crate::env::{Account, Body};
 use crate::linear::{GRAPHQL, authorization};
+use crate::linear_mcp::LinearMcp;
 
 const SITE: &str = "figma.com";
 /// 링크가 최근에 올라온 파일부터 이만큼 본다.
@@ -180,15 +181,13 @@ async fn in_linear(r: &Reader<'_>, acc: &Account, since: Since) -> AppResult<Lin
     let no_list = || AppError::unavailable("Linear: no issue list");
     let mut out = Links::new();
     if acc.extra_str("mcp_url").is_some() {
-        let mut s = acc.mcp(r.http, r.tokens).await?;
-        let ask = json!({"query": SITE, "limit": ISSUES, "fields": ["updatedAt"]});
-        let v = s.call("list_issues", ask).await?;
-        for i in v["issues"].as_array().ok_or_else(no_list)? {
-            let changed = parse_time(ptr_str(i, "/updatedAt")) > since;
-            // 목록의 본문은 앞부분만 온다
-            if let Some(id) = ptr_str(i, "/id").filter(|_| changed) {
-                let v = s.call("get_issue", json!({"id": id})).await?;
-                out.extend(row(&v).into_iter().flatten());
+        let mut linear = LinearMcp::open(acc, r.http, r.tokens).await?;
+        for (key, updated) in linear.mentioning(SITE, ISSUES).await? {
+            // 목록은 본문을 다 주지 않는다. 바뀐 이슈만 원문을 읽는다
+            if updated > since
+                && let Some((text, Some(at))) = linear.issue_text(&key).await?
+            {
+                out.extend(linked(&text, at));
             }
         }
         return Ok(out);

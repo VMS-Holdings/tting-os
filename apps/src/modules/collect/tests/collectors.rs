@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_task_manager_collect::fake::{FakeHttp, FakeTokens, fixture};
+use tting_task_manager_collect::fake::{FakeHttp, FakeTokens, fixture, linear_knowing};
 use tting_task_manager_collect::{CollectEnv, collect_all};
 use tting_task_manager_config::Config;
 use tting_task_manager_db::{Json, Store, db_err};
@@ -39,6 +39,11 @@ accounts:
 }
 
 fn http() -> FakeHttp {
+    // Linear MCP 는 옛 이름만 아는 서버다. 새 이름만 아는 서버는 `linear_mcp` 의 시험이 본다
+    linear_knowing(false, routes())
+}
+
+fn routes() -> FakeHttp {
     let d = fx();
     FakeHttp::default()
         .route("GET", "is%3Aopen+involves%3A", fixture(&d, "gh_open"))

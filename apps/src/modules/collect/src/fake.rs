@@ -68,3 +68,22 @@ pub fn fixture(dir: &Path, name: &str) -> Value {
     )
     .expect("fixture json")
 }
+
+/// Linear MCP 의 한쪽 이름만 아는 서버를 흉내 낸다: `new_names` 가 `false` 면 새 이름을, `true` 면 옛 이름을
+/// 부를 때 「없는 도구」라고 답한다. 다른 응답보다 먼저 맞도록 `http` 의 맨 앞에 둔다.
+pub fn linear_knowing(new_names: bool, http: FakeHttp) -> FakeHttp {
+    let mut unknown = FakeHttp::default();
+    for t in tting_task_manager_accounts::linear::TOOLS {
+        let gone = if new_names { t.old } else { t.new };
+        let error =
+            serde_json::json!({"code": -32602, "message": format!("Tool {gone} not found")});
+        let body = serde_json::json!({"jsonrpc": "2.0", "id": 1, "error": error});
+        unknown = unknown.route(
+            "POST",
+            &format!("\"name\":\"{gone}\""),
+            serde_json::json!({"__status": 200, "__body": body}),
+        );
+    }
+    unknown.routes.extend(http.routes);
+    unknown
+}

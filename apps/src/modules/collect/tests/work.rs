@@ -4,7 +4,7 @@ use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use tting_task_manager_base::AppResult;
 use tting_task_manager_collect::Account;
-use tting_task_manager_collect::fake::{FakeHttp, FakeTokens};
+use tting_task_manager_collect::fake::{FakeHttp, FakeTokens, linear_knowing};
 use tting_task_manager_collect::work::{Known, Work, files, inbox, read};
 use tting_task_manager_config::Config;
 use tting_task_manager_db::DbFile;
@@ -37,6 +37,22 @@ fn mcp(tools: &[&str]) -> FakeHttp {
             json!({"__status": 202}),
         )
         .route("POST", "tools/list", rpc(json!({"tools": defs})))
+}
+
+/// 옛 이름만 아는 Linear MCP. 새 이름을 부르면 「없는 도구」라고 답한다.
+fn old_linear() -> FakeHttp {
+    linear_knowing(false, mcp(&[]))
+}
+
+/// 새 이름만 아는 Linear MCP. 옛 이름을 부르면 「없는 도구」라고 답한다.
+fn new_linear() -> FakeHttp {
+    linear_knowing(true, mcp(&[]))
+}
+
+/// 새 도구의 응답: 구조화된 내용으로 온다.
+fn structured(v: Value) -> Value {
+    let result = json!({"content": [{"type": "text", "text": "(text form)"}], "structuredContent": v, "isError": false});
+    json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "result": result}})
 }
 
 fn tool(v: Value) -> Value {
@@ -94,7 +110,7 @@ async fn linear_reads_open_issues_and_what_became_of_the_rest() {
     let page = |v: Vec<Value>| tool(json!({"issues": v, "hasNextPage": false}));
     let mut lost = issue("T-4", "started", "In Progress");
     lost["assigneeId"] = json!("someone-else");
-    let http = mcp(&[])
+    let http = old_linear()
         .route("POST", "\"state\":\"triage\"", page(vec![]))
         .route("POST", "\"state\":\"backlog\"", page(vec![issue("T-1", "backlog", "Backlog")]))
         .route("POST", "\"state\":\"unstarted\"", page(vec![]))
@@ -122,11 +138,75 @@ async fn linear_reads_open_issues_and_what_became_of_the_rest() {
     assert_eq!(w.comments.len(), 1, "지난번에 읽은 뒤의 댓글만");
     assert_eq!(w.comments[0].author.as_deref(), Some("Bob"));
 
-    let http = mcp(&[]).route("POST", "list_issues", tool_error("timeout"));
+    let http = old_linear().route("POST", "list_issues", tool_error("timeout"));
     assert!(
         run(&http, LINEAR, &before).await.is_err(),
         "다 읽지 못하면 오류다"
     );
+}
+
+/// 새 이름만 아는 Linear MCP 에서도 같은 일이 같은 모양으로 들어온다 (#367).
+#[tokio::test]
+async fn linear_reads_the_same_from_the_new_tool_names() {
+    let issue = |id: &str, kind: &str, name: &str, who: &str| {
+        json!({"id": format!("uuid-{id}"), "type": "Issue", "identifier": id, "title": format!("{id} 제목"), "url": format!("https://linear.app/x/issue/{id}"),
+            "status": name, "statusType": kind, "dueDate": "2026-12-20", "priority": "High",
+            "createdAt": "2026-11-03T00:00:00Z", "updatedAt": "2026-12-15T00:00:00Z", "assignee": {"id": who, "name": who, "email": null}})
+    };
+    let one = |v: Value| structured(json!({"entities": [v]}));
+    let notice = |id: &str, issue: &str, days: i64| {
+        json!({"id": format!("n-{id}"), "category": "mentions", "title": format!("{issue} 제목"), "subtitle": "Bob mentioned you",
+            "url": format!("https://linear.app/x/issue/{issue}/slug#comment-{id}"), "createdAt": ago(days)})
+    };
+    let http = new_linear()
+        .route("POST", "\"name\":\"ListIssues\"", structured(json!({"page": {"offset": 0, "count": 2, "hasMore": false}, "issues": [
+            issue("T-1", "backlog", "Backlog", "me-1"), issue("T-2", "started", "In Review", "me-1")]})))
+        .route("POST", "\"name\":\"ListInboxNotifications\"", structured(json!({"page": {"hasMore": false}, "notifications": [
+            notice("a", "T-9", 1), notice("b", "T-1", 1)]})))
+        .route("POST", "\"comments\":{", structured(json!({"entities": [{"id": "uuid-T-2", "type": "Issue", "comments": {"page": {"count": 2}, "items": [
+            {"id": "c1", "body": "옛 댓글", "createdAt": "2026-12-09T00:00:00Z", "author": {"id": "u-b", "name": "Bob"}, "replies": [
+                {"id": "c2", "body": "확인 부탁", "createdAt": "2026-12-14T00:00:00Z", "author": {"id": "u-b", "name": "Bob"}}]}]}}]})))
+        .route("POST", "\"id\":\"T-3\"", one(issue("T-3", "completed", "Done", "me-1")))
+        .route("POST", "\"id\":\"T-4\"", one(issue("T-4", "started", "In Progress", "someone-else")))
+        .route("POST", "\"id\":\"T-5\"", structured(json!({"entities": []})));
+    let before: Vec<Known> = ["T-2", "T-4", "T-5"].map(known).into();
+    let mut gone = known("T-3");
+    gone.updated_at = None;
+    let before: Vec<Known> = before.into_iter().chain([gone]).collect();
+    let found = run(&http, LINEAR, &before).await.unwrap();
+    assert_eq!(
+        brief(&found),
+        [
+            ("T-1", "backlog"),
+            ("T-2", "in_review"),
+            ("T-3", "done"),
+            ("T-9#comment-a", "todo")
+        ],
+        "다른 사람에게 넘어간 것과 지워진 것, 내 이슈의 알림은 빠진다"
+    );
+    let w = found.iter().find(|w| w.id == "T-2").unwrap();
+    assert_eq!(w.priority.as_deref(), Some("high"));
+    assert_eq!(w.due.unwrap().to_string(), "2026-12-20");
+    assert_eq!(w.created_at, Some(at("2026-11-03T00:00:00Z")));
+    assert_eq!(
+        w.comments.len(),
+        1,
+        "지난번에 읽은 뒤의 댓글만, 답글도 읽는다"
+    );
+    assert_eq!(w.comments[0].id, "c2");
+    assert_eq!(w.comments[0].author.as_deref(), Some("Bob"));
+    let called = found.iter().find(|w| w.id == "T-9#comment-a").unwrap();
+    assert!(called.judge);
+    assert_eq!(called.body.as_deref(), Some("Bob mentioned you"));
+    let asked = http.calls.lock().unwrap().join("\n");
+    for old in [
+        "list_issues",
+        "get_issue",
+        "list_comments",
+        "get_notifications",
+    ] {
+        assert!(!asked.contains(old), "옛 이름 {old} 은 부르지 않는다");
+    }
 }
 
 #[tokio::test]
@@ -137,7 +217,7 @@ async fn linear_reads_comments_that_call_me() {
     };
     let issue = |id: &str, kind: &str| json!({"id": id, "title": id, "status": kind, "statusType": kind, "assigneeId": "bob"});
     let mine = json!({"id": "T-1", "title": "내 이슈", "status": "Todo", "statusType": "unstarted", "assigneeId": "me-1"});
-    let http = mcp(&[])
+    let http = old_linear()
         .route(
             "POST",
             "\"state\":\"unstarted\"",
@@ -497,7 +577,7 @@ accounts:
         .fold(FakeTokens::default(), |t, a| t.with(a, "tok"));
     let acc = Account::from_config("figma_find", &cfg.accounts["figma_find"]);
     let page = |matches: Value| json!({"ok": true, "messages": {"paging": {"pages": 2}, "matches": matches}});
-    let mut http = mcp(&[])
+    let mut http = old_linear()
         .route(
             "GET",
             "&page=2",

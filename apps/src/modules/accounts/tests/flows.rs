@@ -2001,6 +2001,48 @@ async fn an_identity_tool_that_is_no_longer_listed_is_still_asked() {
     assert!(r.env.cfg.connections.is_empty());
 }
 
+/// Linear 의 새 도구 이름(`GetCurrentUser`)이 목록에 있으면 그것으로 사람을 확인한다.
+/// 옛 `whoami` 로 확인하던 때와 같은 계정(id · 이름표)으로 읽혀, 다시 로그인해도 있던 연결을 잇는다 (#367).
+#[tokio::test]
+async fn linear_is_identified_by_the_new_tool_name_when_the_server_lists_it() {
+    use tting_task_manager_accounts::linear;
+    let linear_provider = providers::provider("linear").unwrap();
+    let asked = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let seen = asked.clone();
+    let new = FakeAuth::new(Shape {
+        whoami_gone: true,
+        ..Default::default()
+    })
+    .tool(linear::ME.new, move |args| {
+        seen.lock().unwrap().push(args.clone());
+        json!({"user": {"id": "u1", "name": "Ada", "email": "ada@acme.test",
+            "organization": {"id": "w1", "name": "Acme", "slug": "acme", "url": "https://linear.app/acme"}}})
+    })
+    .serve_with(axum::Router::new())
+    .await;
+    let r = rig(CONFIG);
+    let t = at(linear_provider, &[&format!("{}/mcp", new.base())]);
+    let url = begin_for(&r, &t, None).await;
+    let c = finish_code(&r, &url).await.unwrap();
+    assert_eq!(c.identity.id, "w1:u1");
+    assert_eq!(c.identity.label, "Acme · ada@acme.test");
+    let args = asked.lock().unwrap().clone();
+    assert_eq!(args.len(), 1, "새 이름으로 한 번 묻는다");
+    assert_eq!(
+        args[0],
+        serde_json::from_str::<Value>(linear::ME_ARGS).unwrap()
+    );
+
+    // 옛 이름만 아는 서버(목록에 `whoami`)는 전처럼 옛 이름으로 묻고 같은 계정이 된다
+    let old = start(Shape::default()).await;
+    let r = rig(CONFIG);
+    let t = at(linear_provider, &[&format!("{}/mcp", old.base())]);
+    let url = begin_for(&r, &t, None).await;
+    let from_old = finish_code(&r, &url).await.unwrap();
+    assert_eq!(from_old.identity.id, c.identity.id);
+    assert_eq!(from_old.identity.label, c.identity.label);
+}
+
 /// 이 주소로 로그인하다 실패한 것의 `accounts.list` 항목. 다른 시험의 것과 섞이지 않게 이유로 찾는다.
 async fn failures_of(rpc: &tting_task_manager_server_kit::Rpc, reason: &str) -> Vec<Value> {
     let list = rpc.call("accounts.list", json!({})).await.unwrap();
