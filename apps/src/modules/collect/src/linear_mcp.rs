@@ -45,13 +45,24 @@ pub(crate) struct LinearMcp<'a> {
     old: bool,
 }
 
-/// 서버가 그 도구를 모른다고 답했는가. 인자가 틀렸다는 답은 아니다.
+/// 서버가 그 도구를 모른다고 답했는가. 인자가 틀렸다는 답도, 찾는 이슈가 없다는 답도 아니다.
+/// (오류 글은 `<도구>: <서버의 말>` 로 오므로 도구 이름이 들어 있는 것만으로는 가르지 않는다.)
 fn no_such_tool(e: &AppError, tool: &str) -> bool {
     let t = e.text().to_lowercase();
-    let named = t.contains(&tool.to_lowercase());
-    (named && (t.contains("not found") || t.contains("unknown tool") || t.contains("no such tool")))
-        || t.contains("-32601")
-        || t.contains("method not found")
+    let tool = tool.to_lowercase();
+    [
+        format!("tool {tool} not found"),
+        format!("tool '{tool}' not found"),
+        format!("tool \"{tool}\" not found"),
+        format!("tool \\\"{tool}\\\" not found"),
+        "unknown tool".into(),
+        "tool not found".into(),
+        "no such tool".into(),
+        "-32601".into(),
+        "method not found".into(),
+    ]
+    .iter()
+    .any(|m| t.contains(m.as_str()))
 }
 
 /// 없는 이슈라는 답인가 (옛 도구는 오류로, 새 도구는 빈 목록으로 답한다).
@@ -313,8 +324,12 @@ impl<'a> LinearMcp<'a> {
             "entities": [{"type": "Issue", "id": key}],
             "selectByType": {"Issue": select},
         });
-        let Some(v) = self.new_call(tool, args).await? else {
-            return Ok(None);
+        let v = match self.new_call(tool, args).await {
+            Ok(Some(v)) => v,
+            Ok(None) => return Ok(None),
+            // 없는 이슈는 빈 목록으로 오지만, 오류로 답해도 없는 것으로 읽는다
+            Err(e) if missing(&e) => return Ok(Some(None)),
+            Err(e) => return Err(e),
         };
         let found = v.get("entities").and_then(Value::as_array);
         Ok(Some(found.and_then(|l| l.first()).cloned()))
@@ -415,31 +430,27 @@ mod tests {
 
     #[test]
     fn only_an_unknown_tool_sends_the_session_to_the_old_names() {
-        let unknown = AppError::unavailable(
+        let said = |text: &str| AppError::unavailable(text);
+        // Linear · MCP SDK 들이 없는 도구에 하는 말
+        for unknown in [
             r#"ListIssues: {"code":-32602,"message":"Tool ListIssues not found"}"#,
-        );
-        assert!(no_such_tool(&unknown, "ListIssues"));
-        assert!(no_such_tool(
-            &AppError::unavailable("ListIssues: Unknown tool: ListIssues"),
-            "ListIssues"
-        ));
-        assert!(no_such_tool(
-            &AppError::unavailable(r#"x: {"code":-32601,"message":"Method not found"}"#),
-            "ListIssues"
-        ));
-        // 인자가 틀렸거나 권한이 없다는 답은 옛 이름으로 돌리지 않는다
-        let bad = AppError::unavailable(
+            r#"ListIssues: {"code":-32602,"message":"MCP error -32602: Tool 'ListIssues' not found"}"#,
+            "ListIssues: Unknown tool: ListIssues",
+            r#"ListIssues: {"code":-32601,"message":"Method not found"}"#,
+        ] {
+            assert!(no_such_tool(&said(unknown), "ListIssues"), "{unknown}");
+        }
+        // 인자가 틀렸다 · 권한이 없다 · 찾는 이슈가 없다는 답은 옛 이름으로 돌리지 않는다
+        for other in [
             r#"ListIssues: {"code":-32602,"message":"Invalid filter: unknown field"}"#,
-        );
-        assert!(!no_such_tool(&bad, "ListIssues"));
-        assert!(!no_such_tool(
-            &AppError::unavailable("ListIssues: Forbidden"),
-            "ListIssues"
-        ));
-        assert!(!no_such_tool(
-            &AppError::unavailable("RetrieveEntities: issue not found"),
-            "ListIssues"
-        ));
+            "ListIssues: Forbidden",
+            "RetrieveEntities: Entity not found: Issue",
+            r#"RetrieveEntities: {"code":-32602,"message":"Issue TNG-1 not found"}"#,
+        ] {
+            let tool = other.split(':').next().unwrap();
+            assert!(!no_such_tool(&said(other), tool), "{other}");
+        }
+        assert!(missing(&said("RetrieveEntities: Entity not found: Issue")));
     }
 
     #[test]
@@ -687,6 +698,7 @@ mod tests {
         let new = server(true)
             .route("POST", "\"name\":\"ListInboxNotifications\"", structured(json!({"page": {"hasMore": false}, "notifications": [notice]})))
             .route("POST", "\"id\":\"AX-404\"", structured(json!({"entities": []})))
+            .route("POST", "\"id\":\"AX-405\"", rpc(json!({"isError": true, "content": [{"type": "text", "text": "Entity not found: Issue"}]})))
             .route("POST", "\"attachments\":true", structured(json!({"entities": [{"id": "uuid-AX-1", "type": "Issue", "identifier": "AX-1", "updatedAt": "2026-12-14T00:00:00Z",
                 "description": "본문", "attachments": [{"url": "https://www.figma.com/design/abc"}]}]})))
             .route("POST", "\"name\":\"RetrieveEntities\"", structured(json!({"entities": [new_issue("AX-1", "2026-12-14T00:00:00Z")]})))
@@ -703,6 +715,10 @@ mod tests {
             l.issue("AX-404").await.unwrap().is_none(),
             "없는 이슈는 빈 목록으로 온다"
         );
+        assert!(
+            l.issue("AX-405").await.unwrap().is_none(),
+            "없다고 오류로 답해도 없는 이슈다"
+        );
         let (raw, changed) = l.issue_text("AX-1").await.unwrap().unwrap();
         assert!(raw.contains("figma.com/design/abc"));
         assert_eq!(changed, Some(at("2026-12-14T00:00:00Z")));
@@ -711,6 +727,10 @@ mod tests {
             [("AX-1".to_string(), Some(at("2026-12-14T00:00:00Z")))]
         );
         let asked = calls(&new);
+        assert!(
+            !asked.contains("get_issue"),
+            "없는 이슈라는 답에 옛 이름으로 돌아가지 않는다"
+        );
         assert!(
             asked.contains("\"cutoffAt\":\"2026-12-09T00:00:00Z\""),
             "{asked}"
