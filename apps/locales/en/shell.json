@@ -206,5 +206,7 @@
   "cli_strip_desktop": "The {app} desktop app is installed, but {cli} isn’t, so nothing runs. Chats, runs and task checks are paused.",
   "cli_strip_login": "{name} isn’t signed in, so nothing runs. Chats, runs and task checks are paused.",
   "cli_prepare": "Set up",
-  "cli_prepare_long": "Set up an AI CLI"
+  "cli_prepare_long": "Set up an AI CLI",
+  "nav_unfinished": "{name}, {n} unfinished",
+  "nav_unfinished_working": "{name}, {n} unfinished, working"
 }

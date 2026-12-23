@@ -931,7 +931,9 @@
       "server.error.oauth_unreachable",
       "server.error.oauth_wait_ended",
       "server.notice.account_login_expired",
-      "settings.connections.browser_not_opened"
+      "settings.connections.browser_not_opened",
+      "shell.nav_unfinished",
+      "shell.nav_unfinished_working"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1861,7 +1863,9 @@
       "server.error.oauth_unreachable",
       "server.error.oauth_wait_ended",
       "server.notice.account_login_expired",
-      "settings.connections.browser_not_opened"
+      "settings.connections.browser_not_opened",
+      "shell.nav_unfinished",
+      "shell.nav_unfinished_working"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2782,7 +2786,9 @@
       "server.error.oauth_unreachable",
       "server.error.oauth_wait_ended",
       "server.notice.account_login_expired",
-      "settings.connections.browser_not_opened"
+      "settings.connections.browser_not_opened",
+      "shell.nav_unfinished",
+      "shell.nav_unfinished_working"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3704,7 +3710,9 @@
       "server.error.oauth_unreachable",
       "server.error.oauth_wait_ended",
       "server.notice.account_login_expired",
-      "settings.connections.browser_not_opened"
+      "settings.connections.browser_not_opened",
+      "shell.nav_unfinished",
+      "shell.nav_unfinished_working"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4626,7 +4634,9 @@
       "server.error.oauth_unreachable",
       "server.error.oauth_wait_ended",
       "server.notice.account_login_expired",
-      "settings.connections.browser_not_opened"
+      "settings.connections.browser_not_opened",
+      "shell.nav_unfinished",
+      "shell.nav_unfinished_working"
     ]
   }
 }

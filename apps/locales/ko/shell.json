@@ -206,5 +206,7 @@
   "cli_strip_desktop": "{app} 데스크탑 앱은 있지만 {cli} 가 없어서 작동하지 않아요. 대화 · Run · 할 일 판정이 멈춰 있어요.",
   "cli_strip_login": "{name} 에 로그인하지 않아서 작동하지 않아요. 대화 · Run · 할 일 판정이 멈춰 있어요.",
   "cli_prepare": "준비하기",
-  "cli_prepare_long": "AI CLI 준비하기"
+  "cli_prepare_long": "AI CLI 준비하기",
+  "nav_unfinished": "{name}, 안 끝난 것 {n}",
+  "nav_unfinished_working": "{name}, 안 끝난 것 {n}, 작업 중"
 }

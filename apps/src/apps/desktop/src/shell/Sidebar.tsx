@@ -3,6 +3,7 @@ import { cn, ErrorLine, IconButton, Menu, MenuContent, MenuItem, MenuRadioGroup,
 import { ChevronsUpDown, CircleHelp, ListChecks, Mail, MessageSquare, NotebookPen, PanelLeft, Plus, Puzzle, Settings, Sun, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
+import type { SideLive } from '../parts/live'
 import { useSettings } from '../screens/settings/useSettings'
 import { shellAction } from './actions'
 import { assistantName } from './Assistant'
@@ -46,12 +47,14 @@ export function NavFrame({ label, windowButtons, rail, corner, children, ...p }:
 interface SidebarProps {
   route: Route
   counts: Partial<Record<ScreenId, number>>
+  /** 「할 일」 · 「일반 대화」에 붙는 안 끝난 것 (목록에서 표시가 붙은 줄) */
+  live: { tasks: SideLive; chats: SideLive }
   windowButtons: boolean
   /** 설정이 열려 있다. 내리지 않고 가려 workspace 목록 · 플러그인 메뉴 · 스크롤이 남는다 */
   hidden: boolean
 }
 
-export function Sidebar({ route, counts, windowButtons, hidden }: SidebarProps) {
+export function Sidebar({ route, counts, live, windowButtons, hidden }: SidebarProps) {
   const t = useT()
   const rail = useRail()
   const at = SAME_ITEM[route.screen] ?? route.screen
@@ -60,11 +63,31 @@ export function Sidebar({ route, counts, windowButtons, hidden }: SidebarProps) 
       <PanelLeft />
     </IconButton>
   )
-  const item = (s: Item) => (
-    <SidebarItem key={s} icon={ICONS[s]} active={at === s} count={counts[s]} onClick={() => go(sideRoute(s))} data-testid={`nav-${s}`}>
-      {t(`shell.nav_${s}`)}
-    </SidebarItem>
-  )
+  const item = (s: Item) => {
+    const name = t(`shell.nav_${s}`)
+    const l = live[s as keyof typeof live] as SideLive | undefined
+    if (!l?.n)
+      return (
+        <SidebarItem key={s} icon={ICONS[s]} active={at === s} count={counts[s]} onClick={() => go(sideRoute(s))} data-testid={`nav-${s}`}>
+          {name}
+        </SidebarItem>
+      )
+    return (
+      <SidebarItem
+        key={s}
+        icon={ICONS[s]}
+        active={at === s}
+        count={l.n}
+        quiet={!l.mine}
+        busy={l.working ? t('tasks.live_working') : undefined}
+        aria-label={t(l.working ? 'shell.nav_unfinished_working' : 'shell.nav_unfinished', { name, n: l.n })}
+        onClick={() => go(sideRoute(s))}
+        data-testid={`nav-${s}`}
+      >
+        {name}
+      </SidebarItem>
+    )
+  }
   return (
     <SidebarRail.Provider value={rail}>
     <NavFrame label={t('shell.nav.label')} windowButtons={windowButtons} rail={rail} corner={rail ? undefined : toggle} hidden={hidden} data-tour="side-nav">

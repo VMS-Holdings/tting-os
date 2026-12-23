@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TASK_STATUSES, type LiveKind, type LiveTask, type TaskStatus } from '../api-types'
 import { planMove, shownOf, shownStatus, waitingTasks } from './shown-status'
 
-const row = (ref: string | null, review: boolean, kind: LiveKind = 'approval'): LiveTask => ({ ref, title: null, project: null, kind, review, at: '', since: null, model: null, run: null, session: 'S1', approval: null })
+const row = (ref: string | null, review: boolean, kind: LiveKind = 'approval'): LiveTask => ({ ref, title: null, project: null, kind, review, working: false, at: '', since: null, model: null, run: null, session: 'S1', approval: null })
 
 // role-developer/scripts/pairwise.mjs 의 조합: 저장된 상태 × 기다림 × 옮길 칸
 const CASES: [TaskStatus, boolean, TaskStatus, shown: TaskStatus, plan: ReturnType<typeof planMove>][] = [

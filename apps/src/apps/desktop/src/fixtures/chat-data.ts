@@ -1,7 +1,7 @@
 // 대화 · Run 트랜스크립트 씨앗 (chat · runs 묶음 공용)
 import { emitLocal } from '../api'
 import type { Approval, ChatEvent, Message, Meta } from '../api-types'
-import { EMPTY, iso, LINKED, SESSIONS, WAITS } from './data'
+import { EMPTY, iso, LINKED, SESSIONS, SIDE, WAITS } from './data'
 import { changed } from './changed'
 
 export const MESSAGES: Record<string, Message[]> = {}
@@ -173,10 +173,10 @@ function chat(e: ChatEvent) {
 }
 
 /** 지금 답하고 있는 대화 (heading 「진행 중인 작업」에 뜬다) */
-export const ANSWERING = new Set<string>()
+export const ANSWERING = new Set<string>(SIDE ? ['S3003'] : [])
 
 /** 답이 끝난 뒤 아직 방을 열지 않은 대화 (서버의 `answered_at` > `seen_at`). `chat.seen` 이 지운다 */
-export const UNSEEN = new Set<string>(EMPTY ? [] : ['S3008'])
+export const UNSEEN = new Set<string>(EMPTY ? [] : SIDE ? ['S3008', 'S3006'] : ['S3008'])
 
 /** 사용자 말에 대한 가짜 대답: 글 조각 → 도구 → Agent 하위 단계 → 끝 */
 export function simulateReply(session: string, reply: string): void {

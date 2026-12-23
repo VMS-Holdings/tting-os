@@ -808,6 +808,8 @@ export interface LiveTask {
   kind: LiveKind
   /** 승인이나 결과 확인을 기다린다: 할 일을 「검토」에 보인다. 더 급한 질문이 `kind` 를 차지해도 남는다 */
   review: boolean
+  /** 지금 도는 Run 이나 답하는 대화가 있다. 더 급한 표시가 `kind` 를 차지해도 남는다 */
+  working: boolean
   at: string
   since: string | null
   model: string | null

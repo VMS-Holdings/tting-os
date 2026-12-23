@@ -206,5 +206,7 @@
   "cli_strip_desktop": "已安装 {app} 桌面应用，但没有 {cli}，无法运行。聊天、Run 和任务判断已停止。",
   "cli_strip_login": "{name} 未登录，无法运行。聊天、Run 和任务判断已停止。",
   "cli_prepare": "去准备",
-  "cli_prepare_long": "准备 AI CLI"
+  "cli_prepare_long": "准备 AI CLI",
+  "nav_unfinished": "{name}，未完成 {n}",
+  "nav_unfinished_working": "{name}，未完成 {n}，进行中"
 }

@@ -98,12 +98,14 @@ fn arrange(rows: Vec<Live>) -> Vec<Live> {
     out
 }
 
-/// `runs.live` 한 줄. `review` 는 합치기 전의 줄로 정한다: 더 급한 질문이 `kind` 를 차지해도 기다리는 결과가 남는다.
+/// `runs.live` 한 줄. `review` · `working` 은 합치기 전의 줄로 정한다: 더 급한 질문이 `kind` 를 차지해도 기다리는 결과와 도는 Run 이 남는다.
 #[derive(Debug, Serialize)]
 struct Line {
     #[serde(flatten)]
     live: Live,
     review: bool,
+    /// 이 할 일(없으면 대화)에 지금 도는 Run 이나 답하는 대화가 있다 (side navigation 의 도는 표시)
+    working: bool,
 }
 
 fn lines(rows: Vec<Live>) -> Vec<Line> {
@@ -112,10 +114,17 @@ fn lines(rows: Vec<Live>) -> Vec<Line> {
         .filter(|l| l.kind.to_review())
         .filter_map(|l| l.task_ref.clone())
         .collect();
+    let key = |l: &Live| l.task_ref.clone().or_else(|| l.session.clone());
+    let working: HashSet<Option<String>> = rows
+        .iter()
+        .filter(|l| l.kind == Kind::Working)
+        .map(key)
+        .collect();
     arrange(rows)
         .into_iter()
         .map(|live| Line {
             review: live.task_ref.as_ref().is_some_and(|r| review.contains(r)),
+            working: working.contains(&key(&live)),
             live,
         })
         .collect()
@@ -688,6 +697,36 @@ mod tests {
         assert!(!chat.review, "할 일이 아닌 대화는 칸이 없다");
         let v = serde_json::to_value(&out[0]).unwrap();
         assert!(v["review"].is_boolean() && v["kind"].is_string() && v.get("live").is_none());
+        assert!(v["working"].is_boolean());
+    }
+
+    /// 더 급한 표시에 가려져도 도는 Run · 답하는 대화가 있으면 `working` 이다. 다른 할 일 · 다른 대화의 것은 섞이지 않는다.
+    #[test]
+    fn a_line_says_whether_something_under_it_is_still_working() {
+        let free = |session: &str, kind| {
+            let mut x = l("", kind, 1, "");
+            (x.task_ref, x.run, x.session) = (None, None, Some(session.into()));
+            x
+        };
+        let out = lines(vec![
+            l("#A", Kind::Approval, 1, "R1"),
+            l("#A", Kind::Working, 2, "R2"),
+            l("#B", Kind::Question, 3, "R3"),
+            l("#C", Kind::Working, 4, "R4"),
+            free("S1", Kind::Working),
+            free("S2", Kind::Answered),
+        ]);
+        let of = |t: &str| {
+            let x = out.iter().find(|x| {
+                x.live.task_ref.as_deref() == Some(t) || x.live.session.as_deref() == Some(t)
+            });
+            x.map(|x| (x.live.kind, x.working)).unwrap()
+        };
+        assert_eq!(of("#A"), (Kind::Approval, true));
+        assert_eq!(of("#B"), (Kind::Question, false));
+        assert_eq!(of("#C"), (Kind::Working, true));
+        assert_eq!(of("S1"), (Kind::Working, true));
+        assert_eq!(of("S2"), (Kind::Answered, false));
     }
 
     /// 안 읽은 답은 도는 Run 보다 급하고, 내 답을 기다리는 Run(결과 확인 · 질문 · 승인)보다는 덜 급하다.

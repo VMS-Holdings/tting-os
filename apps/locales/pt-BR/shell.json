@@ -206,5 +206,7 @@
   "cli_strip_desktop": "O app de desktop do {app} está instalado, mas falta o {cli}, então nada funciona. Chats, Runs e a triagem de tarefas estão parados.",
   "cli_strip_login": "Você não entrou no {name}, então nada funciona. Chats, Runs e a triagem de tarefas estão parados.",
   "cli_prepare": "Preparar",
-  "cli_prepare_long": "Preparar uma CLI de IA"
+  "cli_prepare_long": "Preparar uma CLI de IA",
+  "nav_unfinished": "{name}, não concluídos: {n}",
+  "nav_unfinished_working": "{name}, não concluídos: {n}, em andamento"
 }

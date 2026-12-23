@@ -102,7 +102,7 @@ export function Dot({ tone = 'idle', pulse, label, className }: { tone?: Tone; p
       title={label}
       className={cn('relative inline-flex size-2 shrink-0', className)}
     >
-      {pulse ? <span className={cn('absolute inset-0 animate-ping rounded-full opacity-60', dotTone[tone])} /> : null}
+      {pulse ? <span className={cn('absolute inset-0 animate-ping rounded-full opacity-60 motion-reduce:animate-none', dotTone[tone])} /> : null}
       <span className={cn('relative inline-flex size-2 rounded-full', dotTone[tone])} />
     </span>
   )
