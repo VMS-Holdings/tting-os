@@ -19,6 +19,7 @@ mod jira;
 pub mod kakaotalk;
 pub mod line;
 mod linear;
+mod linear_mcp;
 pub mod messenger;
 mod notion;
 mod outlook;

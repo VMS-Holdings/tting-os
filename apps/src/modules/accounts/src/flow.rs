@@ -1018,9 +1018,11 @@ pub fn parse_identity(v: &Value) -> Option<Identity> {
         .clone()
         .or_else(|| name.clone())
         .or_else(|| ids_only.map(|_| String::new()))?;
+    // Linear 의 새 `GetCurrentUser` 는 워크스페이스를 사람 안에 `organization` 으로 준다
     let ws = v
         .get("workspace")
         .or_else(|| v.get("organization"))
+        .or_else(|| u.get("organization"))
         .unwrap_or(&Value::Null);
     let ws_id = text(ws, "/id").or_else(|| text(v, "/workspaceId"));
     let ws_name = text(ws, "/name").or_else(|| text(v, "/workspaceName"));
@@ -1067,6 +1069,10 @@ mod tests {
             .unwrap();
         assert_eq!(l.id, "w1:u1");
         assert_eq!(l.label, "Acme · ada@acme.test");
+        let n = parse_identity(&json!({"user": {"id": "u1", "name": "Ada", "email": "ada@acme.test", "organization": {"id": "w1", "name": "Acme", "slug": "acme"}}}))
+            .unwrap();
+        assert_eq!(n.id, l.id, "새 도구의 모양도 같은 계정으로 읽는다");
+        assert_eq!(n.label, l.label);
         let g = parse_identity(&json!({"id": 7, "login": "octo"})).unwrap();
         assert_eq!((g.id.as_str(), g.label.as_str()), ("7", "octo"));
         assert!(parse_identity(&json!({"user": {"email": "a@b.c"}})).is_none());

@@ -5,7 +5,7 @@ use serde::Serialize;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_chats::App;
 
-use crate::{figma, slack};
+use crate::{figma, linear, slack};
 
 /// 열쇠를 얻은 방식. `ApiKey` 와 Slack 이 아닌 `MyApp` 은 앞선 버전에서 만든 연결에만 있다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -532,9 +532,14 @@ pub static PROVIDERS: &[Provider] = &[
         id: "linear",
         name_key: "server.provider.linear",
         setups: &[browser(
+            // 새 이름이 목록에 있으면 그것을, 없으면 옛 이름을 부른다 (`linear` 의 표)
             &OAuth {
-                workspace: Some("get_workspace"),
-                ..whoami(&[("whoami", "{}"), ("get_user", r#"{"query":"me"}"#)])
+                workspace: Some(linear::WORKSPACE.old),
+                ..whoami(&[
+                    (linear::ME.new, linear::ME_ARGS),
+                    (linear::ME.old, "{}"),
+                    (linear::ME_USER.old, linear::ME_USER_ARGS),
+                ])
             },
             &[mcp(
                 "linear",

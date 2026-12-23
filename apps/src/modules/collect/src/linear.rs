@@ -1,4 +1,4 @@
-//! Linear: 계정에 `mcp_url` 이 있으면 Linear MCP(계정 연결의 OAuth 로그인), 없으면 GraphQL(API 키 · OAuth 토큰).
+//! Linear: 계정에 `mcp_url` 이 있으면 Linear MCP(계정 연결의 OAuth 로그인, 부르는 곳은 `linear_mcp`), 없으면 GraphQL(API 키 · OAuth 토큰).
 //! `review_state_names` 의 started 상태 → 내부 `review`.
 
 use async_trait::async_trait;
@@ -13,6 +13,7 @@ use tting_task_manager_store::ops;
 use crate::Collector;
 use crate::common::{parse_time, ptr_str, record_link_refs, save, target_activity};
 use crate::env::{Account, Body, CollectEnv, Report};
+use crate::linear_mcp::LinearMcp;
 
 pub const GRAPHQL: &str = "https://api.linear.app/graphql";
 
@@ -51,7 +52,7 @@ pub(crate) fn authorization(acc: &Account, token: String) -> String {
     }
 }
 
-/// 두 경로(GraphQL · MCP)가 같이 쓰는 이슈 모양.
+/// 세 경로(GraphQL · MCP 의 새 도구 · 옛 도구)가 같이 쓰는 이슈 모양.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Issue {
     pub key: String,
@@ -70,6 +71,9 @@ pub struct Issue {
     pub state_name: String,
     /// 명부와 맞출 값 (이메일, 없으면 Linear 사용자 id).
     pub assignee: Option<String>,
+    /// 담당자의 Linear 사용자 id. 내 것인지 가를 때 쓴다.
+    pub assignee_id: Option<String>,
+    pub assignee_name: Option<String>,
     pub creator: Option<String>,
     pub project: Option<(String, Option<String>, Option<String>)>,
     pub team: Option<String>,
@@ -105,6 +109,8 @@ pub fn from_graphql(n: &Value) -> Issue {
         state_type: ptr_str(n, "/state/type").unwrap_or("").to_string(),
         state_name: ptr_str(n, "/state/name").unwrap_or("").to_string(),
         assignee: ptr_str(n, "/assignee/email").map(str::to_string),
+        assignee_id: ptr_str(n, "/assignee/id").map(str::to_string),
+        assignee_name: ptr_str(n, "/assignee/name").map(str::to_string),
         creator: ptr_str(n, "/creator/email").map(str::to_string),
         project: ptr_str(n, "/project/id").map(|id| {
             (
@@ -117,7 +123,52 @@ pub fn from_graphql(n: &Value) -> Issue {
     }
 }
 
-/// MCP `list_issues` 의 `issues[]` 하나. 사람은 id 로 오므로 `emails`(id → 이메일)로 바꾼다.
+/// MCP 의 새 도구(`ListIssues` · `RetrieveEntities`)가 주는 이슈 하나. 사람 · 팀 · 프로젝트가 안에 들어 온다.
+pub fn from_new(n: &Value) -> Issue {
+    let person = |k: &str| {
+        let email = ptr_str(n, &format!("/{k}/email"));
+        email
+            .or(ptr_str(n, &format!("/{k}/id")))
+            .map(str::to_string)
+    };
+    Issue {
+        key: s(n, "identifier").unwrap_or_default(),
+        id: s(n, "id"),
+        title: s(n, "title"),
+        description: s(n, "description").unwrap_or_default(),
+        url: s(n, "url"),
+        created: parse_time(n.get("createdAt").and_then(Value::as_str)),
+        updated: parse_time(n.get("updatedAt").and_then(Value::as_str)),
+        completed: parse_time(n.get("completedAt").and_then(Value::as_str)),
+        canceled: parse_time(n.get("canceledAt").and_then(Value::as_str)),
+        due: date(n, "dueDate"),
+        // 새 도구는 우선순위를 이름으로 준다
+        priority: match ptr_str(n, "/priority") {
+            Some("Urgent") => Some(1),
+            Some("High") => Some(2),
+            Some("Medium") => Some(3),
+            Some("Low") => Some(4),
+            Some(_) => Some(0),
+            None => None,
+        },
+        state_type: s(n, "statusType").unwrap_or_default(),
+        state_name: s(n, "status").unwrap_or_default(),
+        assignee: person("assignee"),
+        assignee_id: ptr_str(n, "/assignee/id").map(str::to_string),
+        assignee_name: ptr_str(n, "/assignee/name").map(str::to_string),
+        creator: person("creator"),
+        project: ptr_str(n, "/project/id").map(|id| {
+            (
+                id.to_string(),
+                ptr_str(n, "/project/name").map(str::to_string),
+                ptr_str(n, "/project/url").map(str::to_string),
+            )
+        }),
+        team: ptr_str(n, "/team/key").map(str::to_string),
+    }
+}
+
+/// MCP 의 옛 도구(`list_issues` · `get_issue`)가 주는 이슈 하나. 사람은 id 로 오므로 `emails`(id → 이메일)로 바꾼다.
 pub fn from_mcp(n: &Value, emails: &HashMap<String, String>) -> Issue {
     let person = |k: &str| s(n, k).map(|id| emails.get(&id).cloned().unwrap_or(id));
     Issue {
@@ -135,6 +186,8 @@ pub fn from_mcp(n: &Value, emails: &HashMap<String, String>) -> Issue {
         state_type: s(n, "statusType").unwrap_or_default(),
         state_name: s(n, "status").unwrap_or_default(),
         assignee: person("assigneeId"),
+        assignee_id: s(n, "assigneeId"),
+        assignee_name: s(n, "assignee"),
         creator: person("createdById"),
         project: s(n, "projectId").map(|id| (id, s(n, "project"), None)),
         team: s(n, "team"),
@@ -243,61 +296,8 @@ async fn fetch_graphql(
 }
 
 async fn fetch_mcp(env: &CollectEnv, acc: &Account, after: DateTime<Utc>) -> AppResult<Vec<Issue>> {
-    let mut s = acc.mcp(env.http.as_ref(), env.tokens.as_ref()).await?;
-    // 담당자 · 작성자는 id 로 온다 → 이메일로 바꿔 명부와 맞춘다.
-    let mut emails = HashMap::new();
-    let mut cursor: Option<String> = None;
-    for _page in 0..10 {
-        let mut args = json!({"limit": 250});
-        if let Some(c) = &cursor {
-            args["cursor"] = json!(c);
-        }
-        let v = s.call("list_users", args).await?;
-        for u in v
-            .get("users")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            if let (Some(id), Some(email)) = (
-                u.get("id").and_then(Value::as_str),
-                u.get("email").and_then(Value::as_str),
-            ) {
-                emails.insert(id.to_string(), email.to_string());
-            }
-        }
-        if v.get("hasNextPage").and_then(Value::as_bool) != Some(true) {
-            break;
-        }
-        cursor = v.get("cursor").and_then(Value::as_str).map(str::to_string);
-    }
-    let mut out = Vec::new();
-    let mut cursor: Option<String> = None;
-    for _page in 0..20 {
-        let mut args = json!({
-            "updatedAt": after.to_rfc3339(),
-            "orderBy": "updatedAt",
-            "limit": 100,
-            "includeArchived": true,
-            "fields": MCP_FIELDS,
-        });
-        if let Some(c) = &cursor {
-            args["cursor"] = json!(c);
-        }
-        let v = s.call("list_issues", args).await?;
-        out.extend(
-            v.get("issues")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|n| from_mcp(n, &emails)),
-        );
-        if v.get("hasNextPage").and_then(Value::as_bool) != Some(true) {
-            break;
-        }
-        cursor = v.get("cursor").and_then(Value::as_str).map(str::to_string);
-    }
-    Ok(out)
+    let mut linear = LinearMcp::open(acc, env.http.as_ref(), env.tokens.as_ref()).await?;
+    linear.changed_since(after).await
 }
 
 async fn save_issue(

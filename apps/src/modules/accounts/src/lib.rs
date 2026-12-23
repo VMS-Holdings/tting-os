@@ -9,6 +9,7 @@ pub mod discover;
 pub mod figma;
 pub mod flow;
 pub mod gh;
+pub mod linear;
 pub mod local;
 pub mod login;
 pub mod migrate;

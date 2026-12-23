@@ -9,6 +9,7 @@ use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::Config;
 
 use crate::env::{Account, Body, Http, Tokens};
+use crate::linear_mcp::LinearMcp;
 use crate::{jira, linear, notion};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -159,19 +160,19 @@ async fn read_linear(
     let key = &c[1];
     let s = |x: &Value| x.as_str().unwrap_or("").to_string();
     if acc.extra_str("mcp_url").is_some() {
-        let mut m = acc.mcp(http, tokens).await?;
-        let i = m.call("get_issue", json!({"id": key})).await?;
+        let mut linear = LinearMcp::open(acc, http, tokens).await?;
+        let Some(i) = linear.issue(key).await? else {
+            return Ok(Read::Skip("no such Linear issue".into()));
+        };
         let mut lines = vec![
-            format!("{} {}", s(&i["identifier"]), s(&i["title"])),
-            format!("status: {}", s(&i["status"])),
-            format!("assignee: {}", s(&i["assignee"])),
-            s(&i["description"]),
+            format!("{} {}", i.key, i.title.unwrap_or_default()),
+            format!("status: {}", i.state_name),
+            format!("assignee: {}", i.assignee_name.unwrap_or_default()),
+            i.description,
         ];
-        // Linear 는 이 도구를 목록에서 뺐지만 부르면 답한다. 없는 서버면 댓글 없이 읽는다
-        if let Ok(cs) = m.call("list_comments", json!({"issueId": key})).await {
-            for n in cs["comments"].as_array().into_iter().flatten() {
-                lines.push(format!("{}: {}", s(&n["author"]), s(&n["body"])));
-            }
+        // 댓글을 못 읽는 서버면 댓글 없이 읽는다
+        for n in linear.comments(key).await.unwrap_or_default() {
+            lines.push(format!("{}: {}", n.author.unwrap_or_default(), n.body));
         }
         return Ok(Read::Content(lines.join("\n")));
     }
@@ -310,51 +311,87 @@ mod tests {
         assert_eq!(r, Read::Skip("not a Slack message link".into()));
     }
 
-    /// Linear MCP 는 옛 도구를 목록에서 뺐지만 부르면 답한다. 목록에 없어도 댓글을 읽고, 정말 없는 서버면 댓글 없이 읽는다.
+    /// Linear 이슈는 새 이름만 아는 서버에서도, 옛 이름만 아는 서버에서도 같은 글로 읽힌다. 댓글을 못 읽으면 댓글 없이 읽는다.
     #[tokio::test]
-    async fn reads_linear_comments_even_when_the_tool_is_not_listed() {
+    async fn reads_a_linear_issue_from_the_new_tools_and_from_the_old_ones() {
+        use crate::fake::linear_knowing;
         let rpc = |result: Value| json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "result": result}});
-        let tool = |v: Value| rpc(json!({"content": [{"type": "text", "text": v.to_string()}]}));
-        let session = || {
-            FakeHttp::default()
+        let text = |v: Value| rpc(json!({"content": [{"type": "text", "text": v.to_string()}]}));
+        let structured = |v: Value| rpc(json!({"content": [], "structuredContent": v}));
+        let session = |new: bool| {
+            let base = FakeHttp::default()
                 .route("POST", "\"method\":\"initialize\"", rpc(json!({})))
-                .route("POST", "notifications/initialized", json!({"__status": 202}))
-                .route("POST", "tools/list", rpc(json!({"tools": [{"name": "ListIssues"}]})))
                 .route(
                     "POST",
-                    "\"name\":\"get_issue\"",
-                    tool(json!({"identifier": "TNG-1", "title": "제목", "status": "Todo", "assignee": "Ada", "description": "본문"})),
-                )
+                    "notifications/initialized",
+                    json!({"__status": 202}),
+                );
+            linear_knowing(new, base)
         };
         let tokens = FakeTokens::default().with("w_linear", "t-1");
         let c = cfg(
             "accounts:\n  w_linear: {source: linear, mcp_url: \"https://mcp.linear.test/mcp\"}\n",
         );
         let url = "https://linear.app/acme/issue/TNG-1/title";
+        let want = "TNG-1 제목\nstatus: Todo\nassignee: Ada\n본문\nBo: 확인했어요\nCy: 답글";
 
-        let answering = session().route(
-            "POST",
-            "\"name\":\"list_comments\"",
-            tool(json!({"comments": [{"author": "Bo", "body": "확인했어요"}]})),
+        let new = session(true)
+            .route(
+                "POST",
+                "\"comments\":{",
+                structured(json!({"entities": [{"id": "i1", "type": "Issue", "comments": {"page": {"count": 1}, "items": [
+                    {"id": "c1", "body": "확인했어요", "createdAt": "2026-12-10T00:00:00Z", "author": {"id": "u2", "name": "Bo"},
+                     "replies": [{"id": "c2", "body": "답글", "createdAt": "2026-12-11T00:00:00Z", "author": null, "authorName": "Cy"}]}]}}]})),
+            )
+            .route(
+                "POST",
+                "\"name\":\"RetrieveEntities\"",
+                structured(json!({"entities": [{"id": "i1", "type": "Issue", "identifier": "TNG-1", "title": "제목", "status": "Todo", "statusType": "unstarted",
+                    "priority": "High", "assignee": {"id": "u1", "name": "Ada", "email": "ada@acme.test"}, "description": "본문"}]})),
+            );
+        let r = read(&new, &tokens, &c, "linear", url).await.unwrap();
+        assert_eq!(r, Read::Content(want.into()));
+        assert!(
+            !new.calls.lock().unwrap().join("\n").contains("get_issue"),
+            "새 이름이 있으면 옛 이름은 부르지 않는다"
         );
-        let r = read(&answering, &tokens, &c, "linear", url).await.unwrap();
-        let Read::Content(text) = r else {
-            panic!("{r:?}")
-        };
-        assert!(text.contains("TNG-1 제목"), "{text}");
-        assert!(text.ends_with("Bo: 확인했어요"), "{text}");
 
-        let gone = session().route(
+        let old = session(false)
+            .route(
+                "POST",
+                "\"name\":\"get_issue\"",
+                text(json!({"id": "TNG-1", "uuid": "i1", "title": "제목", "status": "Todo", "statusType": "unstarted", "assignee": "Ada", "assigneeId": "u1", "description": "본문"})),
+            )
+            .route(
+                "POST",
+                "\"name\":\"list_comments\"",
+                text(json!({"comments": [
+                    {"id": "c1", "body": "확인했어요", "createdAt": "2026-12-10T00:00:00Z", "author": {"id": "u2", "name": "Bo"}},
+                    {"id": "c2", "body": "답글", "createdAt": "2026-12-11T00:00:00Z", "author": {"name": "Cy"}, "parentId": "c1"}]})),
+            );
+        let r = read(&old, &tokens, &c, "linear", url).await.unwrap();
+        assert_eq!(r, Read::Content(want.into()));
+
+        // 댓글 도구가 없는 서버면 댓글 없이 읽는다
+        let bare = session(false).route(
             "POST",
-            "\"name\":\"list_comments\"",
-            json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "Tool list_comments not found"}}}),
+            "\"name\":\"get_issue\"",
+            text(json!({"id": "TNG-1", "title": "제목", "status": "Todo", "assignee": "Ada", "description": "본문"})),
         );
-        let r = read(&gone, &tokens, &c, "linear", url).await.unwrap();
-        let Read::Content(text) = r else {
-            panic!("{r:?}")
-        };
-        assert!(text.contains("TNG-1 제목"), "{text}");
-        assert!(text.ends_with("본문"), "{text}");
+        let r = read(&bare, &tokens, &c, "linear", url).await.unwrap();
+        assert_eq!(
+            r,
+            Read::Content("TNG-1 제목\nstatus: Todo\nassignee: Ada\n본문".into())
+        );
+
+        // 없는 이슈
+        let none = session(true).route(
+            "POST",
+            "\"name\":\"RetrieveEntities\"",
+            structured(json!({"entities": []})),
+        );
+        let r = read(&none, &tokens, &c, "linear", url).await.unwrap();
+        assert!(matches!(r, Read::Skip(_)), "{r:?}");
     }
 
     #[tokio::test]
