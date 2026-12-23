@@ -118,6 +118,31 @@ for (const [what, url] of [
     expect(Math.abs((await top(said)) - (await top(past(page))) - gap)).toBeLessThan(2)
   })
 
+test('an answer that ends stays on screen until its record is read, so the chat does not jump', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1001&run=R4002`)
+  await ask(page, 'One follow-up')
+  // 흘러나온 글이 다 온 때부터 기록의 글로 바뀔 때까지 프레임마다 본다
+  const seen = await page.evaluate(async (text) => {
+    const lines = () => [...document.querySelectorAll('p')].filter((p) => p.textContent === text)
+    const frame = () => new Promise((r) => requestAnimationFrame(r))
+    const until = performance.now() + 20_000
+    while (!lines().length && performance.now() < until) await frame()
+    const flowed = lines()[0]
+    const vp = flowed?.closest<HTMLElement>('[data-radix-scroll-area-viewport]')
+    const heights = new Set<number>()
+    let fewest = lines().length
+    while (lines()[0] === flowed && vp && performance.now() < until) {
+      await frame()
+      fewest = Math.min(fewest, lines().length)
+      heights.add(vp.scrollHeight)
+    }
+    return { fewest, recorded: lines().length === 1 && lines()[0] !== flowed, heights: [...heights] }
+  }, 'On it. I\'ll post the result again once the changes are done.')
+  expect(seen.fewest).toBe(1)
+  expect(seen.recorded).toBe(true)
+  expect(seen.heights).toHaveLength(1)
+})
+
 test('files a Run made stay where they were made once it works again', async ({ page }) => {
   await page.goto(`${ASKS}#/rooms?task=%23T1002&run=R4003`)
   await ask(page, 'One more thing')

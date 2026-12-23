@@ -5,6 +5,7 @@ import { useChatEvents } from '../../parts/live-chat'
 import { useLatest } from '../../shell/data'
 import { debounce } from '../../shell/debounce'
 import { type RoomTarget, useRoomTarget } from '../../shell/float'
+import { flowMore, flowOver, flowShown, NO_FLOW } from './answer-flow'
 import { keepEarlier, linesToAsk } from './keep-earlier'
 
 /** 이벤트가 몰릴 때 메시지를 한 번만 다시 읽도록 기다리는 시간 */
@@ -34,7 +35,9 @@ export function useSession(session: string | null | undefined, active: boolean):
   const q = useLatest('chat.messages', { session: session ?? '', limit }, { active, skip: !session })
   const messages = React.useMemo(() => (kept.current = keepEarlier(kept.current, q.data?.items ?? [])), [q.data])
   const room = useLatest('chat.room', { session: session ?? '' }, { active, skip: !session, scopes: ['chat'] })
-  const [live, setLive] = React.useState('')
+  const [flow, setFlow] = React.useState(NO_FLOW)
+  const records = React.useRef(q.data)
+  records.current = q.data
   const [busy, setBusy] = React.useState(false)
   const [failure, setFailure] = React.useState<string | null>(null)
   const reloadRef = React.useRef(q.reload)
@@ -42,7 +45,7 @@ export function useSession(session: string | null | undefined, active: boolean):
   const soon = React.useMemo(() => debounce(() => reloadRef.current(), RELOAD_DELAY_MS), [])
 
   React.useEffect(() => {
-    setLive('')
+    setFlow(NO_FLOW)
     setBusy(false)
     setFailure(null)
     return () => soon.cancel()
@@ -54,10 +57,17 @@ export function useSession(session: string | null | undefined, active: boolean):
     if (c.type === 'turn' || c.type === 'tool') setFailure(null)
     if (c.type === 'text') {
       setBusy(true)
-      setLive((s) => s + c.text)
-    } else if (c.type === 'done' || c.type === 'error' || c.type === 'closed') {
+      setFlow((f) => flowMore(f, c.text))
+    } else if (c.type === 'done') {
       setBusy(false)
-      setLive('')
+      const had = records.current
+      setFlow((f) => flowOver(f, had))
+      // 끝난 답이 든 기록을 바로 읽는다. 앞서 보낸 읽기의 답은 버려져, 다음에 오는 기록에는 이 답이 들어 있다
+      soon.cancel()
+      reloadRef.current()
+    } else if (c.type === 'error' || c.type === 'closed') {
+      setBusy(false)
+      setFlow(NO_FLOW)
       soon()
     } else {
       if (c.type === 'tool') setBusy(true)
@@ -66,6 +76,7 @@ export function useSession(session: string | null | undefined, active: boolean):
   })
 
   const own = room.data?.id === session ? room.data : undefined
+  const live = flowShown(flow, q.data)
   return { messages, live, busy, running: !!own?.busy, approvals: own?.approvals ?? [], session: own, failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
 }
 
