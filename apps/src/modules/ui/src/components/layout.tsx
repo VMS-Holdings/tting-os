@@ -4,7 +4,7 @@ import { AlertTriangle, ChevronDown, ChevronRight, Info, X } from 'lucide-react'
 import * as React from 'react'
 import { Group, Panel, Separator as PanelSeparator, type GroupProps, type PanelImperativeHandle, type PanelProps } from 'react-resizable-panels'
 import { cn } from '../lib/cn'
-import { Dot, type Tone } from './basics'
+import { Dot, Spinner, type Tone } from './basics'
 import { Tooltip } from './overlay'
 
 /** 높이를 `h-*` · `flex-1` 로 정하든 `max-h-*` 로 막든, 넘친 만큼 스크롤된다 */
@@ -275,6 +275,8 @@ export function SidebarItem({
   count,
   shortcut,
   tone,
+  quiet,
+  busy,
   children,
   className,
   ...p
@@ -284,6 +286,10 @@ export function SidebarItem({
   count?: number
   shortcut?: string
   tone?: Tone
+  /** 수가 내가 손댈 것이 아니다 (기다리면 되는 것뿐): 옅게 적는다 */
+  quiet?: boolean
+  /** 지금 돌고 있는 것이 있다: 도는 표시를 두고 이 글을 이름표로 쓴다. 접으면 점이 깜빡인다 */
+  busy?: string
 }) {
   const rail = React.useContext(SidebarRail)
   if (rail)
@@ -301,7 +307,7 @@ export function SidebarItem({
         >
           {icon}
           <span className="sr-only">{children}</span>
-          {count || tone ? <Dot tone={tone ?? 'accent'} className="absolute top-1 right-1" /> : null}
+          {count || tone || busy ? <Dot tone={tone ?? (quiet ? 'idle' : 'accent')} pulse={!!busy} className="absolute top-1 right-1" /> : null}
         </button>
       </Tooltip>
     )
@@ -320,8 +326,15 @@ export function SidebarItem({
       {icon}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {tone ? <Dot tone={tone} /> : null}
+      {busy ? <Spinner className="size-3 border-input border-t-warn motion-reduce:animate-none" label={busy} /> : null}
       {count ? (
-        <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent-soft px-1 text-meta tabular-nums text-ink">
+        <span
+          data-count={quiet ? 'quiet' : 'mine'}
+          className={cn(
+            'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-meta tabular-nums',
+            quiet ? 'border border-line text-ink2' : 'bg-accent-soft text-ink',
+          )}
+        >
           {count > 99 ? '99+' : count}
         </span>
       ) : null}

@@ -206,5 +206,7 @@
   "cli_strip_desktop": "{app} デスクトップアプリはありますが、{cli} がないため動作しません。チャット・Run・タスクの判定が止まっています。",
   "cli_strip_login": "{name} にログインしていないため動作しません。チャット・Run・タスクの判定が止まっています。",
   "cli_prepare": "準備する",
-  "cli_prepare_long": "AI CLI を準備する"
+  "cli_prepare_long": "AI CLI を準備する",
+  "nav_unfinished": "{name}、未完了 {n}",
+  "nav_unfinished_working": "{name}、未完了 {n}、作業中"
 }

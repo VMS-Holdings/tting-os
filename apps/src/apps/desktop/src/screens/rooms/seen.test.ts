@@ -9,6 +9,7 @@ vi.mock('../../api', async (orig) => ({ ...(await orig<typeof import('../../api'
 
 import { emitLocal } from '../../api'
 import type { ChatEvent } from '../../api-types'
+import { seeingSessions } from '../../parts/live'
 import { useSeen } from './seen'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -73,5 +74,19 @@ describe('할 일 대화의 읽음 (#172)', () => {
     expect(call).not.toHaveBeenCalled()
     await show({ session: 'S9', seeing: true })
     expect(call.mock.calls).toEqual([['chat.seen', { session: 'S9' }]])
+  })
+
+  it('보이는 동안만 보고 있는 대화로 알린다: side navigation 이 그 대화의 「답 옴」을 세지 않는다 (#363)', async () => {
+    await show({ session: 'S1', seeing: true })
+    expect([...seeingSessions()]).toEqual(['S1'])
+    // 가려지면 내린다
+    await show({ session: 'S1', seeing: false })
+    expect([...seeingSessions()]).toEqual([])
+    // 다른 방으로 바꾸면 앞의 방은 내린다
+    await show({ session: 'S1', seeing: true })
+    await show({ session: 'S2', seeing: true })
+    expect([...seeingSessions()]).toEqual(['S2'])
+    await act(async () => root.render(null))
+    expect([...seeingSessions()]).toEqual([])
   })
 })

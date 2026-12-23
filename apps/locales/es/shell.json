@@ -206,5 +206,7 @@
   "cli_strip_desktop": "La app de escritorio de {app} está instalada, pero falta {cli}, así que nada funciona. Los chats, las ejecuciones y la revisión de tareas están en pausa.",
   "cli_strip_login": "No has iniciado sesión en {name}, así que nada funciona. Los chats, las ejecuciones y la revisión de tareas están en pausa.",
   "cli_prepare": "Preparar",
-  "cli_prepare_long": "Preparar una CLI de IA"
+  "cli_prepare_long": "Preparar una CLI de IA",
+  "nav_unfinished": "{name}, sin terminar: {n}",
+  "nav_unfinished_working": "{name}, sin terminar: {n}, en curso"
 }

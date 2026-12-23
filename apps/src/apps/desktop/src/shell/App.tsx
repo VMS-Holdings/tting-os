@@ -5,6 +5,7 @@ import { watchFileDrag } from '../parts/plugin-drag'
 import { call, errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
 import type { WatchdogState } from '../api-types'
 import { tKey, useT, t as tt } from '../i18n'
+import { useSideLive } from '../parts/live'
 import { PluginAskDialog } from '../parts/plugin-grants'
 import { providerName } from '../parts/providers'
 import { locOf } from '../screens/explorer/model'
@@ -103,6 +104,7 @@ function Shell() {
   const [askLater, setAskLater] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
   const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
+  const sideLive = useSideLive()
   const failed = useDoctorFailures()
   const { clis, none: noCli, setup: settingUp, openSetup } = useCliReady()
   const { data: settings } = useSettings()
@@ -240,7 +242,7 @@ function Shell() {
         </div>
       ) : null}
       <div data-shell-main={settingUp ? undefined : ''} hidden={!!settingUp} className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
-        <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={windowButtons} hidden={inSettings} />
+        <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} live={sideLive} windowButtons={windowButtons} hidden={inSettings} />
         {inSettings ? <SettingsNav menu={menu} onBack={leaveSettings} windowButtons={windowButtons} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <Heading route={route} clear={rail && windowButtons && !inSettings}>

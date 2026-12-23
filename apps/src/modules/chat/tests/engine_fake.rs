@@ -107,7 +107,20 @@ async fn engine_with_fake_claude() {
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();
+    let mut began = ctx.events.subscribe();
     eng.send(&s.id, "DM 보내줘", json!({})).await.unwrap();
+    // `turn` 뒤, 프로세스가 일을 받은 다음에 대화가 바뀌었다고 한 번 더 알린다: 그때 읽어야 「작업 중」이 보인다 (#363)
+    let mut order = Vec::new();
+    while let Ok(ev) = began.try_recv() {
+        if ev.kind == "chat" && ev.data["type"] == "turn" {
+            order.push("turn");
+        } else if ev.kind == "changed" && ev.data["scope"] == "chat" {
+            order.push("changed");
+        }
+    }
+    let turn = order.iter().position(|k| *k == "turn").expect("turn");
+    assert!(order[turn..].contains(&"changed"), "{order:?}");
+    assert!(eng.processes().iter().any(|p| p.session == s.id && p.busy));
     let ap = next_chat(&mut rx, &s.id, "approval", 15)
         .await
         .expect("approval");

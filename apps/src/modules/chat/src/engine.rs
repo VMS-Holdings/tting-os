@@ -602,6 +602,9 @@ impl ChatEngine {
             if !moving && self.get(session_id).is_none() {
                 self.give_up(session_id).await;
             }
+        } else {
+            // `turn` 은 프로세스가 일을 받기 전에 나간다: 그때 읽은 화면은 아직 「작업 중」을 못 본다. 받은 뒤에 다시 읽게 한다
+            self.ctx.events.changed("chat");
         }
         Ok(())
     }

@@ -36,7 +36,7 @@ function setState(r: Run, state: Run['state']) {
 
 
 /** 합치기 전의 한 줄 (서버 live.rs 의 `Live`) */
-type LiveRow = Omit<LiveTask, 'review'>
+type LiveRow = Omit<LiveTask, 'review' | 'working'>
 
 const LIVE_STATES: Run['state'][] = ['queued', 'planning', 'working', 'waiting']
 const URGENCY: LiveKind[] = ['working', 'answered', 'interrupted', 'result', 'question', 'approval']
@@ -103,6 +103,7 @@ function live(workspace: string | undefined): LiveTask[] {
   const by = new Map<string, LiveRow>()
   const rows = [...liveRows(workspace), ...chatting(workspace), ...answered(workspace), ...interrupted(workspace)]
   const review = new Set(rows.filter((l) => l.kind === 'approval' || l.kind === 'result').map((l) => l.ref))
+  const working = new Set(rows.filter((l) => l.kind === 'working').map((l) => l.ref ?? l.session ?? ''))
   for (const l of rows) {
     const key = l.ref ?? l.session ?? ''
     const cur = by.get(key)
@@ -110,7 +111,7 @@ function live(workspace: string | undefined): LiveTask[] {
     else if (URGENCY.indexOf(l.kind) > URGENCY.indexOf(cur.kind)) by.set(key, { ...l, at: l.at > cur.at ? l.at : cur.at })
     else if (l.at > cur.at) cur.at = l.at
   }
-  return [...by.values()].map((l) => ({ ...l, review: !!l.ref && review.has(l.ref) })).sort((a, b) => b.at.localeCompare(a.at))
+  return [...by.values()].map((l) => ({ ...l, review: !!l.ref && review.has(l.ref), working: working.has(l.ref ?? l.session ?? '') })).sort((a, b) => b.at.localeCompare(a.at))
 }
 
 const roomOf = (l: LiveRow): LiveItem['route'] =>

@@ -26,6 +26,8 @@ export const LINKED = SEED === 'linked'
 export const WAITS = SEED === 'waiting'
 /** `?seed=prs`: 끝난 Run 다섯이 PR 을 냈고 상태는 아직 읽지 않았다. 할 일을 열면(`runs.read_prs`) 머지됨 · Draft · 열림 · 닫힘이 붙는다 */
 export const PRS = SEED === 'prs'
+/** `?seed=side`: 할 일 하나에 Run 이 돌고, 일반 대화 하나는 답하는 중이고 하나는 답이 와 있는 상태 (side navigation 의 수 · 도는 표시) */
+export const SIDE = SEED === 'side'
 /** `?seed=asks`: 질문이 여럿인 Run · 질문만 남긴 Run · 결과를 낸 뒤 오래 일한 Run 이 있는 상태 (asks.ts) */
 export const ASKS = SEED === 'asks'
 
@@ -205,6 +207,7 @@ export const SESSIONS: Session[] = [
   session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
   session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),
   ...(PRS ? ['A', 'B', 'C', 'D', 'E'].map((n, i) => session(`S340${i + 1}`, 'run', 'T1004', `Run ${n} — retention`, 'claude-opus-5-5', 3, 10)) : []),
+  ...(SIDE ? [session('S3701', 'run', 'T1006', 'Run — pixel double fire', 'claude-opus-5-5', 3, 4)] : []),
   ...(LINKED ? [{ ...session('S3007', 'app', 'T1003', 'Fill in the loan plan PDF', 'claude-opus-5-5', 3, 20), from_free: true }] : []),
   ...(WAITS
     ? [
@@ -343,6 +346,7 @@ export const RUNS: Run[] = [
         prRun(5, 'Document the retention policy', 8, [53]),
       ]
     : []),
+  ...(SIDE ? [run('R4701', 'T1006', 'S3701', 'working', { note: 'Reproduce the double pixel fire and find which tag sends the second hit.', updated_at: iso(4) })] : []),
   ...(WAITS
     ? [
         run('R4301', 'T1014', 'S3302', 'waiting', { kind: 'reply', waiting_for: 'draft', draft_title: 'Rotation notice', draft_body: 'Keys rotate on the first Monday of each month.', updated_at: iso(15) }),
