@@ -1403,6 +1403,16 @@ export interface PendingLogin {
   expires_at: string
 }
 
+/** 방금 실패한 로그인 하나. 그 서비스(다시 잇던 것이면 그 연결) 줄이 이유를 보인다. 같은 대상에서 다시 시작하거나 연결되면 없어진다 */
+export interface LoginFailure {
+  provider: string
+  /** 다시 잇던 연결의 키. 새 계정을 더하던 로그인은 null */
+  connection: string | null
+  /** 화면 언어로 쓴 이유 */
+  reason: string
+  at: string
+}
+
 // 플러그인
 type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'
 export interface PluginSetting {

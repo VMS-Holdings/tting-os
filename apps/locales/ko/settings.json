@@ -131,6 +131,7 @@
   "connections.custom_hint": "원격 MCP 주소를 넣으면 브라우저에서 로그인합니다.",
   "connections.mcp_url": "MCP 서버 주소",
   "connections.continue_in_browser": "브라우저에서 로그인을 마쳐 주세요.",
+  "connections.browser_not_opened": "브라우저를 열지 못했습니다. 「브라우저 다시 열기」를 눌러 주세요.",
   "connections.login_starting": "브라우저를 여는 중…",
   "connections.login_waiting": "브라우저에서 로그인을 기다리는 중이에요",
   "connections.login_reopen": "브라우저 다시 열기",

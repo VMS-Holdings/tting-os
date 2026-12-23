@@ -20,8 +20,8 @@ pub mod slack;
 pub mod store;
 mod tools;
 
-use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::{Query, State};
@@ -45,7 +45,9 @@ use tting_task_manager_server_kit::{NoArgs, NoticeLevel, Rpc};
 pub use tools::tools;
 
 use crate::clients::{ClientCache, MemoryClientCache, SqliteClientCache};
-use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, PendingLogin, Request, Target};
+use crate::flow::{
+    CallbackQuery, Connected, Env, Flows, Outcome, PendingLogin, Request, Target, Waited,
+};
 use crate::providers::{
     Auth, Blocked, CUSTOM, CUSTOM_NAME_KEY, Cap, Kind, Method, PROVIDERS, Step, Transport,
 };
@@ -53,11 +55,32 @@ use crate::refresher::{Deps, Issued, Refresher};
 use crate::store::Owner;
 
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
+/// 실패한 로그인을 그 서비스 줄에 보여 두는 시간.
+const FAILURE_SHOWN: Duration = Duration::from_secs(60 * 60);
+
+/// 방금 실패한 로그인 하나. 그 서비스(다시 잇던 것이면 그 연결) 줄이 이유와 다시 시도를 보인다.
+/// 같은 대상에서 다시 시작하거나 연결되면 없어진다.
+#[derive(Debug, Clone, Serialize)]
+pub struct LoginFailure {
+    pub provider: String,
+    /// 다시 잇던 연결의 키. 새 계정을 더하던 로그인은 없다.
+    pub connection: Option<String>,
+    /// 화면 언어로 쓴 이유
+    pub reason: String,
+    /// RFC3339
+    pub at: String,
+    /// 로그인하던 MCP 주소. 같은 대상인지 가르는 데만 쓴다.
+    #[serde(skip)]
+    resource: String,
+    #[serde(skip)]
+    when: Instant,
+}
 
 /// 단일 갱신자가 프로세스에 하나여야 해서 Ctx 마다가 아니라 프로세스에 하나 둔다.
 #[derive(Default)]
 struct Accounts {
     flows: Flows,
+    failures: Mutex<Vec<LoginFailure>>,
     refresher: Refresher,
     memory_clients: Arc<MemoryClientCache>,
     http: Arc<LiveHttp>,
@@ -279,7 +302,14 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         let logins = logins()
             .into_iter()
             .filter(|l| l.provider != providers::TTING);
-        Ok(json!({"items": list(&c).await?, "logins": logins.collect::<Vec<_>>()}))
+        let failures = failures()
+            .into_iter()
+            .filter(|f| f.provider != providers::TTING);
+        Ok(json!({
+            "items": list(&c).await?,
+            "logins": logins.collect::<Vec<_>>(),
+            "failures": failures.collect::<Vec<_>>(),
+        }))
     });
     r.handle(&ctx, "accounts.login_url", |_, a: PendingArgs| async move {
         Ok(json!({"url": ACCOUNTS.flows.url(&a.id)?}))
@@ -480,20 +510,98 @@ fn owners(cfg: &Config) -> Vec<Owner> {
 
 pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Outcome> {
     let e = env(ctx);
-    let provider = target.provider.clone();
-    let (out, gh) = ACCOUNTS.flows.begin(&e, target, req).await?;
+    let waited = Waited::of(&target, req.connection.as_deref());
+    let had_failure = forget_failure(&waited);
+    let (out, gh) = match ACCOUNTS.flows.begin(&e, target, req).await {
+        Ok(started) => started,
+        Err(err) => {
+            failed(&waited, message(ctx, &err));
+            ctx.events.changed("accounts");
+            return Err(err);
+        }
+    };
     if matches!(out, Outcome::Browser { .. }) {
         // 화면이 기다리는 로그인을 다시 읽는다
+        ctx.events.changed("accounts");
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(ACCOUNTS.flows.ttl() + Duration::from_secs(1)).await;
+            lapsed(&ctx);
+        });
+    } else if had_failure {
         ctx.events.changed("accounts");
     }
     if let Some(w) = gh {
         let ctx = ctx.clone();
         tokio::spawn(async move {
             let res = gh::finish(&e, w).await;
-            connected(&ctx, &provider, res);
+            connected(&ctx, &waited, res);
         });
     }
     Ok(out)
+}
+
+/// 방금 실패한 로그인. 한 시간이 지난 것은 없다.
+pub fn failures() -> Vec<LoginFailure> {
+    let mut all = ACCOUNTS.failures.lock().expect("failures");
+    all.retain(|f| f.when.elapsed() < FAILURE_SHOWN);
+    all.clone()
+}
+
+/// 그 대상의 실패를 지운다. 지운 것이 있으면 `true`.
+fn forget_failure(w: &Waited) -> bool {
+    let mut all = ACCOUNTS.failures.lock().expect("failures");
+    let before = all.len();
+    all.retain(|f| {
+        !(f.provider == w.provider && f.connection == w.connection && f.resource == w.resource)
+    });
+    all.len() < before
+}
+
+/// 실패를 그 대상의 줄에 남긴다. 대상 하나에 하나만 둔다. 화면이 다시 읽게 하는 것은 부른 쪽이 한다.
+fn failed(waited: &Waited, reason: String) {
+    forget_failure(waited);
+    ACCOUNTS
+        .failures
+        .lock()
+        .expect("failures")
+        .push(LoginFailure {
+            provider: waited.provider.clone(),
+            connection: waited.connection.clone(),
+            reason,
+            at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            resource: waited.resource.clone(),
+            when: Instant::now(),
+        });
+}
+
+/// 브라우저에서 마치지 않아 기다리기를 멈춘 로그인을 알린다.
+fn lapsed(ctx: &Ctx) {
+    for waited in ACCOUNTS.flows.take_lapsed() {
+        failed(
+            &waited,
+            ctx.t("server.error.oauth_wait_ended", &Vars::new()),
+        );
+        ctx.events.changed("accounts");
+        ctx.events.notice(
+            NoticeLevel::Warn,
+            "server.notice.account_login_expired",
+            json!({"provider": service_name(ctx, &waited.provider)}),
+            Some(settings_route(&waited.provider)),
+        );
+    }
+}
+
+/// 화면 언어로 쓴 서비스 이름.
+fn service_name(ctx: &Ctx, provider: &str) -> String {
+    let key = match provider {
+        providers::TTING => providers::TTING_NAME_KEY,
+        _ => PROVIDERS
+            .iter()
+            .find(|p| p.id == provider)
+            .map_or(CUSTOM_NAME_KEY, |p| p.name_key),
+    };
+    ctx.t(key, &Vars::new())
 }
 
 /// 브라우저에서 마치기를 기다리는 로그인. tting 로그인도 들어 있다. 15분이 지난 것은 없다.
@@ -509,7 +617,8 @@ fn cancel_login(ctx: &Ctx, id: &str) -> bool {
 }
 
 async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -> Response {
-    let (login, res) = ACCOUNTS.flows.settle(&env(&ctx), q).await;
+    let (waited, res) = ACCOUNTS.flows.settle(&env(&ctx), q).await;
+    let login = waited.as_ref().map(|w| w.provider.clone());
     let (status, detail) = match &res {
         Ok(c) => (StatusCode::OK, who(&ctx, c)),
         Err(e @ (AppError::Invalid(_) | AppError::Forbidden(_))) => {
@@ -519,12 +628,8 @@ async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -
     };
     let page = page(&ctx, res.is_ok(), &detail, login.as_deref());
     // 이 주소는 어느 웹 페이지든 부를 수 있다. 진행 중인 로그인의 콜백이 아니면 브라우저에만 답한다.
-    if let Some(provider) = &login {
-        if res.is_err() {
-            // 기다리던 로그인이 실패로 끝났다. 화면이 다시 읽는다 (성공은 `connected` 가 알린다)
-            ctx.events.changed("accounts");
-        }
-        connected(&ctx, provider, res);
+    if let Some(waited) = &waited {
+        connected(&ctx, waited, res);
     }
     (status, page).into_response()
 }
@@ -544,9 +649,18 @@ fn who(ctx: &Ctx, c: &Connected) -> String {
     }
 }
 
-fn connected(ctx: &Arc<Ctx>, provider: &str, res: AppResult<Connected>) {
+/// 로그인 하나가 끝났다. 실패는 [`flow`] 가 멈춘 자리와 함께 로그에 남겼다.
+fn connected(ctx: &Arc<Ctx>, waited: &Waited, res: AppResult<Connected>) {
+    let provider = waited.provider.as_str();
     match res {
         Ok(c) => {
+            // 새 계정으로 시작해 있던 연결의 로그인을 새로 한 것까지, 이 대상에 남은 실패를 지운다
+            for connection in [None, Some(c.connection.clone()), waited.connection.clone()] {
+                forget_failure(&Waited {
+                    connection,
+                    ..waited.clone()
+                });
+            }
             if let Err(e) = ctx.reload_config() {
                 tracing::warn!(error = %e, "config reload after connect failed");
             }
@@ -568,7 +682,12 @@ fn connected(ctx: &Arc<Ctx>, provider: &str, res: AppResult<Connected>) {
             first_read(ctx, &c.sources, &c.accounts);
         }
         Err(e) => {
-            tracing::warn!(error = %tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300), "account connect failed");
+            // 기다리던 로그인이 실패로 끝났다. 화면이 다시 읽는다
+            let reason = message(ctx, &e);
+            if e.key() != Some(flow::CANCELED) {
+                failed(waited, reason.clone());
+            }
+            ctx.events.changed("accounts");
             let (level, key, vars) = match e.key() {
                 Some(flow::CANCELED) => (
                     NoticeLevel::Info,
@@ -578,7 +697,7 @@ fn connected(ctx: &Arc<Ctx>, provider: &str, res: AppResult<Connected>) {
                 _ => (
                     NoticeLevel::Error,
                     "server.notice.account_connect_failed",
-                    json!({"reason": message(ctx, &e)}),
+                    json!({"reason": reason}),
                 ),
             };
             ctx.events

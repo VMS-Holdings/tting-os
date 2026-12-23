@@ -3,7 +3,7 @@ import { Button, ErrorLine, SkeletonList } from '@tting-task-manager/ui'
 import { Plus } from 'lucide-react'
 import * as React from 'react'
 import { type MsgKey, tKey, useT } from '../../i18n'
-import { loginOf, LoginWaiting, useWaiting } from '../../parts/login-wait'
+import { failureOf, LoginFailed, loginOf, LoginWaiting, useWaiting } from '../../parts/login-wait'
 import { sourceName } from '../../parts/task-source'
 import { shellAction } from '../../shell/actions'
 import { useLatest } from '../../shell/data'
@@ -72,9 +72,9 @@ export function TaskGuide({ active }: { active: boolean }) {
   const error = catalog.error ?? list.error ?? tasks.error
   const loaded = catalog.data && list.data && tasks.data
 
-  const connect = (first: boolean, open: () => void) => (
+  const connect = (first: boolean, open: () => void, again = false) => (
     <Button size="sm" variant={first && !linked.length ? 'primary' : 'secondary'} onClick={open}>
-      {t('settings.connections.connect')}
+      {again ? t('common.retry') : t('settings.connections.connect')}
     </Button>
   )
   const service = ({ id, way: w }: (typeof rest)[number], i: number) => {
@@ -88,9 +88,11 @@ export function TaskGuide({ active }: { active: boolean }) {
     const hint = rule && t(rule)
     if (w.setup.auth === 'local_app') return <LocalService inline key={id} way={w} connection={undefined} hint={hint} onConnected={reload} />
     const waiting = inBrowser(w.setup) ? loginOf(logins, { provider: w.provider }) : undefined
+    // 방금 실패한 로그인은 설명 자리에 이유를 보이고 단추가 「다시 시도」가 된다
+    const failed = waiting || !inBrowser(w.setup) ? undefined : failureOf(list.data?.failures, { provider: w.provider })
     return (
-      <SettingsRow inline key={id} data-service={id} label={id === 'jira' ? sourceName(id) : tKey(w.setup.name_key)} hint={hint}>
-        {waiting ? <LoginWaiting login={waiting} /> : connect(i === 0, () => flow.open({ provider: w.provider, setup: w.setup.id }))}
+      <SettingsRow inline key={id} data-service={id} label={id === 'jira' ? sourceName(id) : tKey(w.setup.name_key)} hint={failed ? <LoginFailed failure={failed} /> : hint}>
+        {waiting ? <LoginWaiting login={waiting} /> : connect(i === 0, () => flow.open({ provider: w.provider, setup: w.setup.id }), !!failed)}
       </SettingsRow>
     )
   }

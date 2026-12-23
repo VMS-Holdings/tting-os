@@ -21,6 +21,12 @@ order: 4
 - If you see **Set up** at the top of the screen, there is no CLI or it is signed out. Press it and finish the setup.
 - Point at the **AI usage** rings at the top to see whether a limit is used up. If it is, wait until it resets or switch to another account in Settings → **Models**.
 
+## A service does not connect
+
+- When connecting fails, the reason shows in red on that service's row in Settings → Connections. Press **Retry** to start over.
+- If you do not finish signing in in the browser within 15 minutes, the app stops waiting. Press **Retry**.
+- If the browser does not open, press **Open browser again** on that row.
+
 ## Tasks do not come in
 
 - Under **Task MCP** in Settings → Connections, check that the account is on and when it was last read. Press **Read now** to read right away.

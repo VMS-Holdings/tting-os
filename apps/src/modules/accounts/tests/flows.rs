@@ -1967,3 +1967,115 @@ async fn the_screen_sees_a_waiting_login_and_a_cancel_keeps_the_app_quiet() {
     );
     assert_eq!(waiting_at(&rpc, &url).await, None);
 }
+
+/// Linear 처럼 `tools/list` 에서 뺀 도구도 부르면 답하는 서버는 그대로 연결된다 (#364).
+/// 아는 도구가 정말 없으면 서비스 이름으로 이유를 알린다. 로그는 `login_logs.rs` 가 본다.
+#[tokio::test]
+async fn an_identity_tool_that_is_no_longer_listed_is_still_asked() {
+    let linear = providers::provider("linear").unwrap();
+
+    let f = start(Shape {
+        whoami_unlisted: true,
+        ..Default::default()
+    })
+    .await;
+    let r = rig(CONFIG);
+    let t = at(linear, &[&format!("{}/mcp", f.base())]);
+    let url = begin_for(&r, &t, None).await;
+    let c = finish_code(&r, &url).await.unwrap();
+    assert_eq!(c.provider, "linear");
+    assert_eq!(c.identity.id, "w1:u1");
+    assert_eq!(c.identity.label, "Acme · ada@acme.test");
+
+    let gone = start(Shape {
+        whoami_gone: true,
+        ..Default::default()
+    })
+    .await;
+    let r = rig(CONFIG);
+    let t = at(linear, &[&format!("{}/mcp", gone.base())]);
+    let url = begin_for(&r, &t, None).await;
+    let e = finish_code(&r, &url).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.identity_unavailable"));
+    assert_eq!(e.vars()["provider"], "Linear", "서비스 이름으로 알린다");
+    assert!(r.env.cfg.connections.is_empty());
+}
+
+/// 이 주소로 로그인하다 실패한 것의 `accounts.list` 항목. 다른 시험의 것과 섞이지 않게 이유로 찾는다.
+async fn failures_of(rpc: &tting_task_manager_server_kit::Rpc, reason: &str) -> Vec<Value> {
+    let list = rpc.call("accounts.list", json!({})).await.unwrap();
+    let all = list["failures"].as_array().unwrap().clone();
+    all.into_iter()
+        .filter(|f| f["reason"].as_str().unwrap_or_default().contains(reason))
+        .collect()
+}
+
+/// 실패한 로그인은 `accounts.list` 의 `failures` 로 그 서비스 줄에 남고, 같은 대상에서 다시 시작하면 없어진다.
+/// 거절(취소)은 실패로 남기지 않는다 (#364).
+#[tokio::test]
+async fn a_failed_login_stays_on_its_row_until_the_next_try() {
+    let f = start(Shape::default()).await;
+    let l = live().await;
+    let rpc = tting_task_manager_accounts::rpc(l.ctx.clone());
+    let add = json!({"url": format!("{}/mcp", f.base())});
+    let begin = || async {
+        let o = rpc.call("accounts.add_custom_mcp", add.clone()).await;
+        query(o.unwrap()["url"].as_str().unwrap(), "state").unwrap()
+    };
+
+    // 인가 서버의 오류로 끝난 로그인
+    let state = begin().await;
+    let why = "row-364-failed";
+    l.hit(&format!(
+        "state={state}&error=server_error&error_description={why}"
+    ))
+    .await;
+    let left = failures_of(&rpc, why).await;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0]["provider"], "custom");
+    assert_eq!(left[0]["connection"], Value::Null);
+    assert!(left[0]["at"].as_str().is_some_and(|a| a.ends_with('Z')));
+    assert!(left[0].get("resource").is_none(), "주소는 싣지 않는다");
+
+    // 같은 대상에서 다시 시작하면 지난 실패는 없다
+    let state = begin().await;
+    assert_eq!(failures_of(&rpc, why).await, Vec::<Value>::new());
+
+    // 동의 화면에서 거절한 것은 실패로 남기지 않는다
+    l.hit(&format!("state={state}&error=access_denied")).await;
+    let list = rpc.call("accounts.list", json!({})).await.unwrap();
+    let mine = list["failures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["reason"].as_str().is_some_and(|r| r.contains("취소")));
+    assert_eq!(mine.count(), 0);
+
+    // 실패한 뒤 연결되면 없어진다
+    let state = begin().await;
+    l.hit(&format!(
+        "state={state}&error=server_error&error_description={why}"
+    ))
+    .await;
+    assert_eq!(failures_of(&rpc, why).await.len(), 1);
+    let state = begin().await;
+    let (status, _) = l.hit(&format!("state={state}&code=c")).await;
+    assert_eq!(status, 200);
+    assert_eq!(failures_of(&rpc, why).await, Vec::<Value>::new());
+
+    // 시작하지 못한 것도 그 줄에 남는다
+    let closed = start(Shape {
+        dcr: false,
+        ..Default::default()
+    })
+    .await;
+    let url = format!("{}/mcp", closed.base());
+    let e = rpc
+        .call("accounts.add_custom_mcp", json!({"url": url}))
+        .await;
+    assert_eq!(e.unwrap_err().key(), Some(UNSUPPORTED));
+    let host = url::Url::parse(&url).unwrap().port().unwrap().to_string();
+    let left = failures_of(&rpc, &host).await;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0]["provider"], "custom");
+}

@@ -46,14 +46,24 @@ export function useConnectFlow({
 
   const handle = async (o: ConnectOutcome | undefined): Promise<boolean> => {
     if (!o) return false
+    // 브라우저를 열지 못해도 로그인은 기다리고 있다. 그 줄의 「브라우저 다시 열기」 · 코드 창의 단추로 다시 연다
+    const opened = async (url: string) => {
+      if (fixtureMode) return true
+      try {
+        await openUrl(url)
+        return true
+      } catch {
+        return false
+      }
+    }
     if (o.kind === 'device') {
       setDevice(o)
-      if (!fixtureMode) await openUrl(o.verification_uri)
+      await opened(o.verification_uri)
       return false
     }
     if (o.kind === 'browser') {
-      if (!fixtureMode) await openUrl(o.url)
-      toast(t('settings.connections.continue_in_browser'), { level: 'info' })
+      if (await opened(o.url)) toast(t('settings.connections.continue_in_browser'), { level: 'info' })
+      else toast(t('settings.connections.browser_not_opened'), { level: 'error' })
     }
     onChanged()
     return o.kind === 'browser'

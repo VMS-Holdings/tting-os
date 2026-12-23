@@ -318,3 +318,39 @@ test('the tting sign-in button shows progress until the browser opens, then the 
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
   await expect(waiting).toHaveCount(0)
 })
+
+test('a sign-in that failed says why on its row and offers to try again, until the next try', async ({ page }) => {
+  await page.goto(`${APP}/?seed=loginfail#/settings?tab=connections`)
+  // 새 계정을 더하다 실패한 서비스 줄
+  const notion = service(page, 'notion')
+  await expect(notion.getByRole('alert')).toHaveText('Could not tell who signed in to Notion.')
+  await expect(notion.getByRole('button', { name: 'Add account' })).toHaveCount(0)
+  // 다시 잇다 실패한 연결 줄
+  const linear = page.locator('[data-connection="linear_browser"]')
+  await expect(linear.getByRole('alert')).toHaveText('Sign-in was not finished in the browser, so the app stopped waiting.')
+  // 실패가 없는 줄은 그대로다
+  await expect(service(page, 'trello').getByRole('alert')).toHaveCount(0)
+  await expect(service(page, 'linear').getByRole('alert')).toHaveCount(0)
+  await expect(service(page, 'linear').getByRole('button', { name: 'Add account' })).toBeVisible()
+
+  // 다시 시도하면 지난 이유는 없고 그 줄이 기다린다
+  await linear.getByRole('button', { name: 'Retry' }).click()
+  await expect(linear.getByRole('status', { name: 'Waiting for sign-in in your browser' })).toBeVisible()
+  await expect(linear.getByRole('alert')).toHaveCount(0)
+
+  await notion.getByRole('button', { name: 'Retry' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Connect Notion' })
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  await expect(notion.getByRole('alert')).toHaveCount(0)
+  await expect(notion.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+})
+
+test('the task guide shows a failed sign-in on that service row', async ({ page }) => {
+  await page.goto(`${APP}/?seed=guidefail#/tasks`)
+  const guide = page.getByTestId('tasks-guide')
+  await expect(guide).toBeVisible()
+  const notion = guide.locator('[data-service="notion"]')
+  await expect(notion.getByRole('alert')).toHaveText('Could not tell who signed in to Notion.')
+  await expect(notion.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(guide.locator('[data-service="trello"]').getByRole('alert')).toHaveCount(0)
+})

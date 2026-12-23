@@ -167,8 +167,8 @@ async fn read_linear(
             format!("assignee: {}", s(&i["assignee"])),
             s(&i["description"]),
         ];
-        if m.tools().await?.iter().any(|t| t == "list_comments") {
-            let cs = m.call("list_comments", json!({"issueId": key})).await?;
+        // Linear 는 이 도구를 목록에서 뺐지만 부르면 답한다. 없는 서버면 댓글 없이 읽는다
+        if let Ok(cs) = m.call("list_comments", json!({"issueId": key})).await {
             for n in cs["comments"].as_array().into_iter().flatten() {
                 lines.push(format!("{}: {}", s(&n["author"]), s(&n["body"])));
             }
@@ -308,6 +308,53 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r, Read::Skip("not a Slack message link".into()));
+    }
+
+    /// Linear MCP 는 옛 도구를 목록에서 뺐지만 부르면 답한다. 목록에 없어도 댓글을 읽고, 정말 없는 서버면 댓글 없이 읽는다.
+    #[tokio::test]
+    async fn reads_linear_comments_even_when_the_tool_is_not_listed() {
+        let rpc = |result: Value| json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "result": result}});
+        let tool = |v: Value| rpc(json!({"content": [{"type": "text", "text": v.to_string()}]}));
+        let session = || {
+            FakeHttp::default()
+                .route("POST", "\"method\":\"initialize\"", rpc(json!({})))
+                .route("POST", "notifications/initialized", json!({"__status": 202}))
+                .route("POST", "tools/list", rpc(json!({"tools": [{"name": "ListIssues"}]})))
+                .route(
+                    "POST",
+                    "\"name\":\"get_issue\"",
+                    tool(json!({"identifier": "TNG-1", "title": "제목", "status": "Todo", "assignee": "Ada", "description": "본문"})),
+                )
+        };
+        let tokens = FakeTokens::default().with("w_linear", "t-1");
+        let c = cfg(
+            "accounts:\n  w_linear: {source: linear, mcp_url: \"https://mcp.linear.test/mcp\"}\n",
+        );
+        let url = "https://linear.app/acme/issue/TNG-1/title";
+
+        let answering = session().route(
+            "POST",
+            "\"name\":\"list_comments\"",
+            tool(json!({"comments": [{"author": "Bo", "body": "확인했어요"}]})),
+        );
+        let r = read(&answering, &tokens, &c, "linear", url).await.unwrap();
+        let Read::Content(text) = r else {
+            panic!("{r:?}")
+        };
+        assert!(text.contains("TNG-1 제목"), "{text}");
+        assert!(text.ends_with("Bo: 확인했어요"), "{text}");
+
+        let gone = session().route(
+            "POST",
+            "\"name\":\"list_comments\"",
+            json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "Tool list_comments not found"}}}),
+        );
+        let r = read(&gone, &tokens, &c, "linear", url).await.unwrap();
+        let Read::Content(text) = r else {
+            panic!("{r:?}")
+        };
+        assert!(text.contains("TNG-1 제목"), "{text}");
+        assert!(text.ends_with("본문"), "{text}");
     }
 
     #[tokio::test]

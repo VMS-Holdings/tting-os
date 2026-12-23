@@ -131,6 +131,7 @@
   "connections.custom_hint": "Enter a remote MCP address, then sign in with your browser.",
   "connections.mcp_url": "MCP server address",
   "connections.continue_in_browser": "Finish signing in in your browser.",
+  "connections.browser_not_opened": "Could not open the browser. Press “Open browser again”.",
   "connections.login_starting": "Opening browser…",
   "connections.login_waiting": "Waiting for sign-in in your browser",
   "connections.login_reopen": "Open browser again",
