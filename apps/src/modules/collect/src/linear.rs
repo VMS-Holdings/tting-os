@@ -11,7 +11,7 @@ use tting_task_manager_store::items::{self, NewItem};
 use tting_task_manager_store::ops;
 
 use crate::Collector;
-use crate::common::{parse_time, ptr_str, record_link_refs, save, target_activity};
+use crate::common::{parse_time, ptr_str, record_link_refs, save, seen_person, target_activity};
 use crate::env::{Account, Body, CollectEnv, Report};
 use crate::linear_mcp::LinearMcp;
 
@@ -75,6 +75,7 @@ pub struct Issue {
     pub assignee_id: Option<String>,
     pub assignee_name: Option<String>,
     pub creator: Option<String>,
+    pub creator_name: Option<String>,
     pub project: Option<(String, Option<String>, Option<String>)>,
     pub team: Option<String>,
 }
@@ -112,6 +113,7 @@ pub fn from_graphql(n: &Value) -> Issue {
         assignee_id: ptr_str(n, "/assignee/id").map(str::to_string),
         assignee_name: ptr_str(n, "/assignee/name").map(str::to_string),
         creator: ptr_str(n, "/creator/email").map(str::to_string),
+        creator_name: ptr_str(n, "/creator/name").map(str::to_string),
         project: ptr_str(n, "/project/id").map(|id| {
             (
                 id.to_string(),
@@ -157,6 +159,7 @@ pub fn from_new(n: &Value) -> Issue {
         assignee_id: ptr_str(n, "/assignee/id").map(str::to_string),
         assignee_name: ptr_str(n, "/assignee/name").map(str::to_string),
         creator: person("creator"),
+        creator_name: ptr_str(n, "/creator/name").map(str::to_string),
         project: ptr_str(n, "/project/id").map(|id| {
             (
                 id.to_string(),
@@ -189,6 +192,7 @@ pub fn from_mcp(n: &Value, emails: &HashMap<String, String>) -> Issue {
         assignee_id: s(n, "assigneeId"),
         assignee_name: s(n, "assignee"),
         creator: person("createdById"),
+        creator_name: s(n, "createdBy"),
         project: s(n, "projectId").map(|id| (id, s(n, "project"), None)),
         team: s(n, "team"),
     }
@@ -322,6 +326,18 @@ async fn save_issue(
         rep.bump("not_roster");
         return Ok(());
     }
+    // 걸러진 뒤에 남은 이슈의 상대(담당자 · 만든 사람)는 명부에 없어도 사람 노드를 둔다
+    let seen =
+        async |known: Option<String>, id: &Option<String>, name: &Option<String>| match (known, id)
+        {
+            (None, Some(id)) => {
+                let mail = id.contains('@').then_some(id.as_str());
+                seen_person(store, acc, "linear", id, None, name.as_deref(), mail).await
+            }
+            (known, _) => Ok(known),
+        };
+    let ass_p = seen(ass_p, &n.assignee, &n.assignee_name).await?;
+    let cre_p = seen(cre_p, &n.creator, &n.creator_name).await?;
     let key = n.key.clone();
     let status = normalize_state(&n.state_type, &n.state_name, review_names);
     let item = save(

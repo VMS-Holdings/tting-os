@@ -8,11 +8,14 @@ use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde_json::{Value, json};
 use tting_task_manager_base::AppResult;
+use tting_task_manager_db::Store;
 use tting_task_manager_store::items::{self, Item, NewItem};
 use tting_task_manager_store::ops;
 
 use crate::Collector;
-use crate::common::{parse_time, ptr_str, query, record_link_refs, save, target_activity};
+use crate::common::{
+    parse_time, ptr_str, query, record_link_refs, save, seen_person, target_activity,
+};
 use crate::env::{Account, CollectEnv, Report};
 
 static LINEAR_KEY: LazyLock<Regex> =
@@ -202,7 +205,7 @@ async fn save_issue(
         .or(created)
         .unwrap_or_else(Utc::now);
     let actor = match &author {
-        Some(a) => items::person_for(store, "github", a).await?,
+        Some(a) => login_person(store, acc, a).await?,
         None => None,
     };
     let title = ptr_str(it, "/title").map(str::to_string);
@@ -239,7 +242,7 @@ async fn save_issue(
     )
     .await?;
     if let Some(a) = ptr_str(it, "/assignees/0/login")
-        && let Some(pid) = items::person_for(store, "github", a).await?
+        && let Some(pid) = login_person(store, acc, a).await?
         && items::add_link(store, &item.id, &pid, "assigned_to", "collect", None).await?
     {
         target_activity(store, acc, rep, &item, &pid, "assigned", updated).await?;
@@ -255,6 +258,14 @@ async fn save_issue(
     implements(env, &item, &format!("{} {body}", title.unwrap_or_default())).await?;
     record_link_refs(store, &item, body, rep).await?;
     Ok(Some(item))
+}
+
+/// GitHub 로그인의 사람. 명부에 없으면 로그인을 이름 삼아 사람 노드를 둔다. 봇 계정은 사람이 아니다.
+async fn login_person(store: &Store, acc: &Account, login: &str) -> AppResult<Option<String>> {
+    if login.ends_with("[bot]") {
+        return items::person_for(store, "github", login).await;
+    }
+    seen_person(store, acc, "github", login, Some(login), None, None).await
 }
 
 async fn save_commit(
@@ -274,7 +285,7 @@ async fn save_commit(
     let msg = ptr_str(c, "/commit/message").unwrap_or_default();
     let at: DateTime<Utc> = parse_time(ptr_str(c, "/commit/author/date")).unwrap_or_else(Utc::now);
     let actor = match ptr_str(c, "/author/login") {
-        Some(l) => items::person_for(store, "github", l).await?,
+        Some(l) => login_person(store, acc, l).await?,
         None => None,
     };
     let item = save(

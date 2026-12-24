@@ -262,6 +262,8 @@
   "skip_issues_hint": "Nenhum conhecimento é extraído de issues cujo título, projeto ou repositório contenha uma destas palavras. Atas e outras issues continuam sendo lidas.",
   "skip_issues_placeholder": "Nome do projeto ou palavra",
   "skip_issues_remove": "Parar de ignorar {word}",
+  "link_existing": "Vincular também o conhecimento já salvo",
+  "link_existing_hint": "O conhecimento novo sempre é vinculado aos sistemas, projetos e outras entidades de que trata. Ative para percorrer também, aos poucos e em segundo plano, o conhecimento salvo antes. Usa IA enquanto roda.",
   "models_read": "{n} modelos · {when}",
   "models_unread": "Ainda não lido.",
   "models_read_failed": "Não foi possível ler os modelos de {name}. Verifique se você entrou na conta.",

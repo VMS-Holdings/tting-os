@@ -56,7 +56,7 @@ export const SETTINGS: SettingsView = {
     tting_text: false,
   },
   assistant: { call: { enabled: ASK.get('call') !== 'off' }, name: null, persona: null, look: null, voice: { enabled: true }, desktop: { enabled: ASK.get('desktop') !== 'off' } },
-  knowledge: { skip_issues: ['atlas'] },
+  knowledge: { skip_issues: ['atlas'], link_existing: false },
   embeddings: { local: true },
   telemetry: { usage: ASK.get('usage') === 'ask' ? null : false },
   skills: { dirs: EMPTY ? [] : ['/Users/sample/Workspace/team-skills', '/Users/sample/Workspace/old-skills'] },
@@ -172,6 +172,7 @@ export default {
     if (path === 'assistant.desktop.enabled') SETTINGS.assistant.desktop.enabled = value === true
     if (path === 'assistant.call.enabled') SETTINGS.assistant.call.enabled = value === true
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
+    if (path === 'knowledge.link_existing') SETTINGS.knowledge.link_existing = value === true
     if (path === 'telemetry.usage') SETTINGS.telemetry.usage = value === true
     if (path === 'embeddings.local') SETTINGS.embeddings.local = value === true
     if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)

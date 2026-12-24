@@ -7,6 +7,7 @@ pub mod items;
 pub mod notices;
 pub mod ops;
 mod origin;
+pub mod people;
 pub mod query;
 mod rel;
 mod tools;

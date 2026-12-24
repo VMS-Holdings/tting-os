@@ -82,8 +82,57 @@ async fn mails_link_sender_to_roster() {
     );
 
     mailbox.deliver(&mail("m3@acme.com", "bob@acme.com", "다시", ""));
+    mailbox.deliver(&mail(
+        "m4@partner.example",
+        "Dana Kim <dana@partner.example>",
+        "일정 문의",
+        "",
+    ));
+    mailbox.deliver(&mail(
+        "m5@partner.example",
+        "dana@partner.example",
+        "일정 문의 2",
+        "",
+    ));
     let reps = collect_all(&env, Some("imap")).await.unwrap();
-    assert_eq!(reps[0].counts.get("inserted"), Some(&1), "새 메일만");
+    assert_eq!(reps[0].counts.get("inserted"), Some(&3), "새 메일만");
+    let mut senders = Vec::new();
+    for id in ["m4@partner.example", "m5@partner.example"] {
+        let m = items::same_key(&db.store, "message_id", "mail", id)
+            .await
+            .unwrap()
+            .remove(0);
+        let links = items::links_of(&db.store, &m.id).await.unwrap();
+        let from: Vec<_> = links.iter().filter(|l| l.rel == "from").collect();
+        assert_eq!(from.len(), 1, "명부에 없는 사람도 노드가 생긴다: {links:?}");
+        assert_eq!(from[0].other_title.as_deref(), Some("Dana Kim"));
+        senders.push(from[0].other_id.clone());
+    }
+    assert_eq!(senders[0], senders[1], "같은 주소는 한 사람");
+
+    // 예전에 모아 둔 메일(보낸 사람을 잇지 않던 때의 것)도 다음 회차에 이어진다
+    let old = items::upsert_item(
+        &db.store,
+        items::NewItem {
+            kind: "mail".into(),
+            title: Some("예전 문의".into()),
+            source: "imap".into(),
+            source_id: "old-1".into(),
+            meta: serde_json::json!({"from": {"name": "Robin Park", "email": "robin@partner.example"}}),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .item;
+    collect_all(&env, Some("imap")).await.unwrap();
+    let links = items::links_of(&db.store, &old.id).await.unwrap();
+    assert_eq!(
+        links.iter().filter(|l| l.rel == "from").count(),
+        1,
+        "{links:?}"
+    );
+    assert_eq!(links[0].other_title.as_deref(), Some("Robin Park"));
     assert_eq!(
         reps[0].counts.get("seen"),
         None,

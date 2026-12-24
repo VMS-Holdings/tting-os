@@ -6,7 +6,21 @@ import type { GraphEdgeKind, GraphKind } from '../lib/tokens'
 import { Dot, type Tone } from './basics'
 
 /** 팔레트에 제 색이 없는 종류가 빌려 쓰는 색 */
-const KIND_ALIAS: Record<string, GraphKind> = { policy: 'spec', rule: 'spec', decision: 'analysis', fact: 'system', promise: 'issue', preference: 'person', proposal: 'analysis', goal: 'analysis', request: 'issue' }
+const KIND_ALIAS: Record<string, GraphKind> = {
+  policy: 'spec',
+  rule: 'spec',
+  decision: 'analysis',
+  fact: 'system',
+  promise: 'issue',
+  preference: 'person',
+  proposal: 'analysis',
+  goal: 'analysis',
+  request: 'issue',
+  project: 'issue',
+  dataset: 'system',
+  guide: 'spec',
+  glossary: 'spec',
+}
 
 /** 개념 종류 → Graph 팔레트 토큰 */
 export const graphKindOf = (type: string): GraphKind =>

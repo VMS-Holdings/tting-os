@@ -8,6 +8,7 @@ use tting_task_manager_base::AppResult;
 use tting_task_manager_db::Store;
 use tting_task_manager_store::items::{self, Item, NewActivity, NewItem};
 use tting_task_manager_store::ops;
+use tting_task_manager_store::people::{self, SeenAccount};
 
 use crate::env::{Account, CollectEnv, Report};
 
@@ -83,6 +84,59 @@ pub(crate) async fn taken(
         items::retire(&env.store, &i.id, "duplicate").await?;
     }
     Ok(mine.is_none() && others.iter().any(|i| !feed(&i.source)))
+}
+
+/// 수집 자료에 나온 계정의 사람. 명부에 없어도 이름 · 핸들 · 메일 가운데 하나를 알면 사람 노드가 생긴다.
+pub async fn seen_person(
+    store: &Store,
+    acc: &Account,
+    source: &str,
+    id: &str,
+    handle: Option<&str>,
+    name: Option<&str>,
+    email: Option<&str>,
+) -> AppResult<Option<String>> {
+    people::person_seen(
+        store,
+        SeenAccount {
+            source: source.into(),
+            account: Some(acc.name.clone()),
+            account_id: id.into(),
+            handle: handle.map(str::to_string),
+            name: name.map(str::to_string),
+            email: email.map(str::to_string),
+        },
+    )
+    .await
+}
+
+/// 한 회차에 보낸 사람을 다시 잇는 옛 원문 수.
+pub const OLD_SENDERS_PER_RUN: i64 = 200;
+
+/// 예전에 모은 메일 가운데 보낸 사람이 이어지지 않은 것을 잇는다 (그때는 명부 사람만 이었다). 이은 수.
+pub async fn link_old_mail_senders(store: &Store) -> AppResult<usize> {
+    let mut linked = 0;
+    for it in people::without_sender(store, "mail", None, OLD_SENDERS_PER_RUN).await? {
+        let from = &it.meta["from"];
+        let human = it.meta.get("sent").is_none() && it.meta["automated"] != true;
+        let person = match from["email"].as_str().filter(|_| human) {
+            Some(mail) => {
+                let seen = SeenAccount {
+                    source: "email".into(),
+                    account: it.account.clone(),
+                    account_id: mail.into(),
+                    name: from["name"].as_str().map(str::to_string),
+                    email: Some(mail.into()),
+                    ..Default::default()
+                };
+                people::person_seen(store, seen).await?
+            }
+            None => None,
+        };
+        people::set_sender(store, &it.id, person.as_deref()).await?;
+        linked += usize::from(person.is_some());
+    }
+    Ok(linked)
 }
 
 pub async fn save(

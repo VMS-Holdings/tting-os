@@ -99,13 +99,13 @@ pub struct TeamMemoryArgs {
     pub limit: Option<i64>,
 }
 
-/// `applies_to` 간선이 가리키는 대상 (제목 · urn_id · 키).
-type AppliesTo = HashMap<String, Vec<(Option<String>, Option<String>, String)>>;
+/// `applies_to` · `about` 간선이 가리키는 대상 (이름들 · urn_id · 키). 엔티티는 별칭으로도 찾는다.
+type AppliesTo = HashMap<String, Vec<(Vec<String>, Option<String>, String)>>;
 
 fn applies_to(idx: &Indexes) -> AppResult<AppliesTo> {
     let edges: Vec<KgEdge> = idx
         .graph
-        .read(|c| nodes::edges_where(c, "rel = 'applies_to'", []))?;
+        .read(|c| nodes::edges_where(c, "rel IN ('applies_to', 'about')", []))?;
     let dst: Vec<String> = edges.iter().map(|e| e.dst.clone()).collect();
     let targets: HashMap<String, KgNode> = nodes::get_many(&idx.graph, &dst)?
         .into_iter()
@@ -114,15 +114,22 @@ fn applies_to(idx: &Indexes) -> AppResult<AppliesTo> {
     let mut out: AppliesTo = HashMap::new();
     for e in edges {
         if let Some(t) = targets.get(&e.dst) {
+            let aliases = t.frontmatter["aliases"].as_array().into_iter().flatten();
+            let names = t
+                .title
+                .iter()
+                .cloned()
+                .chain(aliases.filter_map(|a| a.as_str().map(str::to_string)))
+                .collect();
             out.entry(e.src)
                 .or_default()
-                .push((t.title.clone(), t.urn_id.clone(), t.key.clone()));
+                .push((names, t.urn_id.clone(), t.key.clone()));
         }
     }
     Ok(out)
 }
 
-/// repo · topic 일치: qualifiers · 경로 · `applies_to` 대상.
+/// repo · topic 일치: qualifiers · 경로 · `applies_to` · `about` 대상(엔티티의 이름 · 별칭).
 fn scope_matches(n: &KgNode, v: &str, with_repo: bool, at: &AppliesTo) -> bool {
     let q = &n.qualifiers;
     (with_repo && qstr(q, "repo") == Some(v))
@@ -132,8 +139,8 @@ fn scope_matches(n: &KgNode, v: &str, with_repo: bool, at: &AppliesTo) -> bool {
             .as_deref()
             .is_some_and(|p| p.contains(&format!("/knowledge/{v}/")))
         || at.get(&n.key).is_some_and(|ts| {
-            ts.iter().any(|(title, urn, key)| {
-                title.as_deref() == Some(v)
+            ts.iter().any(|(names, urn, key)| {
+                names.iter().any(|n| n.eq_ignore_ascii_case(v))
                     || urn
                         .as_deref()
                         .is_some_and(|u| u.ends_with(&format!(":{v}")))
@@ -734,6 +741,20 @@ fn source_label(resource: &str) -> (String, &'static str) {
     }
 }
 
+/// 수집한 원문(`memory:<id>`)을 근거로 단 것의 이름: 그 원문의 제목, 제목이 없으면 종류와 그 일이 있던 날.
+/// 내부 id 를 그대로 보이지 않게 한다.
+fn collected_title(idx: &Indexes, resource: &str, said_in: &KgNode) -> Option<String> {
+    let id = resource.strip_prefix("memory:")?;
+    let item = idx.graph.node(&format!("memory:items:{id}")).ok()??;
+    let title = item.title.filter(|t| !t.trim().is_empty());
+    title
+        .map(|t| tting_task_manager_base::text::clip_line(&t, 80))
+        .or_else(|| {
+            let day = said_in.ts()?.format("%Y-%m-%d");
+            Some(format!("{} · {day}", item.typ?))
+        })
+}
+
 /// 한 대상의 Statement 계보에서 따라가는 깊이.
 const LINEAGE_HOPS: usize = 12;
 
@@ -934,6 +955,7 @@ pub fn node(idx: &Indexes, vault_root: &std::path::Path, key: &str) -> AppResult
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .or_else(|| made.and_then(|i| works[i]["title"].as_str().map(str::to_string)))
+                .or_else(|| collected_title(idx, resource, s))
                 .unwrap_or(label);
             if kind != "run" && kind != "task" && cited.is_none() {
                 cited = Some(title.clone());

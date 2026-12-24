@@ -262,6 +262,8 @@
   "skip_issues_hint": "Aucune connaissance n’est tirée d’un ticket dont le titre, le projet ou le dépôt contient l’un de ces mots. Les comptes rendus et les autres tickets restent lus.",
   "skip_issues_placeholder": "Nom de projet ou mot",
   "skip_issues_remove": "Ne plus ignorer {word}",
+  "link_existing": "Relier aussi les connaissances déjà enregistrées",
+  "link_existing_hint": "Les nouvelles connaissances sont toujours reliées aux systèmes, projets et autres entités qu’elles concernent. Activez cette option pour parcourir aussi, petit à petit et en arrière-plan, les connaissances enregistrées auparavant. L’IA est utilisée pendant l’opération.",
   "models_read": "{n} modèles · {when}",
   "models_unread": "Pas encore lu.",
   "models_read_failed": "Impossible de lire les modèles de {name}. Vérifiez que vous êtes connecté.",

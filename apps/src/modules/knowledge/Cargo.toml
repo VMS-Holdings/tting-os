@@ -20,6 +20,7 @@ tting-task-manager-scrub.workspace = true
 tting-task-manager-vault.workspace = true
 tting-task-manager-search.workspace = true
 tting-task-manager-index.workspace = true
+tting-task-manager-store.workspace = true
 tting-task-manager-embed.workspace = true
 tting-task-manager-app.workspace = true
 tting-task-manager-chat.workspace = true

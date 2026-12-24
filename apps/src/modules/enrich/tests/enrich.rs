@@ -60,7 +60,8 @@ impl JsonModel for FakeModel {
                     .collect();
                 json!({"facts": [{"quote": quote, "reasoning": "팀 결정", "kind": "decision", "title": "배포 요일", "text": "배포는 목요일에 한다",
                     "subject": null, "fact_key": known["fact_key"], "value": "thursday", "topic": known["topic"], "same_as": known["urn_id"],
-                    "relations": [{"rel": "decided_by", "to": "bob"}]}]})
+                    "relations": [{"rel": "decided_by", "to": "bob"}],
+                    "entities": [{"id": it["entities"][0]["id"], "name": "배포 로봇"}, {"type": "guide", "name": "배포 런북", "what": "배포 절차 문서"}, {"type": "weather", "name": "비"}]}]})
             })
         } else if sch.contains("answered") {
             each(
@@ -106,11 +107,12 @@ impl ToolCaller for FakeApp {
                 args["quiet"], true,
                 "앱이 스스로 찾는 것은 검색 기록에 남기지 않는다"
             );
+            assert_eq!(args["entities"], true, "엔티티 사전도 함께 받는다");
             return Ok(json!({"items": [
                 {"key": "work/knowledge:deploy/rule-friday.md", "urn_id": "unv:rule:0123456789ab", "type": "rule", "title": "배포 요일",
                  "snippet": "금요일에는 배포하지 않는다", "bucket": "knowledge", "truth": "confirmed", "fact_key": "ops:deploy.day", "topic": "deploy"},
                 {"key": "work/episodic:run/r1.md", "type": "episode", "title": "Run", "bucket": "episode", "truth": "confirmed"},
-            ]}));
+            ], "entities": [{"type": "system", "name": "Deploy bot", "aliases": ["배포 봇"]}]}));
         }
         assert_eq!(name, "remember");
         self.sent.lock().unwrap().push(args);
@@ -332,7 +334,12 @@ async fn stages_end_to_end_with_fake_model() {
     assert_eq!(sent[0]["same_as"], "unv:rule:0123456789ab");
     assert_eq!(
         sent[0]["relations"],
-        json!([{"rel": "decided_by", "to": "bob"}])
+        json!([
+            {"rel": "decided_by", "to": "bob"},
+            {"rel": "mentions", "to": "system:배포 로봇", "what": null, "picked": "Deploy bot"},
+            {"rel": "mentions", "to": "guide:배포 런북", "what": "배포 절차 문서", "picked": null},
+        ]),
+        "사전에서 고른 엔티티를 원문이 다른 이름으로 적었으면 그 이름과 고른 이름을 함께 넘긴다"
     );
     assert!(
         sent[0]["source_ref"]

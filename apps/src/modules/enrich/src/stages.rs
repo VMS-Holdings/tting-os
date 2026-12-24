@@ -300,19 +300,20 @@ async fn skipped_issue(env: &EnrichEnv, it: &Item) -> AppResult<bool> {
     Ok(cfg.skips_issue(own.into_iter().flatten().chain(projects)))
 }
 
-/// 이 항목과 비슷한 확정 지식 (앱의 검색). 모델이 같은 대상이면 그 키를 그대로 쓰게 보여 준다.
-async fn known_knowledge(env: &EnrichEnv, it: &Item) -> AppResult<Vec<Value>> {
+/// 이 항목과 비슷한 확정 지식과 엔티티 사전 (앱의 검색). 모델이 같은 대상이면 그 키를, 같은 엔티티면 그 이름을 그대로 쓰게 보여 준다.
+async fn known_knowledge(env: &EnrichEnv, it: &Item) -> AppResult<(Vec<Value>, Vec<Value>)> {
     let query = [it.title.as_deref(), it.meta_str("summary")]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
         .join(" ");
     if query.trim().is_empty() {
-        return Ok(Vec::new());
+        return Ok(Default::default());
     }
-    let args = json!({"query": clip_line(&query, KNOWN_QUERY_MAX), "audience": "personal", "limit": KNOWN_SHOWN * 2, "quiet": true});
+    let args = json!({"query": clip_line(&query, KNOWN_QUERY_MAX), "audience": "personal", "limit": KNOWN_SHOWN * 2, "quiet": true, "entities": true});
     let found = env.app.call_tool("search_knowledge", args).await?;
-    Ok(found
+    let entities = found["entities"].as_array().cloned().unwrap_or_default();
+    let known = found
         .get("items")
         .and_then(Value::as_array)
         .into_iter()
@@ -320,7 +321,44 @@ async fn known_knowledge(env: &EnrichEnv, it: &Item) -> AppResult<Vec<Value>> {
         .filter(|k| k["bucket"] == "knowledge" && k["truth"] != "deprecated")
         .take(KNOWN_SHOWN)
         .map(|k| json!({"urn_id": k["urn_id"], "type": k["type"], "title": k["title"], "now": k["snippet"], "fact_key": k["fact_key"], "topic": k["topic"]}))
-        .collect())
+        .collect();
+    Ok((known, entities))
+}
+
+/// 모델이 낸 엔티티를 `remember` 의 관계로: 사전에서 고른 `id` 는 그 엔티티의 이름으로, 새 제안은 종류와 이름으로.
+fn mention_relations(shown: &[Value], fact: &Value) -> Vec<Value> {
+    fact["entities"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(schema::MAX_ENTITIES)
+        .filter_map(|e| {
+            let picked = e["id"]
+                .as_str()
+                .and_then(|id| id.trim().strip_prefix('e')?.parse::<usize>().ok())
+                .and_then(|i| shown.get(i));
+            let written = e["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
+            let (typ, name, what, picked) = match picked {
+                // 사전에서 고른 것을 원문이 다른 이름으로 적었으면 그 이름도 넘긴다: 같은 것인지는 앱이 판정한다
+                Some(p) => {
+                    let canon = p["name"].as_str()?;
+                    match written.filter(|w| !w.eq_ignore_ascii_case(canon)) {
+                        Some(w) => (p["type"].as_str()?, w, None, Some(canon)),
+                        None => (p["type"].as_str()?, canon, None, None),
+                    }
+                }
+                None => (
+                    e["type"]
+                        .as_str()
+                        .filter(|t| schema::ENTITY_TYPES.contains(t))?,
+                    written?,
+                    e["what"].as_str(),
+                    None,
+                ),
+            };
+            Some(json!({"rel": "mentions", "to": format!("{typ}:{name}"), "what": what, "picked": picked}))
+        })
+        .collect()
 }
 
 /// 주제 폴더(계정의 vault 마다 많이 쓰인 것부터)와 프로젝트 이름. 모델이 주제를 여기서 고른다.
@@ -412,6 +450,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
     let mut pending = Vec::new();
     let mut inputs = Vec::new();
     let mut said = Vec::new();
+    let mut shown: Vec<Vec<Value>> = Vec::new();
     for it in items::pending_flag(&env.store, SOURCE_KINDS, "summary", "e4_at", limit).await? {
         if skipped_issue(env, &it).await? {
             items::merge_meta(&env.store, &it.id, &json!({"e4_at": Utc::now()})).await?;
@@ -424,7 +463,15 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
             &tting_task_manager_base::text::strings_of(&input),
         ));
         input["known"] = match known_knowledge(env, &it).await {
-            Ok(k) => json!(k),
+            Ok((k, entities)) => {
+                input["entities"] = entities
+                    .iter()
+                    .enumerate()
+                    .map(|(i, e)| json!({"id": format!("e{i}"), "type": e["type"], "name": e["name"], "aliases": e["aliases"]}))
+                    .collect();
+                shown.push(entities);
+                json!(k)
+            }
             // 앱 서버가 꺼져 있으면 모델을 부르기 전에 멈추고 다음에 다시
             Err(AppError::Unavailable(e)) => {
                 rep.note = Some(format!(
@@ -435,6 +482,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
             }
             Err(e) => {
                 tracing::debug!(error = %e, "known knowledge lookup skipped");
+                shown.push(Vec::new());
                 json!([])
             }
         };
@@ -483,6 +531,8 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
                 Some(title) if title != now => format!("{title}\n{now}"),
                 _ => now.to_string(),
             };
+            let mut relations = f["relations"].as_array().cloned().unwrap_or_default();
+            relations.extend(mention_relations(&shown[gi], &f));
             let args = json!({
                 "text": tting_task_manager_scrub::scrub(&text),
                 "kind": str_arg(&f, "kind").unwrap_or("fact"),
@@ -491,7 +541,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
                 "fact_key": str_arg(&f, "fact_key").filter(|k| is_fact_key(k)),
                 "value": str_arg(&f, "fact_key").filter(|k| is_fact_key(k)).and(str_arg(&f, "value")),
                 "same_as": str_arg(&f, "same_as"),
-                "relations": f.get("relations").filter(|r| r.is_array()),
+                "relations": relations,
                 "quote": quote,
                 "source_url": it.url,
                 "source_ref": format!("memory:{}", it.id),

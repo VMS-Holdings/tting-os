@@ -12,7 +12,7 @@ use tting_task_manager_store::items::{self, Item, NewItem};
 use tting_task_manager_store::ops;
 
 use crate::Collector;
-use crate::common::{parse_time, record_link_refs, save, target_activity};
+use crate::common::{parse_time, record_link_refs, save, seen_person, target_activity};
 use crate::env::{Account, CollectEnv, Report};
 
 pub(crate) const SOURCE: &str = "jira";
@@ -243,6 +243,7 @@ struct Changed {
 impl Jira {
     async fn person(
         env: &CollectEnv,
+        acc: &Account,
         me: Option<&(String, String)>,
         user: Option<&Value>,
     ) -> AppResult<Option<String>> {
@@ -259,10 +260,26 @@ impl Jira {
                 return Ok(Some(p));
             }
         }
-        match text(u, "/emailAddress") {
-            Some(e) => items::person_for(&env.store, "email", &e).await,
-            None => Ok(None),
+        let mail = text(u, "/emailAddress");
+        if let Some(e) = &mail
+            && let Some(p) = items::person_for(&env.store, "email", e).await?
+        {
+            return Ok(Some(p));
         }
+        let Some(id) = text(u, "/accountId").or_else(|| mail.clone()) else {
+            return Ok(None);
+        };
+        let name = text(u, "/displayName");
+        seen_person(
+            &env.store,
+            acc,
+            "atlassian",
+            &id,
+            None,
+            name.as_deref(),
+            mail.as_deref(),
+        )
+        .await
     }
 
     async fn save_issue(
@@ -279,8 +296,8 @@ impl Jira {
         let f = i.get("fields").unwrap_or(&Value::Null);
         let updated = time(text(f, "/updated")).unwrap_or_else(Utc::now);
         let created = time(text(f, "/created"));
-        let assignee = Self::person(env, me, f.get("assignee")).await?;
-        let reporter = Self::person(env, me, f.get("reporter")).await?;
+        let assignee = Self::person(env, acc, me, f.get("assignee")).await?;
+        let reporter = Self::person(env, acc, me, f.get("reporter")).await?;
         let state = status(
             f.pointer("/status/statusCategory/key")
                 .and_then(Value::as_str),
@@ -350,7 +367,7 @@ impl Jira {
             rep.bump("before_collect_from");
             return Ok(());
         }
-        let author = Self::person(env, me, c.get("author")).await?;
+        let author = Self::person(env, acc, me, c.get("author")).await?;
         let body = body_text(c.get("body"));
         let item = save(
             &env.store,

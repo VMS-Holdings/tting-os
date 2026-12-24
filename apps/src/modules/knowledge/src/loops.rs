@@ -19,6 +19,8 @@ const JUDGE_PER_TICK: i64 = 5;
 const RELEVANCE_PER_TICK: i64 = 20;
 /// 1분 tick 한 번에 저장하는 후보 수.
 const SAVE_PER_TICK: i64 = 20;
+/// 1분 tick 한 번에 엔티티에 잇는, 이미 있던 지식 수 (설정을 켰을 때만).
+const LINK_EXISTING_PER_TICK: usize = 8;
 const VAULT_LOAD_EVERY: Duration = Duration::from_secs(15);
 /// 앱 안의 임베딩 모델: 없으면 받기를 (다시) 시작하고, 다 받았으면 빠진 벡터를 한 번 채운다.
 const EMBED_MODEL_EVERY: Duration = Duration::from_secs(30);
@@ -67,6 +69,9 @@ async fn tick(ctx: &Ctx) -> AppResult<()> {
             memory::close_orphan_conflicts(app, kg).await?;
             if let Err(e) = service::save_ready(ctx, SAVE_PER_TICK).await {
                 tracing::warn!(error = %e, "saving knowledge skipped");
+            }
+            if let Err(e) = service::link_existing(ctx, &j, LINK_EXISTING_PER_TICK).await {
+                tracing::warn!(error = %e, "linking existing knowledge skipped");
             }
         }
         memory::gc(app).await?;

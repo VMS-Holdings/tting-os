@@ -231,10 +231,15 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("env", string()),
             arg("semantic", boolean()),
             arg("quiet", boolean()),
+            arg("entities", boolean()),
             tting_task_manager_mcp::limit_arg(),
         ],
         |c, a, _| async move {
             let q = require_str(&a, "query")?.to_string();
+            let entities = match a.get("entities").and_then(Value::as_bool) {
+                Some(true) => Some(crate::entity_work::shown_for(&c, &q).await?),
+                _ => None,
+            };
             let out = service::hybrid_search(
                 &c,
                 &service::SearchReq {
@@ -262,7 +267,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                     items.len(),
                     if out.semantic { "on" } else { "off" }
                 ),
-                json!({"items": items, "semantic": out.semantic, "preparing": out.preparing}),
+                json!({"items": items, "semantic": out.semantic, "preparing": out.preparing, "entities": entities}),
             ))
         },
     )?;

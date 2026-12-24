@@ -1052,7 +1052,16 @@ export interface NodeDetail {
     updated_at: string | null
     /** 주제(폴더) 이름 */
     topic: string | null
+    /** 엔티티(이름 있는 대상)면 true. 그때 `now` 는 그 엔티티의 설명이다 */
+    entity?: boolean
+    aliases?: string[]
   }
+  /** 엔티티일 때: 이 엔티티에 대해 지금 맞는 지식을 종류별로 (서버가 정한 차례) */
+  statements?: { kind: string; items: EntityStatement[] }[]
+  /** 엔티티일 때: 아직 정해지지 않은 것(제안 · 목표 · 요청). 정해진 지식과 섞지 않는다 */
+  unsettled?: { kind: string; items: EntityStatement[] }[]
+  parts?: EntityRef[]
+  part_of?: EntityRef[]
   /** 바뀐 것. 새것부터. 옛 파일은 빈 목록 */
   changes: KnowledgeChange[]
   /** 이 지식을 만들거나 고친 Run · 할 일 */
@@ -1063,6 +1072,19 @@ export interface NodeDetail {
   /** 머리말 그대로 (온톨로지 메타). 커뮤니티 요약 문서면 community 가 붙는다 */
   meta: Record<string, unknown> & { community?: { size?: number; members?: unknown[] } | string }
 }
+export interface EntityRef {
+  key: string
+  title: string
+  type: string
+}
+export interface EntityStatement {
+  key: string
+  title: string
+  text: string | null
+  /** 이 지식이 엔티티에 이어진 꼴. 사람이면 정한 사람 · 요청한 사람 */
+  role: 'about' | 'applies_to' | 'decided_by' | 'requested_by'
+  at: string | null
+}
 export interface KnowledgeChange {
   at: string
   /** 무엇이 어떻게 */
@@ -1072,6 +1094,9 @@ export interface KnowledgeChange {
   source: string | null
   /** 이 변경을 만든 작업: `works` 의 순번 */
   work: number | null
+  /** 엔티티의 내력일 때: 바뀐 지식의 제목과 그 노드 */
+  title?: string
+  key?: string
 }
 export interface KnowledgeWork {
   kind: 'run' | 'task'
@@ -1113,6 +1138,8 @@ export interface KnowledgeHealth {
   evolution?: { count: number; dir: string; files: { date: string; proposals: number; path: string }[] }
   /** 뜻으로 찾기가 무엇으로 도는가. `local` 은 앱 안의 모델이고 받은 정도(바이트)가 함께 온다 */
   semantic?: SemanticStatus
+  /** 엔티티 수(종류별)와, 지금 맞는 지식 가운데 엔티티에 이어지지 않은 수 */
+  entities?: { total: number; by_type: Record<string, number>; claims: number; unlinked_claims: number; link_existing: boolean }
 }
 
 export type SemanticStatus =
@@ -1836,8 +1863,8 @@ export interface SettingsView {
   ports: { app: number }
   plugins?: { repo: string; channel: 'stable' | 'beta' }
   notifications: NotificationSettings
-  /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
-  knowledge: { skip_issues: string[] }
+  /** 지식을 뽑지 않을 이슈의 낱말 · 이미 저장된 지식도 엔티티에 잇기 */
+  knowledge: { skip_issues: string[]; link_existing: boolean }
   /** 뜻으로 찾기를 앱 안의 모델로 한다 */
   embeddings: { local: boolean }
   /** 사용 정보 공개. 아직 고르지 않았으면 null */

@@ -14,6 +14,7 @@ use tting_task_manager_search::Bucket;
 use tting_task_manager_search::fetch::QualCtx;
 use tting_task_manager_search::trgm;
 
+use crate::entities::{MENTIONS, Shown};
 use crate::memory::{Judge, RememberArgs};
 use crate::ontology::TBox;
 use crate::schema::{self, MAX_FACTS};
@@ -22,8 +23,10 @@ use crate::{nodes, service, topics};
 const MAX_INPUT_CHARS: usize = 8000;
 const KNOWN_SHOWN: usize = 6;
 const KNOWN_QUERY_CHARS: usize = 300;
+/// 추출 프롬프트에 싣는 엔티티 사전의 크기.
+const ENTITIES_SHOWN: usize = 60;
 /// 이 앱의 지금 이름. 원문이 앱을 다른 이름으로 불러도 주제 · 키는 이 이름으로 모은다.
-const APP: &str = "tting-task-manager";
+pub(crate) const APP: &str = "tting-task-manager";
 /// 이미 뽑은 것과 제목이 이만큼 비슷하면 같은 것으로 본다.
 const REPEAT_SIMILARITY: f64 = 0.6;
 
@@ -52,7 +55,13 @@ pub(crate) struct From {
 
 /// 모델 출력 → remember 인자 (≤ 20, 잘못된 fact_key 는 버린다).
 /// `said` 는 모델에게 보여 준 원문이다. 거기에 없는 인용을 단 것은 지어낸 것으로 보고 버린다.
-fn to_remember(tbox: &TBox, out: &Value, from: &From, said: &str) -> Vec<RememberArgs> {
+fn to_remember(
+    tbox: &TBox,
+    out: &Value,
+    from: &From,
+    said: &str,
+    shown: &Shown,
+) -> Vec<RememberArgs> {
     let text = |s: &Value, k: &str| {
         s.get(k)
             .and_then(Value::as_str)
@@ -99,6 +108,12 @@ fn to_remember(tbox: &TBox, out: &Value, from: &From, said: &str) -> Vec<Remembe
                 .cloned()
                 .collect();
             relations.extend(from.relations.iter().cloned());
+            // 글에 나온 엔티티는 이름만 적어 둔다: 어느 엔티티인지, 무엇에 관한 지식인지는 저장한 뒤에 가른다
+            for m in crate::entity_work::mentions_of(tbox, shown, &s["entities"]) {
+                relations.push(
+                    json!({"rel": MENTIONS, "to": format!("{}:{}", m.typ, m.name), "what": m.what, "picked": m.picked}),
+                );
+            }
             Some(RememberArgs {
                 text: match text(s, "body") {
                     Some(body) => format!("{title}\n{body}"),
@@ -217,10 +232,11 @@ impl Extract<'_> {
         out
     }
 
-    /// 모델에게 함께 보여 주는 것: 사람 · 프로젝트 · 지금 있는 주제 · 비슷한 확정 지식.
-    async fn context(&self, vault: &str, query: &str) -> Value {
+    /// 모델에게 함께 보여 주는 것: 사람 · 프로젝트 · 지금 있는 주제 · 엔티티 사전 · 비슷한 확정 지식.
+    async fn context(&self, vault: &str, query: &str, shown: &Shown) -> Value {
         let cfg = self.ctx.config();
         json!({
+            "entities": shown.json(),
             "today": tting_task_manager_base::time::today_kst().to_string(),
             "me": cfg.me().map(|p| p.handle.clone()),
             "people": cfg.people.iter().map(|p| json!({"handle": p.handle, "name": p.name})).collect::<Vec<_>>(),
@@ -245,7 +261,10 @@ impl Extract<'_> {
             .unwrap_or_default();
         // 결과 언어는 지침에도 있지만, 입력 끝에 한 번 더 적어야 원문의 언어를 따라가지 않는다
         let said = tting_task_manager_scrub::scrub(&strings_of(&source));
-        let input = json!({"context": self.context(&vault, query).await, "source": source, "write_in": self.ctx.lang_label()});
+        let shown = crate::entity_work::dictionary(self.ctx, self.tbox)
+            .await
+            .shown(&[&said], ENTITIES_SHOWN);
+        let input = json!({"context": self.context(&vault, query, &shown).await, "source": source, "write_in": self.ctx.lang_label()});
         let input = clip(
             &tting_task_manager_scrub::scrub(&input.to_string()),
             MAX_INPUT_CHARS * 2,
@@ -264,7 +283,7 @@ impl Extract<'_> {
         let app = self.ctx.app_sqlite()?;
         let idx = service::index(self.ctx).ok();
         let mut ids = Vec::new();
-        for a in to_remember(self.tbox, &out, from, &said) {
+        for a in to_remember(self.tbox, &out, from, &said, &shown) {
             let a = service::with_vector(self.ctx, &a).await;
             match crate::memory::remember(app, idx.as_deref(), &cfg, self.tbox, &a, self.now).await
             {
@@ -354,7 +373,8 @@ mod tests {
         let out = json!({"statements": [
             {"quote": "q", "reasoning": "r", "type": "fact", "title": "검색 모드", "body": "검색은 hybrid 로 한다", "fact_key": "ai-tting:search.mode", "value": "hybrid",
              "phenomenon_at": "2026-12-01T10:00:00+09:00", "topic": "ai-tting", "same_as": "unv:fact:0123456789ab",
-             "relations": [{"rel": "decided_by", "to": "alex"}, {"rel": "about", "to": "unv:fact:0123456789ab"}]},
+             "relations": [{"rel": "decided_by", "to": "alex"}, {"rel": "about", "to": "unv:fact:0123456789ab"}],
+             "entities": [{"type": "system", "name": "Search API", "what": "검색 서버"}, {"type": "weather", "name": "rain"}, {"id": "e7"}]},
             {"quote": "q", "reasoning": "r", "type": "fact", "title": "잘못된 키", "fact_key": "Bad Key", "value": "x"},
             {"quote": "q", "reasoning": "r", "type": "nonsense", "title": "x"},
             {"quote": "q", "reasoning": "r", "type": "decision", "title": "  "},
@@ -375,7 +395,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let v = to_remember(&tb, &out, &from, "q 라고 적힌 원문");
+        let v = to_remember(&tb, &out, &from, "q 라고 적힌 원문", &Shown::default());
         assert_eq!(
             v.len(),
             2,
@@ -387,7 +407,8 @@ mod tests {
         assert_eq!(
             v[0].relations,
             Some(
-                json!([{"rel": "decided_by", "to": "alex"}, {"rel": "produced_by", "to": "run:R1"}])
+                json!([{"rel": "decided_by", "to": "alex"}, {"rel": "produced_by", "to": "run:R1"},
+                       {"rel": "mentions", "to": "system:Search API", "what": "검색 서버", "picked": null}])
             )
         );
         assert_eq!(

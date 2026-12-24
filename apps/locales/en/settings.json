@@ -262,6 +262,8 @@
   "skip_issues_hint": "No knowledge is taken from an issue whose title, project or repository name contains one of these words. Meeting notes and other issues are still read.",
   "skip_issues_placeholder": "Project name or word",
   "skip_issues_remove": "Stop skipping {word}",
+  "link_existing": "Link saved knowledge to entities",
+  "link_existing_hint": "New knowledge is always linked to the systems, projects and other entities it is about. Turn this on to also go through knowledge saved earlier, a little at a time in the background. It uses AI while it runs.",
   "models_read": "{n} models · {when}",
   "models_unread": "Not read yet.",
   "models_read_failed": "Could not read the models from {name}. Check that you are signed in.",

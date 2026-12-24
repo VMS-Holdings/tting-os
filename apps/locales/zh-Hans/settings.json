@@ -262,6 +262,8 @@
   "skip_issues_hint": "标题、项目名或仓库名包含这些词的事项不会被提取知识。会议记录和其他事项仍会提取。",
   "skip_issues_placeholder": "项目名或词语",
   "skip_issues_remove": "不再跳过 {word}",
+  "link_existing": "把已保存的知识也关联到实体",
+  "link_existing_hint": "新保存的知识总会关联到系统、项目等实体。开启后，之前保存的知识也会在后台一点点读取并关联到实体。关联期间会使用 AI。",
   "models_read": "{n} 个 · {when}",
   "models_unread": "尚未读取。",
   "models_read_failed": "无法读取 {name} 的模型列表。请确认已登录。",

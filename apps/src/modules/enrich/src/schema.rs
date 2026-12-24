@@ -50,16 +50,22 @@ pub static DIGEST: LazyLock<Value> = LazyLock::new(|| {
 
 pub const KNOWLEDGE_RELATIONS: [&str; 3] = ["decided_by", "requested_by", "about"];
 /// 뽑는 종류. 뒤의 셋은 아직 정해지지 않은 것이다 (TBox 의 `settled: false`).
-pub const KNOWLEDGE_KINDS: [&str; 8] = [
+pub const KNOWLEDGE_KINDS: [&str; 9] = [
     "decision",
     "promise",
     "fact",
     "preference",
     "rule",
+    "policy",
     "proposal",
     "goal",
     "request",
 ];
+/// 추출이 낼 수 있는 엔티티 종류 (TBox 의 엔티티 클래스).
+pub const ENTITY_TYPES: [&str; 8] = [
+    "person", "spec", "analysis", "system", "project", "dataset", "guide", "glossary",
+];
+pub const MAX_ENTITIES: usize = 4;
 
 /// E4 결정 · 약속 · 사람 정보 (앱 `remember` 로 넘긴다). 같은 대상은 같은 `fact_key` 로 모인다.
 /// 사람이 읽을 칸에는 원문이 다른 언어여도 `language`(언어 이름)로 쓰라고 적는다.
@@ -69,6 +75,10 @@ pub fn knowledge(language: &str) -> Value {
         json!({"rel": {"type": "string", "enum": KNOWLEDGE_RELATIONS}, "to": {"type": "string"}}),
         &["rel", "to"],
     );
+    let entity = json!({"type": "object", "properties": {
+        "id": {"type": "string", "description": "id of an entity in the item's `entities` dictionary"},
+        "type": {"type": "string", "enum": ENTITY_TYPES}, "name": {"type": "string"}, "what": written,
+    }});
     let fact = obj(
         json!({
             "quote": {"type": "string"}, "reasoning": written,
@@ -77,6 +87,7 @@ pub fn knowledge(language: &str) -> Value {
             "fact_key": {"type": ["string", "null"]}, "value": {"type": ["string", "null"]},
             "topic": {"type": ["string", "null"]}, "same_as": {"type": ["string", "null"]},
             "relations": {"type": "array", "items": relation},
+            "entities": {"type": "array", "maxItems": MAX_ENTITIES, "items": entity},
         }),
         &["quote", "reasoning", "kind", "title", "text"],
     );
