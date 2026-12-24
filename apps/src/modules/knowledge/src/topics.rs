@@ -12,7 +12,6 @@ use tting_task_manager_vault::write::slugify;
 
 use crate::ontology::TBox;
 
-/// 추출 모델에게 보여 주는 주제 수.
 pub(crate) const TOPICS_SHOWN: usize = 60;
 /// `TNG-123` · `#T1001` 같은 티켓 번호.
 static TICKET: LazyLock<Regex> =
@@ -59,7 +58,6 @@ pub(crate) fn clean_topic(cfg: &Config, raw: Option<&str>) -> Option<String> {
     Some(t.to_string())
 }
 
-/// 지식 번들의 주제 폴더 이름. 많이 쓰인 것부터 [`TOPICS_SHOWN`] 개.
 pub(crate) fn existing(vault_root: &Path, vault: &str) -> Vec<String> {
     tting_task_manager_vault::okf::knowledge_topics(&vault_root.join(vault))
         .into_iter()
@@ -95,7 +93,6 @@ fn target(tbox: &TBox, cfg: &Config, to: &str) -> Option<String> {
     }
 }
 
-/// `[{rel, to}]` 에서 TBox 에 있는 관계와 알 수 있는 대상만 남긴다.
 pub(crate) fn relations(tbox: &TBox, cfg: &Config, v: Option<&Value>) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     for r in v.and_then(Value::as_array).into_iter().flatten() {
@@ -138,7 +135,6 @@ pub(crate) fn task_urn(id: &str) -> String {
     urn_id("work_item", &format!("task:{id}"))
 }
 
-/// 관계가 가리키는 프로젝트의 문서가 없으면 만든다. 만들었는지를 돌려준다.
 pub(crate) fn ensure_project(vault_root: &Path, vault: &str, name: &str) -> AppResult<bool> {
     let slug = slugify(name);
     if slug.is_empty() {

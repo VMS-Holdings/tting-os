@@ -10,6 +10,7 @@ tting-task-manager-config.workspace = true
 tting-task-manager-db.workspace = true
 tting-task-manager-runtime.workspace = true
 tting-task-manager-skills.workspace = true
+tting-task-manager-i18n.workspace = true
 tting-task-manager-mcp.workspace = true
 tting-task-manager-server-kit.workspace = true
 tting-task-manager-store.workspace = true

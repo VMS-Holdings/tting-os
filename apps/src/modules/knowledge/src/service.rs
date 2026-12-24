@@ -57,7 +57,7 @@ fn extract_system(ctx: &Ctx, tb: &TBox) -> AppResult<String> {
     skills.render(
         EXTRACT_SKILL,
         "system",
-        &tting_task_manager_skills::slots! {"schema" => schema},
+        &tting_task_manager_skills::slots! {"schema" => schema, "language" => ctx.lang_label()},
     )
 }
 
@@ -70,7 +70,11 @@ pub fn relevance_system(ctx: &Ctx) -> AppResult<String> {
 }
 
 pub fn rewrite_system(ctx: &Ctx) -> AppResult<String> {
-    skill_system(ctx, REWRITE_SKILL)
+    ctx.skills.get().render(
+        REWRITE_SKILL,
+        "system",
+        &tting_task_manager_skills::slots! {"language" => ctx.lang_label()},
+    )
 }
 
 fn index_set_of(ctx: &Ctx) -> AppResult<Arc<IndexSet>> {
@@ -580,7 +584,6 @@ pub async fn save_ready(ctx: &Ctx, max: i64) -> AppResult<usize> {
 /// 1분 루프와 Run 을 받아들인 직후의 저장이 같은 후보를 두 번 쓰지 않게, 저장은 한 번에 하나만 돈다.
 static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// [`save_ready`] 를 주어진 판정 모델로. 같은 대상의 지식을 다시 쓸 때 그 모델에게 묻는다.
 pub async fn save_ready_with(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<usize> {
     let _one_at_a_time = SAVING.lock().await;
     let root = ctx.paths.vault_root();
@@ -610,7 +613,6 @@ pub async fn save_ready_with(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<us
     Ok(n)
 }
 
-/// 보낸 글(Linear · Slack)에서 지식 후보를 뽑는다. 뽑은 수.
 pub async fn extract_sent(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<usize> {
     let tb = tbox(ctx)?;
     let system = extract_system(ctx, &tb)?;
@@ -642,7 +644,6 @@ pub async fn extract_work(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<usi
     Ok(n)
 }
 
-/// Run 화면의 「이 Run 의 지식」.
 pub async fn of_run(ctx: &Ctx, run: &str) -> AppResult<Value> {
     crate::work::of_run(ctx, run).await
 }

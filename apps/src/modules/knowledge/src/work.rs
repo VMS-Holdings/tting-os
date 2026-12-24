@@ -21,7 +21,6 @@ use crate::facts::{Extract, From};
 use crate::memory::{self, Candidate};
 use crate::{nodes, service};
 
-/// 이보다 오래전에 끝난 작업은 읽지 않는다.
 const WINDOW_DAYS: i64 = 3;
 const SEEN_KEEP_DAYS: i64 = 14;
 const ASKED_MAX: usize = 1500;
@@ -201,6 +200,7 @@ pub(crate) async fn extract_runs(x: &Extract<'_>, max: usize) -> AppResult<usize
             origin_ref: key.clone(),
             sources: r.pr_url.iter().map(|u| json!({"resource": u})).collect(),
             relations: work_relations(&key, r.project.as_deref()),
+            at: Some(r.finished_at),
             ..Default::default()
         };
         let result = r.summary.as_deref().or(r.draft.as_deref()).unwrap_or("");
@@ -286,6 +286,7 @@ pub(crate) async fn extract_tasks(x: &Extract<'_>, max: usize) -> AppResult<usiz
                 .iter()
                 .map(|c| (c.title.clone(), c.fact_key.clone()))
                 .collect(),
+            at: Some(done_at),
             ..Default::default()
         };
         let source = json!({
@@ -308,7 +309,6 @@ pub(crate) async fn extract_tasks(x: &Extract<'_>, max: usize) -> AppResult<usiz
     Ok(n)
 }
 
-/// 버린 Run(멈춤 · 실패 · 지움)에서 나온, 아직 저장하지 않은 후보를 버린다. 버린 수.
 pub(crate) async fn drop_discarded(app: &Store) -> AppResult<usize> {
     app.write(|tx| {
         tx.execute(
@@ -331,7 +331,6 @@ fn node_key(c: &Candidate) -> Option<String> {
     Some(format!("{}/{}:{inner}", c.vault, c.bundle))
 }
 
-/// Run 화면의 「이 Run 의 지식」: 그 Run 에서 나온 후보와, 받아들인 뒤 저장된 지식.
 pub(crate) async fn of_run(ctx: &Ctx, run: &str) -> AppResult<Value> {
     let app = ctx.app_sqlite()?;
     let (origin_ref, id) = (format!("run:{run}"), run.to_string());

@@ -682,7 +682,6 @@ pub(crate) fn topic_of(path: Option<&str>) -> Option<String> {
     }
 }
 
-/// 근거 주소 → (화면에 보일 이름, 종류).
 fn source_label(resource: &str) -> (String, &'static str) {
     let Some(rest) = resource
         .strip_prefix("https://")

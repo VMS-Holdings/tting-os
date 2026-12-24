@@ -66,7 +66,6 @@ pub use model::{NewRun, Run};
 pub use service::{Driver, TICKET_WAIT, service, service_with};
 pub use workspaces::ensure_workspaces;
 
-/// Run 을 받아들인 직후에 저장하는 지식 후보 수.
 const KNOWLEDGE_ON_ACCEPT: i64 = 20;
 /// 앱이 켜질 때 한 번, 그 뒤 1시간마다.
 const PROJECT_SYNC_EVERY: Duration = Duration::from_secs(3600);

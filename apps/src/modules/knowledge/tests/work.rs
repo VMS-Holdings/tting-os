@@ -602,6 +602,42 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
     );
     assert_eq!(rule.matches("- at: ").count(), 2, "처음 적힌 말 + 바뀐 것");
 
+    // 모델이 같은 대상이라고 짚었으면 scope 를 다르게 적어도 따로 두지 않는다. env 가 다르면 따로 둔다
+    let scoped = |value: &str, scope: Value| RememberArgs {
+        text: "금요일 배포\n금요일 오후에는 배포하지 않는다.".into(),
+        kind: Some("rule".into()),
+        fact_key: Some("ops:deploy.friday".into()),
+        value: Some(value.into()),
+        qualifiers: Some(scope),
+        same_as: Some("work/knowledge:ops/deploy-rule.md".into()),
+        ..Default::default()
+    };
+    std::fs::write(
+        ctx.paths
+            .vault_root()
+            .join("work/knowledge/ops/deploy-rule.md"),
+        rule.replacen("  scope: ops\n", "  scope: ops\n  env: prod\n", 1),
+    )
+    .unwrap();
+    run_kg_sync(&ctx, false, true).await.unwrap();
+    let worded = remember(
+        &ctx,
+        &scoped(
+            "no-afternoon",
+            json!({"scope": "금요일 오후", "env": "prod"}),
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(worded.stage1, ["rewrite:work/knowledge:ops/deploy-rule.md"]);
+    let alpha = remember(&ctx, &scoped("any-time", json!({"env": "alpha"})))
+        .await
+        .unwrap();
+    assert_eq!(
+        alpha.stage1,
+        ["scoped_coexist:work/knowledge:ops/deploy-rule.md"]
+    );
+
     // 하루 한 번 도는 일에 관계 다시 쌓기가 들어 있다
     std::fs::write(
         ctx.paths.vault_root().join("work/knowledge/ops/ops-9-meeting.md"),

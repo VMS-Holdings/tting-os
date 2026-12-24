@@ -20,13 +20,11 @@ use crate::schema::{self, MAX_FACTS};
 use crate::{nodes, service, topics};
 
 const MAX_INPUT_CHARS: usize = 8000;
-/// 추출 모델에게 보여 주는 비슷한 확정 지식 수.
 const KNOWN_SHOWN: usize = 6;
 const KNOWN_QUERY_CHARS: usize = 300;
 /// 이미 뽑은 것과 제목이 이만큼 비슷하면 같은 것으로 본다.
 const REPEAT_SIMILARITY: f64 = 0.6;
 
-/// 추출 한 회차에 함께 쓰는 것.
 pub struct Extract<'a> {
     pub ctx: &'a Ctx,
     pub tbox: &'a TBox,
@@ -44,6 +42,8 @@ pub(crate) struct From {
     pub source_url: Option<String>,
     pub sources: Vec<Value>,
     pub relations: Vec<Value>,
+    /// 그 일이 있었던 때. 모델이 때를 적지 않으면 이것을 쓴다.
+    pub at: Option<DateTime<Utc>>,
     /// 이미 뽑아 둔 것 `(제목, fact_key)`. 겹치면 다시 만들지 않는다.
     pub already: Vec<(String, Option<String>)>,
 }
@@ -75,11 +75,18 @@ fn to_remember(tbox: &TBox, out: &Value, from: &From) -> Vec<RememberArgs> {
             if repeated {
                 return None;
             }
+            let same_as = text(s, "same_as");
+            // 모델이 다시 쓸 지식 자신을 상위 지식으로 적기도 한다
             let mut relations: Vec<Value> = s
                 .get("relations")
                 .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|r| {
+                    same_as.is_none() || r.get("to").and_then(Value::as_str) != same_as.as_deref()
+                })
                 .cloned()
-                .unwrap_or_default();
+                .collect();
             relations.extend(from.relations.iter().cloned());
             Some(RememberArgs {
                 text: match text(s, "body") {
@@ -98,9 +105,10 @@ fn to_remember(tbox: &TBox, out: &Value, from: &From) -> Vec<RememberArgs> {
                 fact_key: fk,
                 qualifiers: s.get("qualifiers").cloned().filter(Value::is_object),
                 phenomenon_at: text(s, "phenomenon_at")
-                    .filter(|p| tting_task_manager_vault::okf::is_iso_tz(p)),
+                    .filter(|p| tting_task_manager_vault::okf::is_iso_tz(p))
+                    .or_else(|| from.at.map(|t| t.to_rfc3339())),
                 relations: Some(Value::Array(relations)),
-                same_as: text(s, "same_as"),
+                same_as,
                 sources: Some(from.sources.clone()),
             })
         })
@@ -108,7 +116,6 @@ fn to_remember(tbox: &TBox, out: &Value, from: &From) -> Vec<RememberArgs> {
 }
 
 impl Extract<'_> {
-    /// `query` 와 비슷한 확정 지식 (주장만). 색인이 없으면 빈 목록.
     async fn known(&self, query: &str) -> Vec<Value> {
         let req = service::SearchReq {
             q: clip_line(query, KNOWN_QUERY_CHARS),
@@ -143,7 +150,7 @@ impl Extract<'_> {
             .map(|n| {
                 json!({
                     "urn_id": n.urn_id, "type": n.typ, "title": n.title, "now": n.description,
-                    "fact_key": n.fact_key, "value": n.frontmatter.get("value"),
+                    "fact_key": n.fact_key, "value": n.frontmatter.get("value"), "qualifiers": n.qualifiers,
                     "topic": crate::queries::topic_of(n.path.as_deref()),
                 })
             })
@@ -163,7 +170,6 @@ impl Extract<'_> {
         })
     }
 
-    /// 글 하나에서 후보를 뽑아 넣는다. 넣은 후보 id.
     pub(crate) async fn run(
         &self,
         source: Value,
@@ -176,12 +182,13 @@ impl Extract<'_> {
             .clone()
             .or_else(|| cfg.default_vault().map(str::to_string))
             .unwrap_or_default();
-        let input = json!({"context": self.context(&vault, query).await, "source": source});
+        // 결과 언어는 지침에도 있지만, 입력 끝에 한 번 더 적어야 원문의 언어를 따라가지 않는다
+        let input = json!({"context": self.context(&vault, query).await, "source": source, "write_in": self.ctx.lang_label()});
         let input = clip(
             &tting_task_manager_scrub::scrub(&input.to_string()),
             MAX_INPUT_CHARS * 2,
         );
-        let schema = schema::extract(self.tbox);
+        let schema = schema::extract(self.tbox, &self.ctx.lang_label());
         let out = match self.judge.judge(self.system, &input, &schema).await {
             Ok(v) => v,
             // 모델이 없으면 다음 틱에 다시
@@ -207,14 +214,22 @@ impl Extract<'_> {
 
 /// 보낸 출력(`state='sent' AND facts_at IS NULL`, 메일 · tting-task-manager 피드백 제외) 에서 사실을 뽑아 후보로 넣고 `facts_at` 을 찍는다.
 pub async fn extract_output_facts(x: &Extract<'_>, max_outputs: i64) -> AppResult<usize> {
-    type OutputRow = (String, String, String, Value, Option<String>, Option<Value>);
+    type OutputRow = (
+        String,
+        String,
+        String,
+        Value,
+        Option<String>,
+        Option<Value>,
+        Option<DateTime<Utc>>,
+    );
     let app = x.ctx.app_sqlite()?;
     let cfg = x.ctx.config();
     let rows: Vec<OutputRow> = app
         .read(move |c| {
             let mut st = c
                 .prepare_cached(
-                    "SELECT id, target, kind, payload, account, result FROM outputs
+                    "SELECT id, target, kind, payload, account, result, sent_at FROM outputs
                       WHERE state = 'sent' AND target NOT IN ('mail', 'tting') AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT ?1",
                 )
                 .map_err(db_err)?;
@@ -227,6 +242,7 @@ pub async fn extract_output_facts(x: &Extract<'_>, max_outputs: i64) -> AppResul
                         r.get::<_, Json<Value>>(3)?.0,
                         r.get(4)?,
                         r.get::<_, Option<Json<Value>>>(5)?.map(|j| j.0),
+                        r.get::<_, Option<Ms>>(6)?.map(|m| m.0),
                     ))
                 })
                 .map_err(db_err)?;
@@ -234,7 +250,7 @@ pub async fn extract_output_facts(x: &Extract<'_>, max_outputs: i64) -> AppResul
         })
         .await?;
     let mut n = 0;
-    for (id, target, kind, payload, account, result) in rows {
+    for (id, target, kind, payload, account, result, sent_at) in rows {
         let from = From {
             origin: "output",
             origin_ref: format!("output:{id}"),
@@ -245,6 +261,7 @@ pub async fn extract_output_facts(x: &Extract<'_>, max_outputs: i64) -> AppResul
             source_url: result
                 .as_ref()
                 .and_then(|r| r.get("url").and_then(Value::as_str).map(str::to_string)),
+            at: sent_at,
             ..Default::default()
         };
         let text = clip(&serde_json::to_string_pretty(&payload)?, MAX_INPUT_CHARS);
@@ -273,7 +290,7 @@ mod tests {
         let out = json!({"statements": [
             {"quote": "q", "reasoning": "r", "type": "fact", "title": "검색 모드", "body": "검색은 hybrid 로 한다", "fact_key": "ai-tting:search.mode", "value": "hybrid",
              "phenomenon_at": "2026-12-01T10:00:00+09:00", "topic": "ai-tting", "same_as": "unv:fact:0123456789ab",
-             "relations": [{"rel": "decided_by", "to": "alex"}]},
+             "relations": [{"rel": "decided_by", "to": "alex"}, {"rel": "about", "to": "unv:fact:0123456789ab"}]},
             {"quote": "q", "reasoning": "r", "type": "fact", "title": "잘못된 키", "fact_key": "Bad Key", "value": "x"},
             {"quote": "q", "reasoning": "r", "type": "nonsense", "title": "x"},
             {"quote": "q", "reasoning": "r", "type": "decision", "title": "  "},
@@ -285,6 +302,7 @@ mod tests {
             origin_ref: "run:R1".into(),
             vault: Some("work".into()),
             relations: vec![json!({"rel": "produced_by", "to": "run:R1"})],
+            at: "2026-12-20T01:00:00Z".parse().ok(),
             already: vec![
                 ("이미 뽑은 결정".into(), None),
                 ("청구 마감".into(), Some("ads:batch.close".into())),
@@ -302,10 +320,26 @@ mod tests {
                 json!([{"rel": "decided_by", "to": "alex"}, {"rel": "produced_by", "to": "run:R1"}])
             )
         );
+        assert_eq!(
+            v[0].phenomenon_at.as_deref(),
+            Some("2026-12-01T10:00:00+09:00")
+        );
         assert!(v[1].fact_key.is_none() && v[1].value.is_none());
-        let s = schema::extract(&tb);
+        assert_eq!(
+            v[1].phenomenon_at.as_deref(),
+            Some("2026-12-20T01:00:00+00:00"),
+            "때를 모르면 그 일의 때"
+        );
+        let s = schema::extract(&tb, "Korean");
         assert_eq!(s["properties"]["statements"]["maxItems"], 20);
         let item = &s["properties"]["statements"]["items"]["properties"];
+        assert!(
+            item["body"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("in Korean")
+        );
+        assert!(item["quote"].get("description").is_none());
         assert!(
             item["relations"]["items"]["properties"]["rel"]["enum"]
                 .as_array()

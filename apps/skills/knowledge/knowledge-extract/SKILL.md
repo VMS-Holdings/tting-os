@@ -16,13 +16,14 @@ Fill each item strictly in this order: 1) `quote` verbatim from the source → 2
 Do not invent anything not in the quote. Write people's names·repos exactly as they appear in the source.
 
 One item is one target: the thing that was decided or described (a rule, a setting, a schedule, a format). Later evidence about the same target must land on the same item, so:
-- `title`: a short name of the target, a noun phrase that stays right even if the content changes later (e.g. "Daily billing close", not "Billing close moved to D+2").
-- `body`: what is true now, one or two sentences that make sense without context (who·what·when). If the source changes an earlier state, say the new state and what it replaces.
+- `title`: in {{language}}, a short name of the target, a noun phrase that stays right even if the content changes later (e.g. "Daily billing close", not "Billing close moved to D+2").
+- `body`: in {{language}}, what is true now, one or two sentences that make sense without context (who·what·when). If the source changes an earlier state, say the new state and what it replaces. Say only the content: no remarks about the source, about what it leaves unsaid, or that this was decided.
 - `fact_key`: the key of the target, `<domain>:<subject>.<attribute>` in lowercase ASCII (e.g. `ads-billing:daily-close.day`, `assistant:call.gesture`). `<domain>` is the project or system, `<subject>.<attribute>` names the target, never its current value, a date, a ticket number or a person. Give it for every item whose target can be named this way, not only for `fact`.
-- `value`: the current value in a few words (e.g. `D+2`, `ctrl-double-press`). If it has a scope, write it in `qualifiers` as `env` · `scope` · `repo`.
+- `value`: the current value in a few words, as language-neutral as it can be (e.g. `D+2`, `10:00`, `ctrl-double-press`). When the same target is in `context.known` and the value has not changed, copy that entry's `value` exactly.
+- `qualifiers`: leave it out unless the source limits the statement to one environment or one part of the product (`env: prod`, `scope: ios`). It is a filter, never a description of the topic or the reason. For the same target as a `context.known` entry, copy that entry's `qualifiers`.
 - If an entry in `context.known` is about the same target, copy its `fact_key` exactly and set `same_as` to its `urn_id`, even when the source now says something different from it (that is how a change reaches the old knowledge). If that entry has no `fact_key`, still set `same_as` and write a key by the rule above. Do this only when it is the same target, not merely the same topic.
-- `topic`: choose one of `context.topics` when one fits (copy it exactly); otherwise the project from `context.projects`; make a new short lowercase name only when none fits. Never use a ticket number (e.g. `TNG-123`), a person's name, or a product's former name as a topic.
-- `relations`: who decided it (`decided_by`) and who asked for it (`requested_by`), with `to` = a `handle` from `context.people`, only when the source says so; `about` with `to` = the `urn_id` of a broader `context.known` entry this one belongs under. Leave out anything else.
+- `topic`: when the source names its `project`, that project, unless one of `context.topics` fits the target more closely (copy it exactly); otherwise one of `context.topics` or `context.projects`; make a new short lowercase name only when none fits. Never use a ticket number (e.g. `TNG-123`), a person's name, or a product's former name as a topic.
+- `relations`: who decided it (`decided_by`) and who asked for it (`requested_by`), with `to` = a `handle` from `context.people`, only when the source says so; `about` with `to` = the `urn_id` of a `context.known` entry only when this target is a part of that entry (never the `same_as` entry, and not an entry that is merely related). When unsure, leave relations out.
 If the time it was actually decided·happened is known, give `phenomenon_at` (ISO 8601 + time zone).
 For a `task` source, do not repeat anything listed in `already_extracted`.
 
@@ -31,6 +32,8 @@ Schema:
 ```ts
 {{schema}}
 ```
+
+Output language: {{language}}, which the input repeats as `write_in`. Every `title`, `body` and `reasoning` must be written in that language even when the source and `context.known` are in another one — translate what you take from the source; never answer in the source's language just because the source is in it. Only `quote` stays verbatim in the source's language. People's names, channel names, code and identifiers stay as written.
 
 ## schema
 // tting-task-manager memory TBox v{{version}}

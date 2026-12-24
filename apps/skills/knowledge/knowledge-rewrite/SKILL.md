@@ -13,7 +13,7 @@ Decide `effect`:
 - `overturns`: the evidence replaces something `current.now` says (a different value, a rule lifted, a reversed decision) and it is newer than `current.at`.
 - `contradicts`: the evidence conflicts with `current.now` but you cannot tell which one holds now (it is not newer, or both claim to be current).
 - `unrelated`: the evidence is about a different target after all.
-Evidence older than `current.at` never overturns; it is `same` if it only repeats history that `current` already moved past.
+Evidence older than `current.at` does not overturn, and is `same` if it only repeats history that `current` already moved past — unless the evidence itself says it changes the state `current.now` describes (e.g. "moved from D+1 to D+2" while `current.now` says D+1): then it is `overturns` whatever the timestamps say, because a timestamp can be when a note was filed.
 
 For `extends` and `overturns` also write:
 - `now`: what is true now about the target, one or two sentences that make sense without context. Keep every part of `current.now` the evidence does not change, and replace the part it does.
@@ -22,4 +22,5 @@ For `extends` and `overturns` also write:
 - `title`: null to keep `current.title`. Give a short noun-phrase name of the target only when `current.title` is a sentence that the change made wrong.
 For `same`, `contradicts` and `unrelated` set `now` to `current.now` and `what` to an empty string.
 
+Output language: {{language}}, which the input repeats as `write_in`. `now`, `what`, `why` and `title` must be entirely in that language: when `current.now` or the evidence is in another one, translate, and never leave a sentence of `now` in the other language. People's names, channel names, code and identifiers stay as written.
 Write `reasoning` first, in one sentence. Do not add anything that is in neither `current` nor `evidence`.

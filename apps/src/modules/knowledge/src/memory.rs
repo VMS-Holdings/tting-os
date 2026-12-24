@@ -42,9 +42,7 @@ pub const AUTO_VERIFIED_BY: &str = "process:auto-save";
 /// 앱이 뽑은 후보(수집 자료 · 보낸 글 · 끝난 Run · 끝낸 할 일). 저장하기 전에 업무 소식인지 가른다.
 const COLLECTED: &str =
     "(origin IN ('enrich', 'output', 'task') OR (origin = 'run' AND origin_ref LIKE 'run:%'))";
-/// 한 회차에 있는 지식에 붙이는 후보 수.
 const MERGES_PER_ROUND: usize = 5;
-/// 다시 쓸 때 모델에게 보여 주는 지난 변경 수.
 const REWRITE_HISTORY: usize = 5;
 const OPEN_CHECK: &str = "SELECT 1 FROM knowledge_checks k WHERE k.a = 'cand:' || knowledge_candidates.id AND k.state = 'open'";
 const RELEVANCE_CLIP: usize = 400;
@@ -422,10 +420,13 @@ fn same_target(kg: &Indexes, p: &Probe<'_>) -> AppResult<Vec<(KgNode, bool)>> {
         rows.extend(found.into_iter().map(|n| (n, false)));
     }
     if let Some(s) = p.same_as {
+        let is = |n: &KgNode| n.key == s || n.urn_id.as_deref() == Some(s);
+        for (n, named) in rows.iter_mut() {
+            *named = is(n);
+        }
         for n in nodes::exact(&kg.graph, s)? {
             let known = rows.iter().any(|(r, _)| r.key == n.key);
-            let named = n.key == s || n.urn_id.as_deref() == Some(s);
-            if named && !known && n.vault.as_deref() == Some(p.vault) {
+            if is(&n) && !known && n.vault.as_deref() == Some(p.vault) {
                 rows.push((n, true));
             }
         }
@@ -439,8 +440,10 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
     let mut out = Screen::default();
     for (n, named) in same_target(kg, p)? {
         let key = n.key.clone();
+        // 모델이 같은 대상이라고 짚은 지식은 환경(env)이 다를 때만 따로 둔다: scope 는 모델이 말마다 다르게 적는다
         let compat = if named {
-            QualCompat::Same
+            let env = |q: &Value| json!({"env": q.get("env")});
+            judge_qualifier_compatibility(&env(p.qualifiers), &env(&n.qualifiers))
         } else {
             judge_qualifier_compatibility(p.qualifiers, &n.qualifiers)
         };
@@ -1140,7 +1143,6 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
     }
 }
 
-/// 다시 쓸 지식에 붙이려던 일의 결과.
 enum Merged {
     Saved(ReviewResult),
     /// 사람의 답이나 모델을 기다린다. 이번에는 저장하지 않는다.
@@ -1149,7 +1151,6 @@ enum Merged {
     Apart,
 }
 
-/// 후보가 가리키는, 아직 살아 있는 지식.
 fn target_of(rc: &ReviewCtx<'_>, c: &Candidate) -> AppResult<Option<KgNode>> {
     let (Some(key), Some(kg)) = (&c.supersedes, rc.kg) else {
         return Ok(None);
@@ -1209,7 +1210,6 @@ async fn ask_person(
     Ok(())
 }
 
-/// 모델에게 묻는다: 새 근거가 저장된 지식과 같은 말인가, 더하는가, 뒤집는가.
 async fn judged_change(
     rc: &ReviewCtx<'_>,
     c: &Candidate,
@@ -1219,6 +1219,11 @@ async fn judged_change(
     let Some((judge, system)) = rc.rewriter else {
         return Ok(None);
     };
+    let language = if judge.language.is_empty() {
+        String::new()
+    } else {
+        tting_task_manager_i18n::language_label(&judge.language)
+    };
     let history: Vec<Value> = rewrite::changes_of(&n.frontmatter)
         .into_iter()
         .take(REWRITE_HISTORY)
@@ -1227,12 +1232,13 @@ async fn judged_change(
     let input = json!({
         "current": {"title": n.title, "now": clip(now_text, 1500), "fact_key": n.fact_key, "value": value_of(&n.frontmatter), "at": n.ts(), "changes": history},
         "evidence": {"title": c.title, "text": clip(&c.body, 1500), "quote": c.quote.as_deref().map(|q| clip(q, 600)), "value": c.value, "at": c.phenomenon_at.unwrap_or(c.created_at)},
+        "write_in": language,
     });
     let out = judge
         .judge(
             system,
             &tting_task_manager_scrub::scrub(&input.to_string()),
-            &crate::schema::REWRITE,
+            &crate::schema::rewrite(&language),
         )
         .await?;
     let s = |k: &str| {
@@ -1597,7 +1603,12 @@ pub async fn sort_relevance(
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            json!({"i": i, "type": c.typ, "title": c.title, "body": clip(&c.body, RELEVANCE_CLIP),
+            let from = match c.origin.as_str() {
+                "enrich" => "collected",
+                "output" => "sent",
+                work => work,
+            };
+            json!({"i": i, "from": from, "topic": c.topic, "type": c.typ, "title": c.title, "body": clip(&c.body, RELEVANCE_CLIP),
                 "quote": c.quote.as_deref().map(|q| clip(q, RELEVANCE_CLIP))})
         })
         .collect();
@@ -1888,12 +1899,15 @@ pub async fn pending(app: &Store, kg: Option<&Indexes>) -> AppResult<Value> {
     Ok(json!({"candidates": cands, "conflicts": conflicts}))
 }
 
-/// 저장 차례를 하루 넘게 기다리는 후보 수 (진단). 판정 모델이 답하지 않으면 쌓인다.
+/// 저장 차례를 하루 넘게 기다리는 후보 수 (진단). 판정 모델이 답하지 않으면 쌓인다. 받아들이기를 기다리는 Run 의 후보는 세지 않는다.
 pub async fn waiting_candidates(app: &Store) -> AppResult<i64> {
     let before = Ms(Utc::now() - Dur::days(1));
     app.read(move |c| {
         c.query_row(
-            "SELECT count(*) FROM knowledge_candidates WHERE status = 'candidate' AND created_at < ?1",
+            &format!(
+                "SELECT count(*) FROM knowledge_candidates WHERE status = 'candidate' AND created_at < ?1 AND {}",
+                crate::work::released()
+            ),
             [before],
             |r| r.get(0),
         )

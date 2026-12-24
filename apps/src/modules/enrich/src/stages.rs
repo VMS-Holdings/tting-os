@@ -23,7 +23,6 @@ pub const MEANING_KINDS: [&str; 7] = [
 ];
 const SOURCE_KINDS: &[&str] = MEANING_KINDS.split_last().unwrap().1;
 const BODY_MAX: usize = 4000;
-/// 추출 모델에게 보여 주는 비슷한 확정 지식 · 주제 수.
 const KNOWN_SHOWN: usize = 5;
 const KNOWN_QUERY_MAX: usize = 300;
 const TOPICS_SHOWN: usize = 60;
@@ -377,6 +376,8 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
     let lists = topic_ctx(env);
     ctx["topics"] = lists["topics"].clone();
     ctx["projects"] = lists["projects"].clone();
+    let language = tting_task_manager_i18n::language_label(&env.lang);
+    ctx["write_in"] = json!(language);
     let res = batched(
         env,
         rep,
@@ -385,7 +386,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
         "knowledge-extract",
         ctx,
         inputs,
-        &schema::KNOWLEDGE,
+        &schema::knowledge(&language),
     )
     .await?;
     let vault_of = |acc: Option<&str>| {

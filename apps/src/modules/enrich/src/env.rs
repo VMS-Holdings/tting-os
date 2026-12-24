@@ -23,10 +23,12 @@ pub struct EnrichEnv {
 }
 
 impl EnrichEnv {
+    /// 단계의 지침. `{{language}}` 자리에는 앱 언어의 이름이 들어간다.
     pub fn system(&self, skill: &str) -> AppResult<String> {
-        Ok(self
-            .skills
-            .require_section(&format!("enrich/{skill}"), "system")?
-            .to_string())
+        self.skills.render(
+            &format!("enrich/{skill}"),
+            "system",
+            &tting_task_manager_skills::slots! {"language" => tting_task_manager_i18n::language_label(&self.lang)},
+        )
     }
 }

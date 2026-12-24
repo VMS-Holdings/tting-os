@@ -189,7 +189,6 @@ pub fn vault_bundles(vault_dir: &Path) -> Vec<String> {
     set.into_iter().collect()
 }
 
-/// 지식 번들의 주제 폴더와 그 안의 개념 수. 많은 것부터.
 pub fn knowledge_topics(vault_dir: &Path) -> Vec<(String, usize)> {
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
     for rel in bundle_md_files(vault_dir, "knowledge") {

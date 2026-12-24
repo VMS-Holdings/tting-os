@@ -15,11 +15,9 @@ use tting_task_manager_vault::{fm, kst_iso};
 const SOURCES_MAX: usize = 40;
 const DESCRIPTION_MAX: usize = 200;
 
-/// 새 근거 하나 (저장하려는 후보).
 pub(crate) struct Evidence<'a> {
     pub fact_key: Option<&'a str>,
     pub value: Option<&'a str>,
-    /// `[{resource, quote?, title?}]`
     pub sources: &'a Value,
     /// 머리말에 쓸 `[{rel, to}]` (대상은 urn).
     pub relations: &'a [Value],
@@ -28,9 +26,7 @@ pub(crate) struct Evidence<'a> {
     pub by: Option<&'a str>,
 }
 
-/// 근거가 지식에 하는 일.
 pub(crate) enum Change {
-    /// 같은 말: 근거만 더한다.
     Evidence,
     /// 「지금」을 고친다. `overturns` 면 옛 내용을 뒤집은 것이라 `was` 로 남긴다.
     Rewrite {
@@ -61,7 +57,6 @@ fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
-/// 후보의 `sources` 에서 머리말에 쓸 칸만 (resource 가 있는 것).
 fn entries(sources: &Value) -> Vec<Value> {
     sources
         .as_array()
@@ -69,6 +64,7 @@ fn entries(sources: &Value) -> Vec<Value> {
         .flatten()
         .filter_map(|s| {
             let mut o = serde_json::Map::new();
+            o.insert("id".into(), Value::Null);
             o.insert("resource".into(), json!(text(s, "resource")?));
             for k in ["title", "quote"] {
                 if let Some(v) = text(s, k) {
@@ -133,13 +129,25 @@ fn trim_sources(sources: &mut Vec<Value>, changes: &[Value]) {
     }
 }
 
-fn change_entry(at: DateTime<Utc>, what: &str, source: Option<&str>, by: Option<&str>) -> Value {
+/// 「바뀐 것」 한 줄. `why` 는 까닭, `was` 는 뒤집힌 옛 내용.
+fn change_entry(
+    at: DateTime<Utc>,
+    what: &str,
+    (why, was): (Option<&str>, Option<&str>),
+    source: Option<&str>,
+    by: Option<&str>,
+) -> Value {
     let mut c = json!({"at": kst_iso(at), "what": clip_line(what, DESCRIPTION_MAX)});
-    if let Some(s) = source {
-        c["source"] = json!(s);
-    }
-    if let Some(b) = by {
-        c["by"] = json!(b);
+    let rest = [
+        ("why", why.map(|w| clip_line(w, DESCRIPTION_MAX))),
+        ("was", was.map(str::to_string)),
+        ("source", source.map(str::to_string)),
+        ("by", by.map(str::to_string)),
+    ];
+    for (k, v) in rest {
+        if let Some(v) = v.filter(|v| !v.trim().is_empty()) {
+            c[k] = json!(v);
+        }
     }
     c
 }
@@ -158,21 +166,27 @@ pub(crate) fn start(m: &mut Mapping, ev: &Evidence<'_>, said: &str) {
     put_list(
         m,
         "changes",
-        vec![change_entry(ev.at, said, cited.as_deref(), ev.by)],
+        vec![change_entry(
+            ev.at,
+            said,
+            (None, None),
+            cited.as_deref(),
+            ev.by,
+        )],
     );
 }
 
 fn merge_relations(m: &mut Mapping, incoming: &[Value]) {
+    let own = fm::get_str(m, "urn_id");
     let mut rels = list(m, "relations");
     for r in incoming {
-        if !rels.contains(r) {
+        if !rels.contains(r) && text(r, "to") != own.as_deref() {
             rels.push(r.clone());
         }
     }
     put_list(m, "relations", rels);
 }
 
-/// 지식 파일 하나에 근거를 붙인다. `path` 는 vault 루트 기준.
 pub(crate) fn apply(
     vault_root: &Path,
     path: &str,
@@ -215,17 +229,17 @@ pub(crate) fn apply(
                 .and_then(|t| tting_task_manager_vault::okf::parse_time(&t));
             if let Some(at) = first {
                 let origin = sources.first().and_then(|s| text(s, "id"));
-                changes.push(change_entry(at, &old_now, origin, None));
+                changes.push(change_entry(at, &old_now, (None, None), origin, None));
             }
         }
-        let mut c = change_entry(ev.at, what, cited.as_deref(), ev.by);
-        if let Some(w) = why.as_deref().filter(|w| !w.trim().is_empty()) {
-            c["why"] = json!(clip_line(w, DESCRIPTION_MAX));
-        }
-        if *overturns && !old_now.is_empty() {
-            c["was"] = json!(old_now);
-        }
-        changes.push(c);
+        let was = overturns.then_some(old_now.as_str());
+        changes.push(change_entry(
+            ev.at,
+            what,
+            (why.as_deref(), was),
+            cited.as_deref(),
+            ev.by,
+        ));
         let now = now.trim();
         new_body = format!("{now}\n");
         if let Some(t) = title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
@@ -257,7 +271,6 @@ pub(crate) fn apply(
     tting_task_manager_vault::write::rewrite_concept(vault_root, path, &m, &new_body, log)
 }
 
-/// 머리말(JSON)의 `changes` 를 화면에 내는 꼴로. 새것부터.
 pub(crate) fn changes_of(frontmatter: &Value) -> Vec<Value> {
     let mut out: Vec<Value> = frontmatter
         .get("changes")

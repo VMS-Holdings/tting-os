@@ -387,7 +387,6 @@ impl W<'_> {
     }
 }
 
-/// Run · 할 일 문서만 맞춘다.
 pub async fn work(
     app: &Store,
     vault_root: &Path,
