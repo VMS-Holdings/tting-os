@@ -559,7 +559,8 @@ pub fn mentions_of(tbox: &TBox, shown: &Shown, v: &Value) -> Vec<Mention> {
 }
 
 /// 엔티티마다 그것에 관한 지식의 제목 (새것부터 `KNOWLEDGE_SHOWN` 개). 두 이름이 같은 것인지 가를 근거다.
-fn known_for(ctx: &Ctx) -> AppResult<KnownFor> {
+/// 제목 뒤에 그 지식이 함께 이어진 시스템 · 프로젝트를 적는다: 하는 일이 비슷해도 다른 제품의 것이면 다른 것이다.
+fn known_for(ctx: &Ctx, dict: &Dictionary) -> AppResult<KnownFor> {
     let idx = service::index(ctx)?;
     let mut claims: Vec<KgNode> = nodes::of_kind(&idx.graph, "concept")?
         .into_iter()
@@ -571,14 +572,36 @@ fn known_for(ctx: &Ctx) -> AppResult<KnownFor> {
         let Some(title) = n.title.as_deref() else {
             continue;
         };
+        let homes: Vec<&Entity> = n.frontmatter["relations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|r| dict.at(r["to"].as_str()?))
+            .map(|i| &dict.entities[i])
+            .filter(|e| matches!(e.typ.as_str(), "system" | "project"))
+            .collect();
         for urn in crate::entity_keys::about_of(&n.frontmatter) {
             let titles = out.entry(urn.to_string()).or_default();
             if titles.len() < KNOWLEDGE_SHOWN {
-                titles.push(clip(title, TITLE_CLIP));
+                titles.push(with_homes(&clip(title, TITLE_CLIP), &homes, urn));
             }
         }
     }
     Ok(out)
+}
+
+fn with_homes(title: &str, homes: &[&Entity], of: &str) -> String {
+    let mut names: Vec<&str> = homes
+        .iter()
+        .filter(|e| e.urn != of)
+        .map(|e| e.title.as_str())
+        .collect();
+    names.dedup();
+    if names.is_empty() {
+        title.to_string()
+    } else {
+        format!("{title} [{}]", names.join(", "))
+    }
 }
 
 /// 같은 종류에서 이름이 포함 관계이거나 뜻이 가까운 엔티티 쌍을 견줘, 같은 것이면 합친다. 합친 수.
@@ -640,9 +663,8 @@ pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppRes
         link_system: &sys.link,
         near: None,
     };
-    let merged = linker
-        .merge_pairs(&mut dict, &all, &pairs, &known_for(ctx)?)
-        .await?;
+    let known = known_for(ctx, &dict)?;
+    let merged = linker.merge_pairs(&mut dict, &all, &pairs, &known).await?;
     if merged > 0 {
         reindex(ctx);
     }
@@ -727,4 +749,31 @@ pub(crate) async fn health(ctx: &Ctx, idx: &Indexes) -> AppResult<Value> {
         "total": total, "by_type": by_type, "claims": claims, "unlinked_claims": open.len(),
         "link_existing": ctx.config().knowledge.link_existing,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_carries_the_products_its_knowledge_belongs_to() {
+        let e = |urn: &str, title: &str| Entity {
+            urn: urn.into(),
+            typ: "system".into(),
+            title: title.into(),
+            aliases: Vec::new(),
+            description: None,
+            vault: String::new(),
+            path: None,
+            home: None,
+            part_of: Vec::new(),
+            distinct_from: Vec::new(),
+        };
+        let (billing, campaign) = (e("u:1", "Billing app"), e("u:2", "Campaign app"));
+        assert_eq!(
+            with_homes("설정 자리", &[&billing, &campaign], "u:9"),
+            "설정 자리 [Billing app, Campaign app]"
+        );
+        assert_eq!(with_homes("설정 자리", &[&billing], "u:1"), "설정 자리");
+    }
 }
