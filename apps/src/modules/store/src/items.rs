@@ -268,7 +268,11 @@ pub async fn find_by_source(
         .await
 }
 
-fn find_by_source_in(c: &Connection, source: &str, source_id: &str) -> AppResult<Option<Item>> {
+pub(crate) fn find_by_source_in(
+    c: &Connection,
+    source: &str,
+    source_id: &str,
+) -> AppResult<Option<Item>> {
     one_item(
         c,
         &format!("SELECT {ITEM_COLS} FROM items WHERE source = ?1 AND source_id = ?2"),
@@ -278,15 +282,15 @@ fn find_by_source_in(c: &Connection, source: &str, source_id: &str) -> AppResult
 
 pub async fn find_by_url(store: &Store, url: &str) -> AppResult<Option<Item>> {
     let url = url.to_string();
-    store
-        .read(move |c| {
-            one_item(
-                c,
-                &format!("SELECT {ITEM_COLS} FROM items WHERE url = ?1 ORDER BY seq LIMIT 1"),
-                [&url],
-            )
-        })
-        .await
+    store.read(move |c| crate::origin::find_in(c, &url)).await
+}
+
+pub(crate) fn by_url_in(c: &Connection, url: &str) -> AppResult<Option<Item>> {
+    one_item(
+        c,
+        &format!("SELECT {ITEM_COLS} FROM items WHERE url = ?1 ORDER BY seq LIMIT 1"),
+        [url],
+    )
 }
 
 /// meta 를 읽어 `f` 로 고친 뒤 다시 쓴다.
