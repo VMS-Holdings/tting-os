@@ -19,7 +19,7 @@ fn main() {
         .filter(|a| !a.starts_with('-'))
         .collect();
     let listing = std::env::args().any(|a| a == "--list");
-    let tests: [(&str, fn()); 14] = [
+    let tests: [(&str, fn()); 15] = [
         (
             "answers_go_on_over_every_kind_of_restart",
             answers_go_on_over_every_kind_of_restart,
@@ -32,6 +32,10 @@ fn main() {
         (
             "a_turn_that_ends_while_away_is_saved",
             a_turn_that_ends_while_away_is_saved,
+        ),
+        (
+            "words_between_tools_are_kept_where_they_were_said",
+            words_between_tools_are_kept_where_they_were_said,
         ),
         (
             "stop_ends_the_cli_and_its_children",
@@ -223,6 +227,35 @@ fn a_turn_that_ends_while_away_is_saved() {
         b.assert_whole(r, 1, 10);
         b.assert_untouched(r, &["@@lines 10 100"]);
     }
+}
+
+/// 도구 사이에 쓴 글은 쓴 때의 자리에 하나씩 남는다: 답 도중에 보낸 말은 그 전의 글 뒤에 온다.
+/// 앱 서버를 끄고 켜도 겹치거나 빠지지 않는다.
+fn words_between_tools_are_kept_where_they_were_said() {
+    let mut b = Bench::start();
+    let r = b.room(bench::AGY);
+    b.send(&r, "@@steps 40 100");
+    b.until("some words are kept", || b.texts(&r).len() >= 5);
+    b.send(&r, "@@lines 2 0");
+    for end in ENDS {
+        std::thread::sleep(Duration::from_millis(500));
+        b.end(end);
+        std::thread::sleep(Duration::from_millis(500));
+        b.boot();
+    }
+    b.until("both answers ended", || b.turns(&r) == 2 && !b.busy(&r));
+    b.assert_whole(&r, 1, 40);
+    b.assert_whole(&r, 2, 2);
+    let talk = b.talk(&r);
+    let mine = talk.iter().rposition(|(role, _)| role == "user").unwrap();
+    assert!((6..41).contains(&mine), "{talk:?}");
+    let first = |t: &str| t.matches("turn 1 line").count();
+    assert!(
+        talk.iter().all(|(_, t)| first(t) <= 1),
+        "one message for each step: {talk:?}"
+    );
+    assert_eq!(first(&talk[mine - 1].1), 1);
+    b.assert_untouched(&r, &["@@steps 40 100", "@@lines 2 0"]);
 }
 
 /// ⑥ 멈추면 자식까지 끝나고, 멈춘 바로 뒤의 말에도 CLI 는 하나다.

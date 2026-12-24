@@ -25,6 +25,8 @@ struct Fake {
     /// `claude auth status` 가 늘 이 사람이라고 한다
     stuck: Mutex<Option<&'static str>>,
     signed_out: Mutex<bool>,
+    /// 키체인 쓰기의 앞 몇 번을 건너뛴 뒤 몇 번 실패하는가
+    bad_writes: Mutex<(usize, usize)>,
     missing: Mutex<Vec<&'static str>>,
     desktop: Mutex<Vec<&'static str>>,
     waiting: Notify,
@@ -66,6 +68,20 @@ impl Fake {
         let calls = self.calls.lock().unwrap();
         calls.iter().filter(|c| c.contains(what)).count()
     }
+    fn write_fails(&self) -> bool {
+        let mut w = self.bad_writes.lock().unwrap();
+        match *w {
+            (0, 0) => false,
+            (0, n) => {
+                w.1 = n - 1;
+                true
+            }
+            (skip, _) => {
+                w.0 = skip - 1;
+                false
+            }
+        }
+    }
     async fn browser(&self) -> &'static str {
         let next = self.next.lock().unwrap().take();
         match next {
@@ -100,6 +116,9 @@ impl Runner for Fake {
             ("security", "-i") => {
                 let parts: Vec<&str> = stdin.unwrap().split('"').collect();
                 assert_eq!(parts[1], "tester", "기존 항목의 계정 이름을 그대로 쓴다");
+                if self.write_fails() {
+                    return Ok(Out::default());
+                }
                 let bytes = (0..parts[5].len())
                     .step_by(2)
                     .map(|i| u8::from_str_radix(&parts[5][i..i + 2], 16).unwrap());
@@ -441,6 +460,49 @@ async fn a_switch_the_cli_does_not_confirm_is_undone() {
     let e = k.acc.switch("claude", "nope", &h, "m").await.unwrap_err();
     assert_eq!(e.key(), Some("server.error.agent_account_missing"));
     assert!(h.log.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_keychain_write_is_tried_again_and_then_undone() {
+    let k = Kit::new();
+    let bob = k.add("claude", "bob").await;
+    let (item, cj) = (
+        k.fake.item(CLAUDE).unwrap(),
+        read_json(&k.acc.home.claude_json()),
+    );
+    let switch = async |fails: usize| {
+        *k.fake.bad_writes.lock().unwrap() = (0, fails);
+        let h = FakeHolder {
+            held: vec!["s1".into()],
+            ..Default::default()
+        };
+        let out = k.acc.switch("claude", &bob, &h, "m").await;
+        assert_eq!(*h.log.lock().unwrap(), ["hold", "resume s1 m"]);
+        out
+    };
+    // 바꾸지 못하면 원래 계정으로 돌아가고, 까닭이 남는다
+    let e = switch(3).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.agent_switch_failed"));
+    assert_eq!(e.vars()["account"], "bob@x.com");
+    assert!(
+        e.text().contains("security failed without a message"),
+        "{e}"
+    );
+    assert_eq!(k.fake.item(CLAUDE).unwrap(), item);
+    assert_eq!(read_json(&k.acc.home.claude_json()), cj);
+    // 되돌리기가 한 차례 실패해도 다시 되돌린다
+    let e = switch(6).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.agent_switch_failed"));
+    assert_eq!(k.fake.item(CLAUDE).unwrap(), item);
+    // 끝내 되돌리지 못하면 로그인을 확인하라고 한다
+    let e = switch(100).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.agent_switch_signed_out"));
+    // 잠깐의 실패는 다시 써서 넘긴다
+    switch(2).await.unwrap();
+    assert_eq!(
+        k.fake.item(CLAUDE).unwrap()["claudeAiOauth"],
+        claude_login("bob")
+    );
 }
 
 #[tokio::test]

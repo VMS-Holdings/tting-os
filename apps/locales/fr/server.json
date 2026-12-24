@@ -89,6 +89,8 @@
   "error.agent_account_missing": "Aucune connexion conservée pour ce compte. Ajoutez-le à nouveau.",
   "error.agent_account_in_use": "Ce compte est utilisé. Passez à un autre compte, puis retirez-le.",
   "error.agent_switch_undone": "La connexion de {account} n'a pas pu être confirmée, le compte précédent est rétabli. Ajoutez {account} à nouveau.",
+  "error.agent_switch_failed": "Impossible de passer à {account} ; le compte précédent reste utilisé. Réessayez dans un instant.",
+  "error.agent_switch_signed_out": "Impossible de passer à {account}, et la connexion précédente n'a pas pu être confirmée. Vérifiez la connexion dans Réglages → Modèles.",
   "error.agent_login_busy": "Une connexion est déjà en cours.",
   "error.agent_login_unreadable": "La nouvelle connexion n'a pas pu être lue. Réessayez.",
   "error.plugin_builtin": "{id} est intégré à l’application et ne peut être ni installé ni supprimé.",

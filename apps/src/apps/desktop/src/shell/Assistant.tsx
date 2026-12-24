@@ -6,7 +6,7 @@ import { Mic, X } from 'lucide-react'
 import * as React from 'react'
 import type { AssistantMoodId, SettingsView } from '../api-types'
 import { type MsgKey, t as tt, useLang, useT } from '../i18n'
-import { fileSize } from '../parts/files'
+import { addFiles, AttachButton, DraftFiles, fileSize, takeFiles, uploadFiles, useDraftFiles } from '../parts/files'
 import { Transcript } from '../screens/rooms/Transcript'
 import { useFollow } from '../screens/rooms/useFollow'
 import { useSession } from '../screens/rooms/useSession'
@@ -87,11 +87,11 @@ function useTalk(session: string | null) {
   const now = React.useRef({ view, session, workspace })
   now.current = { view, session, workspace }
   const working = starting || view.busy || view.running
-  const send = React.useCallback(async (text: string): Promise<boolean> => {
+  const send = React.useCallback(async (text: string, files: string[] = []): Promise<boolean> => {
     const { view, session, workspace } = now.current
     setStarting(true)
     view.setBusy(true)
-    const r = await act('assistant.send', { session: session ?? undefined, text, workspace: workspace ?? undefined })
+    const r = await act('assistant.send', { session: session ?? undefined, text, workspace: workspace ?? undefined, ...(files.length ? { files } : {}) })
     setStarting(false)
     if (!r) {
       now.current.view.setBusy(false)
@@ -118,6 +118,9 @@ function Talk({ session, talk }: { session: string; talk: ReturnType<typeof useT
   )
 }
 
+/** 보내지 않은 첨부가 놓이는 곳 */
+const DRAFT = 'assistant'
+
 function Form({ session, onMood }: { session: string | null; onMood: (m: AssistantMoodId) => void }) {
   const t = useT()
   const { data: settings } = useSettings()
@@ -125,15 +128,29 @@ function Form({ session, onMood }: { session: string | null; onMood: (m: Assista
   const talk = useTalk(session)
   const { view, working } = talk
   const input = React.useRef<RichInputHandle>(null)
+  const files = useDraftFiles(DRAFT)
+  /** 첨부를 올리는 동안 0–1 */
+  const [sent, setSent] = React.useState<number | null>(null)
+  const uploading = sent !== null
 
   React.useEffect(() => input.current?.focus(), [])
   React.useEffect(() => onMood(working ? (view.live ? 'speak' : 'think') : 'called'), [working, view.live, onMood])
 
   const send = async () => {
     const q = text.trim()
-    if (!q || talk.starting) return
+    if ((!q && !files.length) || talk.starting || uploading) return
+    let ids: string[] = []
+    if (files.length) {
+      setSent(0)
+      const got = await uploadFiles(files, setSent)
+      setSent(null)
+      if (!got) return
+      ids = got
+    }
     setText('')
-    if (!(await talk.send(q))) setText(q)
+    const held = takeFiles(DRAFT)
+    if (await talk.send(q, ids)) held.sent()
+    else (setText(q), held.back())
   }
   const desk = React.useContext(Desk)
   const openChat = () => {
@@ -155,8 +172,13 @@ function Form({ session, onMood }: { session: string | null; onMood: (m: Assista
         onStop={session ? () => void act('chat.stop', { session }) : undefined}
         onEscape={() => (dismiss(), true)}
         busy={working}
+        disabled={uploading}
         placeholder={t('assistant.placeholder')}
-        labels={{ send: t('chat.send'), stop: t('chat.stop') }}
+        labels={{ send: t('chat.send'), stop: t('chat.stop'), drop: t('shell.float_drop') }}
+        attach={<AttachButton disabled={uploading} onPick={(list) => void addFiles(DRAFT, { files: list, folders: [] }, 'pick').then(() => input.current?.focus())} />}
+        files={files.length ? <DraftFiles draft={DRAFT} files={files} disabled={uploading} /> : undefined}
+        filled={!!files.length}
+        onFiles={(got, from) => void addFiles(DRAFT, got, from).then(() => input.current?.focus())}
         tools={
           <>
             {settings?.assistant.voice.enabled ? (

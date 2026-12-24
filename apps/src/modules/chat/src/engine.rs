@@ -1394,6 +1394,16 @@ impl ChatEngine {
         Ok(())
     }
 
+    /// 문단의 끝을 알려 주지 않는 엔진(Antigravity)의 글을 쓴 때의 자리에 남긴다.
+    /// 턴이 끝날 때 한꺼번에 남기면 답 도중에 보낸 말이 그 전에 쓴 글보다 앞에 온다.
+    async fn keep_written(&self, r: &Arc<Running>) -> AppResult<()> {
+        let text = r.st.lock().expect("st lock").draft.clone();
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+        self.on_assistant_text(r, &text).await
+    }
+
     async fn on_assistant_text(&self, r: &Arc<Running>, text: &str) -> AppResult<()> {
         store::add_message_at(
             self.ctx.app_sqlite()?,
@@ -1596,9 +1606,7 @@ impl ChatEngine {
                     });
                 } else if is_prompt {
                     let text = r.st.lock().expect("st lock").turn_text.clone();
-                    if !text.trim().is_empty() {
-                        self.on_assistant_text(r, &text).await?;
-                    }
+                    self.keep_written(r).await?;
                     let (is_error, subtype) = match (&error, &result) {
                         (Some(e), _) => (
                             true,
@@ -1637,7 +1645,10 @@ impl ChatEngine {
                 }
             }
             AcpIn::Text { text } => self.on_text(r, text).await?,
-            AcpIn::Tool { id, name, input } => self.on_tool(r, id, name, input, None).await?,
+            AcpIn::Tool { id, name, input } => {
+                self.keep_written(r).await?;
+                self.on_tool(r, id, name, input, None).await?
+            }
             AcpIn::ToolDone {
                 id,
                 name,

@@ -87,6 +87,10 @@ async fn only_an_assistant_conversation_can_be_continued() {
         .await
         .unwrap_err();
     assert!(err.to_string().contains("not an assistant conversation"));
+    // 글 없이 첨부만도 받는다
+    let args = json!({"session": "S-NOT-OURS", "files": ["f1"]});
+    let err = rpc.call("assistant.send", args).await.unwrap_err();
+    assert!(err.to_string().contains("not an assistant conversation"));
 }
 
 const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="orange"/></svg>"#;

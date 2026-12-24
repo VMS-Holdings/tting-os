@@ -15,7 +15,7 @@ import { DeleteRunDialog } from './DeleteRun'
 import { PrBadge } from './PrBadge'
 import { runPrs, sortRuns } from './prs'
 import { contextPercent } from './token-usage'
-import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone, waitingKind } from './runs'
+import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone, stopError, waitingKind } from './runs'
 
 const GROUPS: RunGroup[] = ['live', 'check', 'done', 'stopped']
 
@@ -111,7 +111,7 @@ export function RunList({
                           ))}
                         </>
                       }
-                      error={r.last_error ?? undefined}
+                      error={stopError(r)}
                       corner={
                         <IconButton label={t('chat.delete_run')} size="sm" onClick={() => setDeleting(r)}>
                           <Trash2 />

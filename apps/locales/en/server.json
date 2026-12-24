@@ -89,6 +89,8 @@
   "error.agent_account_missing": "There is no saved login for this account. Add the account again.",
   "error.agent_account_in_use": "This account is in use. Switch to another account, then remove it.",
   "error.agent_switch_undone": "The login for {account} could not be confirmed, so the previous account is back. Add {account} again.",
+  "error.agent_switch_failed": "Couldn't switch to {account}, so the previous account stays in use. Try again in a moment.",
+  "error.agent_switch_signed_out": "Couldn't switch to {account}, and the previous login could not be confirmed either. Check the login in Settings → Models.",
   "error.agent_login_busy": "A sign-in is already in progress.",
   "error.agent_login_unreadable": "The new login could not be read. Try again.",
   "error.plugin_builtin": "{id} is built into the app and cannot be installed or removed.",

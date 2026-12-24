@@ -436,6 +436,16 @@ impl Bench {
         self.said_by(room, "assistant")
     }
 
+    /// 사람과 AI 의 말을 기록된 차례대로. (누가, 글)
+    pub fn talk(&self, room: &str) -> Vec<(String, String)> {
+        let of = |m: &Value, k: &str| m[k].as_str().unwrap_or("").to_string();
+        self.messages(room)
+            .iter()
+            .map(|m| (of(m, "role"), of(m, "text")))
+            .filter(|(role, _)| role == "user" || role == "assistant")
+            .collect()
+    }
+
     /// 앱이 스스로 보낸 말의 종류.
     pub fn autos(&self, room: &str) -> Vec<String> {
         self.messages(room)

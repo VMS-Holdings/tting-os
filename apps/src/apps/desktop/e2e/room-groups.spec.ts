@@ -1,4 +1,4 @@
-// 대화 탭 방 목록: 최근 7일은 In Review · In Progress · Todo · Done, 남은 최근 방은 날짜별, 더 오래된 방은 접힌 주 묶음(b01 §4-1-1)
+// 대화 탭 방 목록: 안 끝난 방은 언제 것이든 In Review · In Progress · Todo, 최근 7일에 끝난 방은 Done, 취소된 최근 방은 날짜별, 더 오래된 끝난 방은 접힌 주 묶음(b01 §4-1-1)
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
@@ -10,7 +10,7 @@ const fold = (page: Page, at: 'first' | 'last') => weeks(page)[at]().locator('bu
 const DAY = /^\d{1,2}\/\d{1,2}$/
 const WEEK = /^\d{1,2}\/\d{1,2}( – \d{1,2}\/\d{1,2})?$/
 
-test('recent task rooms are grouped by status, then by day, and older rooms sit in folded weeks', async ({ page }) => {
+test('open task rooms are grouped by status however old they are, and older finished rooms sit in folded weeks', async ({ page }) => {
   await page.goto(`${APP}/?seed=many#/rooms`)
   await expect(heads(page).first()).toHaveText('In Review')
   const titles = await heads(page).allTextContents()
@@ -24,10 +24,13 @@ test('recent task rooms are grouped by status, then by day, and older rooms sit 
   await expect(group(page, 'In Progress')).toContainText('Campaign dashboard mockup')
   await expect(group(page, 'Todo')).toContainText('Scope down Slack alert bot permissions')
   await expect(group(page, 'Todo')).toContainText('Measure Neo4j index rebuild time')
+  // 오래됐어도 안 끝난 방은 접히지 않는다
+  await expect(group(page, 'In Progress')).toContainText('Reproduce retargeting segment size miscount')
+  await expect(group(page, 'Todo')).toContainText('Ad billing report — add weekly rollup')
   await expect(group(page, 'Done')).toContainText('Add index for billing query')
   await expect(group(page, titles[4]!)).toContainText('Old agency invoice format')
 
-  const old = ['Clean up Linear labels', 'Reproduce retargeting segment size miscount', 'Ad billing report — add weekly rollup']
+  const old = ['Clean up Linear labels', 'Verify October ad spend invoices']
   await expect(weeks(page)).toHaveCount(titles.length - 5)
   for (const w of await weeks(page).all()) await expect(w.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false')
   for (const t of old) await expect(list(page).getByText(t)).toHaveCount(0)
@@ -35,12 +38,12 @@ test('recent task rooms are grouped by status, then by day, and older rooms sit 
   for (const w of await weeks(page).all()) await w.locator('button[aria-expanded]').click()
   for (const t of old) await expect(list(page).getByText(t)).toBeVisible()
   await fold(page, 'last').click()
-  await expect(list(page).getByText('Ad billing report — add weekly rollup')).toHaveCount(0)
+  await expect(list(page).getByText('Verify October ad spend invoices')).toHaveCount(0)
 })
 
 test('opening an old room unfolds its week', async ({ page }) => {
-  await page.goto(`${APP}/?seed=many#/rooms?task=%23T1016`)
-  await expect(list(page).locator('.bg-selected')).toContainText('Ad billing report — add weekly rollup')
+  await page.goto(`${APP}/?seed=many#/rooms?task=%23T1013`)
+  await expect(list(page).locator('.bg-selected')).toContainText('Verify October ad spend invoices')
   await expect(fold(page, 'last')).toHaveAttribute('aria-expanded', 'true')
   await expect(fold(page, 'first')).toHaveAttribute('aria-expanded', 'false')
 })

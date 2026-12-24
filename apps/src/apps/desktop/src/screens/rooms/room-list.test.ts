@@ -77,8 +77,16 @@ describe('할 일 방 묶음', () => {
     expect(at(new Set())).toEqual(before)
   })
 
-  it('7일보다 오래된 방은 상태와 상관없이 월~일 주로 묶고, 최근 7일에 걸친 주는 그 전날까지로 적는다', () => {
-    const groups = roomGroups([room('w1', 'in_review', -7), room('w2', 'done', -11), room('w3', 'in_progress', -12), room('w4', 'todo', -40)], now)
+  it('안 끝난 방은 오래됐어도 상태 묶음에 있고, 끝난 방과 상태를 모르는 방만 주로 간다', () => {
+    expect(shape([room('rev', 'in_review', -7), room('wip', 'in_progress', -12), room('todo', 'todo', -40), room('back', 'backlog', -41), room('done', 'done', -7), room('new', null, -8), room('now', 'todo', 0)])).toEqual([
+      ['status:in_review', ['rev']],
+      ['status:in_progress', ['wip']],
+      ['status:todo', ['now', 'todo', 'back']],
+      ['week:2026-12-07', ['done', 'new']],
+    ])
+  })
+  it('7일보다 오래된 끝난 방은 월~일 주로 묶고, 최근 7일에 걸친 주는 그 전날까지로 적는다', () => {
+    const groups = roomGroups([room('w1', 'canceled', -7), room('w2', 'done', -11), room('w3', 'done', -12), room('w4', 'canceled', -40)], now)
     expect(groups.map((g) => [g.key, g.rooms.map((r) => r.id)])).toEqual([
       ['week:2026-12-07', ['w1', 'w2']],
       ['week:2026-11-30', ['w3']],

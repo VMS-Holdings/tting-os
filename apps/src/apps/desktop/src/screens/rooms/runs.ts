@@ -24,6 +24,9 @@ export const runTitle = (r: Run) => (r.note ?? r.draft_title ?? r.id).split('\n'
 /** 내 답을 기다리는 표시. 도는 중인 것은 상태 이름이 이미 말한다 */
 export const waitingKind = (r: Run): LiveKind | null => (r.live && r.live !== 'working' ? r.live : null)
 
+/** 멈춘 까닭. 다시 일하거나 결과를 낸 Run 에 남은 지난 오류는 보이지 않는다 */
+export const stopError = (r: Pick<Run, 'state' | 'last_error'>): string | undefined => ((r.state === 'failed' || r.state === 'stopped') && r.last_error) || undefined
+
 /** 목록 칸 묶음 */
 export type RunGroup = 'live' | 'check' | 'done' | 'stopped'
 export function runGroup(r: Run): RunGroup {

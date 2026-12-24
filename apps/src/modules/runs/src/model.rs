@@ -331,6 +331,7 @@ pub async fn begin(
 }
 
 /// 상태 바꾸기 (+ 대기 사유). 끝난 상태면 `finished_at` 을 찍는다.
+/// 다시 일하거나 결과를 내면 지난 오류는 지운다: 멈춘 Run 만 멈춘 까닭을 가진다.
 pub fn set_state_in(
     tx: &Transaction<'_>,
     id: &str,
@@ -341,7 +342,8 @@ pub fn set_state_in(
         tx,
         &format!(
             "UPDATE runs SET state = ?2, waiting_for = ?3, updated_at = ?4,
-               finished_at = CASE WHEN ?2 IN ('done','failed','stopped') THEN ?4 ELSE NULL END
+               finished_at = CASE WHEN ?2 IN ('done','failed','stopped') THEN ?4 ELSE NULL END,
+               last_error = CASE WHEN ?2 IN ('failed','stopped') THEN last_error ELSE NULL END
              WHERE id = ?1 AND deleted_at IS NULL RETURNING {COLS}"
         ),
         params![id, state, waiting_for, Ms::now()],

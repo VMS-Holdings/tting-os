@@ -1,5 +1,6 @@
 //! 가짜 CLI. 이 시험 실행 파일이 `FAKE_CLI_LOG` 와 함께 뜨면 `claude -p` 나 `agy acp` 처럼 말한다.
-//! 할 일은 말의 마지막 `@@` 뒤에 적는다: `@@lines <n> <간격 ms>` · `@@ask <쉼 ms>` · `@@exit <n> <간격 ms>` · `@@child <n> <간격 ms>`,
+//! 할 일은 말의 마지막 `@@` 뒤에 적는다: `@@lines <n> <간격 ms>` · `@@ask <쉼 ms>` · `@@exit <n> <간격 ms>` · `@@child <n> <간격 ms>` ·
+//! `@@steps <n> <간격 ms>`(agy: 글마다 도구를 하나씩 쓴다),
 //! 끝에 `gate` 를 붙이면 시험이 문을 열 때까지 기다린다.
 //! 줄 번호가 붙은 글을 내므로 빠지거나 겹친 줄이 바로 보인다.
 
@@ -275,7 +276,19 @@ fn acp() -> ! {
                     }
                     Some(w) => {
                         for i in 1..=num(&o, 1) {
-                            say(chunk(&format!("[turn {turn} line {i}]")));
+                            // 글은 조각으로 온다
+                            say(chunk(&format!("[turn {turn} ")));
+                            say(chunk(&format!("line {i}]")));
+                            // 같은 부름이 이어지면 앱이 멈춘다: 부를 때마다 다른 파일을 본다
+                            if w == "steps" {
+                                for (kind, status) in
+                                    [("tool_call", "pending"), ("tool_call_update", "completed")]
+                                {
+                                    say(
+                                        json!({"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":kind,"status":status,"toolCallId":format!("s{turn}-{i}"),"name":"view_file","args":{"AbsolutePath":format!("/{i}")}}}}),
+                                    );
+                                }
+                            }
                             pause(num(&o, 2));
                         }
                         if w == "exit" {

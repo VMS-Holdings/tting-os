@@ -89,6 +89,8 @@
   "error.agent_account_missing": "이 계정의 보관한 로그인이 없어요. 계정을 다시 더하세요.",
   "error.agent_account_in_use": "지금 쓰는 계정이에요. 다른 계정으로 바꾼 뒤 지우세요.",
   "error.agent_switch_undone": "{account} 로그인이 확인되지 않아 원래 계정으로 되돌렸어요. {account} 계정을 다시 더하세요.",
+  "error.agent_switch_failed": "{account} 계정으로 바꾸지 못해 원래 계정으로 계속해요. 잠시 뒤 다시 해 보세요.",
+  "error.agent_switch_signed_out": "{account} 계정으로 바꾸지 못했고, 원래 계정의 로그인도 확인되지 않아요. 설정 → 모델에서 로그인을 확인하세요.",
   "error.agent_login_busy": "이미 로그인하는 중이에요.",
   "error.agent_login_unreadable": "새 로그인을 읽지 못했어요. 다시 해 보세요.",
   "error.plugin_builtin": "{id} 는 앱에 들어 있어 설치하거나 지울 수 없어요.",
