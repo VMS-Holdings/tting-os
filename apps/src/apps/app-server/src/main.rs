@@ -75,6 +75,7 @@ async fn main() -> anyhow::Result<()> {
     tting_task_manager_app::notices::install(&ctx);
     tting_task_manager_accounts::boot(&ctx).await;
     tting_task_manager_outputs::boot(&ctx).await;
+    tting_task_manager_store::boot(&ctx).await;
     let rpc = Arc::new(build_rpc(&ctx));
     ctx.set_rpc(&rpc);
     tting_task_manager_plugins::bind_app_rpc(&ctx, &rpc);

@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_task_manager_base::AppResult;
-use tting_task_manager_db::{Json, Ms, Store, all, db_err};
+use tting_task_manager_db::{Json, Ms, Store, all, db_err, exec};
 
 use crate::items::at;
 
@@ -202,6 +202,22 @@ pub async fn set_sync(
         .await
 }
 
+pub(crate) async fn close_cut_off_runs(store: &Store) -> AppResult<usize> {
+    store
+        .write(|tx| {
+            let mut closed = 0;
+            for (table, why) in [("collect_runs", "error"), ("enrich_runs", "note")] {
+                closed += exec(
+                    tx,
+                    &format!("UPDATE {table} SET status = 'error', {why} = 'interrupted by a server restart', finished_at = ?1 WHERE status = 'running'"),
+                    [Ms::now()],
+                )?;
+            }
+            Ok(closed)
+        })
+        .await
+}
+
 pub async fn start_collect_run(store: &Store, sub: &str) -> AppResult<i64> {
     let sub = sub.to_string();
     store
@@ -248,20 +264,16 @@ pub struct CollectRun {
     pub error: Option<String>,
 }
 
-/// 서버가 죽어 `running` 으로 남은 줄은 이보다 오래되면 도는 것으로 치지 않는다.
-const COLLECTING_MAX_MINUTES: i64 = 30;
-
 /// 지금 도는 수집 (`memory.collecting`): 계정마다 `{ id, source, account, at }`, 최근 순.
 pub async fn collecting(store: &Store) -> AppResult<Vec<Value>> {
-    let since = Ms(Utc::now() - chrono::Duration::minutes(COLLECTING_MAX_MINUTES));
     store
         .read(move |c| {
             all(
                 c,
                 "SELECT r.id, s.source, s.account, r.started_at FROM collect_runs r
                  LEFT JOIN subscriptions s ON s.id = r.subscription_id
-                 WHERE r.status = 'running' AND r.started_at > ?1 ORDER BY r.started_at DESC",
-                [since],
+                 WHERE r.status = 'running' ORDER BY r.started_at DESC",
+                [],
                 |r| {
                     Ok(json!({
                         "id": r.get::<_, i64>(0)?,
@@ -416,17 +428,36 @@ fn link_ref(r: &Row<'_>) -> rusqlite::Result<LinkRef> {
     })
 }
 
-/// 대기 중인 link_refs 가운데 이제 같은 주소의 원문이 있는 것. `target_item_id` 가 그 원문이다.
-pub async fn resolvable_link_refs(store: &Store, limit: i64) -> AppResult<Vec<LinkRef>> {
+/// 원문을 못 찾았던 link_refs 가운데 이제 원문이 있는 것. `target_item_id` 가 그 원문이다.
+pub async fn resolvable_link_refs(store: &Store) -> AppResult<Vec<LinkRef>> {
     store
-        .read(move |c| {
-            all(
+        .read(|c| {
+            let mut refs = all(
                 c,
-                "SELECT r.message_id, r.url, t.id, r.status FROM link_refs r
-                 JOIN items t ON t.seq = (SELECT min(seq) FROM items WHERE url = r.url)
-                 WHERE r.status = 'pending' ORDER BY r.checked_at LIMIT ?1",
-                [limit],
+                "SELECT message_id, url, target_item_id, status FROM link_refs WHERE target_item_id IS NULL",
+                [],
                 link_ref,
+            )?;
+            for r in &mut refs {
+                r.target_item_id = crate::origin::find_in(c, &r.url)?.map(|i| i.id);
+            }
+            refs.retain(|r| r.target_item_id.is_some());
+            Ok(refs)
+        })
+        .await
+}
+
+/// `before` 뒤로 손대지 않은 글의 링크는 원문을 기다리지 않는다. 그 뒤에 원문이 들어오면 그때 잇는다.
+pub async fn stop_waiting_for_links(store: &Store, before: DateTime<Utc>) -> AppResult<usize> {
+    store
+        .write(move |tx| {
+            exec(
+                tx,
+                "UPDATE link_refs SET status = 'missing', checked_at = ?2
+                  WHERE status = 'pending' AND NOT EXISTS (
+                    SELECT 1 FROM items m WHERE m.id = link_refs.message_id
+                       AND max(m.inserted_at, COALESCE(m.updated_at, 0)) >= ?1)",
+                [Ms(before), Ms::now()],
             )
         })
         .await

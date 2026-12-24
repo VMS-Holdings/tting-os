@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use regex::Regex;
 use tting_task_manager_base::AppResult;
 use tting_task_manager_db::Store;
@@ -10,6 +10,9 @@ use tting_task_manager_store::items::{self, Item, NewActivity, NewItem};
 use tting_task_manager_store::ops;
 
 use crate::env::{Account, CollectEnv, Report};
+
+/// 링크가 든 글을 모은 뒤 이만큼 지나도 원문이 안 들어오면 `pending` 에서 `missing` 으로 옮긴다.
+const LINK_WAIT: TimeDelta = TimeDelta::days(14);
 
 static URL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"https?://[^\s<>|"')\]]+"#).expect("url re"));
@@ -147,10 +150,10 @@ pub async fn record_link_refs(
     Ok(())
 }
 
-/// 대기 중인 link_refs 를 다시 맞춰 본다 (나중에 수집된 원문).
-pub async fn resolve_pending_link_refs(store: &Store) -> AppResult<usize> {
+/// 원문을 못 찾은 link_refs 를 다시 맞춰 본다 (나중에 수집된 원문).
+pub async fn resolve_link_refs(store: &Store) -> AppResult<usize> {
     let mut n = 0;
-    for r in ops::resolvable_link_refs(store, 200).await? {
+    for r in ops::resolvable_link_refs(store).await? {
         let Some(target) = r.target_item_id.as_deref() else {
             continue;
         };
@@ -165,6 +168,7 @@ pub async fn resolve_pending_link_refs(store: &Store) -> AppResult<usize> {
         }
         n += 1;
     }
+    ops::stop_waiting_for_links(store, Utc::now() - LINK_WAIT).await?;
     Ok(n)
 }
 

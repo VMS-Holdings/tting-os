@@ -102,9 +102,7 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
         };
         rep.note = Some(tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300));
     }
-    let resolved = common::resolve_pending_link_refs(&env.store)
-        .await
-        .unwrap_or(0);
+    let resolved = common::resolve_link_refs(&env.store).await.unwrap_or(0);
     if resolved > 0 {
         rep.add("link_refs_resolved", resolved as i64);
     }

@@ -603,3 +603,97 @@ async fn notion_notices_stay_among_the_mails_people_sent() {
         .collect();
     assert_eq!(digests, ["digest"]);
 }
+
+/// 서버가 꺼져 끊긴 회차는 다음에 뜰 때 닫혀, 도는 수집으로 보이지 않는다.
+#[tokio::test]
+async fn boot_closes_runs_cut_off_by_a_restart() {
+    let (t, store) = memory().await;
+    let sub = ops::ensure_subscription(&store, "work_slack", "slack", "account", "a", None)
+        .await
+        .unwrap();
+    ops::start_collect_run(&store, &sub.id).await.unwrap();
+    let done = ops::start_enrich_run(&store, "summary").await.unwrap();
+    ops::finish_enrich_run(&store, done, 1, 0.1, "ok", None)
+        .await
+        .unwrap();
+    ops::start_enrich_run(&store, "day").await.unwrap();
+    assert_eq!(ops::collecting(&store).await.unwrap().len(), 1);
+
+    tting_task_manager_store::boot(&t.ctx).await;
+
+    assert!(ops::collecting(&store).await.unwrap().is_empty());
+    let s = ops::status_snapshot(&store).await.unwrap();
+    let runs = [
+        (&s["collect_runs"][0], "error", "error"),
+        (&s["enrich_runs"][0], "error", "note"),
+    ];
+    for (run, status, why) in runs {
+        assert_eq!(run["status"], status, "{run}");
+        assert_eq!(run[why], "interrupted by a server restart", "{run}");
+        assert!(run["finished_at"].is_string(), "{run}");
+    }
+    assert_eq!(s["enrich_runs"][1]["status"], "ok");
+}
+
+#[tokio::test]
+async fn links_wait_for_the_original_then_go_missing() {
+    let (_t, store) = memory().await;
+    let original = |source: &str, id: &str, url: &str| NewItem {
+        kind: "issue".into(),
+        source: source.into(),
+        source_id: id.into(),
+        url: Some(url.into()),
+        ..Default::default()
+    };
+    let reply = "https://acme.slack.com/archives/C1/p1765700000000100";
+    let slack = original(
+        "slack",
+        "C1:1765700000.000100",
+        &format!("{reply}?thread_ts=1765600000.000200"),
+    );
+    let linear = original(
+        "linear",
+        "OPS-7",
+        "https://linear.app/acme/issue/OPS-7/title",
+    );
+    let slack = items::upsert_item(&store, slack).await.unwrap().item;
+    items::upsert_item(&store, linear).await.unwrap();
+    let m = msg(&store, "C1:5", "slack:C1:5").await;
+    let elsewhere = "https://linear.app/other/issue/OPS-7";
+    let pr = "https://github.com/o/r/pull/12/files";
+    for url in [reply, elsewhere, pr] {
+        ops::add_link_ref(&store, &m.id, url, None).await.unwrap();
+    }
+    let found = || async {
+        let refs = ops::resolvable_link_refs(&store).await.unwrap();
+        refs.into_iter()
+            .map(|r| (r.url, r.target_item_id.unwrap()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(found().await, [(reply.to_owned(), slack.id.clone())]);
+    ops::add_link_ref(&store, &m.id, reply, Some(&slack.id))
+        .await
+        .unwrap();
+
+    let stop = |before| ops::stop_waiting_for_links(&store, before);
+    assert_eq!(stop(Utc::now() - Duration::days(1)).await.unwrap(), 0);
+    assert_eq!(stop(Utc::now() + Duration::days(1)).await.unwrap(), 2);
+    let status = |url: &'static str| {
+        let (store, id) = (store.clone(), m.id.clone());
+        async move {
+            let refs = ops::link_refs_of(&store, &id).await.unwrap();
+            refs.into_iter().find(|r| r.url == url).unwrap().status
+        }
+    };
+    assert_eq!(status(pr).await.as_deref(), Some("missing"));
+
+    let late = original("github", "o/r#12", "https://github.com/o/r/pull/12");
+    let late = items::upsert_item(&store, late).await.unwrap().item;
+    assert_eq!(found().await, [(pr.to_owned(), late.id.clone())]);
+    ops::add_link_ref(&store, &m.id, pr, Some(&late.id))
+        .await
+        .unwrap();
+    assert_eq!(status(pr).await.as_deref(), Some("resolved"));
+    assert_eq!(status(reply).await.as_deref(), Some("resolved"));
+    assert_eq!(status(elsewhere).await.as_deref(), Some("missing"));
+}

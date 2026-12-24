@@ -6,6 +6,7 @@
 pub mod items;
 pub mod notices;
 pub mod ops;
+mod origin;
 pub mod query;
 mod rel;
 mod tools;
@@ -30,6 +31,19 @@ const MAILS_MAX: i64 = 200;
 /// 한 번에 읽는 사람 링크 행 수 (Slack 이 많은 날도 화면이 버티게).
 const CONNECTIONS_LIMIT: i64 = 5000;
 const EVENTS_LIMIT: i64 = 500;
+
+/// 루프가 새 회차를 시작하기 전에 부른다.
+pub async fn boot(ctx: &Ctx) {
+    let closed = async { ops::close_cut_off_runs(ctx.memory_sqlite()?).await };
+    match closed.await {
+        Ok(0) => {}
+        Ok(runs) => tracing::info!(
+            runs,
+            "collect and enrich runs cut off by a restart are closed"
+        ),
+        Err(e) => tracing::warn!(error = %e, "runs cut off by a restart not closed"),
+    }
+}
 
 #[derive(Deserialize)]
 struct SubsArgs {
