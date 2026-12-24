@@ -32,10 +32,10 @@ import { useTheme } from '../../shell/theme'
 import { clusterSummary, communitiesOf, communityOfNode, proposalsCount } from './communities'
 import { emptyKind } from './empty'
 import { Inspector } from './Inspector'
+import { ENTITY_TYPES, isEntityCluster, STATEMENT_TYPES } from './kinds'
 import { layoutGraph } from './layout'
 import { type CanvasApi, MemoryCanvas } from './MemoryCanvas'
 
-const TYPES = ['analysis', 'issue', 'system', 'spec', 'policy', 'person', 'decision', 'fact', 'rule', 'promise', 'preference'] as const
 const TIERS = ['all', 'hot', 'warm', 'cold'] as const
 
 export default function GraphScreen({ route, active }: ScreenProps) {
@@ -74,7 +74,12 @@ export default function GraphScreen({ route, active }: ScreenProps) {
     const h = setTimeout(() => api.current?.flyTo(p.x, p.y, 70), 120)
     return () => clearTimeout(h)
   }, [layout, route.key])
-  const clusterLabels = React.useMemo(() => new Map((graph.data?.clusters ?? []).map((c) => [c.id, c.label])), [graph.data])
+  const entitiesLabel = t('graph.entities')
+  const clusterName = (c: { id: string; label: string }) => (isEntityCluster(c.id) ? entitiesLabel : c.label)
+  const clusterLabels = React.useMemo(
+    () => new Map((graph.data?.clusters ?? []).map((c) => [c.id, isEntityCluster(c.id) ? entitiesLabel : c.label])),
+    [graph.data, entitiesLabel],
+  )
   const communities = React.useMemo(() => communitiesOf(graph.data), [graph.data])
 
   const select = (key: string | null) => {
@@ -123,8 +128,16 @@ export default function GraphScreen({ route, active }: ScreenProps) {
                   options={TIERS.map((x) => ({ value: x, label: x === 'all' ? t('graph.tier_all') : t(`graph.tier_${x}`) }))}
                 />
               </Section>
+              <Section title={t('graph.entities')} bodyClassName="flex flex-wrap gap-1.5">
+                {ENTITY_TYPES.map((ty) => (
+                  <FilterChip key={ty} active={types.has(ty)} onClick={() => setTypes((s) => toggle(s, ty))} data-testid={`entity-type-${ty}`}>
+                    <KindDot type={ty} />
+                    {t(`graph.type_${ty}`)}
+                  </FilterChip>
+                ))}
+              </Section>
               <Section title={t('graph.types')} bodyClassName="flex flex-wrap gap-1.5">
-                {TYPES.map((ty) => (
+                {STATEMENT_TYPES.map((ty) => (
                   <FilterChip key={ty} active={types.has(ty)} onClick={() => setTypes((s) => toggle(s, ty))}>
                     <KindDot type={ty} />
                     {t(`graph.type_${ty}`)}
@@ -146,7 +159,7 @@ export default function GraphScreen({ route, active }: ScreenProps) {
                     <ListRow
                       key={c.id}
                       className="min-h-8 py-1"
-                      title={c.label}
+                      title={clusterName(c)}
                       subtitle={clusterSummary(c) ? <span className="line-clamp-2" title={clusterSummary(c)!}>{clusterSummary(c)}</span> : undefined}
                       meta={<span className="text-meta tabular-nums">{c.size}</span>}
                       onClick={() => {
@@ -284,6 +297,13 @@ function Hud({ health }: { health: KnowledgeHealth | undefined }) {
         tone={health.timeliness.stale_concepts > 20 ? 'warn' : 'ok'}
         value={`${health.timeliness.tiers.hot}/${health.timeliness.tiers.warm}/${health.timeliness.tiers.cold} · ${t('graph.hud_stale', { n: health.timeliness.stale_concepts })}`}
       />
+      {health.entities ? (
+        <HudMetric
+          label={t('graph.entities')}
+          tone={health.entities.unlinked_claims * 2 > health.entities.claims ? 'warn' : 'ok'}
+          value={t('graph.hud_entities', { n: health.entities.total, u: health.entities.unlinked_claims })}
+        />
+      ) : null}
       {proposalsCount(health) ? (
         <HudMetric label={t('graph.hud_evolution')} tone="warn" value={t('graph.hud_proposals', { n: proposalsCount(health) })} />
       ) : null}

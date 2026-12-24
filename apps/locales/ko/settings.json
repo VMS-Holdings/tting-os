@@ -262,6 +262,8 @@
   "skip_issues_hint": "제목이나 프로젝트 · 저장소 이름에 이 말이 든 이슈에서는 지식을 뽑지 않습니다. 회의록과 다른 이슈에서는 계속 뽑습니다.",
   "skip_issues_placeholder": "프로젝트 이름이나 낱말",
   "skip_issues_remove": "{word} 빼기 취소",
+  "link_existing": "이미 저장된 지식도 엔티티에 잇기",
+  "link_existing_hint": "새로 저장하는 지식은 늘 시스템 · 프로젝트 같은 엔티티에 이어집니다. 켜면 전에 저장한 지식도 뒤에서 조금씩 읽어 엔티티에 잇습니다. 잇는 동안 AI 를 씁니다.",
   "models_read": "{n}개 · {when}",
   "models_unread": "아직 읽지 않았어요.",
   "models_read_failed": "{name} 의 모델 목록을 읽지 못했어요. 로그인되어 있는지 확인해 주세요.",

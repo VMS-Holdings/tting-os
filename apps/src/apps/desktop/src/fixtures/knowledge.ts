@@ -1,5 +1,5 @@
 // 지식 · 그래프 고정 자료 (knowledge.search · graph · node · health · refresh)
-import type { GraphCommunity, GraphEdge, GraphNode, GraphResult, KnowledgeChange, KnowledgeHealth, KnowledgeWork, NodeDetail, RunKnowledge } from '../api-types'
+import type { EntityStatement, GraphCommunity, GraphEdge, GraphNode, GraphResult, KnowledgeChange, KnowledgeHealth, KnowledgeWork, NodeDetail, RunKnowledge } from '../api-types'
 import { findTask, iso, RUNS } from './data'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
@@ -187,6 +187,108 @@ for (const c of CLUSTERS) {
     EDGES.push({ src: `${c.id}:${i}`, dst: `${c.id}:${dst}`, kind, rel: kind === 'rel' ? RELS[Math.floor(rnd() * RELS.length)]! : null, inferred: rnd() < 0.2 })
   }
 }
+// 엔티티(이름 있는 대상)와 그 엔티티에 대한 지식. 엔티티 파일은 `knowledge/entities` 폴더에, 프로젝트는 제 주제 폴더에 있다
+const ENTITY_CLUSTER = 'work/knowledge/entities'
+const PROJECT_CLUSTER = 'ads-billing'
+const EXTRA_CLUSTERS = [
+  { id: ENTITY_CLUSTER, label: 'entities' },
+  { id: PROJECT_CLUSTER, label: 'ads-billing' },
+]
+interface EntitySeed {
+  key: string
+  type: string
+  title: string
+  aliases: string[]
+  what: string | null
+}
+const EXPORTER = 'entity:exporter'
+const ENTITIES: EntitySeed[] = [
+  { key: EXPORTER, type: 'system', title: 'Report exporter', aliases: ['리포트 내보내기', 'report-exporter'], what: 'Writes the daily billing report to a file and posts the link to Slack.' },
+  { key: 'entity:exporter-queue', type: 'system', title: 'Report exporter queue', aliases: [], what: 'The retry queue inside the report exporter.' },
+  { key: 'entity:invoice-daily', type: 'dataset', title: 'invoice_daily', aliases: ['daily invoice table'], what: 'One row per advertiser per day with the billed amount.' },
+  { key: 'entity:close-runbook', type: 'guide', title: 'Billing close runbook', aliases: [], what: null },
+  { key: 'entity:close', type: 'glossary', title: 'Close', aliases: ['마감', 'billing close'], what: 'The point after which a day of billing can no longer be corrected.' },
+  { key: 'entity:dana', type: 'person', title: 'Dana Kim', aliases: ['dana'], what: null },
+  { key: 'entity:ads-billing', type: 'project', title: 'ads-billing', aliases: ['광고 정산'], what: 'The project that bills advertisers for delivered impressions.' },
+]
+interface StatementSeed {
+  key: string
+  type: 'policy' | 'rule' | 'decision' | 'fact'
+  title: string
+  text: string
+  at: string
+  /** [관계, 엔티티 키] */
+  links: [string, string][]
+}
+const day = (ymd: string) => `${ymd}T10:00:00+09:00`
+const STATEMENTS: StatementSeed[] = [
+  { key: 'ads:policy-files', type: 'policy', title: 'Export file retention', text: 'Exported report files are kept for 90 days, then deleted.', at: day('2026-12-10'), links: [['about', EXPORTER], ['applies_to', 'entity:ads-billing']] },
+  { key: 'ads:policy-pii', type: 'policy', title: 'Personal data in invoice_daily', text: 'Personal data in invoice_daily is deleted 30 days after the invoice is issued.', at: day('2026-12-03'), links: [['about', 'entity:invoice-daily'], ['applies_to', 'entity:ads-billing']] },
+  { key: 'ads:rule-export-time', type: 'rule', title: 'Export time', text: 'The report exporter runs every day at 09:00 KST, after the daily close.', at: day('2026-12-12'), links: [['about', EXPORTER], ['applies_to', 'entity:ads-billing'], ['decided_by', 'entity:dana'], ['mentions', 'entity:close']] },
+  { key: 'ads:rule-review', type: 'rule', title: 'Reviews for exporter changes', text: 'Pull requests that touch the report exporter need two reviews.', at: day('2026-12-01'), links: [['about', EXPORTER], ['applies_to', 'entity:ads-billing']] },
+  { key: 'ads:decision-format', type: 'decision', title: 'Export file format', text: 'The exporter writes Parquet.', at: day('2026-12-20'), links: [['about', EXPORTER], ['requested_by', 'entity:dana']] },
+  { key: 'ads:fact-channel', type: 'fact', title: 'Where the export is posted', text: 'The exporter posts the file link to #ads-report.', at: day('2026-12-08'), links: [['about', EXPORTER]] },
+  { key: 'ads:fact-retry', type: 'fact', title: 'Export retries', text: 'A failed export is retried up to three times.', at: day('2026-12-15'), links: [['about', 'entity:exporter-queue'], ['mentions', EXPORTER]] },
+  { key: 'ads:fact-grain', type: 'fact', title: 'invoice_daily grain', text: 'invoice_daily holds one row per advertiser per day.', at: day('2026-11-28'), links: [['about', 'entity:invoice-daily']] },
+  { key: 'ads:fact-close-day', type: 'fact', title: 'Close day', text: 'Billing closes on D+2.', at: day('2026-12-15'), links: [['about', 'entity:close'], ['applies_to', 'entity:ads-billing'], ['mentions', 'entity:close-runbook']] },
+]
+/** 엔티티 → 엔티티: 부분이 전체를 가리킨다 */
+const PART_OF: [string, string][] = [['entity:exporter-queue', EXPORTER]]
+/** 대체된 적이 있는 지식의 내력 (새것부터). `work` 는 `batchWorks()` 의 순번 */
+const STATEMENT_CHANGES: Record<string, Omit<KnowledgeChange, 'title' | 'key'>[]> = {
+  'ads:decision-format': [
+    { at: day('2026-12-20'), what: 'From CSV to Parquet', why: 'The CSV files grew too large', source: 'PR #231', work: 0 }, // tokens-ok: 색이 아니라 PR 번호
+    { at: day('2026-12-05'), what: 'The exporter writes CSV.', why: null, source: 'Linear ADS-412', work: null },
+  ],
+  'ads:rule-export-time': [
+    { at: day('2026-12-12'), what: 'From 08:00 to 09:00 KST', why: 'The daily close finishes after 08:00', source: 'Slack #ads-dev', work: null },
+    { at: day('2026-11-28'), what: 'The report exporter runs every day at 08:00 KST.', why: null, source: null, work: null },
+  ],
+}
+for (const e of ENTITIES) {
+  NODES.push({ key: e.key, type: e.type, title: e.title, cluster: e.type === 'project' ? PROJECT_CLUSTER : ENTITY_CLUSTER, tier: 'hot' })
+  BODY[e.key] = e.what ?? e.title
+}
+for (const st of STATEMENTS) {
+  NODES.push({ key: st.key, type: st.type, title: st.title, cluster: PROJECT_CLUSTER, tier: 'hot' })
+  BODY[st.key] = st.text
+  for (const [rel, to] of st.links) EDGES.push({ src: st.key, dst: to, kind: 'rel', rel, inferred: false })
+}
+for (const [part, whole] of PART_OF) EDGES.push({ src: part, dst: whole, kind: 'rel', rel: 'part_of', inferred: false })
+
+const KIND_ORDER = ['policy', 'rule', 'decision', 'fact']
+const ref = (key: string) => {
+  const n = NODES.find((x) => x.key === key)!
+  return { key, title: n.title, type: n.type }
+}
+/** 엔티티 한 건의 보기: 이어진 지식을 종류별로 모으고, 그 지식의 내력 · 작업 · 사람을 모은다 */
+function entityDetail(e: EntitySeed): Pick<NodeDetail, 'statements' | 'parts' | 'part_of' | 'changes' | 'works' | 'people'> {
+  const linked = STATEMENTS.flatMap((st) => {
+    const role = st.links.find(([rel, to]) => to === e.key && rel !== 'mentions')?.[0] as EntityStatement['role'] | undefined
+    return role ? [{ st, role }] : []
+  }).sort((a, b) => b.st.at.localeCompare(a.st.at))
+  const statements = KIND_ORDER.map((kind) => ({
+    kind,
+    items: linked.filter((x) => x.st.type === kind).map(({ st, role }) => ({ key: st.key, title: st.title, text: st.text, role, at: st.at })),
+  })).filter((g) => g.items.length)
+  const changes = linked
+    .flatMap(({ st }) => (STATEMENT_CHANGES[st.key] ?? []).map((c) => ({ ...c, title: st.title, key: st.key })))
+    .sort((a, b) => b.at.localeCompare(a.at))
+  const people = linked.flatMap(({ st }) =>
+    st.links
+      .filter(([rel, to]) => (rel === 'decided_by' || rel === 'requested_by') && to !== e.key)
+      .map(([rel, to]) => ({ handle: to.replace('entity:', ''), name: ref(to).title, role: rel === 'decided_by' ? ('decided' as const) : ('requested' as const) })),
+  )
+  return {
+    statements,
+    parts: PART_OF.filter(([, whole]) => whole === e.key).map(([part]) => ref(part)),
+    part_of: PART_OF.filter(([part]) => part === e.key).map(([, whole]) => ref(whole)),
+    changes,
+    works: changes.some((c) => c.work !== null) ? batchWorks() : [],
+    people: people.filter((p, i) => people.findIndex((x) => x.handle === p.handle && x.role === p.role) === i),
+  }
+}
+
 // 군집 사이 다리
 const BRIDGES: [string, string, string][] = [
   ['settlement:4', 'slack:3', 'depends_on'],
@@ -234,7 +336,7 @@ function graph(args: { types?: string[]; tier?: string; q?: string }): GraphResu
   const keys = new Set(nodes.map((n) => n.key))
   const edges = EDGES.filter((e) => keys.has(e.src) && keys.has(e.dst))
   const comms = communities()
-  const clusters = CLUSTERS.map((c) => {
+  const clusters = [...CLUSTERS, ...EXTRA_CLUSTERS].map((c) => {
     const cm = comms.find((x) => x.cluster === c.id)
     return { id: c.id, label: c.label, size: nodes.filter((n) => n.cluster === c.id).length, community: cm?.id ?? null, community_label: cm?.label ?? null, summary: cm?.summary ?? null }
   }).filter((c) => c.size > 0)
@@ -317,6 +419,13 @@ const health = (): KnowledgeHealth => ({
       { date: '2026-11-30', proposals: 1, path: '/Users/alex/.tting/data/proposals/2026-11-30.md' },
     ],
   },
+  entities: {
+    total: ENTITIES.length,
+    by_type: Object.fromEntries([...new Set(ENTITIES.map((e) => e.type))].map((ty) => [ty, ENTITIES.filter((e) => e.type === ty).length])),
+    claims: NODES.filter((n) => ['policy', 'rule', 'decision', 'fact'].includes(n.type)).length,
+    unlinked_claims: NODES.filter((n) => n.type === 'policy' && !STATEMENTS.some((st) => st.key === n.key)).length,
+    link_existing: false,
+  },
   semantic: { provider: 'local', model: 'granite-embedding-107m-multilingual', state: 'ready', received: 223_081_614, total: 223_081_614 },
 })
 
@@ -328,7 +437,7 @@ export default {
       const hay = `${n.title} ${BODY[n.key]}`
       const hits = words.filter((w) => hay.includes(w)).length
       // 시맨틱: 같은 군집 이름이 맞으면 점수 조금
-      const cl = CLUSTERS.find((c) => c.id === n.cluster)!
+      const cl = [...CLUSTERS, ...EXTRA_CLUSTERS].find((c) => c.id === n.cluster)!
       const sem = semantic !== false && words.some((w) => cl.label.includes(w)) ? 0.4 : 0
       const score = hits / words.length + sem
       return { n, score, channels: [...(hits ? ['keyword'] : []), ...(sem ? ['semantic'] : [])] }
@@ -352,11 +461,37 @@ export default {
   'knowledge.node': ({ key }): NodeDetail => {
     const node = NODES.find((n) => n.key === key)
     if (!node) throw new FixtureError('not_found', `node ${key}`)
-    const cl = CLUSTERS.find((c) => c.id === node.cluster)!
+    const cl = [...CLUSTERS, ...EXTRA_CLUSTERS].find((c) => c.id === node.cluster)!
     const neighbors = EDGES.filter((e) => e.src === key || e.dst === key).map((e) => {
       const other = NODES.find((n) => n.key === (e.src === key ? e.dst : e.src))!
       return { key: other.key, title: other.title, type: other.type, rel: e.rel ?? e.kind }
     })
+    const entity = ENTITIES.find((e) => e.key === key)
+    if (entity) {
+      const d = entityDetail(entity)
+      const latest = d.statements?.flatMap((g) => g.items.map((i) => i.at ?? '')).sort().at(-1) ?? null
+      return {
+        node: { ...node, now: entity.what, truth: 'confirmed', updated_at: latest, topic: null, entity: true, aliases: entity.aliases },
+        ...d,
+        sources: [],
+        meta: { type: entity.type, urn_id: `unv:${entity.type}:${key.replace('entity:', '')}`, title: entity.title, ...(entity.aliases.length ? { aliases: entity.aliases } : {}), status: 'stable' },
+        neighbors,
+      }
+    }
+    const statement = STATEMENTS.find((st) => st.key === key)
+    if (statement) {
+      const changes = STATEMENT_CHANGES[key] ?? []
+      const role = (rel: string, name: 'decided' | 'requested') => statement.links.filter(([r]) => r === rel).map(([, to]) => ({ handle: to.replace('entity:', ''), name: ref(to).title, role: name }))
+      return {
+        node: { ...node, now: statement.text, truth: 'confirmed', updated_at: statement.at, topic: cl.label },
+        changes,
+        works: changes.some((c) => c.work !== null) ? batchWorks() : [],
+        sources: [{ title: 'Linear ADS-412', url: 'https://linear.app/acme/issue/ADS-412', kind: 'linear' }],
+        people: [...role('decided_by', 'decided'), ...role('requested_by', 'requested')],
+        meta: { type: statement.type, urn_id: `unv:${statement.type}:${key.replace('ads:', '')}`, time: { phenomenon_at: statement.at } },
+        neighbors,
+      }
+    }
     const made = key === BATCH
     const sources = [
       { title: `Slack #ads-dev thread — ${node.title}`, url: 'https://acme.slack.com/archives/C02ADSDEV/p1733900000', kind: 'slack' },

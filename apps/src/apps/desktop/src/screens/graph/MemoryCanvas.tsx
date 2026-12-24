@@ -2,6 +2,8 @@
 import { GRAPH_EDGE_TOKENS, GRAPH_TOKENS, type GraphEdgeKind, graphKindOf, readTokenColors } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { GraphEdge } from '../../api-types'
+import { isEntityType } from './kinds'
+import { clusterLabelIds, nodeLabelOrder } from './labels'
 import { curveControl, fitView, type Layout } from './layout'
 
 export interface CanvasApi {
@@ -11,6 +13,7 @@ export interface CanvasApi {
 }
 
 type View = { x: number; y: number; k: number }
+type Box = [number, number, number, number]
 
 /** 토큰 → 캔버스가 쓰는 색 */
 function readCanvasColors(theme: 'light' | 'dark') {
@@ -125,6 +128,13 @@ export function MemoryCanvas({
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
       ctx.fillStyle = colors.node[`graph-${graphKindOf(p.node.type)}`]
       ctx.fill()
+      if (isEntityType(p.node.type)) {
+        ctx.lineWidth = 1.2 / v.k
+        ctx.strokeStyle = colors.ink2
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, p.r + 2 / v.k, 0, Math.PI * 2)
+        ctx.stroke()
+      }
       if (p.key === selected) {
         ctx.lineWidth = 2 / v.k
         ctx.strokeStyle = colors.ink
@@ -135,43 +145,53 @@ export function MemoryCanvas({
     }
     ctx.globalAlpha = 1
 
-    // 글자는 화면 좌표로 (배율과 상관없이 같은 크기)
+    // 글자는 화면 좌표로 (배율과 상관없이 같은 크기). 겹치면 먼저 그린 것이 남는다: 엔티티 → 폴더 → 나머지 노드
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.textBaseline = 'middle'
-    ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif'
-    ctx.textAlign = 'center'
-    for (const c of layout.clusters) {
-      const name = clusterLabels.get(c.id)
-      if (!name) continue
-      const sx = c.x * v.k + v.x
-      const sy = (c.y - c.r) * v.k + v.y - 10
-      ctx.fillStyle = colors.ink2
-      ctx.fillText(name, sx, sy)
-    }
-    ctx.textAlign = 'left'
-    ctx.font = '12px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif'
-    const labelled = layout.nodes.filter((p) =>
-      focus ? p.key === focus || ego?.has(p.key) : p.key === selected || (v.k > 1.6 ? p.degree >= 2 : p.degree >= 6),
-    )
-    // 가리킨 것 → 이웃(연결 많은 순) 차례로, 겹치는 이름표는 건너뛴다
-    labelled.sort((a, b) => Number(b.key === focus) - Number(a.key === focus) || b.degree - a.degree)
-    const taken: [number, number, number, number][] = []
-    for (const p of labelled) {
+    const taken: Box[] = []
+    const free = (box: Box) => !taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])
+    const nodeFont = '12px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif'
+    const nodeLabel = (p: Layout['nodes'][number]) => {
       const sx = p.x * v.k + v.x + p.r * v.k + 5
       const sy = p.y * v.k + v.y
-      if (sx < -200 || sx > w + 10 || sy < -10 || sy > h + 10) continue
+      if (sx < -200 || sx > w + 10 || sy < -10 || sy > h + 10) return
       const text = p.node.title.length > 28 ? `${p.node.title.slice(0, 27)}…` : p.node.title
       const tw = ctx.measureText(text).width
-      const box: [number, number, number, number] = [sx - 3, sy - 9, sx + tw + 3, sy + 9]
-      if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue
+      const box: Box = [sx - 3, sy - 9, sx + tw + 3, sy + 9]
+      if (!free(box)) return
       taken.push(box)
       ctx.fillStyle = colors.panel
       ctx.globalAlpha = 0.85
       ctx.fillRect(sx - 3, sy - 9, tw + 6, 18)
       ctx.globalAlpha = 1
-      ctx.fillStyle = p.key === focus ? colors.ink : colors.ink2
+      ctx.fillStyle = p.key === focus || isEntityType(p.node.type) ? colors.ink : colors.ink2
       ctx.fillText(text, sx, sy)
     }
+    const labelled = nodeLabelOrder(layout.nodes, { focus, ego, selected, zoom: v.k })
+    const first = (p: Layout['nodes'][number]) => p.key === focus || p.key === selected || isEntityType(p.node.type)
+    ctx.textAlign = 'left'
+    ctx.font = nodeFont
+    for (const p of labelled) if (first(p)) nodeLabel(p)
+
+    ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif'
+    ctx.textAlign = 'center'
+    const named = clusterLabelIds(layout.clusters, v.k, focus ? (layout.byKey.get(focus)?.node.cluster ?? null) : null)
+    for (const c of layout.clusters) {
+      const name = named.has(c.id) ? clusterLabels.get(c.id) : undefined
+      if (!name) continue
+      const sx = c.x * v.k + v.x
+      const sy = (c.y - c.r) * v.k + v.y - 10
+      const half = ctx.measureText(name).width / 2
+      const box: Box = [sx - half - 3, sy - 9, sx + half + 3, sy + 9]
+      if (!free(box)) continue
+      taken.push(box)
+      ctx.fillStyle = colors.ink2
+      ctx.fillText(name, sx, sy)
+    }
+
+    ctx.textAlign = 'left'
+    ctx.font = nodeFont
+    for (const p of labelled) if (!first(p)) nodeLabel(p)
   }, [layout, visibleEdges, neighbors, selected, hover, colors, clusterLabels])
 
   const schedule = React.useCallback(() => {

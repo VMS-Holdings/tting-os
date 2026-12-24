@@ -32,7 +32,7 @@ export const MENUS = [
     keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail', 'settings.notifications.to_tting'],
   },
   { id: 'assistant', group: 'personal', icon: Bot, desc: 'settings.menu_desc.assistant', keys: ['assistant.persona', 'assistant.name', 'assistant.tone', 'assistant.calling', 'assistant.call', 'assistant.desktop'] },
-  { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder', 'settings.general.usage', 'settings.skip_issues'] },
+  { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder', 'settings.general.usage', 'settings.skip_issues', 'settings.link_existing'] },
   { id: 'workspace', group: 'work', icon: Boxes, desc: 'settings.menu_desc.workspace', keys: ['settings.workspace.new', 'settings.workspace.hint'] },
   { id: 'models', group: 'work', icon: Cpu, desc: 'settings.menu_desc.models', keys: ['settings.system_models'] },
   { id: 'work', group: 'work', icon: Briefcase, desc: 'settings.menu_desc.work', keys: ['work.roles', 'work.area_run'] },

@@ -262,6 +262,8 @@
   "skip_issues_hint": "No se extrae conocimiento de las incidencias cuyo título, proyecto o repositorio contenga una de estas palabras. Las actas y las demás incidencias se siguen leyendo.",
   "skip_issues_placeholder": "Nombre de proyecto o palabra",
   "skip_issues_remove": "Dejar de omitir {word}",
+  "link_existing": "Vincular también el conocimiento ya guardado",
+  "link_existing_hint": "El conocimiento nuevo siempre se vincula a los sistemas, proyectos y demás entidades de los que trata. Actívalo para repasar también, poco a poco y en segundo plano, el conocimiento guardado antes. Usa IA mientras se ejecuta.",
   "models_read": "{n} modelos · {when}",
   "models_unread": "Aún no se ha leído.",
   "models_read_failed": "No se pudo leer la lista de modelos de {name}. Comprueba que has iniciado sesión.",

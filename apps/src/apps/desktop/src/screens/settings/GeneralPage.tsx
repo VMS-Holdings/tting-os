@@ -39,6 +39,9 @@ export function GeneralPage() {
         </SettingsRow>
         <SemanticRow />
         <SkipIssuesRow />
+        <SettingsRow data-testid="link-existing" htmlFor="link-existing" label={t('settings.link_existing')} hint={t('settings.link_existing_hint')}>
+          <Switch id="link-existing" checked={data.knowledge.link_existing} disabled={busy} onCheckedChange={(v) => void set('knowledge.link_existing', v)} />
+        </SettingsRow>
       </SettingsSection>
     </SettingsPage>
   )
