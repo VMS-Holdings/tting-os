@@ -64,7 +64,10 @@ impl JsonModel for Fake {
     async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
         let input: Value = serde_json::from_str(c.input).unwrap();
         let schema = c.schema.to_string();
-        let value = if schema.contains("verdict") {
+        let value = if schema.contains("relevance") {
+            let n = input["items"].as_array().unwrap().len();
+            json!({"items": (0..n).map(|i| json!({"i": i, "relevance": "work"})).collect::<Vec<_>>()})
+        } else if schema.contains("verdict") {
             let items: Vec<Value> = input["items"]
                 .as_array()
                 .unwrap()
@@ -375,4 +378,63 @@ async fn accounts_of_the_same_person_are_merged_into_one_node() {
         "계정이 명부 사람으로 옮겨 간다"
     );
     assert_eq!(merge_people(&ctx, &judge(), 10).await.unwrap(), 0);
+}
+
+/// 수집 자료에서 뽑은 후보가 저장될 때: 파일에는 가르지 않은 이름이 남지 않고, 저장한 그 회차에 엔티티에 이어진다.
+#[tokio::test]
+async fn a_saved_candidate_is_linked_in_the_same_round() {
+    use tting_task_manager_knowledge::memory::sort_relevance;
+    use tting_task_manager_knowledge::{relevance_system, save_ready_with};
+    let (t, _job) = common::fixture(CONFIG).await;
+    let ctx = t.ctx.clone();
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    remember(
+        &ctx,
+        &RememberArgs {
+            text: "내보내기 재시도\n내보내기는 실패하면 세 번까지 다시 돈다.".into(),
+            kind: Some("policy".into()),
+            topic: Some("ads-billing".into()),
+            origin: Some("enrich".into()),
+            source_ref: Some("memory:M1".into()),
+            relations: Some(json!([
+                {"rel": "mentions", "to": "system:Report exporter", "what": "일일 리포트를 내보낸다"},
+                {"rel": "requested_by", "to": "Robin Park"},
+            ])),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let j = judge();
+    let app = ctx.app_sqlite().unwrap();
+    sort_relevance(
+        app,
+        &ctx.paths.runtime_dir(),
+        &j,
+        &relevance_system(&ctx).unwrap(),
+        20,
+    )
+    .await
+    .unwrap();
+    assert_eq!(save_ready_with(&ctx, &j, 20).await.unwrap(), 1);
+    let path = app_text(&ctx, "SELECT file_path FROM knowledge_candidates")
+        .await
+        .unwrap();
+    let saved = file(&ctx, &format!("work/{path}"));
+    let exporter = urn_in(&file(
+        &ctx,
+        "work/knowledge/entities/system-report-exporter.md",
+    ));
+    assert!(saved.starts_with("---\ntype: policy\n"), "{saved}");
+    assert!(
+        saved.contains(&format!("- rel: about\n  to: {exporter}")),
+        "{saved}"
+    );
+    assert!(!saved.contains('?') && !saved.contains("Robin"), "{saved}");
+    let v = node(&ctx, "work/knowledge:entities/system-report-exporter.md")
+        .await
+        .unwrap();
+    assert_eq!(v["statements"][0]["kind"], "policy");
+    assert_eq!(v["statements"][0]["items"][0]["title"], "내보내기 재시도");
+    assert_eq!(v["unsettled"], json!([]));
 }

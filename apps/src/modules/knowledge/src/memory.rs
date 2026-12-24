@@ -1069,6 +1069,10 @@ fn written_relations(rc: &ReviewCtx<'_>, c: &Candidate) -> AppResult<Vec<Value>>
         ) else {
             continue;
         };
+        // 아직 엔티티로 가르지 않은 대상은 저장한 뒤에 엔티티 층이 잇는다
+        if topics::is_pending(to) {
+            continue;
+        }
         if let Some(name) = to.strip_prefix("project:") {
             topics::ensure_project(rc.vault_root, &c.vault, name)?;
         }

@@ -59,7 +59,7 @@ fn brief(n: &KgNode) -> Value {
     json!({"key": n.key, "title": n.title, "type": n.typ})
 }
 
-/// `v`(지식 한 건의 보기 꼴)에 엔티티의 내용을 채운다: `statements` · `parts` · `part_of` 와, 이어진 지식에서 모은
+/// `v`(지식 한 건의 보기 꼴)에 엔티티의 내용을 채운다: `statements`(정해진 것) · `unsettled`(제안 · 목표 · 요청) · `parts` · `part_of` 와, 이어진 지식에서 모은
 /// `changes` · `works` · `people`.
 pub(crate) fn fill(
     idx: &Indexes,
@@ -114,7 +114,7 @@ pub(crate) fn fill(
             .filter(|c| !KIND_ORDER.contains(&c.as_str()))
             .cloned(),
     );
-    let mut statements: Vec<Value> = Vec::new();
+    let (mut statements, mut unsettled): (Vec<Value>, Vec<Value>) = Default::default();
     for kind in &kinds {
         let items: Vec<Value> = heads
             .iter()
@@ -125,8 +125,15 @@ pub(crate) fn fill(
                        "role": role, "at": h.frontmatter.pointer("/time/phenomenon_at").cloned().unwrap_or_else(|| json!(h.ts()))})
             })
             .collect();
-        if !items.is_empty() {
-            statements.push(json!({"kind": kind, "items": items}));
+        if items.is_empty() {
+            continue;
+        }
+        // 제안 · 목표 · 요청은 정해진 것과 섞지 않는다
+        let group = json!({"kind": kind, "items": items});
+        if tbox.is_unsettled(kind) {
+            unsettled.push(group);
+        } else {
+            statements.push(group);
         }
     }
 
@@ -169,6 +176,7 @@ pub(crate) fn fill(
     v["node"]["now"] = json!(n.description);
     v["node"]["updated_at"] = json!(latest);
     v["statements"] = json!(statements);
+    v["unsettled"] = json!(unsettled);
     v["parts"] = json!(parts);
     v["part_of"] = json!(part_of);
     v["changes"] = json!(changes);

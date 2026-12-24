@@ -734,6 +734,20 @@ fn source_label(resource: &str) -> (String, &'static str) {
     }
 }
 
+/// 수집한 원문(`memory:<id>`)을 근거로 단 것의 이름: 그 원문의 제목, 제목이 없으면 종류와 그 일이 있던 날.
+/// 내부 id 를 그대로 보이지 않게 한다.
+fn collected_title(idx: &Indexes, resource: &str, said_in: &KgNode) -> Option<String> {
+    let id = resource.strip_prefix("memory:")?;
+    let item = idx.graph.node(&format!("memory:items:{id}")).ok()??;
+    let title = item.title.filter(|t| !t.trim().is_empty());
+    title
+        .map(|t| tting_task_manager_base::text::clip_line(&t, 80))
+        .or_else(|| {
+            let day = said_in.ts()?.format("%Y-%m-%d");
+            Some(format!("{} · {day}", item.typ?))
+        })
+}
+
 /// 한 대상의 Statement 계보에서 따라가는 깊이.
 const LINEAGE_HOPS: usize = 12;
 
@@ -881,6 +895,7 @@ pub fn node(idx: &Indexes, vault_root: &std::path::Path, key: &str) -> AppResult
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .or_else(|| made.and_then(|i| works[i]["title"].as_str().map(str::to_string)))
+                .or_else(|| collected_title(idx, resource, s))
                 .unwrap_or(label);
             if kind != "run" && kind != "task" && cited.is_none() {
                 cited = Some(title.clone());

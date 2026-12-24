@@ -98,7 +98,7 @@ disjoint_pairs:
   - [person, policy]
   - [person, decision]
 
-# 17 relation terms. Empty domain/range means unrestricted (a subclass satisfies its superclass).
+# 18 relation terms. Empty domain/range means unrestricted (a subclass satisfies its superclass).
 relations:
   same_work_as:
     symmetric: true
@@ -158,6 +158,10 @@ relations:
     description: The person who asked for it
   mentions:
     description: Mention
+  part_of:
+    domain: [entity]
+    range: [entity]
+    description: A component · module · table inside a larger entity
 
 # ReDefiNER [NOT_AN_ENTITY] — do not extract
 exclusion_rules:
