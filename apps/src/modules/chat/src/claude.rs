@@ -188,6 +188,11 @@ pub(crate) fn control_error(request_id: &str, msg: &str) -> String {
     json!({"type": "control_response", "response": {"subtype": "error", "request_id": request_id, "error": msg}}).to_string()
 }
 
+/// 하던 턴을 끊는다. CLI 는 그때까지의 비용이 든 `result` 를 낸다.
+pub(crate) fn interrupt() -> String {
+    json!({"type": "control_request", "request_id": "interrupt", "request": {"subtype": "interrupt"}}).to_string()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Parsed {
     Init {

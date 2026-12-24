@@ -90,6 +90,9 @@ pub fn process_mark(pid: u32) -> Option<String> {
     }
 }
 
+/// [`kill_tree`] 가 프로세스에 마무리할 틈을 주지 않는가.
+pub const KILL_IS_ABRUPT: bool = cfg!(windows);
+
 /// 프로세스와 그 자식들을 끝낸다. Unix 는 그룹에 SIGTERM → `grace` 뒤 SIGKILL, Windows 는 바로 끝낸다.
 pub fn kill_tree(pid: u32, grace: Duration) -> AppResult<()> {
     #[cfg(unix)]

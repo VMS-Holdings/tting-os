@@ -3,15 +3,19 @@
 //! 끝에 `gate` 를 붙이면 시험이 문을 열 때까지 기다린다.
 //! 줄 번호가 붙은 글을 내므로 빠지거나 겹친 줄이 바로 보인다.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, Write};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tting_task_manager_platform::process_mark;
 
 pub const LOG_ENV: &str = "FAKE_CLI_LOG";
 pub const CHILD_ENV: &str = "FAKE_CLI_CHILD";
+/// 끊긴 턴까지의 비용.
+pub const INTERRUPTED_COST: f64 = 0.25;
 pub const ASK_TOOL: &str = "mcp__tting-task-manager__manage_task";
 
 fn log(v: Value) {
@@ -46,6 +50,51 @@ fn read() -> Value {
     match std::io::stdin().lock().read_line(&mut line) {
         Ok(n) if n > 0 => serde_json::from_str(&line).unwrap(),
         _ => std::process::exit(0),
+    }
+}
+
+/// 답하는 동안에도 턴을 끊으라는 말을 듣는다.
+struct Said {
+    lines: Receiver<Value>,
+    held: VecDeque<Value>,
+}
+
+impl Said {
+    fn listen() -> Self {
+        let (tx, lines) = channel();
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                let _ = tx.send(serde_json::from_str(&line).unwrap());
+            }
+        });
+        Self {
+            lines,
+            held: VecDeque::new(),
+        }
+    }
+
+    fn next(&mut self) -> Value {
+        self.held
+            .pop_front()
+            .or_else(|| self.lines.recv().ok())
+            .unwrap_or_else(|| std::process::exit(0))
+    }
+
+    /// `ms` 만큼 쉰다. 그 사이 끊으라고 하면 `true`.
+    fn interrupted_within(&mut self, ms: u64) -> bool {
+        let until = Instant::now() + Duration::from_millis(ms);
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match self.lines.recv_timeout(left) {
+                Ok(v) if v["request"]["subtype"] == "interrupt" => return true,
+                Ok(v) => self.held.push_back(v),
+                Err(RecvTimeoutError::Timeout) => return false,
+                Err(RecvTimeoutError::Disconnected) => {
+                    std::thread::sleep(left);
+                    return false;
+                }
+            }
+        }
     }
 }
 
@@ -118,8 +167,9 @@ fn claude(sid: &str) -> ! {
     let result = |t: &str| json!({"type":"result","subtype":"success","is_error":false,"result":t,"total_cost_usd":0.0});
     let mut turn = 0;
     let mut children = Vec::new();
-    loop {
-        let inp = read();
+    let mut stdin = Said::listen();
+    'turns: loop {
+        let inp = stdin.next();
         if inp["type"] != "user" {
             continue;
         }
@@ -139,7 +189,7 @@ fn claude(sid: &str) -> ! {
                 say(
                     json!({"type":"control_request","request_id":format!("r{turn}"),"request":{"subtype":"can_use_tool","tool_name":ASK_TOOL,"input":input,"tool_use_id":format!("t{turn}")}}),
                 );
-                let ok = read()["response"]["response"]["behavior"] == "allow";
+                let ok = stdin.next()["response"]["response"]["behavior"] == "allow";
                 log_mine(json!({"allowed": ok}));
                 say(
                     json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":format!("t{turn}"),"content":"sent","is_error":!ok}]},"parent_tool_use_id":null}),
@@ -157,7 +207,12 @@ fn claude(sid: &str) -> ! {
                         json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":format!("line {i}")}},"parent_tool_use_id":null}),
                     );
                     say(text(&format!("turn {turn} {what} {i}")));
-                    pause(num(&o, 2));
+                    if stdin.interrupted_within(num(&o, 2)) {
+                        say(
+                            json!({"type":"result","subtype":"error_during_execution","is_error":true,"total_cost_usd":INTERRUPTED_COST}),
+                        );
+                        continue 'turns;
+                    }
                 }
                 if w == "exit" {
                     eprintln!("fake cli gave up");
