@@ -296,6 +296,13 @@ pub fn search_item(s: &Scored) -> Value {
     })
 }
 
+/// 시험 문제의 재료: 내가 볼 수 있는 vault 의 지금 맞는 진술 모두.
+pub fn statements(ctx: &Ctx) -> AppResult<Vec<queries::Statement>> {
+    let vaults = queries::allowed_vaults(&ctx.config(), "personal");
+    let idx = index(ctx)?;
+    queries::statements(&idx, &tbox(ctx)?, vaults.as_deref())
+}
+
 /// 지식 결과마다 그것이 대체한 앞의 말을 `was` 로 붙인다 (새것부터). 도구로 읽는 쪽이 지난 값을 지금 값으로 읽지 않게 한다.
 pub fn add_history(ctx: &Ctx, items: &mut [Value]) {
     const SHOWN: usize = 3;

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::Config;
@@ -795,6 +795,59 @@ pub(crate) fn earlier(idx: &Indexes, key: &str) -> AppResult<Vec<(Option<DateTim
         })
         .filter(|(_, text)| !text.is_empty())
         .collect())
+}
+
+/// 시험 문제(`eval.build`)의 재료: 지금 맞는 진술 하나.
+#[derive(Debug, Clone, Serialize)]
+pub struct Statement {
+    pub key: String,
+    pub urn_id: Option<String>,
+    pub typ: String,
+    pub title: String,
+    /// 지금 하는 말.
+    pub now: String,
+    /// 대체한 앞의 말 (새것부터).
+    pub was: Vec<String>,
+    /// 제안 · 목표 · 요청.
+    pub unsettled: bool,
+}
+
+/// 지금 맞는 진술 모두 (대체당한 것 · 일화 · 사람 · 문서는 빼고). 키 순.
+pub(crate) fn statements(
+    idx: &Indexes,
+    tbox: &TBox,
+    vaults: Option<&[String]>,
+) -> AppResult<Vec<Statement>> {
+    let mut out = Vec::new();
+    for n in nodes::of_kind(&idx.graph, "concept")? {
+        let Some(typ) = n.typ.clone() else { continue };
+        if !tbox.is_claim(&typ) || n.is_deprecated() || !n.in_vaults(vaults) {
+            continue;
+        }
+        let title = n.title.clone().unwrap_or_default();
+        let now = n
+            .description
+            .clone()
+            .filter(|d| !d.trim().is_empty())
+            .unwrap_or_else(|| title.clone());
+        if now.trim().is_empty() {
+            continue;
+        }
+        out.push(Statement {
+            was: earlier(idx, &n.key)?
+                .into_iter()
+                .map(|(_, said)| said)
+                .collect(),
+            unsettled: tbox.is_unsettled(&typ),
+            key: n.key,
+            urn_id: n.urn_id,
+            typ,
+            title,
+            now,
+        });
+    }
+    out.sort_by(|a, b| a.key.cmp(&b.key));
+    Ok(out)
 }
 
 fn value_text(fm: &Value) -> Option<String> {

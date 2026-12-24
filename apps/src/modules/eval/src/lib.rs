@@ -1,4 +1,7 @@
-//! 검색 품질 평가: `eval/questions.yaml` 을 `knowledge.search` 와 같은 검색으로 채점하고 기준선과 비교한다.
+//! 검색 품질 평가: 질문 파일을 `knowledge.search` 와 같은 검색으로 채점하고 기준선과 비교한다.
+//! 질문 파일은 내 지식으로 만든 것(`eval.build`, [`own`])이 있으면 그것, 없으면 저장소의 `eval/questions.yaml`.
+
+pub mod own;
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -17,20 +20,28 @@ const MRR_TOLERANCE: f64 = 0.05;
 const MISS_LOG_DAYS: i64 = 30;
 const MISS_LOG_LIMIT: i64 = 100;
 
-#[derive(Debug, Clone, Deserialize)]
-struct Question {
-    id: String,
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Question {
+    pub id: String,
     #[serde(default)]
-    group: String,
-    q: String,
-    expect: Vec<String>,
+    pub group: String,
+    pub q: String,
+    /// 찾아야 할 것 (키 · urn_id, 또는 제목 · 스니펫에 든 말). 비어 있으면 검색 채점에서 뺀다.
+    #[serde(default)]
+    pub expect: Vec<String>,
+    /// 기억이 뒷받침하는 답. 있으면 `eval.answers` 가 답을 채점한다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    /// 지금 맞는 것처럼 답하면 안 되는 것 (바뀌기 전 값 · 정해졌다는 말).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-struct QuestionSet {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuestionSet {
     #[serde(default = "default_k")]
-    k: usize,
-    questions: Vec<Question>,
+    pub k: usize,
+    pub questions: Vec<Question>,
 }
 
 fn default_k() -> usize {
@@ -95,7 +106,7 @@ where
 {
     let mut answers = Vec::new();
     let mut first_err = None;
-    for q in &set.questions {
+    for q in set.questions.iter().filter(|q| !q.expect.is_empty()) {
         let (items, error) = match search(q.q.clone(), set.k).await {
             Ok(v) => (v, None),
             Err(e) => {
@@ -189,10 +200,17 @@ fn compare(base: &Report, now: &Report) -> Comparison {
     }
 }
 
+/// 환경 변수로 준 파일 → 내 지식으로 만든 문제 → 저장소의 예시 문제.
 fn questions_path(ctx: &Ctx) -> PathBuf {
-    std::env::var_os("TTING_TASK_MANAGER_EVAL_QUESTIONS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| ctx.paths.apps_home.join("eval/questions.yaml"))
+    if let Some(p) = std::env::var_os("TTING_TASK_MANAGER_EVAL_QUESTIONS") {
+        return PathBuf::from(p);
+    }
+    let own = own::path(ctx);
+    if own.exists() {
+        own
+    } else {
+        ctx.paths.apps_home.join("eval/questions.yaml")
+    }
 }
 fn baseline_path(ctx: &Ctx) -> PathBuf {
     ctx.paths.runtime_dir().join("eval-baseline.json")
@@ -300,6 +318,12 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "eval.misses", |c, _: NoArgs| async move {
         misses(&c).await
     });
+    r.handle(&ctx, "eval.build", |c, a: own::BuildArgs| async move {
+        own::build(&c, &a).await
+    });
+    r.handle(&ctx, "eval.answers", |c, _: NoArgs| async move {
+        own::answers(&c).await
+    });
     r
 }
 
@@ -332,12 +356,16 @@ mod tests {
                     group: "g".into(),
                     q: "alpha".into(),
                     expect: vec!["QZ-7741-ORION".into()],
+                    answer: None,
+                    not: None,
                 },
                 Question {
                     id: "b".into(),
                     group: "g".into(),
                     q: "beta".into(),
                     expect: vec!["beta".into()],
+                    answer: None,
+                    not: None,
                 },
             ],
         };

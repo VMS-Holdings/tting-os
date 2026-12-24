@@ -7836,17 +7836,23 @@ dependencies = [
 name = "tting-task-manager-eval"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
+ "futures",
  "serde",
  "serde_json",
  "serde_yaml",
+ "tempfile",
  "tokio",
  "tting-task-manager-base",
  "tting-task-manager-index",
  "tting-task-manager-knowledge",
+ "tting-task-manager-model",
  "tting-task-manager-runtime",
+ "tting-task-manager-scrub",
  "tting-task-manager-search",
  "tting-task-manager-server-kit",
+ "tting-task-manager-skills",
  "tting-task-manager-testkit",
 ]
 
