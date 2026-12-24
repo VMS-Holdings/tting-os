@@ -11,7 +11,7 @@ use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -49,6 +49,8 @@ pub(crate) fn idle_after() -> Duration {
 const ACP_TIMEOUT: Duration = Duration::from_secs(90);
 const TITLE_CHARS: usize = 40;
 const TERM_GRACE: Duration = Duration::from_secs(10);
+/// 끊은 턴의 비용을 기다리는 시간. 실제 CLI 는 0.1초 안에 낸다
+const INTERRUPT_WITHIN: Duration = Duration::from_secs(1);
 /// 쓰고 있는 문단을 저장하는 간격
 const DRAFT_EVERY: Duration = Duration::from_secs(1);
 /// 앱이 꺼져 끊긴 답을 스스로 이어 가는 횟수. 넘으면 끊긴 채로 두고 사용자가 고른다.
@@ -165,6 +167,9 @@ pub struct Running {
     pos: AtomicI64,
     /// 지금 상태를 호스트에 맡긴다
     save: Notify,
+    /// 턴을 끊었다. 그 뒤에 나오는 것은 비용만 본다
+    interrupted: AtomicBool,
+    interrupted_cost: Notify,
     ended: watch::Sender<bool>,
     st: Mutex<RunState>,
 }
@@ -178,8 +183,26 @@ impl Running {
     fn answer(&self, id: &str, line: String) {
         self.write(line, json!({"answer": id}));
     }
-    fn kill(&self, why: Why) {
-        self.host.kill(&self.session_id, TERM_GRACE, why);
+    fn kill(self: &Arc<Self>, why: Why) {
+        let loses_cost = tting_task_manager_platform::KILL_IS_ABRUPT
+            && self.engine == Engine::Claude
+            && why == Why::Stop
+            && self.busy();
+        if !loses_cost {
+            return self.host.kill(&self.session_id, TERM_GRACE, why);
+        }
+        self.interrupted.store(true, Ordering::Relaxed);
+        self.write(claude::interrupt(), Value::Null);
+        let r = self.clone();
+        tokio::spawn(async move {
+            let mut ended = r.ended.subscribe();
+            tokio::select! {
+                _ = ended.wait_for(|e| *e) => return,
+                () = r.interrupted_cost.notified() => {}
+                () = tokio::time::sleep(INTERRUPT_WITHIN) => {}
+            }
+            r.host.kill(&r.session_id, TERM_GRACE, why);
+        });
     }
     /// 저장할 것 하나의 자리.
     fn at(&self) -> At {
@@ -1398,6 +1421,14 @@ impl ChatEngine {
     }
 
     async fn on_claude(&self, r: &Arc<Running>, p: Parsed, parser: &StreamParser) -> AppResult<()> {
+        if r.interrupted.load(Ordering::Relaxed) {
+            if let Parsed::Result { total_cost_usd, .. } = p {
+                let pool = self.ctx.app_sqlite()?;
+                store::settle_cost(pool, &r.session_id, total_cost_usd).await?;
+                r.interrupted_cost.notify_one();
+            }
+            return Ok(());
+        }
         match p {
             Parsed::Init { session_id } => {
                 store::mark_engine_started(self.ctx.app_sqlite()?, &r.session_id, &session_id)

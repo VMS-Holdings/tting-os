@@ -241,6 +241,10 @@ fn stop_ends_the_cli_and_its_children() {
     );
     b.until("the child ended", || !b.children()[0].alive());
     b.assert_whole(&r, 1, 3);
+    // 틈을 주고 끝내는 OS 에서는 CLI 가 기록 파일에 남긴다 (`chat` 의 `cost_fake`)
+    let told = tting_task_manager_platform::KILL_IS_ABRUPT;
+    let cost = if told { fake::INTERRUPTED_COST } else { 0.0 };
+    assert_eq!(b.cost(&r), cost, "the stopped turn is paid for");
 
     // 띄우는 사이에 멈춰도 답하는 중으로 남지 않는다. 남으면 다시 켤 때 멈춘 답을 이어 간다
     for _ in 0..12 {

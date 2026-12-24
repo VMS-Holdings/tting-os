@@ -32,8 +32,8 @@ pub use machine::{Machine, computer_name, device_id, machine};
 #[cfg(feature = "mic")]
 pub use mic::mic_allowed;
 pub use process::{
-    describe_exit, kill_tree, pid_alive, prepare_command, prepare_tokio_command, process_mark,
-    shutdown_signal, spawn_detached,
+    KILL_IS_ABRUPT, describe_exit, kill_tree, pid_alive, prepare_command, prepare_tokio_command,
+    process_mark, shutdown_signal, spawn_detached,
 };
 pub use teams::{TEAMS_DIR_ENV, open_teams, teams_dir, teams_dir_override};
 

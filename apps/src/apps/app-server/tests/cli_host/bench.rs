@@ -408,6 +408,10 @@ impl Bench {
         self.one("SELECT turns FROM chat_sessions WHERE id = ?1", room)
     }
 
+    pub fn cost(&self, room: &str) -> f64 {
+        self.one("SELECT cost_usd FROM chat_sessions WHERE id = ?1", room)
+    }
+
     fn messages(&self, room: &str) -> Vec<Value> {
         let r = self.call("chat.messages", json!({"session": room, "limit": 1000}));
         r["items"].as_array().unwrap().clone()

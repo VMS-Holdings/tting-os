@@ -99,6 +99,8 @@ impl Running {
             launch: info.launch,
             pos: AtomicI64::new(0),
             save: Notify::new(),
+            interrupted: AtomicBool::new(false),
+            interrupted_cost: Notify::new(),
             ended: watch::channel(false).0,
             st: Mutex::new(st),
         }
