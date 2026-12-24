@@ -1,4 +1,4 @@
-// AI 사용량: 제공자 표식 · 사용량 고리(한도 둘까지 안팎으로) · 한도 막대. 80% 부터 warn, 95% 부터 danger.
+// AI 사용량: 제공자 표식 · 사용량 고리(한도 둘까지 안팎으로) · 한도 막대 · 문맥의 작은 막대와 구성 막대. 80% 부터 warn, 95% 부터 danger.
 import * as React from 'react'
 import { cn } from '../lib/cn'
 
@@ -103,6 +103,46 @@ export function UsageBar({ label, percent, detail, className }: { label: React.R
         <div className={cn('h-full rounded-full transition-[width]', FILL[level])} style={{ width: `${p}%` }} />
       </div>
       {detail ? <span className="text-min tabular-nums text-ink2">{detail}</span> : null}
+    </div>
+  )
+}
+
+export function MiniMeter({ percent, className }: { percent: number; className?: string }) {
+  const p = clamp(percent)
+  const level = usageLevel(p)
+  return (
+    <span aria-hidden data-level={level} className={cn('inline-block h-[4px] w-[44px] shrink-0 overflow-hidden rounded-full bg-muted', className)}>
+      <span className={cn('block h-full rounded-full', FILL[level])} style={{ width: `${Math.max(p, 2)}%` }} />
+    </span>
+  )
+}
+
+export type PartTone = 'messages' | 'mcp' | 'tools' | 'skills' | 'notes' | 'system' | 'memory' | 'agents' | 'other'
+
+const PART: Record<PartTone, string> = {
+  messages: 'bg-(--graph-analysis)',
+  mcp: 'bg-accent',
+  tools: 'bg-(--graph-issue)',
+  skills: 'bg-(--graph-spec)',
+  notes: 'bg-ink3',
+  system: 'bg-(--graph-other)',
+  memory: 'bg-(--graph-system)',
+  agents: 'bg-(--graph-person)',
+  other: 'bg-ink2',
+}
+
+/** 항목 이름 앞의 색 표시. `tone` 이 없으면 빈 칸(쓰지 않은 자리) */
+export function PartSwatch({ tone, className }: { tone?: PartTone; className?: string }) {
+  return <span aria-hidden className={cn('inline-block size-[8px] shrink-0 rounded-[2px]', tone ? PART[tone] : 'border border-ink3', className)} />
+}
+
+/** 한도 하나를 항목들이 나눠 쓴 막대. `percent` 는 한도에 대한 몫 */
+export function PartsBar({ parts, className }: { parts: { id: string; percent: number; tone: PartTone }[]; className?: string }) {
+  return (
+    <div aria-hidden className={cn('flex h-[6px] gap-px overflow-hidden rounded-full bg-muted', className)}>
+      {parts.map((p) => (
+        <span key={p.id} data-part={p.id} className={cn('block h-full', PART[p.tone])} style={{ width: `${clamp(p.percent)}%` }} />
+      ))}
     </div>
   )
 }

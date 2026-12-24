@@ -16,6 +16,8 @@ pub const LOG_ENV: &str = "FAKE_CLI_LOG";
 pub const CHILD_ENV: &str = "FAKE_CLI_CHILD";
 /// 끊긴 턴까지의 비용.
 pub const INTERRUPTED_COST: f64 = 0.25;
+/// 끊긴 턴까지 쓴 토큰 (입력 · 출력 · 캐시 쓰기 · 캐시 읽기의 합).
+pub const INTERRUPTED_TOKENS: i64 = 3 + 40 + 500 + 6000;
 pub const ASK_TOOL: &str = "mcp__tting-task-manager__manage_task";
 
 fn log(v: Value) {
@@ -209,7 +211,8 @@ fn claude(sid: &str) -> ! {
                     say(text(&format!("turn {turn} {what} {i}")));
                     if stdin.interrupted_within(num(&o, 2)) {
                         say(
-                            json!({"type":"result","subtype":"error_during_execution","is_error":true,"total_cost_usd":INTERRUPTED_COST}),
+                            json!({"type":"result","subtype":"error_during_execution","is_error":true,"total_cost_usd":INTERRUPTED_COST,
+                                "model_usage_since_last_result":{"fake":{"inputTokens":3,"outputTokens":40,"cacheCreationInputTokens":500,"cacheReadInputTokens":6000}}}),
                         );
                         continue 'turns;
                     }

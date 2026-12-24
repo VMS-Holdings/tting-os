@@ -6,6 +6,7 @@
 # FAKE_IN_USE=1 이면 `--session-id` 로 뜬 프로세스는 진짜 CLI 처럼 「이미 쓰는 세션」 오류로 끝난다.
 # FAKE_COST_DIR 이 있으면 진짜 CLI 처럼 비용을 센다: 말 하나에 1 을 쓰고, `--resume` 하면 기록 파일의 누적에서 이어 세고,
 # 누적은 끝날 때만(SIGTERM 포함) 기록 파일에 남긴다.
+# FAKE_CONTEXT 가 있으면 `get_context_usage` 요청에 그 파일의 내용으로 답한다.
 import json, os, signal, sys, time
 lines = [l for l in open(os.environ["FAKE_FIXTURE"]).read().splitlines() if l.strip()]
 hang = os.environ.get("FAKE_HANG") == "1"
@@ -30,7 +31,11 @@ while True:
     inp = sys.stdin.readline()
     if not inp:
         break
-    if json.loads(inp).get("type") != "user":
+    asked = json.loads(inp)
+    if asked.get("type") == "control_request" and asked["request"].get("subtype") == "get_context_usage" and os.environ.get("FAKE_CONTEXT"):
+        usage = json.load(open(os.environ["FAKE_CONTEXT"]))
+        print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": asked["request_id"], "response": usage}}), flush=True)
+    if asked.get("type") != "user":
         continue
     total, turn = total + 1, 1
     with open(os.environ.get("FAKE_STDIN_LOG", os.devnull), "a") as f:

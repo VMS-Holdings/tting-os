@@ -87,6 +87,8 @@
     "server.notice.tting_title",
     "server.notice.tting_message",
     "settings.menu.remote",
-    "chat.activity_by_remote"
+    "chat.activity_by_remote",
+    "chat.tokens",
+    "chat.tokens_turns_n"
   ]
 }

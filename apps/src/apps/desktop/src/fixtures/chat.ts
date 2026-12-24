@@ -7,6 +7,7 @@ import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN, WRITTEN } f
 import { cliOf, CLIS, signIn } from './clis'
 import { day, EMPTY, iso, newId, NO_CLI, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
 import { sendFiles } from './files'
+import { NO_TOKENS } from './tokens'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
@@ -150,6 +151,7 @@ export default {
       cost_usd: 0,
       done_at: null,
       topic_id: topic ?? null,
+      ...NO_TOKENS,
     }
     SESSIONS.unshift(s)
     MESSAGES[id] = []

@@ -8,6 +8,9 @@
 //! - 턴 끝: `{"type":"result","subtype":"success","is_error":false,"result":"..","total_cost_usd":..}` —
 //!   `total_cost_usd` 는 누적이고, `--resume` 하면 앞 프로세스의 누적에서 이어 센다.
 //! - `--include-partial-messages` 면 `stream_event` 의 `content_block_delta.text_delta` 로 글자가 흘러온다.
+//! - 2.1.355 (fixtures/claude_usage*.jsonl): `result` 의 `modelUsage` 는 `--resume` 한 프로세스에서도 세션의 누적이고, `model_usage_since_last_result` 만 그 턴의 몫이다.
+//! - `{"type":"control_request","request_id":R,"request":{"subtype":"get_context_usage"}}` 를 보내면 모델을 부르지 않고
+//!   `control_response` 로 문맥의 크기 · 한도 · 항목(`categories`) · 메시지 구성(`messageBreakdown`)이 온다.
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,6 +19,7 @@ use serde_json::{Value, json};
 use tting_task_manager_config::Config;
 
 use crate::files::Image;
+use crate::tokens::{Context, Spent};
 
 pub(crate) const APP_SERVER: &str = "tting-task-manager";
 pub(crate) const MEMORY_SERVER: &str = "tting-task-manager-memory";
@@ -184,6 +188,10 @@ pub(crate) fn permission_response(request_id: &str, allow: bool, input: &Value) 
     json!({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": resp}}).to_string()
 }
 
+pub(crate) fn context_request(request_id: &str) -> String {
+    json!({"type": "control_request", "request_id": request_id, "request": {"subtype": "get_context_usage"}}).to_string()
+}
+
 pub(crate) fn control_error(request_id: &str, msg: &str) -> String {
     json!({"type": "control_response", "response": {"subtype": "error", "request_id": request_id, "error": msg}}).to_string()
 }
@@ -241,6 +249,10 @@ pub(crate) enum Parsed {
         turn_cost_usd: Option<f64>,
         is_error: bool,
         subtype: Option<String>,
+        spent: Spent,
+    },
+    Context {
+        context: Context,
     },
 }
 
@@ -454,7 +466,13 @@ impl StreamParser {
                     .map(|by| by.values().filter_map(|u| u.get("costUSD")?.as_f64()).sum()),
                 is_error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
                 subtype: v.get("subtype").and_then(Value::as_str).map(String::from),
+                spent: Spent::of_models(&v["model_usage_since_last_result"]),
             }),
+            "control_response" => {
+                if let Some(context) = Context::of_claude(&v["response"]["response"]) {
+                    out.push(Parsed::Context { context });
+                }
+            }
             _ => {}
         }
         out
@@ -580,6 +598,81 @@ mod tests {
         assert_eq!(costs.len(), 2);
         assert!((turns[0] + turns[1] - costs[1]).abs() < 1e-9);
         assert!(costs[1] > costs[0]);
+    }
+
+    fn turn_ends(name: &str) -> Vec<(Spent, Value)> {
+        let text = std::fs::read_to_string(format!(
+            "{}/tests/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let lines = text.lines().map(|l| serde_json::from_str(l).unwrap());
+        let results = lines.filter(|v: &Value| v["type"] == "result");
+        fixture(name)
+            .into_iter()
+            .filter_map(|e| match e {
+                Parsed::Result { spent, .. } => Some(spent),
+                _ => None,
+            })
+            .zip(results)
+            .collect()
+    }
+
+    #[test]
+    fn each_result_carries_what_its_turn_spent() {
+        let ends = turn_ends("claude_usage.jsonl");
+        let want = [
+            Spent {
+                input: 4,
+                output: 174,
+                cache_write: 19321,
+                cache_read: 43165,
+            },
+            Spent {
+                input: 2,
+                output: 4,
+                cache_write: 40,
+                cache_read: 31346,
+            },
+        ];
+        assert_eq!(ends.iter().map(|e| e.0).collect::<Vec<_>>(), want);
+        let total = Spent::of_models(&ends[1].1["modelUsage"]);
+        assert_eq!(total.output, want[0].output + want[1].output);
+        assert_eq!(total.cache_read, want[0].cache_read + want[1].cache_read);
+    }
+
+    /// `--resume` 한 프로세스의 `modelUsage` 는 앞 프로세스의 것까지 든 누적이다: 턴의 몫은 `model_usage_since_last_result` 로만 안다.
+    #[test]
+    fn a_resumed_process_reports_the_turn_apart_from_the_session_total() {
+        let ends = turn_ends("claude_usage_resumed.jsonl");
+        let (spent, line) = &ends[0];
+        let want = Spent {
+            input: 2,
+            output: 3,
+            cache_write: 40,
+            cache_read: 31386,
+        };
+        assert_eq!(*spent, want);
+        let total = Spent::of_models(&line["modelUsage"]);
+        assert_eq!((total.output, total.cache_read), (181, 105_897));
+    }
+
+    #[test]
+    fn context_usage_answer_is_read_and_other_answers_are_not() {
+        let ev = fixture("claude_usage.jsonl");
+        let sizes: Vec<i64> = ev
+            .iter()
+            .filter_map(|e| match e {
+                Parsed::Context { context } => Some(context.tokens),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sizes, [31_348, 31_388]);
+        let mut p = StreamParser::default();
+        let allow = permission_response("r1", true, &json!({}));
+        assert_eq!(p.feed(&allow), vec![]);
+        let asked: Value = serde_json::from_str(&context_request("c1")).unwrap();
+        assert_eq!(asked["request"]["subtype"], "get_context_usage");
     }
 
     #[test]

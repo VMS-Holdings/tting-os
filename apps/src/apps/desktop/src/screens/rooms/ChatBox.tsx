@@ -23,6 +23,8 @@ import { liveUnder } from './room-list'
 import { RoomComposer } from './RoomComposer'
 import { RoomHeadActions } from './RoomHead'
 import { useSeen } from './seen'
+import { TokenMeter } from './TokenMeter'
+import { hasTokens } from './token-usage'
 import { ClosePane, type SplitChoice, SplitMenu } from './SplitMenu'
 import { useChatTarget, useSession } from './useSession'
 
@@ -119,6 +121,7 @@ export function ChatBox({
     ...(files.data?.items.length ? [{ key: 'files', label: t('chat.made_files_n', { n: files.data.items.length }), icon: <Files />, onSelect: (to: PaneSide) => onFile(null, to) }] : []),
     ...near.map((r, i) => ({ key: r.id, label: r.title ?? t('chat.untitled'), icon: <MessageSquare />, apart: i === 0, onSelect: (to: PaneSide) => onOpen(r.id, to) })),
   ]
+  const turns = s ? `${s.kind === 'terminal' ? `${t('chat.terminal')} · ` : ''}${t('chat.turns', { n: s.turns })}` : ''
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PaneHead
@@ -136,9 +139,16 @@ export function ChatBox({
                   </Button>
                 </Tooltip>
               ) : null}
-              <span className="hidden text-meta text-ink2 @lg/pane:inline">
-                {s.kind === 'terminal' ? `${t('chat.terminal')} · ` : ''}
-                {t('chat.turns', { n: s.turns })} · ${s.cost_usd.toFixed(2)}
+              <span className="hidden items-center gap-1.5 text-meta text-ink2 @lg/pane:inline-flex">
+                {hasTokens(s) ? (
+                  <>
+                    {`${turns} ·`}
+                    <TokenMeter session={s} />
+                    {`· $${s.cost_usd.toFixed(2)}`}
+                  </>
+                ) : (
+                  `${turns} · $${s.cost_usd.toFixed(2)}`
+                )}
               </span>
               <FilesButton session={id} active={active} />
               <RoomHeadActions

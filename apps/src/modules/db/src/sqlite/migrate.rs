@@ -177,6 +177,36 @@ mod tests {
         assert_eq!(times, (None, None));
     }
 
+    /// 토큰 열이 생기기 전의 대화는 쓴 양이 0 이고 맞춘 적이 없다: 처음 열 때 기록 파일에서 센다.
+    #[test]
+    fn sessions_from_before_the_token_columns_are_not_counted_yet() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = list(DbFile::App);
+        let at = all
+            .iter()
+            .position(|m| m.name.ends_with("_session_tokens.sql"))
+            .unwrap();
+        let mut c = conn();
+        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
+        c.execute_batch(
+            "INSERT INTO chat_sessions (id, kind, claude_session_id, date, started_at, last_at, turns, cost_usd)
+               VALUES ('S1', 'run', 'u1', '2026-12-23', 1, 9, 8, 28.17);",
+        )
+        .unwrap();
+        apply(&mut c, DbFile::App, all, dir.path()).unwrap();
+        let (spent, unknown, cost): (i64, bool, f64) = c
+            .query_row(
+                "SELECT tokens_input + tokens_output + tokens_cache_write + tokens_cache_read,
+                        COALESCE(cli_tokens_input, cli_tokens_output, cli_tokens_cache_write, cli_tokens_cache_read,
+                                 context_tokens, context_max, context_parts) IS NULL, cost_usd
+                 FROM chat_sessions WHERE id = 'S1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((spent, unknown, cost), (0, true, 28.17));
+    }
+
     #[test]
     fn failed_migration_leaves_file_untouched() {
         let dir = tempfile::tempdir().unwrap();

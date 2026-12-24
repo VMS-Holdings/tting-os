@@ -6,10 +6,11 @@
 //! - `session/new` → `{sessionId, models.availableModels[]}` · `session/set_model {sessionId, modelId}` → `{}`.
 //! - 없는 세션 `session/resume` → `error {code:-32603, message:"Failed to read session …"}` → 새 세션 + 이월.
 //! - `session/update`: `agent_message_chunk{content.text}` · `tool_call{toolCallId,name,args,rawInput,status}` ·
-//!   `tool_call_update{status: pending|in_progress|completed|failed}` · usage/info 류는 무시.
+//!   `tool_call_update{status: pending|in_progress|completed|failed}` · `usage_update{used, size}`(문맥의 크기와 한도) · info 류는 무시.
 //! - `session/request_permission {toolCall, options:[{optionId, kind: allow_once|reject_once}]}` (id 는 문자열일 수 있다)
 //!   → `result {outcome:{outcome:"selected", optionId}}`.
-//! - `session/prompt` 응답 `{stopReason:"end_turn"}` 이 턴 끝.
+//! - `session/prompt` 응답 `{stopReason:"end_turn", usage:{inputTokens, outputTokens, cachedReadTokens, cachedWriteTokens, totalTokens}}` 이 턴 끝.
+//!   `usage` 는 그 턴에 쓴 양이고 `inputTokens` 는 캐시에서 읽은 것을 뺀 값이다 (넷의 합이 `totalTokens`).
 
 use std::collections::HashSet;
 
@@ -163,6 +164,10 @@ pub(crate) enum AcpIn {
         title: Option<String>,
         options: Value,
     },
+    Context {
+        used: i64,
+        size: i64,
+    },
     /// 모르는 요청 (fs/* 등) — 오류로 답한다.
     OtherRequest {
         id: Value,
@@ -256,6 +261,14 @@ impl AcpParser {
                         is_error: status == "failed",
                         text: tool_text(u),
                     });
+                }
+            }
+            "usage_update" => {
+                if let (Some(used), Some(size)) = (
+                    u.get("used").and_then(Value::as_i64),
+                    u.get("size").and_then(Value::as_i64),
+                ) {
+                    out.push(AcpIn::Context { used, size });
                 }
             }
             _ => {}
@@ -355,6 +368,35 @@ mod tests {
         let last = ev.last().unwrap();
         assert!(
             matches!(last, AcpIn::Response { result: Some(r), .. } if r["stopReason"] == "end_turn")
+        );
+        let sizes: Vec<(i64, i64)> = ev
+            .iter()
+            .filter_map(|e| match e {
+                AcpIn::Context { used, size } => Some((*used, *size)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            sizes,
+            [(0, 1_048_576), (9265, 1_048_576), (9323, 1_048_576)]
+        );
+        let AcpIn::Response {
+            result: Some(end), ..
+        } = last
+        else {
+            unreachable!()
+        };
+        let spent = crate::tokens::Spent::of_acp(&end["usage"]);
+        let want = crate::tokens::Spent {
+            input: 11_508,
+            output: 96,
+            cache_write: 0,
+            cache_read: 6984,
+        };
+        assert_eq!(spent, want);
+        assert_eq!(
+            spent.input + spent.output + spent.cache_write + spent.cache_read,
+            end["usage"]["totalTokens"]
         );
     }
 

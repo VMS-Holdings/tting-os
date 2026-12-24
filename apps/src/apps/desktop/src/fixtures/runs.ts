@@ -11,6 +11,7 @@ import { day, EMPTY, findTask, iso, newId, PR_STATES, RUNS, SESSIONS, stopRun, t
 import { sendFiles } from './files'
 import { waitingMails } from './mail'
 import { waitingMessages } from './messenger'
+import { NO_TOKENS } from './tokens'
 import { FixtureError, type Handlers } from './types'
 
 const get = (id: string): Run => {
@@ -20,6 +21,12 @@ const get = (id: string): Run => {
 }
 
 const DELETED = new Map<string, Run>()
+
+/** 세션에서 마지막으로 잰 문맥의 크기와 한도. 한도를 모르면 없다 */
+const sizeOf = (session: string | null): Run['context'] => {
+  const c = SESSIONS.find((s) => s.id === session)?.context
+  return c?.max ? { tokens: c.tokens, max: c.max } : null
+}
 
 function announce(r: Run, state: Run['state'] | 'deleted' | 'restored') {
   emitLocal({ kind: 'run', data: { run: r.id, task: `#${r.task_id}`, state: state as Run['state'] } })
@@ -241,7 +248,7 @@ export default {
       items: [...items]
         .sort((a, b) => a.started_at.localeCompare(b.started_at))
         .slice(0, limit)
-        .map((r) => ({ ...r, task_status: findTask(r.task_id)?.status ?? null, live: kindOf(r, !!APPROVALS.get(r.session_id ?? '')?.length) })),
+        .map((r) => ({ ...r, task_status: findTask(r.task_id)?.status ?? null, live: kindOf(r, !!APPROVALS.get(r.session_id ?? '')?.length), context: sizeOf(r.session_id) })),
     }
   },
   'runs.read_prs': ({ task }) => {
@@ -278,6 +285,7 @@ export default {
       turns: 0,
       cost_usd: 0,
       done_at: null,
+      ...NO_TOKENS,
     })
     const r: Run = {
       ...RUNS[0]!,

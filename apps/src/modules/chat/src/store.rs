@@ -11,6 +11,8 @@ use tting_task_manager_db::rusqlite::types::Value as SqlValue;
 use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
 use tting_task_manager_db::{Json, Ms, Op, RowExt, Store, all, exec, first, outbox, scalar};
 
+use crate::tokens::{Context, Counted, Spent};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
     pub id: String,
@@ -48,9 +50,16 @@ pub struct Session {
     pub interrupted_at: Option<DateTime<Utc>>,
     /// 안 읽은 답이 있다 (`UNSEEN`). 할 일 대화를 숨긴 화면이 새 답을 알린다
     pub unread: bool,
+    pub tokens: Spent,
+    /// 쓴 토큰을 엔진의 기록에 맞춘 적이 있다
+    #[serde(skip)]
+    pub tokens_settled: bool,
+    pub context: Option<Context>,
 }
 
 const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent, from_free, topic_id, parent_session_id, role, interrupted_at,
+ tokens_input, tokens_output, tokens_cache_write, tokens_cache_read, cli_tokens_input IS NOT NULL AS tokens_settled,
+ context_tokens, context_max, context_parts,
  EXISTS (SELECT 1 FROM assistant_sessions a WHERE a.session_id = chat_sessions.id) AS assistant,
  (SELECT i.title FROM items i WHERE i.id = chat_sessions.task_id) AS task_title,
  (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status,
@@ -88,6 +97,21 @@ impl Session {
             role: r.get("role")?,
             interrupted_at: r.time_opt("interrupted_at")?,
             unread: r.get("unread")?,
+            tokens: Spent {
+                input: r.get("tokens_input")?,
+                output: r.get("tokens_output")?,
+                cache_write: r.get("tokens_cache_write")?,
+                cache_read: r.get("tokens_cache_read")?,
+            },
+            tokens_settled: r.get("tokens_settled")?,
+            context: match r.get::<_, Option<i64>>("context_tokens")? {
+                Some(tokens) => Some(Context {
+                    tokens,
+                    max: r.get("context_max")?,
+                    parts: r.json_opt("context_parts")?,
+                }),
+                None => None,
+            },
         })
     }
 
@@ -559,7 +583,9 @@ pub async fn finish_turn(db: &Store, id: &str, cost: f64, open: bool) -> AppResu
         turn: Some(cost),
         total: 0.0,
     };
-    finish_turn_at(db, id, cost, open, None).await.map(drop)
+    finish_turn_at(db, id, cost, Spent::default(), open, None)
+        .await
+        .map(drop)
 }
 
 /// 더한 비용을 돌려준다. `at` 이 이미 저장한 자리면 턴을 두 번 세지 않는다.
@@ -567,6 +593,7 @@ pub(crate) async fn finish_turn_at(
     db: &Store,
     id: &str,
     cost: Cost,
+    tokens: Spent,
     open: bool,
     at: Option<At>,
 ) -> AppResult<f64> {
@@ -590,6 +617,7 @@ pub(crate) async fn finish_turn_at(
                turn_started_at = CASE WHEN ?4 THEN turn_started_at END, turn_seq = NULL, draft = NULL, resumes = 0 WHERE id = ?1",
             (&id, spent, Ms::now(), open, cost.total.max(counted)),
         )?;
+        add_tokens_in(tx, &id, tokens)?;
         Ok(spent)
     })
     .await
@@ -604,6 +632,78 @@ pub(crate) async fn settle_cost(db: &Store, id: &str, total: f64) -> AppResult<(
     )
     .await?;
     Ok(())
+}
+
+pub(crate) async fn set_context(db: &Store, id: &str, c: Context) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET context_tokens = ?2, context_max = ?3, context_parts = ?4 WHERE id = ?1",
+        (id.to_owned(), c.tokens, c.max, c.parts.map(Json)),
+    )
+    .await?;
+    Ok(())
+}
+
+fn add_tokens_in(tx: &Transaction<'_>, id: &str, t: Spent) -> AppResult<()> {
+    exec(
+        tx,
+        "UPDATE chat_sessions SET tokens_input = tokens_input + ?2, tokens_output = tokens_output + ?3,
+           tokens_cache_write = tokens_cache_write + ?4, tokens_cache_read = tokens_cache_read + ?5,
+           cli_tokens_input = COALESCE(cli_tokens_input, 0) + ?2, cli_tokens_output = COALESCE(cli_tokens_output, 0) + ?3,
+           cli_tokens_cache_write = COALESCE(cli_tokens_cache_write, 0) + ?4, cli_tokens_cache_read = COALESCE(cli_tokens_cache_read, 0) + ?5
+         WHERE id = ?1",
+        (id, t.input, t.output, t.cache_write, t.cache_read),
+    )?;
+    Ok(())
+}
+
+/// 끊은 턴이 그때까지 쓴 토큰을 더한다. 더한 데까지 적으므로 그 뒤 기록 파일로 맞출 때 다시 더하지 않는다.
+pub(crate) async fn add_tokens(db: &Store, id: &str, t: Spent) -> AppResult<()> {
+    let id = id.to_owned();
+    db.write(move |tx| add_tokens_in(tx, &id, t)).await
+}
+
+const TOKENS_SUM: &str = "SELECT tokens_input + tokens_output + tokens_cache_write + tokens_cache_read FROM chat_sessions WHERE id = ?1";
+
+/// 이 대화의 Claude 기록에 쌓인 토큰 `c.spent` 가운데 아직 더하지 않은 것을 더한다. 더한 것이 있으면 `true`.
+/// 비용과 달리 한 번도 맞추지 않은 대화는 처음부터 센다. 문맥은 엔진이 알려 준 적이 없을 때만 채운다.
+pub(crate) async fn settle_tokens(db: &Store, id: &str, c: Counted) -> AppResult<bool> {
+    let (id, t) = (id.to_owned(), c.spent);
+    db.write(move |tx| {
+        let before: i64 = scalar(tx, TOKENS_SUM, [&id])?;
+        exec(
+            tx,
+            "UPDATE chat_sessions SET
+               tokens_input = tokens_input + max(?2 - COALESCE(cli_tokens_input, 0), 0),
+               tokens_output = tokens_output + max(?3 - COALESCE(cli_tokens_output, 0), 0),
+               tokens_cache_write = tokens_cache_write + max(?4 - COALESCE(cli_tokens_cache_write, 0), 0),
+               tokens_cache_read = tokens_cache_read + max(?5 - COALESCE(cli_tokens_cache_read, 0), 0),
+               cli_tokens_input = max(?2, COALESCE(cli_tokens_input, 0)),
+               cli_tokens_output = max(?3, COALESCE(cli_tokens_output, 0)),
+               cli_tokens_cache_write = max(?4, COALESCE(cli_tokens_cache_write, 0)),
+               cli_tokens_cache_read = max(?5, COALESCE(cli_tokens_cache_read, 0)),
+               context_tokens = COALESCE(context_tokens, ?6)
+             WHERE id = ?1",
+            (&id, t.input, t.output, t.cache_write, t.cache_read, c.context),
+        )?;
+        Ok(scalar::<i64, _>(tx, TOKENS_SUM, [&id])? > before)
+    })
+    .await
+}
+
+/// Run 카드에 적는, 세션마다 마지막으로 잰 문맥의 크기와 한도.
+pub async fn context_sizes(db: &Store, ids: Vec<String>) -> AppResult<HashMap<String, (i64, i64)>> {
+    db.read(move |c| {
+        let rows: Vec<(String, i64, i64)> = all(
+            c,
+            "SELECT id, context_tokens, context_max FROM chat_sessions
+             WHERE id IN (SELECT value FROM json_each(?1)) AND context_tokens IS NOT NULL AND context_max > 0",
+            [Json(ids)],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        Ok(rows.into_iter().map(|(id, t, m)| (id, (t, m))).collect())
+    })
+    .await
 }
 
 /// `seq` 의 말에 답하기 시작했다. 켤 때 `turn_started_at` 이 남아 있으면 앱이 꺼져 끊긴 답이다.
@@ -974,7 +1074,8 @@ pub async fn set_model(db: &Store, id: &str, model: &str) -> AppResult<()> {
 pub async fn switch_engine(db: &Store, id: &str, model: &str) -> AppResult<()> {
     update(
         db,
-        "UPDATE chat_sessions SET model = ?2, claude_session_id = ?3, engine_started = 0, carry_over = 1 WHERE id = ?1",
+        "UPDATE chat_sessions SET model = ?2, claude_session_id = ?3, engine_started = 0, carry_over = 1,
+           cli_tokens_input = NULL, cli_tokens_output = NULL, cli_tokens_cache_write = NULL, cli_tokens_cache_read = NULL WHERE id = ?1",
         (id.to_owned(), model.to_owned(), new_uuid()),
     )
     .await?;
@@ -1183,7 +1284,7 @@ mod tests {
                 turn: None,
                 total: 0.5,
             };
-            finish_turn_at(&db, &id, cost, false, Some(at("L1", 48)))
+            finish_turn_at(&db, &id, cost, SPENT, false, Some(at("L1", 48)))
                 .await
                 .unwrap();
         }
@@ -1201,6 +1302,148 @@ mod tests {
         assert_eq!(texts, ["a", "b", "c"]);
         let s = get(&db, &id).await.unwrap();
         assert_eq!((s.turns, s.cost_usd), (1, 0.5));
+        assert_eq!(s.tokens, SPENT);
+    }
+
+    const SPENT: Spent = Spent {
+        input: 4,
+        output: 174,
+        cache_write: 19_321,
+        cache_read: 43_165,
+    };
+
+    fn plus(a: Spent, b: Spent) -> Spent {
+        Spent {
+            input: a.input + b.input,
+            output: a.output + b.output,
+            cache_write: a.cache_write + b.cache_write,
+            cache_read: a.cache_read + b.cache_read,
+        }
+    }
+
+    /// 끝난 턴은 그 턴의 몫을 더하고, 턴 중간에 끝난 CLI 의 것은 기록에 쌓인 누적에서 아직 더하지 않은 만큼만 더한다.
+    #[tokio::test]
+    async fn tokens_are_counted_once_over_finished_and_cut_turns() {
+        let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::App).await;
+        let s = NewSession {
+            kind: "app".into(),
+            ..Default::default()
+        };
+        let id = create(&db, s).await.unwrap().id;
+        let fresh = get(&db, &id).await.unwrap();
+        assert_eq!((fresh.tokens, fresh.context), (Spent::default(), None));
+        assert!(!fresh.tokens_settled);
+        let turn = || finish_turn_at(&db, &id, Cost::default(), SPENT, false, None);
+        let tokens = async || get(&db, &id).await.unwrap().tokens;
+
+        turn().await.unwrap();
+        turn().await.unwrap();
+        let two = plus(SPENT, SPENT);
+        assert_eq!(tokens().await, two);
+        let cut = Spent {
+            input: 2,
+            output: 60,
+            cache_write: 500,
+            cache_read: 50_000,
+        };
+        let recorded = |spent| Counted {
+            spent,
+            context: Some(31_348),
+        };
+        let three = plus(two, cut);
+        assert!(settle_tokens(&db, &id, recorded(three)).await.unwrap());
+        assert_eq!(tokens().await, three);
+        assert!(!settle_tokens(&db, &id, recorded(three)).await.unwrap());
+        assert!(!settle_tokens(&db, &id, recorded(two)).await.unwrap());
+        assert_eq!(tokens().await, three);
+        turn().await.unwrap();
+        assert_eq!(tokens().await, plus(three, SPENT));
+        assert!(
+            !settle_tokens(&db, &id, recorded(plus(three, SPENT)))
+                .await
+                .unwrap()
+        );
+
+        let s = get(&db, &id).await.unwrap();
+        let only_size = Context {
+            tokens: 31_348,
+            max: None,
+            parts: None,
+        };
+        assert_eq!(s.context, Some(only_size));
+        let parts = crate::tokens::ContextParts {
+            buffer: 33_000,
+            free: 935_612,
+            ..Default::default()
+        };
+        let measured = Context {
+            tokens: 31_388,
+            max: Some(1_000_000),
+            parts: Some(parts),
+        };
+        set_context(&db, &id, measured.clone()).await.unwrap();
+        let later = Counted {
+            spent: plus(three, plus(SPENT, cut)),
+            context: Some(99),
+        };
+        assert!(settle_tokens(&db, &id, later).await.unwrap());
+        let s = get(&db, &id).await.unwrap();
+        assert_eq!(
+            (s.tokens, s.context.as_ref()),
+            (later.spent, Some(&measured))
+        );
+        let sizes = context_sizes(&db, vec![id.clone(), "none".into()])
+            .await
+            .unwrap();
+        assert_eq!(sizes.get(&id), Some(&(31_388, 1_000_000)));
+        assert_eq!(sizes.len(), 1);
+        let shown = s.to_json();
+        assert_eq!(shown["tokens"]["cache_read"], later.spent.cache_read);
+        assert_eq!(shown["context"]["parts"]["buffer"], 33_000);
+        assert!(shown.get("tokens_settled").is_none());
+
+        // 끊은 턴은 CLI 가 알린 몫을 바로 더한다 (Windows). 그 뒤 기록에 같은 만큼 쌓여 있어도 또 더하지 않는다
+        add_tokens(&db, &id, cut).await.unwrap();
+        let with_cut = plus(later.spent, cut);
+        assert_eq!(tokens().await, with_cut);
+        assert!(!settle_tokens(&db, &id, recorded(with_cut)).await.unwrap());
+        assert_eq!(tokens().await, with_cut);
+
+        // 엔진을 갈아타면 새 세션의 기록은 처음부터 쌓인다: 앞 엔진에서 쓴 것 위에 더한다
+        switch_engine(&db, &id, "claude-opus-5-5").await.unwrap();
+        assert!(!get(&db, &id).await.unwrap().tokens_settled);
+        assert!(settle_tokens(&db, &id, recorded(cut)).await.unwrap());
+        assert_eq!(tokens().await, plus(with_cut, cut));
+    }
+
+    /// 토큰 칸이 생기기 전의 대화 · 앱이 돌리지 않은 대화는 맞춘 적이 없다: 기록에 쌓인 것을 처음부터 센다.
+    #[tokio::test]
+    async fn tokens_of_a_conversation_never_counted_start_from_its_record() {
+        let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::App).await;
+        let s = NewSession {
+            kind: "terminal".into(),
+            ..Default::default()
+        };
+        let id = create(&db, s).await.unwrap().id;
+        let recorded = Counted {
+            spent: SPENT,
+            context: None,
+        };
+        assert!(settle_tokens(&db, &id, recorded).await.unwrap());
+        let s = get(&db, &id).await.unwrap();
+        assert_eq!((s.tokens, s.context, s.tokens_settled), (SPENT, None, true));
+        let none = create(
+            &db,
+            NewSession {
+                kind: "terminal".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        assert!(!settle_tokens(&db, &none, Counted::default()).await.unwrap());
+        assert!(get(&db, &none).await.unwrap().tokens_settled);
     }
 
     /// 실제 CLI 로 잰 순서: 이어 띄운 CLI 는 앞 누적에서 세고, 턴 중간에 끝나면 `result` 없이 기록 파일에만 남긴다.
@@ -1219,7 +1462,16 @@ mod tests {
                 assert!((got - want).abs() < 1e-9, "{got} != {want}");
             }
         };
-        let turn = |turn, total| finish_turn_at(&db, &id, Cost { turn, total }, false, None);
+        let turn = |turn, total| {
+            finish_turn_at(
+                &db,
+                &id,
+                Cost { turn, total },
+                Spent::default(),
+                false,
+                None,
+            )
+        };
 
         settle_cost(&db, &id, 0.0).await.unwrap();
         turn(Some(1.0), 1.0).await.unwrap();

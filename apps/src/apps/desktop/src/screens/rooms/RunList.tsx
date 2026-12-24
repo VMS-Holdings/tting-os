@@ -14,6 +14,7 @@ import { go, taskRoute } from '../../shell/nav'
 import { DeleteRunDialog } from './DeleteRun'
 import { PrBadge } from './PrBadge'
 import { runPrs, sortRuns } from './prs'
+import { contextPercent } from './token-usage'
 import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone, waitingKind } from './runs'
 
 const GROUPS: RunGroup[] = ['live', 'check', 'done', 'stopped']
@@ -103,6 +104,7 @@ export function RunList({
                         <>
                           <span>{modelLabel(r.model)}</span>
                           {r.branch ? <span className="truncate font-mono text-min">{r.branch}</span> : null}
+                          {r.context ? <span className="tabular-nums">{t('chat.tokens_context_pct', { pct: Math.round(contextPercent(r.context) ?? 0) })}</span> : null}
                           <span>{ago(r.updated_at)}</span>
                           {runPrs(r).map((p) => (
                             <PrBadge key={p.url} pr={p} />
