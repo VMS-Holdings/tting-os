@@ -8,8 +8,11 @@ publish.workspace = true
 tting-task-manager-base.workspace = true
 tting-task-manager-knowledge.workspace = true
 tting-task-manager-runtime.workspace = true
+tting-task-manager-scrub.workspace = true
 tting-task-manager-search.workspace = true
 tting-task-manager-server-kit.workspace = true
+tting-task-manager-skills.workspace = true
+futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
@@ -17,5 +20,8 @@ chrono.workspace = true
 
 [dev-dependencies]
 tting-task-manager-index.workspace = true
+tting-task-manager-model.workspace = true
+async-trait.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 tting-task-manager-testkit.workspace = true
