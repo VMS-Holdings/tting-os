@@ -48,6 +48,7 @@ use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 use crate::cq1::WorkDraft;
 
+pub use queries::Statement;
 pub use service::*;
 
 const DUP_JUDGE_TIMEOUT: Duration = Duration::from_secs(20);

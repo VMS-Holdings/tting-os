@@ -46,9 +46,9 @@ enum Cmd {
     Sync { project: Option<String> },
     /// DB 백업 (`~/.tting/data/backup/<날짜>/`)
     Backup,
-    /// 검색 품질 평가 (`eval/questions.yaml`). compare 는 기준선보다 나빠지면 exit 1
+    /// 검색 품질 평가. build 는 내 지식으로 문제를 만들고, run 은 검색을, answers 는 답을 채점한다. compare 는 기준선보다 나빠지면 exit 1
     Eval {
-        #[arg(value_parser = ["run", "baseline", "compare", "misses"])]
+        #[arg(value_parser = ["run", "baseline", "compare", "misses", "build", "answers"])]
         action: String,
     },
     /// 지식 그래프를 vault 파일 · 스냅샷에서 다시 만든다 (`kg.rebuild`)
