@@ -1500,7 +1500,10 @@ async fn confirm(
         replaced.as_ref().map(|(_, r)| r),
     );
     let dir = match (&beside, c.bundle.as_str()) {
-        (Some((dir, _)), _) => dir.clone(),
+        // 티켓 번호로 된 옛 폴더는 잇지 않는다: 새 진술은 제 주제 폴더로 간다
+        (Some((dir, _)), _) if !tting_task_manager_vault::okf::looks_like_ticket(dir) => {
+            dir.clone()
+        }
         (None, "user") => c.person.clone().unwrap_or_else(|| "me".into()),
         _ => topics::folder(c.topic.as_deref()),
     };
