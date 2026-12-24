@@ -55,7 +55,7 @@ test('an update that needs the administrator password runs in a terminal on the 
   await page.goto(`${APP}/?cli=apt#/settings?tab=models`)
   const claude = page.locator('[data-cli-version="claude"]')
   await expect(claude).toContainText('Updating needs your administrator password.')
-  await expect(claude.locator('code')).toHaveText('sudo apt update && sudo apt upgrade claude-code')
+  await expect(claude.locator('code')).toHaveText('sudo apt update && sudo apt install --only-upgrade claude-code')
   const start = claude.getByRole('button', { name: 'Update in terminal' })
   await start.click()
   await expect(claude.getByTestId('terminal')).toContainText('sudo apt update')

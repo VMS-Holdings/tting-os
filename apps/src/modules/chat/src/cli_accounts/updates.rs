@@ -410,10 +410,15 @@ impl CliUpdates {
         }
         let step = install.step();
         tracing::info!(provider, command = install.command(), "cli update");
+        if let Err(e) = install.step_aside() {
+            tracing::warn!(provider, error = %e, "the running cli stays in the way of the update");
+        }
         let runner = &self.acc.runner;
         let out = runner
             .run_env(&step.program, &step.argv(), &step.env, UPDATE_TIMEOUT)
-            .await?;
+            .await;
+        install.sweep_aside();
+        let out = out?;
         let mut all = self.load();
         let seen = all.entry(provider.into()).or_default();
         let from = seen.version.clone();
@@ -429,7 +434,7 @@ impl CliUpdates {
             from,
             to,
             idle,
-            said: tting_task_manager_scrub::scrubbed_line(last_words(&out), OUTPUT_CHARS),
+            said: tting_task_manager_scrub::scrubbed_line(&last_words(&out), OUTPUT_CHARS),
         })
     }
 }
@@ -442,15 +447,18 @@ fn claude_release(channel: &str) -> Latest {
 }
 
 /// 명령이 남긴 말 한 줄. 실패했으면 오류를 적은 첫 줄이다: npm 은 까닭을 먼저 적고 로그 파일 자리로 끝낸다.
-fn last_words(out: &Out) -> &str {
-    let lines = || {
-        let all = [out.stderr.as_str(), out.stdout.as_str()].into_iter();
-        let lines = all.flat_map(str::lines).map(str::trim);
-        lines.filter(|l| !l.is_empty())
-    };
+fn last_words(out: &Out) -> String {
+    let all = [out.stderr.as_str(), out.stdout.as_str()].into_iter();
+    let lines = all.flat_map(str::lines).map(str::trim);
+    let lines: Vec<&str> = lines.filter(|l| !l.is_empty()).collect();
     let error = |l: &&str| l.to_lowercase().contains("error");
-    let first = (!out.ok).then(|| lines().find(error)).flatten();
-    first.or_else(|| lines().next_back()).unwrap_or_default()
+    let first = lines.iter().position(error).filter(|_| !out.ok);
+    let Some(i) = first else {
+        return lines.last().copied().unwrap_or_default().into();
+    };
+    // WinGet 은 까닭을 다음 줄에 적는다
+    let more = lines.get(i + 1).filter(|_| lines[i].ends_with(':'));
+    more.map_or(lines[i].into(), |next| format!("{} {next}", lines[i]))
 }
 
 #[cfg(test)]
@@ -501,6 +509,11 @@ mod tests {
         let done = out(true, "Checking\nUpdated to 2.1.355\n\n", "0 errors\n");
         assert_eq!(last_words(&done), "Updated to 2.1.355");
         assert_eq!(last_words(&out(false, "in use\n", "")), "in use");
+        let winget = "Starting package install...\nAn unexpected error occurred while executing the command:\nThe file is in use.\n";
+        assert_eq!(
+            last_words(&out(false, winget, "")),
+            "An unexpected error occurred while executing the command: The file is in use."
+        );
     }
 
     #[test]

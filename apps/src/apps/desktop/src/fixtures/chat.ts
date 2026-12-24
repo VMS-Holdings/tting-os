@@ -30,7 +30,7 @@ const UPDATE_MS = 400
 /** `?cli=apt`: Claude Code 를 apt 로 깔아 관리자 암호가 있어야 업데이트되는 상태 */
 const BY_APT = typeof location !== 'undefined' && new URLSearchParams(location.search).get('cli') === 'apt'
 const CLAUDE_INSTALL: CliInstall = BY_APT
-  ? { via: 'apt', path: '/usr/bin/claude', command: 'sudo apt update && sudo apt upgrade claude-code', terminal: true }
+  ? { via: 'apt', path: '/usr/bin/claude', command: 'sudo apt update && sudo apt install --only-upgrade claude-code', terminal: true }
   : { via: 'script', path: '/Users/alex/.local/bin/claude', command: 'claude update', terminal: false }
 /** 서버가 알림에 적는 CLI 이름 */
 const CLI_NAMES: Record<string, string> = { claude: 'Claude Code', agy: 'Antigravity', codex: 'Codex', grok: 'Grok' }

@@ -36,6 +36,7 @@ struct Clis {
     /// 버전을 물을 때마다 화면이 「업데이트 중」으로 보는지 적어 둔다
     watch: Mutex<Option<Arc<CliUpdates>>>,
     updating_at_version: Mutex<Vec<bool>>,
+    on_winget: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 impl Clis {
@@ -74,6 +75,9 @@ impl Runner for Clis {
         if let (Some(u), "claude --version") = (&*self.watch.lock().unwrap(), line.as_str()) {
             let shown = u.view("claude")["updating"] == true;
             self.updating_at_version.lock().unwrap().push(shown);
+        }
+        if let (Some(look), true) = (&*self.on_winget.lock().unwrap(), bin == "winget") {
+            look();
         }
         let answer = {
             let tools = self.tools.lock().unwrap();
@@ -515,7 +519,7 @@ async fn what_needs_the_administrator_is_left_to_the_terminal() {
     b.pages.put(CLAUDE_LATEST, "2.1.355");
     b.pages.put(CLAUDE_STABLE, "2.1.355");
     b.updates.check(None).await.unwrap();
-    let command = "sudo apt update && sudo apt upgrade claude-code";
+    let command = "sudo apt update && sudo apt install --only-upgrade claude-code";
     assert_eq!(
         b.updates.view("claude")["install"],
         json!({"via": "apt", "path": "/usr/bin/claude", "command": command, "terminal": true})
@@ -525,6 +529,31 @@ async fn what_needs_the_administrator_is_left_to_the_terminal() {
     assert!(refused.to_string().contains(command));
     assert_eq!(b.clis.called("claude update"), 0);
     assert_eq!(b.updates.view("claude")["updating"], false);
+}
+
+#[tokio::test]
+async fn winget_gets_a_copy_to_replace_while_the_running_file_steps_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let package = "WinGet/Packages/Anthropic.ClaudeCode_x";
+    let exe = put(dir.path(), &format!("{package}/claude.exe"), "running");
+    let left = put(dir.path(), &format!("{package}/claude.exe.old.1"), "");
+    let other = put(dir.path(), &format!("{package}/claude.exe.txt"), "");
+    let b = bed(Clis::with(&[("claude", "2.1.354")]).at("claude", exe.clone()));
+    let at_update = Arc::new(Mutex::new(Vec::new()));
+    let (seen, folder) = (at_update.clone(), exe.parent().unwrap().to_path_buf());
+    *b.clis.on_winget.lock().unwrap() = Some(Box::new(move || {
+        let files = std::fs::read_dir(&folder).unwrap().flatten();
+        seen.lock().unwrap().extend(files.map(|e| e.path()));
+    }));
+    b.clis.says("winget upgrade", "Successfully installed\n");
+    b.updates.begin("claude");
+    b.updates.update("claude").await.unwrap();
+    let mut files = std::mem::take(&mut *at_update.lock().unwrap());
+    files.retain(|f| *f != exe && *f != other);
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert_ne!(files[0], left);
+    assert_eq!(std::fs::read_to_string(&exe).unwrap(), "running");
+    assert!(!files[0].exists() && !left.exists() && other.exists());
 }
 
 #[tokio::test]

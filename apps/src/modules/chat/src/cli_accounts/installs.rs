@@ -54,6 +54,8 @@ pub struct Install {
     provider: &'static str,
     pub how: How,
     path: PathBuf,
+    /// 링크를 따라간 실제 파일
+    real: PathBuf,
     /// npm · pnpm · bun 이 푼 패키지 폴더
     package_dir: Option<PathBuf>,
     /// npm 의 `latest` · `stable` 꼬리표
@@ -287,9 +289,45 @@ impl Install {
             provider,
             how,
             path,
+            real,
             package_dir,
             tag,
         }
+    }
+
+    /// WinGet 은 도는 실행 파일을 덮어쓰지 못한다. 도는 파일은 이름을 바꿔 비켜 두고 그 자리에 사본을 둔다.
+    /// ref: https://code.claude.com/docs/en/setup#auto-updates
+    pub fn step_aside(&self) -> std::io::Result<()> {
+        if !matches!(self.how, How::Winget { .. }) {
+            return Ok(());
+        }
+        self.sweep_aside();
+        let aside = self.aside(&chrono::Utc::now().timestamp_millis().to_string());
+        std::fs::rename(&self.real, &aside)?;
+        std::fs::copy(&aside, &self.real)
+            .map(drop)
+            .or_else(|e| std::fs::rename(&aside, &self.real).and(Err(e)))
+    }
+
+    /// 비켜 둔 파일을 지운다. 아직 도는 것은 지워지지 않고 다음 업데이트 때 다시 지운다.
+    pub fn sweep_aside(&self) {
+        if !matches!(self.how, How::Winget { .. }) {
+            return;
+        }
+        let old = self.aside("");
+        let entries = self.real.parent().map(std::fs::read_dir);
+        for e in entries.into_iter().flatten().flatten().flatten() {
+            if e.path()
+                .to_string_lossy()
+                .starts_with(&*old.to_string_lossy())
+            {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+
+    fn aside(&self, mark: &str) -> PathBuf {
+        PathBuf::from(format!("{}.old.{mark}", self.real.display()))
     }
 
     fn via(&self) -> Option<&'static str> {
@@ -332,7 +370,8 @@ impl Install {
     pub fn command(&self) -> String {
         let system = |line: &str| line.replace("{}", SYSTEM_PACKAGE);
         match self.how {
-            How::Apt => system("sudo apt update && sudo apt upgrade {}"),
+            // `apt upgrade <패키지>` 는 다른 패키지까지 모두 올린다 (apt-get(8))
+            How::Apt => system("sudo apt update && sudo apt install --only-upgrade {}"),
             How::Dnf => system("sudo dnf upgrade {}"),
             How::Apk => system("sudo apk update && sudo apk upgrade {}"),
             _ if self.needs_admin() => format!("sudo {}", self.step().line()),
