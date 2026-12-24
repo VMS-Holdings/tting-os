@@ -26,7 +26,7 @@ const KNOWN_QUERY_CHARS: usize = 300;
 /// 추출 프롬프트에 싣는 엔티티 사전의 크기.
 const ENTITIES_SHOWN: usize = 60;
 /// 이 앱의 지금 이름. 원문이 앱을 다른 이름으로 불러도 주제 · 키는 이 이름으로 모은다.
-const APP: &str = "tting-task-manager";
+pub(crate) const APP: &str = "tting-task-manager";
 /// 이미 뽑은 것과 제목이 이만큼 비슷하면 같은 것으로 본다.
 const REPEAT_SIMILARITY: f64 = 0.6;
 

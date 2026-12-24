@@ -278,6 +278,7 @@ async fn existing_knowledge_is_linked_and_the_entity_shows_it_by_kind() {
 
 #[tokio::test]
 async fn saved_knowledge_gets_its_entities_and_people() {
+    use tting_task_manager_store::people::{SeenAccount, person_seen};
     let (t, _job) = common::fixture(CONFIG).await;
     let ctx = t.ctx.clone();
     put(
@@ -286,6 +287,17 @@ async fn saved_knowledge_gets_its_entities_and_people() {
         EXPORTER_TIME,
     );
     run_kg_sync(&ctx, false, false).await.unwrap();
+    // 명부에는 없지만 수집 자료에서 본 사람
+    let robin = SeenAccount {
+        source: "slack".into(),
+        account_id: "U7".into(),
+        name: Some("Robin Park".into()),
+        ..Default::default()
+    };
+    person_seen(ctx.memory_sqlite().unwrap(), robin)
+        .await
+        .unwrap()
+        .unwrap();
     let r = remember(
         &ctx,
         &RememberArgs {
@@ -294,9 +306,11 @@ async fn saved_knowledge_gets_its_entities_and_people() {
             topic: Some("ads-billing".into()),
             relations: Some(json!([
                 {"rel": "mentions", "to": "system:Report exporter", "what": "일일 리포트를 내보낸다"},
+                {"rel": "mentions", "to": "dataset:invoice_daily"},
                 {"rel": "mentions", "to": "person:Dana Kim"},
                 {"rel": "decided_by", "to": "alex"},
                 {"rel": "requested_by", "to": "Robin Park"},
+                {"rel": "requested_by", "to": "Nobody Known"},
             ])),
             ..Default::default()
         },
@@ -330,19 +344,28 @@ async fn saved_knowledge_gets_its_entities_and_people() {
         &ctx,
         "work/knowledge/entities/system-report-exporter.md",
     ));
-    let dana = urn_in(&file(&ctx, "work/user/dana/profile.md"));
+    let robin = urn_in(&file(&ctx, "work/knowledge/entities/person-robin-park.md"));
     assert!(
         rule.contains(&format!("- rel: about\n  to: {exporter}")),
         "{rule}"
     );
     assert!(
-        rule.contains(&format!("- rel: mentions\n  to: {dana}")),
-        "명부 사람은 프로필 문서가 생긴다: {rule}"
+        rule.contains(&format!("- rel: requested_by\n  to: {robin}")),
+        "수집 자료에서 본 사람은 지식이 가리킬 때 파일이 생긴다: {rule}"
     );
     assert!(
-        !rule.contains("Robin Park") && !rule.contains('?'),
+        !rule.contains("Nobody Known") && !rule.contains('?'),
         "사전에 없는 사람은 잇지 않는다: {rule}"
     );
+    let root = ctx.paths.vault_root();
+    assert!(
+        !root
+            .join("work/knowledge/entities/dataset-invoice-daily.md")
+            .exists()
+            && !root.join("work/user/dana/profile.md").exists(),
+        "지식이 고르지 않고 스쳐 나온 이름은 엔티티 파일이 되지 않는다"
+    );
+    assert!(!rule.contains("rel: mentions"), "{rule}");
     let relations = app_text(&ctx, "SELECT relations FROM knowledge_candidates")
         .await
         .unwrap();

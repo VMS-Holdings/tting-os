@@ -398,7 +398,38 @@ fn free_rel(vault_root: &Path, vault: &str, typ: &str, name: &str, urn: &str) ->
     }
 }
 
-/// 새 엔티티 파일. urn 은 처음 불린 이름에서 한 번 정해지고 바뀌지 않는다.
+/// 아직 파일이 없는 새 엔티티. urn 은 처음 불린 이름에서 한 번 정해지고 바뀌지 않는다.
+/// 지식이 이 엔티티를 가리키게 될 때 [`materialize`] 가 파일을 만든다: 어느 지식도 고르지 않은 이름은 엔티티가 되지 않는다.
+pub(crate) fn draft(vault: &str, typ: &str, name: &str, what: Option<&str>) -> Entity {
+    let project = typ == "project";
+    let slug = write::slugify(name);
+    Entity {
+        urn: if project {
+            urn_id("project", name)
+        } else {
+            urn_id(typ, &norm(name))
+        },
+        typ: typ.into(),
+        title: name.into(),
+        aliases: Vec::new(),
+        description: what
+            .map(|w| clip_line(w, DESCRIPTION_MAX))
+            .filter(|w| !w.is_empty()),
+        vault: vault.into(),
+        path: None,
+        home: (project && !slug.is_empty()).then(|| {
+            (
+                format!("knowledge/{slug}/project-{slug}.md"),
+                format!("project-{slug}"),
+            )
+        }),
+        part_of: Vec::new(),
+        distinct_from: Vec::new(),
+    }
+}
+
+/// 새 엔티티를 바로 파일로 만든다.
+#[cfg(test)]
 pub(crate) fn create(
     vault_root: &Path,
     vault: &str,
@@ -406,63 +437,16 @@ pub(crate) fn create(
     name: &str,
     what: Option<&str>,
 ) -> AppResult<Entity> {
-    let urn = urn_id(typ, &norm(name));
-    let description = what
-        .map(|w| clip_line(w, DESCRIPTION_MAX))
-        .filter(|w| !w.is_empty());
-    if typ == "project" {
-        crate::topics::ensure_project(vault_root, vault, name)?;
-        let slug = write::slugify(name);
-        let rel = format!("knowledge/{slug}/project-{slug}.md");
-        if let Some(d) = &description {
-            write::edit_frontmatter(vault_root, &format!("{vault}/{rel}"), |m| {
-                m.entry(ys("description")).or_insert_with(|| ys(d));
-            })?;
-        }
-        return parse(vault_root, vault, &rel)
-            .map(|(e, _)| e)
-            .ok_or_else(|| AppError::invalid(format!("project file {rel} is unreadable")));
-    }
-    let rel = free_rel(vault_root, vault, typ, name, &urn);
-    if let Some((e, _)) = parse(vault_root, vault, &rel) {
-        return Ok(e);
-    }
-    let stem = rel
-        .rsplit('/')
-        .next()
-        .unwrap_or(&rel)
-        .trim_end_matches(".md");
-    let front = json!({
-        "type": typ, "id": stem, "urn_id": urn, "title": name, "description": description,
-        "status": "stable",
-        "generated": {"by": tting_task_manager_vault::generated_by(), "at": tting_task_manager_vault::now_kst()},
-    });
-    let body = format!(
-        "# {name}\n{}",
-        description
-            .as_deref()
-            .map(|d| format!("\n{d}\n"))
-            .unwrap_or_default()
-    );
-    write::upsert_json(vault_root, vault, &rel, &front, &body)?;
-    Ok(Entity {
-        urn,
-        typ: typ.into(),
-        title: name.into(),
-        aliases: Vec::new(),
-        description,
-        vault: vault.into(),
-        path: Some(format!("{vault}/{rel}")),
-        home: None,
-        part_of: Vec::new(),
-        distinct_from: Vec::new(),
-    })
+    let mut e = draft(vault, typ, name, what);
+    materialize(vault_root, vault, &mut e)?;
+    Ok(e)
 }
 
-/// 수집 자료에서만 본 사람이 지식에 이어질 때 그 사람의 엔티티 파일을 만든다.
-pub(crate) fn materialize(vault_root: &Path, vault: &str, e: &mut Entity) -> AppResult<()> {
+/// 파일이 없는 엔티티(새 엔티티 · 설정의 사람과 프로젝트 · 수집 자료에서 본 사람)의 파일을 만든다. 만들었으면 `true`.
+/// 같은 urn 의 파일이 이미 있으면 그 파일의 것을 따른다.
+pub(crate) fn materialize(vault_root: &Path, vault: &str, e: &mut Entity) -> AppResult<bool> {
     if e.path.is_some() {
-        return Ok(());
+        return Ok(false);
     }
     let (rel, id) = e.home.clone().unwrap_or_else(|| {
         let rel = free_rel(vault_root, vault, &e.typ, &e.title, &e.urn);
@@ -473,16 +457,34 @@ pub(crate) fn materialize(vault_root: &Path, vault: &str, e: &mut Entity) -> App
             .trim_end_matches(".md");
         (rel.clone(), stem.to_string())
     });
-    let aliases = (!e.aliases.is_empty()).then_some(&e.aliases);
+    if let Some((found, _)) = parse(vault_root, vault, &rel).filter(|(f, _)| f.urn == e.urn) {
+        *e = found;
+        return Ok(false);
+    }
+    let list = |v: &[String]| (!v.is_empty()).then(|| v.to_vec());
+    let parts: Vec<Value> = e
+        .part_of
+        .iter()
+        .map(|p| json!({"rel": PART_OF, "to": p}))
+        .collect();
     let front = json!({
-        "type": e.typ, "id": id, "urn_id": e.urn, "title": e.title, "aliases": aliases,
-        "status": "stable",
+        "type": e.typ, "id": id, "urn_id": e.urn, "title": e.title, "aliases": list(&e.aliases),
+        "description": e.description, "status": "stable",
+        "relations": (!parts.is_empty()).then_some(parts), "distinct_from": list(&e.distinct_from),
         "generated": {"by": tting_task_manager_vault::generated_by(), "at": tting_task_manager_vault::now_kst()},
     });
-    write::upsert_json(vault_root, vault, &rel, &front, &format!("# {}\n", e.title))?;
+    let body = format!(
+        "# {}\n{}",
+        e.title,
+        e.description
+            .as_deref()
+            .map(|d| format!("\n{d}\n"))
+            .unwrap_or_default()
+    );
+    write::upsert_json(vault_root, vault, &rel, &front, &body)?;
     e.vault = vault.to_string();
     e.path = Some(format!("{vault}/{rel}"));
-    Ok(())
+    Ok(true)
 }
 
 fn edit(vault_root: &Path, e: &Entity, f: impl FnOnce(&mut Mapping)) -> AppResult<()> {
@@ -542,6 +544,7 @@ fn set_relation(vault_root: &Path, e: &Entity, rel: &str, to: &str, on: bool) ->
 
 impl Dictionary {
     /// `child` 가 `parent` 의 한 부분이라고 적는다. 반대쪽이 이미 적혀 있으면 둘 다 지운다(서로 포함할 수는 없다).
+    /// 아직 파일이 없는 엔티티는 기억만 해 두고, 파일을 만들 때 함께 쓴다.
     pub(crate) fn set_part_of(
         &mut self,
         vault_root: &Path,
@@ -557,14 +560,15 @@ impl Dictionary {
         }
         if self.entities[parent].part_of.contains(&c_urn) {
             self.entities[parent].part_of.retain(|u| u != &c_urn);
-            set_relation(vault_root, &self.entities[parent], PART_OF, &c_urn, false)?;
-            return Ok(false);
-        }
-        if self.entities[child].path.is_none() {
+            if self.entities[parent].path.is_some() {
+                set_relation(vault_root, &self.entities[parent], PART_OF, &c_urn, false)?;
+            }
             return Ok(false);
         }
         self.entities[child].part_of.push(p_urn.clone());
-        set_relation(vault_root, &self.entities[child], PART_OF, &p_urn, true)?;
+        if self.entities[child].path.is_some() {
+            set_relation(vault_root, &self.entities[child], PART_OF, &p_urn, true)?;
+        }
         Ok(true)
     }
 
@@ -572,10 +576,13 @@ impl Dictionary {
     pub(crate) fn set_distinct(&mut self, vault_root: &Path, a: usize, b: usize) -> AppResult<()> {
         let other = self.entities[b].urn.clone();
         let e = &mut self.entities[a];
-        if e.path.is_none() || e.distinct_from.contains(&other) {
+        if e.distinct_from.contains(&other) {
             return Ok(());
         }
         e.distinct_from.push(other);
+        if e.path.is_none() {
+            return Ok(());
+        }
         let list = e.distinct_from.clone();
         edit(vault_root, e, |m| put_strs(m, "distinct_from", &list))
     }

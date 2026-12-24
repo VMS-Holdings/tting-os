@@ -18,6 +18,7 @@ use tting_task_manager_store::people;
 
 use crate::entities::{self, Dictionary, Entity, MENTIONS, PENDING, Shown};
 use crate::entity_link::{LinkReport, Linker, Mention, Near, Statement, is_linked};
+use crate::facts::APP;
 use crate::memory::{Candidate, Judge};
 use crate::nodes::{self, KgNode};
 use crate::ontology::TBox;
@@ -65,7 +66,7 @@ fn vaults(ctx: &Ctx) -> Vec<String> {
 
 type PersonRow = (String, Option<String>, String, String);
 
-/// 설정의 사람 · 프로젝트와 수집 자료의 사람. 파일이 없어도 사전에 들어, 지식이 가리킬 때 파일이 생긴다.
+/// 설정의 사람 · 프로젝트, 이 앱 자신, 수집 자료의 사람. 파일이 없어도 사전에 들어, 지식이 가리킬 때 파일이 생긴다.
 pub(crate) async fn configured(ctx: &Ctx) -> Vec<Entity> {
     let cfg = ctx.config();
     let Some(vault) = cfg.default_vault().map(str::to_string) else {
@@ -111,6 +112,18 @@ pub(crate) async fn configured(ctx: &Ctx) -> Vec<Entity> {
         p.typ = "project".into();
         out.push(p);
     }
+    // 이 앱 자신: 옛 이름 · 다른 이름으로 적힌 지식도 한 엔티티로 모이게 처음부터 사전에 둔다
+    let mut app = person(
+        urn_id("system", &entities::norm(APP)),
+        APP.into(),
+        Vec::new(),
+        Some((
+            format!("knowledge/{}/system-{APP}.md", entities::FOLDER),
+            format!("system-{APP}"),
+        )),
+    );
+    app.typ = "system".into();
+    out.push(app);
     let Ok(mem) = ctx.memory_sqlite() else {
         return out;
     };
@@ -459,6 +472,7 @@ pub async fn link_existing(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<Li
     let shown = dict.shown(&texts, SHOWN);
     let input = json!({
         "write_in": ctx.lang_label(),
+        "app": APP,
         "known": shown.json(),
         "statements": sts.iter().enumerate().map(|(i, s)| json!({
             "i": i, "type": s.typ, "title": s.title, "text": clip(&s.text, TEXT_CLIP), "topic": s.topic,

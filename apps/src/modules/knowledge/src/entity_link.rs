@@ -177,22 +177,16 @@ impl Linker<'_> {
         dict.at(urn)
     }
 
-    fn make(
-        &self,
-        dict: &mut Dictionary,
-        vault: &str,
-        m: &Mention,
-        rep: &mut LinkReport,
-    ) -> AppResult<usize> {
-        let e = entities::create(self.vault_root, vault, &m.typ, &m.name, m.what.as_deref())?;
-        Ok(match dict.at(&e.urn) {
+    /// 사전에 없는 이름을 새 엔티티로 올린다. 파일은 지식이 이 엔티티를 고를 때 생긴다.
+    fn make(&self, dict: &mut Dictionary, vault: &str, m: &Mention) -> usize {
+        let e = entities::draft(vault, &m.typ, &m.name, m.what.as_deref());
+        match dict.at(&e.urn) {
             Some(i) => i,
             None => {
                 dict.entities.push(e);
-                rep.created += 1;
                 dict.entities.len() - 1
             }
-        })
+        }
     }
 
     /// `asked[from..to]` 를 한 번에 묻는다. 후보가 앞선 이름이면 그 이름을 그대로 보여 준다.
@@ -266,7 +260,7 @@ impl Linker<'_> {
             .filter_map(|c| self.candidate_at(dict, asked, done, c))
             .map(|i| dict.entities[i].urn.clone())
             .collect();
-        let new = self.make(dict, &a.vault, &a.mention, rep)?;
+        let new = self.make(dict, &a.vault, &a.mention);
         done.insert(key, dict.entities[new].urn.clone());
         let part = match (picked, v.verdict.as_str()) {
             (Some(i), "part_of") => dict.set_part_of(self.vault_root, new, i)?,
@@ -310,7 +304,7 @@ impl Linker<'_> {
                     Known::No => {
                         let candidates = self.candidates(dict, m, &asked).await;
                         if candidates.is_empty() {
-                            let i = self.make(dict, &st.vault, m, rep)?;
+                            let i = self.make(dict, &st.vault, m);
                             done.insert(key, dict.entities[i].urn.clone());
                         } else {
                             asked.push(Asked {
@@ -440,6 +434,7 @@ impl Linker<'_> {
             statements: sts.len(),
             ..Default::default()
         };
+        let had: HashSet<String> = dict.entities.iter().map(|e| e.urn.clone()).collect();
         let done = self.resolve(dict, sts, &mut rep).await?;
         let closed: Vec<Vec<usize>> = sts.iter().map(|st| self.closed(dict, st, &done)).collect();
         let asking: Vec<(usize, (&Statement, Vec<usize>))> = sts
@@ -459,7 +454,7 @@ impl Linker<'_> {
                 picks[*i] = p;
             }
         }
-        let mut out: Vec<Vec<Value>> = Vec::new();
+        let mut chosen: Vec<Vec<(String, usize)>> = Vec::new();
         for ((st, closed), (about, applies)) in sts.iter().zip(&closed).zip(picks) {
             let mut rows: Vec<(String, usize)> = Vec::new();
             let scope = if self.applies_here(&st.typ) {
@@ -498,11 +493,29 @@ impl Linker<'_> {
                     rows.push((rel.clone(), i));
                 }
             }
+            chosen.push(rows);
+        }
+        // 지식이 고른 엔티티와 그것이 속한 엔티티만 파일이 된다. 스쳐 나온 이름은 엔티티로 남기지 않는다
+        for (st, rows) in sts.iter().zip(&chosen) {
+            for (_, i) in rows.iter().filter(|(rel, _)| rel != MENTIONS) {
+                let whole: Vec<usize> = dict.entities[*i]
+                    .part_of
+                    .iter()
+                    .filter_map(|p| dict.at(p))
+                    .collect();
+                for at in whole.into_iter().chain([*i]) {
+                    let made =
+                        entities::materialize(self.vault_root, &st.vault, &mut dict.entities[at])?;
+                    rep.created += usize::from(made && !had.contains(&dict.entities[at].urn));
+                }
+            }
+        }
+        let mut out: Vec<Vec<Value>> = Vec::new();
+        for rows in chosen {
             let mut rels: Vec<Value> = Vec::new();
             for (rel, i) in rows {
-                entities::materialize(self.vault_root, &st.vault, &mut dict.entities[i])?;
                 let row = json!({"rel": rel, "to": dict.entities[i].urn});
-                if !rels.contains(&row) {
+                if dict.entities[i].path.is_some() && !rels.contains(&row) {
                     rels.push(row);
                 }
             }
