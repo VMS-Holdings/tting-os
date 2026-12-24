@@ -131,6 +131,61 @@ export function QuestionCard({
   )
 }
 
+export interface TaggedLine {
+  key: string
+  tag: React.ReactNode
+  /** 눈에 띄게 할 꼬리표 (새로 만드는 것) */
+  strong?: boolean
+  title: React.ReactNode
+  text?: React.ReactNode
+  onClick?: () => void
+}
+
+/** 꼬리표가 붙은 줄을 모은 카드 (Run 이 만들거나 고치는 지식) */
+export function TaggedListCard({ title, hint, items, className, ...p }: Omit<React.ComponentProps<'div'>, 'title'> & { title: React.ReactNode; hint?: React.ReactNode; items: TaggedLine[] }) {
+  return (
+    <div className={cn('overflow-hidden rounded-lg border border-line bg-panel', className)} {...p}>
+      <div className="flex min-h-9 items-center gap-2 px-3">
+        <h3 className="text-sub font-semibold text-ink">{title}</h3>
+        <span className="text-meta text-ink2 tabular-nums">{items.length}</span>
+        <span className="flex-1" />
+        {hint ? <span className="text-meta text-ink2">{hint}</span> : null}
+      </div>
+      {/* 줄의 좌우 여백(12px)이 첫 칸에 들어가므로 꼬리표 칸은 64px 가 남는다 */}
+      <div className="grid grid-cols-[minmax(76px,max-content)_1fr] gap-x-2.5">
+        {items.map((it) => (
+          <div
+            key={it.key}
+            role={it.onClick ? 'button' : undefined}
+            tabIndex={it.onClick ? 0 : undefined}
+            onClick={it.onClick}
+            onKeyDown={(e) => {
+              if (it.onClick && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault()
+                it.onClick()
+              }
+            }}
+            className={cn('col-span-2 grid cursor-default grid-cols-subgrid items-start border-t border-line px-3 py-2', it.onClick && 'hover:bg-hover focus-visible:-outline-offset-2')}
+          >
+            <span
+              className={cn(
+                'inline-flex h-5 items-center justify-center rounded-sm border px-1.5 text-min font-medium whitespace-nowrap',
+                it.strong ? 'border-transparent bg-accent-soft text-accent' : 'border-line text-ink2',
+              )}
+            >
+              {it.tag}
+            </span>
+            <div className="min-w-0">
+              <div className="text-sub font-medium text-ink">{it.title}</div>
+              {it.text ? <p className="mt-0.5 text-meta text-ink2">{it.text}</p> : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** 통합 diff 한 덩이. + 줄은 ok 테두리, − 줄은 danger 테두리 (글자는 ink) */
 export function DiffView({ diff, file, className }: { diff: string; file?: React.ReactNode; className?: string }) {
   const lines = diff.split('\n').slice(0, 400)

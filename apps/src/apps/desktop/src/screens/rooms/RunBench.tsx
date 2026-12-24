@@ -34,6 +34,7 @@ import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runT
 import { RoomComposer } from './RoomComposer'
 import { TokenMeter } from './TokenMeter'
 import { hasTokens } from './token-usage'
+import { RunKnowledge } from './RunKnowledge'
 import type { RunDrag } from './RunList'
 import { hasResult, PastResult, RunResult } from './RunResult'
 import { useSession } from './useSession'
@@ -255,7 +256,7 @@ export function RunBench({
             session={run.session_id}
             view={view}
             live={runLive(run.state)}
-            after={hasResult(run) && !past && !view.loading ? <RunResult run={run} report={report} onReplied={() => { reload(); view.reload() }} /> : undefined}
+            after={hasResult(run) && !past && !view.loading ? <RunResult run={run} report={report} onReplied={() => { reload(); view.reload() }}><RunKnowledge run={run.id} active={active} /></RunResult> : undefined}
             docked
             outputs={made}
             renderOutput={(p) => ('past' in p ? <PastResult run={run} report={report} /> : <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => (setFile(p.id), setMode('preview'))} drag={outputDrag?.(p)} />)}
