@@ -296,6 +296,29 @@ pub fn search_item(s: &Scored) -> Value {
     })
 }
 
+/// 지식 결과마다 그것이 대체한 앞의 말을 `was` 로 붙인다 (새것부터). 도구로 읽는 쪽이 지난 값을 지금 값으로 읽지 않게 한다.
+pub fn add_history(ctx: &Ctx, items: &mut [Value]) {
+    const SHOWN: usize = 3;
+    let Ok(idx) = index(ctx) else {
+        return;
+    };
+    for it in items {
+        let Some(key) = it.get("key").and_then(Value::as_str) else {
+            continue;
+        };
+        let earlier = match queries::earlier(&idx, key) {
+            Ok(e) if !e.is_empty() => e,
+            _ => continue,
+        };
+        let was: Vec<Value> = earlier
+            .iter()
+            .take(SHOWN)
+            .map(|(at, said)| json!({"said": clip_line(said, 200), "at": at}))
+            .collect();
+        it["was"] = json!(was);
+    }
+}
+
 /// CQ-1 (DB 후보 + 실시간 임베딩).
 pub async fn check_duplicate(
     ctx: &Ctx,
@@ -586,8 +609,25 @@ pub async fn prepare_local_embeddings(ctx: &Arc<Ctx>) -> AppResult<()> {
     Ok(())
 }
 
+/// 이 말의 임베딩을 채운다: 뜻이 가까운 확정 진술을 견줄 대상으로 올리는 데 쓴다. 임베더가 없으면 그대로 둔다.
+pub(crate) async fn with_vector(ctx: &Ctx, a: &RememberArgs) -> RememberArgs {
+    let mut a = a.clone();
+    if a.near.is_none() {
+        a.near = embed::try_embed_texts(
+            &ctx.config().embeddings,
+            &ctx.paths.embed_models_dir(),
+            &[a.embed_text()],
+            embed::REALTIME_TIMEOUT,
+        )
+        .await
+        .and_then(|(model, mut v)| v.pop().map(|v| (model, v)));
+    }
+    a
+}
+
 pub async fn remember(ctx: &Ctx, a: &RememberArgs) -> AppResult<memory::RememberResult> {
     let idx = index(ctx).ok();
+    let a = &with_vector(ctx, a).await;
     let r = memory::remember(
         ctx.app_sqlite()?,
         idx.as_deref(),
@@ -609,9 +649,24 @@ fn human(ctx: &Ctx) -> String {
 }
 
 /// 새 지식 파일이 바로 검색되게 한다 (임베딩은 vault 적재 루프가).
+/// 정해진 말이 새로 들어왔으면 같은 대상의 앞선 제안 · 요청을 닫고 한 번 더 맞춘다.
 async fn sync_saved(ctx: &Ctx) {
     if let Err(e) = run_kg_sync(ctx, false, false).await {
         tracing::warn!(error = %e, "kg sync after saving knowledge failed");
+        return;
+    }
+    let closed = match (index(ctx), tbox(ctx)) {
+        (Ok(idx), Ok(tb)) => memory::close_answered(&idx, &tb, &ctx.paths.vault_root()),
+        _ => return,
+    };
+    match closed {
+        Ok(0) => {}
+        Ok(_) => {
+            if let Err(e) = run_kg_sync(ctx, false, false).await {
+                tracing::warn!(error = %e, "kg sync after closing answered proposals failed");
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "closing answered proposals failed"),
     }
 }
 

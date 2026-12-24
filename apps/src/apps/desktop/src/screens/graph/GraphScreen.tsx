@@ -35,7 +35,7 @@ import { Inspector } from './Inspector'
 import { layoutGraph } from './layout'
 import { type CanvasApi, MemoryCanvas } from './MemoryCanvas'
 
-const TYPES = ['analysis', 'issue', 'system', 'spec', 'policy', 'person', 'decision', 'fact', 'rule', 'promise', 'preference'] as const
+const TYPES = ['analysis', 'issue', 'system', 'spec', 'policy', 'person', 'decision', 'fact', 'rule', 'promise', 'preference', 'proposal', 'goal', 'request'] as const
 const TIERS = ['all', 'hot', 'warm', 'cold'] as const
 
 export default function GraphScreen({ route, active }: ScreenProps) {

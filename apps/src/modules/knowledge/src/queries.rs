@@ -765,6 +765,46 @@ fn lineage(idx: &Indexes, n: &KgNode) -> AppResult<Vec<KgNode>> {
     Ok(rows)
 }
 
+/// 이 지식이 대체한 앞의 진술들. 새것부터 `(언제, 그때 한 말)`.
+/// 읽는 쪽(Run · 검색 도구)이 지금 맞는 것과 지난 것을 가려 읽게 한다.
+pub(crate) fn earlier(idx: &Indexes, key: &str) -> AppResult<Vec<(Option<DateTime<Utc>>, String)>> {
+    let Some(n) = nodes::get(&idx.graph, key)? else {
+        return Ok(Vec::new());
+    };
+    if n.kind != "concept" || n.is_deprecated() {
+        return Ok(Vec::new());
+    }
+    let said = |o: &KgNode| {
+        o.description
+            .clone()
+            .filter(|d| !d.trim().is_empty())
+            .or_else(|| value_text(&o.frontmatter))
+            .or_else(|| o.title.clone())
+            .unwrap_or_default()
+    };
+    // 종류가 다른 앞의 말(결정이 닫은 제안 · 요청)은 그 종류를 꼬리표로 단다
+    Ok(lineage(idx, &n)?
+        .into_iter()
+        .filter(|o| o.key != n.key && o.is_deprecated())
+        .map(|o| {
+            let text = said(&o);
+            match &o.typ {
+                Some(t) if o.typ != n.typ && !text.is_empty() => (o.ts(), format!("[{t}] {text}")),
+                _ => (o.ts(), text),
+            }
+        })
+        .filter(|(_, text)| !text.is_empty())
+        .collect())
+}
+
+fn value_text(fm: &Value) -> Option<String> {
+    fm.get("value").map(|v| {
+        v.as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| v.to_string())
+    })
+}
+
 /// 지식 한 건의 보기. 고른 Statement 의 계보를 모아 낸다: 「지금」은 계보 맨 앞(지금 맞는 것)의 본문,
 /// 「바뀐 것」은 계보의 각 대체, 「만든 작업」 · 「근거」 · 「사람」은 계보 전체에서 모은 것. 본문은 vault 파일에서 읽는다.
 pub fn node(idx: &Indexes, vault_root: &std::path::Path, key: &str) -> AppResult<Value> {

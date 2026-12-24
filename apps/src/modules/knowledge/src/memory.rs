@@ -36,6 +36,10 @@ const PIN_MAX: usize = 20;
 const PIN_MAX_CHARS: usize = 2000;
 const STAGE2_SIMILARITY: f64 = 0.45;
 const STAGE2_MAX: usize = 3;
+/// 뜻이 이만큼 가까운 확정 진술은 이름 · 키가 달라도 같은 대상일 수 있어 2단 판정에 올린다.
+/// 다시 뽑은 지식 270건에서 잰 값: 같은 대상을 다르게 부른 쌍은 0.89~0.97, 0.88 이상인 쌍은 모두 25쌍이었다.
+const STAGE2_COSINE: f32 = 0.88;
+const STAGE2_NEAR: usize = 12;
 const PENDING_MAX: i64 = 100;
 /// 사람이 확정하지 않고 저장한 지식의 `verified.by`. `human:` 이 아니라 더 새 사실이 자동으로 대체할 수 있다.
 pub const AUTO_VERIFIED_BY: &str = "process:auto-save";
@@ -111,6 +115,24 @@ pub struct RememberArgs {
     pub same_as: Option<String>,
     /// 앞의 `source_url` · `source_ref` 말고 더 붙일 근거 `[{resource, title?, quote?}]`.
     pub sources: Option<Vec<Value>>,
+    /// 이 말의 임베딩 (모델 키, 벡터). 부르는 쪽이 채우면 뜻이 가까운 확정 진술도 견줄 대상으로 올린다.
+    #[serde(skip)]
+    pub near: Option<(String, Vec<f32>)>,
+}
+
+impl RememberArgs {
+    /// 임베딩에 넣는 글. 저장된 개념의 벡터와 같은 모양(`[종류] 제목 | key=… | 본문`)으로 만든다.
+    pub fn embed_text(&self) -> String {
+        let (title, body) = title_and_body(&self.text);
+        crate::index::owl2vec_text(&crate::index::Owl2VecInput {
+            typ: self.kind.clone().filter(|k| !k.is_empty()),
+            title,
+            qualifiers: self.qualifiers.clone().unwrap_or_else(|| json!({})),
+            fact_key: self.fact_key.clone(),
+            description: Some(body).filter(|b| !b.is_empty()),
+            neighbors: Vec::new(),
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -308,6 +330,7 @@ pub async fn remember(
                 value: a.value.as_deref(),
                 qualifiers: &quals,
                 same_as: a.same_as.as_deref(),
+                near: a.near.as_ref().map(|(m, v)| (m.as_str(), v.as_slice())),
             },
         )?,
         None => Screen::default(),
@@ -380,6 +403,8 @@ struct Probe<'a> {
     value: Option<&'a str>,
     qualifiers: &'a Value,
     same_as: Option<&'a str>,
+    /// (모델 키, 벡터)
+    near: Option<(&'a str, &'a [f32])>,
 }
 
 /// 1단(자동) 게이트의 결과. `supersedes` 는 이 근거로 다시 쓸 지식, `checks` 의 열린 `pending` 은 2단 판정 모델이 가른다.
@@ -439,6 +464,19 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
     let mut out = Screen::default();
     for (n, named) in same_target(kg, p)? {
         let key = n.key.clone();
+        // 제안 · 목표 · 요청은 정해진 것과 견주지 않는다: 대체하지도 충돌하지도 않고 함께 둔다.
+        if !tbox.comparable(p.typ, n.typ.as_deref().unwrap_or_default()) {
+            out.stage1.push(format!("unsettled_coexist:{key}"));
+            out.checks.push(Check::new(
+                p.cref,
+                key,
+                "scoped_coexist",
+                1,
+                "resolved",
+                "제안 · 목표 · 요청과 정해진 것은 함께 둔다",
+            ));
+            continue;
+        }
         // 모델이 같은 대상이라고 짚은 지식은 환경(env)이 다를 때만 따로 둔다: scope 는 모델이 말마다 다르게 적는다
         let compat = if named {
             let env = |q: &Value| json!({"env": q.get("env")});
@@ -459,7 +497,7 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
             continue;
         }
         // 같은 키의 옛 파일이 여럿이면 가장 새 것 하나만 다시 쓴다
-        if out.stage1.iter().any(|s| !s.starts_with("scoped_coexist:")) {
+        if out.stage1.iter().any(|s| !s.contains("coexist:")) {
             continue;
         }
         let same_value =
@@ -498,9 +536,36 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
             ));
         }
     }
-    // 2단 의심 쌍: 제목이 비슷한 같은 vault 의 진술
+    // 2단 의심 쌍: 뜻이 가깝거나 제목이 비슷한 같은 vault 의 진술. 뜻이 가까운 것을 먼저 올린다
     if tbox.is_claim(p.typ) {
         let taken: Vec<String> = out.checks.iter().map(|c| c.b.clone()).collect();
+        let suspect = |n: &KgNode| {
+            n.kind == "concept"
+                && n.vault.as_deref() == Some(p.vault)
+                && n.status.as_deref() != Some("deprecated")
+                && !taken.contains(&n.key)
+                && n.typ
+                    .as_deref()
+                    .is_some_and(|t| tbox.is_claim(t) && tbox.comparable(p.typ, t))
+        };
+        let mut suspects: Vec<(String, &'static str)> = Vec::new();
+        if let Some((model, v)) = p.near
+            && kg.manifest().build.embedding_model.as_deref() == Some(model)
+        {
+            let near: Vec<(String, f32)> = kg
+                .vectors
+                .nearest(v, STAGE2_NEAR)?
+                .into_iter()
+                .filter(|(_, s)| *s >= STAGE2_COSINE)
+                .collect();
+            let keys: Vec<String> = near.iter().map(|(k, _)| k.clone()).collect();
+            let found = nodes::get_many(&kg.graph, &keys)?;
+            for (key, _) in near {
+                if found.iter().any(|n| n.key == key && suspect(n)) {
+                    suspects.push((key, "뜻이 가까운 확정 진술"));
+                }
+            }
+        }
         let mut sim: Vec<(f64, String)> = kg
             .graph
             .read(|c| {
@@ -511,9 +576,7 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
                 )
             })?
             .into_iter()
-            .filter(|n| n.status.as_deref() != Some("deprecated"))
-            .filter(|n| n.typ.as_deref().is_some_and(|t| tbox.is_claim(t)))
-            .filter(|n| !taken.contains(&n.key))
+            .filter(|n| suspect(n))
             .map(|n| {
                 (
                     trgm::similarity(n.title.as_deref().unwrap_or_default(), p.title),
@@ -527,18 +590,71 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then(x.1.cmp(&y.1))
         });
-        for (_, k) in sim.into_iter().take(STAGE2_MAX) {
-            out.checks.push(Check::new(
-                p.cref,
-                k,
-                "pending",
-                2,
-                "open",
-                "제목이 비슷한 확정 진술",
-            ));
+        for (_, key) in sim {
+            if !suspects.iter().any(|(k, _)| k == &key) {
+                suspects.push((key, "제목이 비슷한 확정 진술"));
+            }
+        }
+        for (key, reason) in suspects.into_iter().take(STAGE2_MAX) {
+            out.checks
+                .push(Check::new(p.cref, key, "pending", 2, "open", reason));
         }
     }
     Ok(out)
+}
+
+/// 정해진 말이 저장된 대상의 앞선 제안 · 요청을 닫는다: 그것을 지난 것으로 내리고, 정해진 말의 파일이 `supersedes` 로 잇는다.
+/// 같은 대상은 `fact_key` 로 본다. 정해진 말과 같은 때이거나 뒤에 나온 제안은 그대로 둔다. 닫은 수를 돌려준다 (닫았으면 kg 를 다시 맞춘다).
+pub fn close_answered(kg: &Indexes, tbox: &TBox, vault_root: &Path) -> AppResult<usize> {
+    let mut by_target: std::collections::BTreeMap<(String, String), Vec<KgNode>> =
+        std::collections::BTreeMap::new();
+    for n in nodes::of_kind(&kg.graph, "concept")? {
+        if n.is_deprecated() || n.path.is_none() {
+            continue;
+        }
+        if let (Some(vault), Some(key)) = (n.vault.clone(), n.fact_key.clone()) {
+            by_target.entry((vault, key)).or_default().push(n);
+        }
+    }
+    let mut closed = 0;
+    for group in by_target.into_values() {
+        let typ = |n: &KgNode| n.typ.clone().unwrap_or_default();
+        // 그 대상의 정해진 말 가운데 가장 새 것
+        let Some(head) = group
+            .iter()
+            .filter(|n| tbox.is_claim(&typ(n)) && !tbox.is_unsettled(&typ(n)))
+            .max_by_key(|n| (n.ts(), n.key.clone()))
+        else {
+            continue;
+        };
+        let answered: Vec<&KgNode> = group
+            .iter()
+            .filter(|n| tbox.answers(&typ(head), &typ(n)) && n.ts() < head.ts())
+            .collect();
+        let relations: Vec<Value> = answered
+            .iter()
+            .filter_map(|n| n.urn_id.as_ref())
+            .map(|urn| json!({"rel": "supersedes", "to": urn}))
+            .collect();
+        if answered.is_empty() {
+            continue;
+        }
+        let head_path = head.path.as_deref().unwrap_or_default();
+        if let Err(e) = rewrite::add_evidence(vault_root, head_path, &json!([]), &relations) {
+            tracing::warn!(path = %head_path, error = %e, "linking the answered proposal failed");
+            continue;
+        }
+        for n in answered {
+            let path = n.path.as_deref().unwrap_or_default();
+            match tting_task_manager_vault::write::deprecate(vault_root, path) {
+                Ok(()) => closed += 1,
+                Err(e) => {
+                    tracing::warn!(path = %path, error = %e, "closing the answered proposal failed")
+                }
+            }
+        }
+    }
+    Ok(closed)
 }
 
 /// 판정 한 쌍 (a, b, 판정, 단계, 상태, 이유).
@@ -1793,6 +1909,7 @@ async fn ready(app: &Store, max: i64) -> AppResult<Vec<Candidate>> {
 /// 같은 회차에 저장한 `a` 와 `b` 가 서로 충돌할 수 있는가. 그렇다면 `b` 는 `a` 가 kg 에 들어간 다음 회차에 견준다.
 fn may_collide(tbox: &TBox, a: &Candidate, b: &Candidate) -> bool {
     a.vault == b.vault
+        && tbox.comparable(&a.typ, &b.typ)
         && ((a.fact_key.is_some() && a.fact_key == b.fact_key)
             || (tbox.is_claim(&a.typ)
                 && tbox.is_claim(&b.typ)
@@ -1814,6 +1931,7 @@ async fn rescreen(app: &Store, kg: &Indexes, tbox: &TBox, c: &Candidate) -> AppR
             value: c.value.as_deref(),
             qualifiers: &c.qualifiers,
             same_as: None,
+            near: None,
         },
     )?;
     let id = c.id.clone();

@@ -34,6 +34,9 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "claim",
         "preference",
         "feedback",
+        "proposal",
+        "goal",
+        "request",
     ];
 
     reg.define_with(
@@ -160,7 +163,10 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let mut args: TeamMemoryArgs = serde_json::from_value(a.clone())?;
             args.audience = Some(aud);
             args.limit = Some(tting_task_manager_mcp::list_limit(&a));
-            let r = service::team_memory(&c, &args).await?;
+            let mut r = service::team_memory(&c, &args).await?;
+            if let Some(confirmed) = r.get_mut("confirmed").and_then(Value::as_array_mut) {
+                service::add_history(&c, confirmed);
+            }
             let n = |k: &str| r[k].as_array().map(|x| x.len()).unwrap_or(0);
             Ok(ToolOutput::new(
                 format!(
@@ -248,7 +254,8 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 },
             )
             .await?;
-            let items: Vec<Value> = out.items.iter().map(service::search_item).collect();
+            let mut items: Vec<Value> = out.items.iter().map(service::search_item).collect();
+            service::add_history(&c, &mut items);
             Ok(ToolOutput::new(
                 format!(
                     "{} results (semantic search {})",
