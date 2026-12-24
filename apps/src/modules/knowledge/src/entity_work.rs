@@ -605,8 +605,12 @@ fn with_homes(title: &str, homes: &[&Entity], of: &str) -> String {
 }
 
 /// 같은 종류에서 이름이 포함 관계이거나 뜻이 가까운 엔티티 쌍을 견줘, 같은 것이면 합친다. 합친 수.
-/// 합친 것은 지식이 따라 옮겨 가므로 판정 모델(`models.judge`)에 묻는다.
+/// 드물게 돌고 잘못 합치면 그 지식이 모두 따라 옮겨 가므로 가장 나은 모델(`models.conversation`)에 묻는다.
 pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppResult<usize> {
+    let judge = &Judge {
+        model: ctx.config().models.conversation,
+        ..judge.clone()
+    };
     let tbox = service::tbox(ctx)?;
     let root = ctx.paths.vault_root();
     let all = vaults(ctx);
