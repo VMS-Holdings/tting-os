@@ -31,7 +31,7 @@ pub(crate) fn last_cost(root: &Path, claude_session_id: &str) -> Option<Value> {
 }
 
 /// 세션 JSONL 과 서브에이전트 JSONL 들.
-fn transcript_files(root: &Path, claude_session_id: &str) -> Vec<PathBuf> {
+pub(crate) fn transcript_files(root: &Path, claude_session_id: &str) -> Vec<PathBuf> {
     let name = format!("{claude_session_id}.jsonl");
     let mut out = Vec::new();
     for e in walkdir::WalkDir::new(root)

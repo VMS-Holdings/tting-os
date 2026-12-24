@@ -416,7 +416,49 @@ async fn checklist_no_duplicate_run_request() {
             r["task_title"].as_str().is_some_and(|s| !s.is_empty()),
             "{r}"
         );
+        assert!(r["context"].is_null(), "문맥을 잰 적이 없다: {r}");
     }
+    // Run 카드의 「문맥 n%」: 세션에서 마지막으로 잰 문맥의 크기와 한도. 기다리는 Run 은 곧 제 세션을 받으므로 끝난 Run 을 따로 둔다
+    let db = e.ctx.app_sqlite().unwrap();
+    let room = tting_task_manager_chat::NewSession {
+        kind: "run".into(),
+        ..Default::default()
+    };
+    let session = tting_task_manager_chat::store::create(db, room)
+        .await
+        .unwrap()
+        .id;
+    let (of_run, task) = (session.clone(), t.clone());
+    db.write(move |tx| {
+        tting_task_manager_db::exec(
+            tx,
+            "UPDATE chat_sessions SET context_tokens = 285900, context_max = 1000000 WHERE id = ?1",
+            [&of_run],
+        )?;
+        tting_task_manager_db::exec(
+            tx,
+            "INSERT INTO runs (id, task_id, session_id, state, origin, started_at, updated_at) VALUES ('RCTX', ?1, ?2, 'done', 'app', 1, 1)",
+            [&task, &of_run],
+        )
+    })
+    .await
+    .unwrap();
+    let listed = tting_task_manager_runs::rpc(e.ctx.clone())
+        .call("runs.list", json!({}))
+        .await
+        .unwrap();
+    let sized: Vec<&Value> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| !r["context"].is_null())
+        .collect();
+    assert_eq!(sized.len(), 1);
+    assert_eq!(sized[0]["session_id"], session);
+    assert_eq!(
+        sized[0]["context"],
+        json!({"tokens": 285_900, "max": 1_000_000})
+    );
 }
 
 #[tokio::test]

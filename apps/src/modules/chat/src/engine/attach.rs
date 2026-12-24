@@ -260,7 +260,7 @@ impl ChatEngine {
                 if end.why == Some(Why::Stop) {
                     r.st.lock().expect("st lock").cut = true;
                 }
-                self.settle_cost(r.engine, &r.session_id).await;
+                self.settle_usage(r.engine, &r.session_id).await;
                 if end.why == Some(Why::Move) && !r.st.lock().expect("st lock").moving {
                     // 이어 가려고 끊은 앱 서버가 이어 가기 전에 죽었다
                     self.pick_up(r).await;
@@ -342,7 +342,8 @@ impl ChatEngine {
             Parsed::Init { .. }
             | Parsed::AssistantText { .. }
             | Parsed::Permission { .. }
-            | Parsed::OtherControl { .. } => {}
+            | Parsed::OtherControl { .. }
+            | Parsed::Context { .. } => {}
         }
     }
 
@@ -365,6 +366,9 @@ impl ChatEngine {
                     self.fold_answer(r, &text);
                     r.note_turn_end();
                 }
+            }
+            AcpIn::Context { used, size } => {
+                r.st.lock().expect("st lock").context = Some((used, size));
             }
             AcpIn::Permission { .. } | AcpIn::OtherRequest { .. } => {}
         }
@@ -540,6 +544,10 @@ impl ChatEngine {
             let idle = !st.busy && next.is_none() && st.background == 0;
             (next, idle, idle && st.reconnect)
         };
+        // 턴 끝은 저장했지만 문맥을 묻기 전에 앱 서버가 꺼졌을 수 있다
+        if idle && !reconnect && r.engine == Engine::Claude {
+            self.ask_context(&r);
+        }
         if let Some(p) = next {
             store::begin_turn(pool, &r.session_id, p.seq).await?;
             self.dispatch(&r, p);
@@ -560,7 +568,7 @@ impl ChatEngine {
         r.st.lock().expect("st lock").waiters.clear();
         if self.hosts.lost(&r.host).await {
             tracing::warn!(session = %r.session_id, "cli host is gone");
-            self.settle_cost(r.engine, &r.session_id).await;
+            self.settle_usage(r.engine, &r.session_id).await;
             let (cut, moving) = {
                 let st = r.st.lock().expect("st lock");
                 (st.cut || st.tripped, st.moving)

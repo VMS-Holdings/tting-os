@@ -15,6 +15,7 @@ pub mod files;
 mod loop_guard;
 pub mod made_files;
 pub mod store;
+mod tokens;
 mod topics;
 mod trace;
 pub mod transfer;
@@ -305,10 +306,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         rooms(&c, a).await
     });
     r.handle(&ctx, "chat.room", |c, a: SessionArgs| async move {
-        Ok(session_json(
-            &c,
-            &store::get(c.app_sqlite()?, &a.session).await?,
-        ))
+        let s = store::get(c.app_sqlite()?, &a.session).await?;
+        Ok(session_json(&c, &tokens::counted_once(&c, s).await?))
     });
     r.handle(&ctx, "chat.create", |c, a: CreateArgs| async move {
         let s = create_room(

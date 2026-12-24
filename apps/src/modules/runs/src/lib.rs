@@ -136,10 +136,15 @@ async fn list_runs(ctx: &Arc<Ctx>, f: &model::ListFilter) -> AppResult<Value> {
     let ids: Vec<String> = runs.iter().map(|r| r.task_id.clone()).collect();
     let tasks = tting_task_manager_app::tasks::briefs(pool, ids).await?;
     let asking = live::asking(ctx);
+    let sessions = runs.iter().filter_map(|r| r.session_id.clone()).collect();
+    let contexts = tting_task_manager_chat::store::context_sizes(pool, sessions).await?;
     let items: Vec<Value> = runs
         .iter()
         .map(|r| {
             let mut v = r.to_json();
+            let context = r.session_id.as_ref().and_then(|s| contexts.get(s));
+            v["context"] =
+                json!(context.map(|(tokens, max)| json!({"tokens": tokens, "max": max})));
             let (title, status) = tasks.get(&r.task_id).cloned().unzip();
             v["task_title"] = json!(title);
             v["task_status"] = json!(status);
