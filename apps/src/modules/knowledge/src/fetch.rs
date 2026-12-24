@@ -6,7 +6,8 @@ use serde_json::json;
 use tting_task_manager_base::AppResult;
 use tting_task_manager_index::{Filters, Indexes};
 use tting_task_manager_search::fetch::{
-    QualCtx, SEMANTIC_MIN_SHARE, bucket_of_type, qualifier_match, selective, strong_hits, truth_of,
+    QualCtx, SEMANTIC_MIN_SHARE, bucket_of_type, numbered, qualifier_match, selective, strong_hits,
+    truth_of,
 };
 use tting_task_manager_search::{Candidate, Ranks, rank_by};
 use tting_task_manager_vault::Export;
@@ -169,7 +170,7 @@ pub fn kg_candidates(idx: &Indexes, q: &KgQuery<'_>) -> AppResult<Vec<Candidate>
         ranks.keyword = Some(i + 1);
         ranks.selective = lead;
     }
-    if let Some((model, v)) = q.qvec {
+    if let Some((model, v)) = q.qvec.filter(|_| !(lead && numbered(q.q))) {
         for (i, (n, _)) in kg_semantic(idx, model, v, q.vaults, q.per_channel)?
             .into_iter()
             .enumerate()

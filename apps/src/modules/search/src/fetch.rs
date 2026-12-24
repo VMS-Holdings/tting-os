@@ -23,10 +23,26 @@ const SELECTIVE_HITS: usize = 2;
 /// 뜻 채널에 남기는 것: 1등 코사인 유사도의 이 비율 이상. 벡터 최근접은 늘 k 개를 채워 돌려주므로 먼 것을 자른다.
 pub const SEMANTIC_MIN_SHARE: f32 = 0.75;
 
-/// 낱말 채널이 앞서야 하는 질의인가: 한두 마디가 한두 건에만 강하게 맞았다 (이슈 번호 · 사람 이름 · 고유한 말).
+/// 번호로 치는 글자 수: 한 마디에 숫자가 이만큼 있으면 번호다 (`TNG-5644` · `#384` · `0.1.138`).
+const NUMBER_DIGITS: usize = 3;
+
+/// 번호가 든 한두 마디 질의인가 (이슈 번호 · PR 번호 · 버전).
+/// 번호에는 뜻이 없어서 뜻 채널은 다른 번호가 적힌 글을 가깝다고 낸다. 이런 질의는 낱말 채널만 쓴다.
+pub fn numbered(q: &str) -> bool {
+    let words: Vec<&str> = q.split_whitespace().collect();
+    words.len() <= SELECTIVE_WORDS
+        && words
+            .iter()
+            .any(|w| w.chars().filter(char::is_ascii_digit).count() >= NUMBER_DIGITS)
+}
+
+/// 낱말 채널이 앞서야 하는 질의인가: 한두 마디가 한두 건에만 강하게 맞았거나(사람 이름 · 고유한 말) 번호가 들었다.
 /// 문장으로 물은 것은 낱말 몇 개가 겹친 것보다 뜻이 가까운 것이 맞을 때가 많다.
 pub fn selective(q: &str, strong_hits: usize) -> bool {
-    q.split_whitespace().count() <= SELECTIVE_WORDS && (1..=SELECTIVE_HITS).contains(&strong_hits)
+    if strong_hits == 0 || q.split_whitespace().count() > SELECTIVE_WORDS {
+        return false;
+    }
+    numbered(q) || strong_hits <= SELECTIVE_HITS
 }
 
 /// 낱말 채널에 남기는 히트: 1등 BM25 점수의 이 비율 이상.
@@ -223,6 +239,7 @@ pub async fn app_candidates(
     let wide = per_channel * TABLES.len() * OVERSAMPLE;
     let hits = strong_hits(idx.text.search(q, &filters, wide)?);
     let lead = selective(q, hits.len());
+    let qvec = qvec.filter(|_| !(lead && numbered(q)));
     let keyword = by_table(hits.into_iter().map(|h| h.id), per_channel);
     let semantic = by_table(near(idx, qvec, wide)?.into_iter(), per_channel);
     let (kw, sem) = (keyword.clone(), semantic.clone());
@@ -325,6 +342,23 @@ pub async fn app_title_match(app: &Store, q: &str, limit: usize) -> AppResult<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_exact_queries_lead_with_words() {
+        assert!(selective("김지석", 1));
+        assert!(selective("포트원 연동", 2));
+        // 여러 건에 맞은 흔한 말과 문장은 뜻이 앞선다
+        assert!(!selective("결제", 9));
+        assert!(!selective("국내 결제 수단은 어떻게 붙여", 1));
+        // 번호가 든 말은 몇 건에 나오든 낱말이 앞선다
+        assert!(selective("TNG-5606", 14));
+        assert!(selective("0.1.138 릴리스", 6));
+        assert!(selective("PR 262", 30));
+        assert!(!selective("TNG-5606", 0));
+        assert!(numbered("#384") && numbered("TNG-5606"));
+        assert!(!numbered("Q1 목표") && !numbered("v2"));
+        assert!(!numbered("TNG-5606 은 무엇을 정한 이슈야"));
+    }
 
     #[test]
     fn qualifier_matching() {
