@@ -298,6 +298,8 @@ pub struct KnowledgeSettings {
     pub community: CommunitySettings,
     /// 제목 · 프로젝트 · 저장소 이름에 이 말이 든 이슈에서는 지식을 뽑지 않는다
     pub skip_issues: Vec<String>,
+    /// 이미 저장돼 있던 지식도 엔티티에 잇는다 (새 지식은 늘 잇는다)
+    pub link_existing: bool,
 }
 
 impl KnowledgeSettings {

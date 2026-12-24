@@ -17,7 +17,7 @@ const OKF_VERSION: &str = "0.2";
 pub const STATUSES: [&str; 3] = ["draft", "stable", "deprecated"];
 const LOG_MAX_LINES: usize = 500;
 /// 앱이 만들어 채우는 폴더. 지식의 주제로 고르지 않는다.
-const GENERATED_TOPICS: [&str; 1] = ["community"];
+const GENERATED_TOPICS: [&str; 2] = ["community", "entities"];
 
 static MD_LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#).unwrap());

@@ -3,6 +3,9 @@
 pub mod cq1;
 pub mod dupjudge;
 pub mod embed;
+pub mod entities;
+pub mod entity_link;
+pub mod entity_work;
 pub mod facts;
 pub mod fetch;
 pub mod kg;
@@ -14,6 +17,7 @@ pub mod run_context;
 pub mod search_log;
 
 mod community;
+mod entity_view;
 mod feedback;
 mod index;
 mod loops;

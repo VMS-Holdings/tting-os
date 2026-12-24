@@ -92,6 +92,68 @@ pub(crate) fn rewrite(language: &str) -> Value {
     })
 }
 
+pub(crate) const ENTITY_VERDICTS: [&str; 4] = ["same", "part_of", "contains", "different"];
+
+/// 새 이름이 사전의 어느 엔티티와 같은지 (b08 5단계: 후보 몇 개 가운데 고르기).
+pub(crate) static ENTITY_RESOLVE: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {
+            "items": {"type": "array", "items": {"type": "object", "properties": {
+                "i": {"type": "integer"},
+                "reasoning": {"type": "string"},
+                "verdict": {"type": "string", "enum": ENTITY_VERDICTS},
+                "candidate": {"type": "integer", "description": "the candidate c the verdict is about, or -1"},
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+            }, "required": ["i", "verdict", "candidate", "confidence"]}}
+        },
+        "required": ["items"]
+    })
+});
+
+/// 지식이 무엇에 관한 것인지 닫힌 목록에서 고르기.
+pub(crate) static ENTITY_LINK: LazyLock<Value> = LazyLock::new(|| {
+    let picks = json!({"type": "array", "items": {"type": "integer"}});
+    json!({
+        "type": "object",
+        "properties": {
+            "items": {"type": "array", "items": {"type": "object", "properties": {
+                "i": {"type": "integer"}, "about": picks, "applies_to": picks
+            }, "required": ["i", "about", "applies_to"]}}
+        },
+        "required": ["items"]
+    })
+});
+
+/// 글에 나온 엔티티의 종류와 이름. `types` 는 TBox 의 엔티티 종류다.
+pub(crate) fn entity_mentions(types: &[String], language: &str) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "items": {"type": "array", "items": {"type": "object", "properties": {
+                "i": {"type": "integer"},
+                "entities": {"type": "array", "maxItems": MAX_MENTIONS, "items": mention(types, language)}
+            }, "required": ["i", "entities"]}}
+        },
+        "required": ["items"]
+    })
+}
+
+pub(crate) const MAX_MENTIONS: usize = 4;
+
+/// 추출이 내는 엔티티 한 건: 종류 · 이름 · 무엇인지 한 줄.
+pub(crate) fn mention(types: &[String], language: &str) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "type": {"type": "string", "enum": types},
+            "name": {"type": "string"},
+            "what": written(language)
+        },
+        "required": ["type", "name"]
+    })
+}
+
 pub(crate) const RELEVANCES: [&str; 3] = ["work", "company_life", "off_work"];
 
 /// 후보가 업무 소식인지 가르기.

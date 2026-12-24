@@ -19,6 +19,7 @@ use tting_task_manager_search::{FuseOpts, Scored};
 use tting_task_manager_vault::okf::{bundle_md_files, vault_bundles};
 
 use crate::embed::{self, EmbedReport};
+use crate::entity_link::LinkReport;
 use crate::fetch::KgQuery;
 use crate::kg::{self, SyncReport};
 use crate::memory::{self, Judge, RememberArgs, ReviewCtx};
@@ -35,6 +36,7 @@ const PER_CHANNEL: usize = 30;
 const SEMANTIC_HINTS: usize = 10;
 const SEMANTIC_HINT_MIN: f32 = 0.5;
 const VAULT_FINGERPRINT: &str = "vault_fingerprint";
+const ENTITY_PAIRS_PER_DAY: usize = 30;
 
 pub fn tbox(ctx: &Ctx) -> AppResult<TBox> {
     TBox::load(&ctx.paths.ontology_file())
@@ -396,13 +398,16 @@ pub async fn communities(ctx: &Ctx, judge: &crate::memory::Judge) -> AppResult<V
     Ok(json!({"communities": rep, "sync": sync}))
 }
 
-/// 하루 한 번 하는 일: 시간 롤업 · 커뮤니티 요약 · 관계 다시 쌓기. 하나가 실패해도 나머지는 한다.
+/// 하루 한 번 하는 일: 시간 롤업 · 커뮤니티 요약 · 비슷한 엔티티 합치기 · 관계 다시 쌓기. 하나가 실패해도 나머지는 한다.
 pub async fn daily_layers(ctx: &Ctx, judge: &Judge) {
     if let Err(e) = rollup(ctx).await {
         tracing::warn!(error = %e, "rollup failed");
     }
     if let Err(e) = communities(ctx, judge).await {
         tracing::warn!(error = %e, "community summary failed");
+    }
+    if let Err(e) = merge_entities(ctx, judge).await {
+        tracing::warn!(error = %e, "entity merge failed");
     }
     if let Err(e) = reaccumulate(ctx).await {
         tracing::warn!(error = %e, "relation reaccumulation failed");
@@ -522,6 +527,7 @@ pub async fn health(ctx: &Ctx) -> AppResult<Value> {
     let set = index_set_of(ctx)?;
     let idx = set.current()?;
     let mut v = queries::memory_health(&set, &idx, ctx.app_sqlite().ok(), Utc::now()).await?;
+    v["entities"] = crate::entity_work::health(ctx, &idx).await?;
     v["evolution"] = proposals(ctx);
     v["semantic"] = semantic_status(ctx);
     Ok(v)
@@ -691,11 +697,40 @@ pub async fn save_ready_with(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<us
         }),
     };
     let n = memory::save_ready(&rc, &tbox(ctx)?, max).await?;
-    if n > 0 {
+    let linked = match crate::entity_work::settle(ctx, judge, max).await {
+        Ok(r) => r.statements,
+        Err(e) => {
+            tracing::warn!(error = %e, "linking saved knowledge to entities failed");
+            0
+        }
+    };
+    if n + linked > 0 {
         // 지식이 가리키는 Run · 할 일 문서가 같은 적재에 들어가게 먼저 맞춘다
         if let Err(e) = mirror_work(ctx).await {
             tracing::debug!(error = %e, "work mirror skipped");
         }
+        sync_saved(ctx).await;
+        ctx.events.changed("knowledge");
+    }
+    Ok(n)
+}
+
+/// 이미 있던 지식을 엔티티에 잇는다 (설정을 켰을 때만). 지식 파일을 고치므로 저장과 겹치지 않게 돈다.
+pub async fn link_existing(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<LinkReport> {
+    let _one_at_a_time = SAVING.lock().await;
+    let rep = crate::entity_work::link_existing(ctx, judge, max).await?;
+    if rep.statements > 0 {
+        sync_saved(ctx).await;
+        ctx.events.changed("knowledge");
+    }
+    Ok(rep)
+}
+
+/// 비슷한 엔티티를 견줘 같은 것은 합친다 (하루 한 번).
+pub async fn merge_entities(ctx: &Ctx, judge: &Judge) -> AppResult<usize> {
+    let _one_at_a_time = SAVING.lock().await;
+    let n = crate::entity_work::merge_similar(ctx, judge, ENTITY_PAIRS_PER_DAY).await?;
+    if n > 0 {
         sync_saved(ctx).await;
         ctx.events.changed("knowledge");
     }
@@ -737,9 +772,16 @@ pub async fn of_run(ctx: &Ctx, run: &str) -> AppResult<Value> {
     crate::work::of_run(ctx, run).await
 }
 
-/// 지식 한 건 (그래프 화면의 검사 칸). 「만든 작업」에는 지금 상태를 채운다.
+/// 지식 한 건 · 엔티티 한 건 (그래프 화면의 검사 칸). 「만든 작업」에는 지금 상태를 채운다.
 pub async fn node(ctx: &Ctx, key: &str) -> AppResult<Value> {
-    let mut v = queries::node(index(ctx)?.as_ref(), &ctx.paths.vault_root(), key)?;
+    let (idx, root) = (index(ctx)?, ctx.paths.vault_root());
+    let mut v = queries::node(&idx, &root, key)?;
+    let tb = tbox(ctx)?;
+    if let Some(n) =
+        crate::nodes::get(&idx.graph, key)?.filter(|n| crate::entity_view::is_entity(&tb, n))
+    {
+        crate::entity_view::fill(&idx, &root, &tb, &n, &mut v)?;
+    }
     if let (Ok(app), Some(works)) = (ctx.app_sqlite(), v["works"].as_array_mut()) {
         crate::work::describe(app, works).await?;
     }

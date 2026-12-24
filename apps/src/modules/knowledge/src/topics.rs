@@ -8,6 +8,7 @@ use tting_task_manager_base::hash::urn_id;
 use tting_task_manager_config::Config;
 use tting_task_manager_vault::write::slugify;
 
+use crate::entities::{self, MENTIONS, PENDING};
 use crate::ontology::TBox;
 
 pub(crate) const TOPICS_SHOWN: usize = 60;
@@ -72,13 +73,16 @@ pub(crate) fn folder(topic: Option<&str>) -> String {
 }
 
 /// 후보에 적어 두는 관계 대상: urn · `person:<handle>` · `run:<id>` · `task:<id>` · `project:<이름>`.
+/// 명부에 없는 사람은 `?person:<이름>` 으로 남겨, 저장한 뒤 엔티티 사전에서 찾는다.
 fn target(tbox: &TBox, cfg: &Config, to: &str) -> Option<String> {
     let to = to.trim();
     if tbox.urn_re.is_match(to) {
         return Some(to.to_string());
     }
     match to.split_once(':') {
-        Some(("person", h)) => person_of(cfg, h).map(|h| format!("person:{h}")),
+        Some(("person", h)) => person_of(cfg, h)
+            .map(|h| format!("person:{h}"))
+            .or_else(|| entities::clean_name(h).map(|n| format!("{PENDING}person:{n}"))),
         Some(("project", p)) => project_of(cfg, p).map(|p| format!("project:{p}")),
         Some((kind @ ("run" | "task"), id)) => {
             let id = id.trim().trim_start_matches('#');
@@ -88,6 +92,26 @@ fn target(tbox: &TBox, cfg: &Config, to: &str) -> Option<String> {
             .map(|h| format!("person:{h}"))
             .or_else(|| project_of(cfg, to).map(|p| format!("project:{p}"))),
     }
+}
+
+/// 글에 나온 엔티티 `<종류>:<이름>`. 어느 엔티티인지는 저장한 뒤에 가르므로 `?` 를 붙여 둔다.
+fn mention(tbox: &TBox, cfg: &Config, to: &str) -> Option<String> {
+    let (typ, name) = to.trim().trim_start_matches(PENDING).split_once(':')?;
+    if !entities::is_type(tbox, typ) {
+        return None;
+    }
+    let name = match typ {
+        "person" => person_of(cfg, name).map(str::to_string),
+        "project" => project_of(cfg, name).map(str::to_string),
+        _ => None,
+    }
+    .or_else(|| entities::clean_name(name))?;
+    Some(format!("{PENDING}{typ}:{name}"))
+}
+
+/// 아직 엔티티로 가르지 않은 대상인가.
+pub(crate) fn is_pending(to: &str) -> bool {
+    to.starts_with(PENDING)
 }
 
 pub(crate) fn relations(tbox: &TBox, cfg: &Config, v: Option<&Value>) -> Vec<Value> {
@@ -102,11 +126,31 @@ pub(crate) fn relations(tbox: &TBox, cfg: &Config, v: Option<&Value>) -> Vec<Val
         if !tbox.relations.contains_key(rel) {
             continue;
         }
-        let Some(to) = target(tbox, cfg, to) else {
+        let to = if rel == MENTIONS {
+            mention(tbox, cfg, to)
+        } else {
+            target(tbox, cfg, to).or_else(|| {
+                let person_only = tbox.relations[rel].range == ["person"];
+                entities::clean_name(to)
+                    .filter(|_| person_only && !to.contains(':'))
+                    .map(|n| format!("{PENDING}person:{n}"))
+            })
+        };
+        let Some(to) = to else {
             continue;
         };
-        let row = json!({"rel": rel, "to": to});
-        if !out.contains(&row) {
+        let mut row = json!({"rel": rel, "to": to});
+        if let Some(what) = r
+            .get("what")
+            .and_then(Value::as_str)
+            .filter(|_| rel == MENTIONS)
+        {
+            row["what"] = json!(tting_task_manager_base::text::clip_line(what, 160));
+        }
+        if !out
+            .iter()
+            .any(|o: &Value| o["rel"] == row["rel"] && o["to"] == row["to"])
+        {
             out.push(row);
         }
     }
@@ -199,17 +243,25 @@ mod tests {
             {"rel": "produced_by", "to": "run:R1"},
             {"rel": "invented", "to": "alex"},
             {"rel": "about", "to": "unv:fact:0123456789ab"},
+            {"rel": "mentions", "to": "system:Report exporter", "what": "exports the daily report"},
+            {"rel": "mentions", "to": "project:ADS-BILLING"},
+            {"rel": "mentions", "to": "system:ADS-412"},
+            {"rel": "mentions", "to": "weather:rain"},
         ]);
         let got = relations(&t, &c, Some(&v));
         assert_eq!(
             got,
             vec![
                 json!({"rel": "decided_by", "to": "person:alex"}),
+                json!({"rel": "requested_by", "to": "?person:Dana Kim"}),
                 json!({"rel": "about", "to": "project:ads-billing"}),
                 json!({"rel": "produced_by", "to": "run:R1"}),
                 json!({"rel": "about", "to": "unv:fact:0123456789ab"}),
+                json!({"rel": "mentions", "to": "?system:Report exporter", "what": "exports the daily report"}),
+                json!({"rel": "mentions", "to": "?project:ads-billing"}),
             ]
         );
+        assert!(is_pending("?system:Report exporter") && !is_pending("person:alex"));
         assert_eq!(urn_of("person:alex"), urn_id("person", "alex"));
         assert_eq!(urn_of("run:R1"), urn_id("episode", "run:R1"));
         assert_eq!(urn_of("unv:fact:0123456789ab"), "unv:fact:0123456789ab");
