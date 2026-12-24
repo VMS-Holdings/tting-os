@@ -185,6 +185,9 @@ impl PluginService {
                 }));
             }
         };
+        if refresh {
+            self.tell_updates(&reg);
+        }
         let fetched_at = self.registry.read().await.as_ref().map(|c| c.fetched_at);
         let items: Vec<Value> = reg
             .plugins

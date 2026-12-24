@@ -1,59 +1,58 @@
-// 플러그인 상세. 설치 전: 내부 화면 → 좋은 점 → 사용 방법 → 작동 흐름 → 정보. 설치한 뒤: 온보딩(사용 방법) · 소개 · 설정 탭, 온보딩이 먼저다.
+// 플러그인 상세. 설치 전: 내부 화면 → 좋은 점 → 사용 방법 → 작동 흐름 → 정보. 설치한 뒤: 온보딩(사용 방법) · 소개 · 변경 사항 · 설정 탭, 온보딩이 먼저다.
 import { AlertDialog, Badge, Banner, Button, ErrorLine, KeyValue, ListRow, ScrollArea, SkeletonList, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-task-manager/ui'
 import { BookOpen, PanelsTopLeft } from 'lucide-react'
 import * as React from 'react'
 import type { AboutCard, PluginAbout } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { BackTo, Flow, Gallery, GoodCards, HowSteps, type PictureCard, StoreSection } from '../../parts/store'
-import { go } from '../../shell/nav'
+import { go, replace } from '../../shell/nav'
 import { PermissionList, type usePluginActions } from './actions'
 import type { Entry } from './model'
-import { PluginSettings } from './PluginSettings'
+import { hasSettings, PluginSettings } from './PluginSettings'
+import { PluginChanges, UpdateBanner } from './PluginUpdate'
 import { InstallButton, McpCommands, PluginIcon, usePluginAbout } from './PluginsScreen'
 
 type Actions = ReturnType<typeof usePluginActions>
-type Tab = 'onboarding' | 'about' | 'settings'
 
 const cards = (id: string, items: AboutCard[] | undefined): PictureCard[] => (items ?? []).map(({ image, title, body }) => ({ picture: { plugin: id, name: image }, title, body }))
 
 const megabytes = (n: number | null | undefined) => (n ? `${(n / 1e6).toFixed(1)} MB` : null)
 
-export function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions: Actions; repo?: string; onSaved: () => void }) {
+export function PluginDetail({ entry, tab, actions, repo, onSaved }: { entry: Entry; tab?: string; actions: Actions; repo?: string; onSaved: () => void }) {
   const t = useT()
   const p = entry.installed
   const about = usePluginAbout(entry)
-  const [tab, setTab] = React.useState<Tab>()
   const steps = cards(entry.id, about.data?.steps)
   const waiting = about.loading && !about.data
+  const openTab = (to: string) => replace({ screen: 'plugins', key: entry.id, tab: to })
+  const tabs = [steps.length ? 'onboarding' : null, 'about', 'changes', p && hasSettings(p) ? 'settings' : null].filter(Boolean)
+  const open = tab && tabs.includes(tab) ? tab : tabs[0]!
   return (
     <ScrollArea className="flex-1">
       <div className="mx-auto flex w-full max-w-page-wide flex-col gap-6 px-screen-x pt-4 pb-16">
         <BackTo label={t('plugins.title')} onClick={() => go({ screen: 'plugins' })} />
         <Head entry={entry} icon={about.data?.icon} actions={actions} />
         {p?.delisted ? <Banner tone="warn">{t(p.delisted === 'security' ? 'plugins.delisted_security' : 'plugins.delisted_note')}</Banner> : null}
-        {p?.needs_consent ? (
-          <Banner tone="warn">
-            {t('plugins.needs_consent', { version: p.needs_consent })}{' '}
-            <Button size="sm" variant="link" onClick={() => void actions.update(entry.id)}>
-              {t('plugins.review_update')}
-            </Button>
-          </Banner>
-        ) : null}
+        {p ? <UpdateBanner p={p} actions={actions} onChanges={open === 'changes' || p.broken ? undefined : () => openTab('changes')} /> : null}
         {p?.error ? <ErrorLine>{p.error}</ErrorLine> : null}
         {waiting ? (
           <SkeletonList rows={6} />
         ) : p && !p.broken ? (
-          <Tabs value={tab ?? (steps.length ? 'onboarding' : 'about')} onValueChange={(v) => setTab(v as Tab)}>
+          <Tabs value={open} onValueChange={openTab}>
             <TabsList>
               {steps.length ? <TabsTrigger value="onboarding">{t('plugins.onboarding')}</TabsTrigger> : null}
               <TabsTrigger value="about">{t('plugins.about')}</TabsTrigger>
-              <TabsTrigger value="settings">{t('plugins.settings')}</TabsTrigger>
+              <TabsTrigger value="changes">{t('plugins.changes')}</TabsTrigger>
+              {tabs.includes('settings') ? <TabsTrigger value="settings">{t('plugins.settings')}</TabsTrigger> : null}
             </TabsList>
             <TabsContent value="onboarding" className="pt-6" data-testid="plugin-onboarding">
               <HowSteps items={steps} />
             </TabsContent>
             <TabsContent value="about" className="pt-6">
               <About entry={entry} about={about.data} repo={repo} />
+            </TabsContent>
+            <TabsContent value="changes" className="pt-6" data-testid="plugin-changes">
+              <PluginChanges id={entry.id} />
             </TabsContent>
             <TabsContent value="settings" className="pt-6" data-testid="plugin-settings">
               <PluginSettings p={p} onSaved={onSaved} />
@@ -72,7 +71,6 @@ function Head({ entry, icon, actions }: { entry: Entry; icon: string | undefined
   const p = entry.installed
   const [confirmRemove, setConfirmRemove] = React.useState(false)
   const latest = entry.catalog?.latest
-  const canUpdate = !!(p?.installed && !p.dev && latest && p.version && latest !== p.version)
   const busy = actions.busy === entry.id
   const facts = [p?.publisher ?? entry.catalog?.publisher, tKey(`plugins.category.${entry.category}`), p?.version ?? latest, p ? null : megabytes(entry.catalog?.size)].filter(Boolean)
   return (
@@ -89,11 +87,6 @@ function Head({ entry, icon, actions }: { entry: Entry; icon: string | undefined
             {!p.dev ? (
               <Button variant="ghost" disabled={busy} onClick={() => setConfirmRemove(true)}>
                 {t('plugins.remove')}
-              </Button>
-            ) : null}
-            {canUpdate ? (
-              <Button disabled={busy} onClick={() => void actions.update(entry.id)}>
-                {t('plugins.update_to', { version: latest ?? '' })}
               </Button>
             ) : null}
             {p.enabled && p.ui ? (

@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tting_task_manager_base::{AppError, AppResult};
@@ -15,10 +14,7 @@ use crate::manifest::{self, Manifest};
 pub struct PluginState {
     pub version: Option<String>,
     pub enabled: bool,
-    pub auto_update: bool,
-    pub latest: Option<String>,
     pub error: Option<String>,
-    pub checked_at: Option<DateTime<Utc>>,
     pub previous: Option<String>,
     /// 사용자가 동의한 권한 지문 (`Manifest::consent_digest`).
     #[serde(default)]
@@ -26,9 +22,12 @@ pub struct PluginState {
     /// 레지스트리에서 빠졌으면 그 사유 (`i18n` · `security` · `missing` …).
     #[serde(default)]
     pub delisted: Option<String>,
-    /// 새 버전이 권한을 더 달라고 해서 자동 업데이트를 멈춘 버전.
+    /// 알림으로 알린 새 버전. 같은 버전은 한 번만 알린다.
     #[serde(default)]
-    pub needs_consent: Option<String>,
+    pub told: Option<String>,
+    /// 마지막 업데이트가 실패한 까닭 (`AppError::body`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_error: Option<serde_json::Value>,
     /// 범위 · 동작 · `network` 마다 사용자가 정한 상태 (`allow` · `deny` · `screen`). 없으면 `access::default_grant`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub grants: BTreeMap<String, String>,
@@ -175,5 +174,23 @@ mod tests {
         assert!(read_for_update(&paths).is_err());
         assert!(read_views_for_update(&paths).unwrap().is_empty());
         assert_eq!(std::fs::read_to_string(file(&paths)).unwrap(), "{ broken");
+    }
+
+    #[test]
+    fn fields_it_does_not_know_are_ignored() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = Paths::at(d.path(), d.path());
+        std::fs::create_dir_all(paths.plugins_dir()).unwrap();
+        std::fs::write(
+            file(&paths),
+            r#"{"hello": {"version": "0.1.0", "enabled": true, "auto_update": false, "latest": "0.2.0",
+                "error": null, "checked_at": "2026-12-23T10:27:52Z", "previous": null, "needs_consent": null}}"#,
+        )
+        .unwrap();
+        let s = read_for_update(&paths).unwrap();
+        assert!(s["hello"].enabled);
+        assert_eq!(s["hello"].version.as_deref(), Some("0.1.0"));
+        write(&paths, &s).unwrap();
+        assert_eq!(read(&paths), s);
     }
 }

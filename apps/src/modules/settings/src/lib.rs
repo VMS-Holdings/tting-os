@@ -23,7 +23,6 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("tting.mcp_url", Kind::Url, false),
     Editable::new("ports.app", Kind::Port, true),
     Editable::new("plugins.channel", Kind::OneOf(&["stable", "beta"]), false),
-    Editable::new("plugins.auto_update", Kind::Bool, false),
     Editable::new("notifications.approval.app", Kind::Bool, false),
     Editable::new("notifications.approval.os", Kind::Bool, false),
     Editable::new("notifications.approval.tting", Kind::Bool, false),
@@ -201,7 +200,7 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "theme": c.theme,
         "autostart": c.autostart(),
         "ports": c.ports,
-        "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel, "auto_update": c.plugins.auto_update },
+        "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel },
         "tting": { "api_url": c.tting.api_url, "mcp_url": c.tting.mcp_url, "cloud_runs": c.tting.cloud_runs },
         "notifications": c.notifications,
         "knowledge": { "skip_issues": c.knowledge.skip_issues },
@@ -386,14 +385,7 @@ mod tests {
         )
         .await
         .unwrap();
-        r.call(
-            "settings.set",
-            json!({ "path": "plugins.auto_update", "value": false }),
-        )
-        .await
-        .unwrap();
         assert_eq!(c.config().plugins.channel, "beta");
-        assert!(!c.config().plugins.auto_update);
         assert!(
             r.call(
                 "settings.set",

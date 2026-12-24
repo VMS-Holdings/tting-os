@@ -559,7 +559,6 @@ pub struct GitSource {
 pub struct PluginSettings {
     pub repo: String,
     pub channel: String,
-    pub auto_update: bool,
     pub github_token_secret_ref: Option<String>,
     #[serde(flatten)]
     pub sections: BTreeMap<String, Value>,
@@ -570,7 +569,6 @@ impl Default for PluginSettings {
         Self {
             repo: "VMS-Holdings/tting-task-manager-plugin".into(),
             channel: "stable".into(),
-            auto_update: true,
             github_token_secret_ref: None,
             sections: BTreeMap::new(),
         }

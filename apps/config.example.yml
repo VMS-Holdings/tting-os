@@ -26,7 +26,6 @@ vaults:
 plugins:
   repo: VMS-Holdings/tting-task-manager-plugin
   channel: stable               # stable | beta
-  auto_update: true
 
 # 연결 하나 = 로그인 하나. 키는 바뀌지 않고 name 은 화면과 AI 가 부르는 이름. 비밀은 키 저장소 connections/<키>/*
 connections: {}                 # Settings → Connections. { name, note, provider, setup, method, username, identity }

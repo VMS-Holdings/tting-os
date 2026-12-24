@@ -1,9 +1,9 @@
 // 고정 자료: 플러그인 (레지스트리 registry-v5 모양 · hello 설치됨 · daily_article 미설치)
-import type { PluginAbout, PluginCatalog, PluginGrantState, PluginItem, PluginPermissions, PluginView } from '../api-types'
+import type { PluginAbout, PluginCatalog, PluginChange, PluginGrantState, PluginItem, PluginPermissions, PluginView } from '../api-types'
 import { getLang, t, type MsgKey } from '../i18n'
 import { ACTION_SCOPES, openMethods } from '../screens/plugins/model'
 import WINDOW_MANIFEST from '../../../../plugins/window/plugin.json'
-import { PLUGIN_VIEWS } from './data'
+import { PLUGIN_UPDATE, PLUGIN_VIEWS } from './data'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
@@ -29,11 +29,10 @@ const hello = (): PluginItem => ({
   dev: false,
   active: true,
   enabled: true,
-  auto_update: true,
-  latest: '0.1.1',
+  update: null,
+  update_error: null,
   error: null,
   delisted: null,
-  needs_consent: null,
   menu: { section: 'tools', label: 'Hello' },
   slots: [],
   ui: 'ui/index.html',
@@ -59,7 +58,54 @@ const hello = (): PluginItem => ({
   platforms: PLATFORMS,
 })
 
+const daily = (version: string | null): PluginItem => ({
+  ...hello(),
+  id: 'daily_article',
+  name: 'Daily Article',
+  description: 'Turns new posts from the blogs you follow into a short read and a one-minute vertical video in your language.',
+  category: 'productivity',
+  version,
+  menu: { section: 'tools', label: 'Daily Article' },
+  permissions: DAILY,
+  skills: [],
+  mcp: null,
+  settings: [],
+  values: {},
+})
+
 const installed = new Map<string, PluginItem>([['hello', hello()]])
+if (PLUGIN_UPDATE) installed.set('daily_article', { ...daily('0.2.2'), update: '0.3.2' })
+
+const NOTES: Record<string, [version: string, released_at: string, notes: string | null, needs_app?: string][]> = {
+  daily_article: [
+    ['0.4.0', '2026-12-24T02:00:00Z', '- Shorts can be made from a video.', '9.0.0'],
+    ['0.3.2', '2026-12-23T10:26:49Z', '- A reason that says nothing (the model once answered `x`) counts as missing: that blog is asked about again.'],
+    ['0.3.1', '2026-12-23T10:04:53Z', '- Every blog that is found has a reason now.\n- The number of posts shows on every line.\n- The first page of a blog such as [distill.pub](https://distill.pub) is added as a blog.'],
+    ['0.3.0', '2026-12-23T09:10:26Z', '- Write what you want to follow and matching blogs are looked up. Only the ones you tick are added.'],
+    ['0.2.2', '2026-12-21T01:25:34Z', '- The plugin reads the files, folders and language the app gives it.'],
+    ['0.1.0', '2026-12-13T17:33:44Z', null],
+  ],
+  hello: [
+    ['0.1.1', '2026-12-13T16:22:03Z', '- The greeting follows the language of the app.'],
+    ['0.1.0', '2026-12-13T15:57:32Z', '- First version.'],
+  ],
+}
+const changesOf = (id: string): PluginChange[] => {
+  const p = installed.get(id)
+  const rows = NOTES[id] ?? []
+  const at = rows.findIndex(([v]) => v === p?.version)
+  return rows.map(([version, released_at, notes, needs_app], i) => ({
+    version,
+    released_at,
+    notes,
+    url: `https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/tag/${id}-v${version}`,
+    installed: i === at,
+    new: !!p?.update && i < at && !needs_app,
+    needs_app: needs_app ?? null,
+  }))
+}
+const UPDATE_REFUSED = { code: 'unavailable', key: 'server.error.plugin_download_failed', vars: { id: 'daily_article' }, message: 'connection reset' }
+let updateTried = false
 
 /** `?seed=views`: Hello 가 화면마다 보기를 하나 더하고, 사람 화면은 원래 보기도 바꾸려 한다 */
 const addedViews = (slot: string): PluginView[] => {
@@ -81,7 +127,7 @@ const CATALOG: PluginCatalog = {
       category: 'productivity',
       publisher: 'tting official',
       channel: 'stable',
-      latest: '0.1.1',
+      latest: PLUGIN_UPDATE ? '0.3.2' : '0.1.1',
       about: true,
       size: 3653749,
       available: true,
@@ -160,20 +206,32 @@ export default {
     const permissions = id === 'daily_article' ? DAILY : NONE
     if (consent !== consentOf(id))
       return { status: 'consent_required', id, version: c.latest ?? '', name: c.name, permissions, requires: { plugins: [], mcp: [] }, consent: consentOf(id) }
-    installed.set(id, { ...hello(), id, name: c.name, description: c.description, category: c.category, version: c.latest, menu: { section: 'tools', label: c.name }, permissions, skills: [], mcp: null, settings: [], values: {} })
+    installed.set(id, { ...daily(c.latest), id, name: c.name, description: c.description, category: c.category, menu: { section: 'tools', label: c.name }, permissions })
     changed('plugins')
     return { status: 'installed', id, version: c.latest }
   },
-  'plugins.update': ({ id }) => ({ status: 'current', id, version: installed.get(id)?.version ?? null }),
+  'plugins.changes': ({ id }) => ({ items: changesOf(id) }),
+  'plugins.update': async ({ id, consent }) => {
+    const p = installed.get(id)
+    if (!p) throw new FixtureError('not_found', `plugin ${id} is not installed`)
+    if (!p.update) return { status: 'current', id, version: p.version ?? null }
+    await new Promise((r) => setTimeout(r, 300))
+    if (!updateTried) {
+      updateTried = true
+      installed.set(id, { ...p, update_error: UPDATE_REFUSED })
+      changed('plugins')
+      throw new FixtureError(UPDATE_REFUSED.code, UPDATE_REFUSED.message, UPDATE_REFUSED.key, UPDATE_REFUSED.vars)
+    }
+    installed.set(id, { ...p, update_error: null })
+    changed('plugins')
+    if (consent !== consentOf(id)) return { status: 'consent_required', id, version: p.update, name: p.name, permissions: DAILY, requires: { plugins: [], mcp: [] }, consent: consentOf(id) }
+    installed.set(id, { ...p, version: p.update, update: null, update_error: null })
+    changed('plugins')
+    return { status: 'installed', id, version: p.update }
+  },
   'plugins.toggle': ({ id, enabled }) => {
     const p = installed.get(id)
     if (p) installed.set(id, { ...p, enabled })
-    changed('plugins')
-    return { ok: true }
-  },
-  'plugins.auto_update': ({ id, on }) => {
-    const p = installed.get(id)
-    if (p) installed.set(id, { ...p, auto_update: on })
     changed('plugins')
     return { ok: true }
   },

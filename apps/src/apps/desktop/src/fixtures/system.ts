@@ -1,6 +1,6 @@
 // 고정 자료: settings · workspace · vault · outputs · doctor
 import type { DoctorCheck, Notice, SettingsView, Vault, Workspace } from '../api-types'
-import { EMPTY, iso, TASKS } from './data'
+import { EMPTY, iso, PLUGIN_UPDATE, TASKS } from './data'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
@@ -42,7 +42,7 @@ export const SETTINGS: SettingsView = {
   tting: { api_url: 'https://api.tting.ai', mcp_url: 'https://mcp.tting.ai/mcp', cloud_runs: true },
   autostart: true,
   ports: { app: 7990 },
-  plugins: { repo: 'VMS-Holdings/tting-task-manager-plugin', channel: 'stable', auto_update: true },
+  plugins: { repo: 'VMS-Holdings/tting-task-manager-plugin', channel: 'stable' },
   notifications: {
     approval: { app: true, os: true, tting: false },
     question: { app: true, os: true, tting: false },
@@ -104,6 +104,8 @@ const NOTICES: Notice[] = [
   { id: 'N4', kind: 'work', key: 'server.notice.job_done', vars: { title: 'Morning summary' }, level: 'ok', route: { screen: 'trigger', tab: 'scheduler' }, at: iso(180), read: true },
 ]
 
+if (PLUGIN_UPDATE)
+  NOTICES.unshift({ id: 'N6', kind: 'system', key: 'plugins.notice_update', vars: { name: 'Daily Article', version: '0.3.2' }, level: 'info', route: { screen: 'plugins', key: 'daily_article', tab: 'changes' }, at: iso(1), read: false })
 if (EMPTY) NOTICES.length = 0
 
 export default {

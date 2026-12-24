@@ -10,6 +10,8 @@ use crate::manifest::MANIFEST_VERSIONS;
 
 pub const DEFAULT_API: &str = "https://api.github.com";
 pub const DEFAULT_DOWNLOAD: &str = "https://github.com";
+/// 어느 컴퓨터에서나 도는 묶음의 플랫폼 이름
+pub(crate) const ANY: &str = "any";
 const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +65,11 @@ pub struct RegVersion {
     pub manifest_version: u64,
     #[serde(rename = "minAppVersion", default)]
     pub min_app_version: Option<String>,
+    #[serde(rename = "releasedAt", default)]
+    pub released_at: Option<String>,
+    /// 그 버전의 변경 사항 (플러그인 저장소 CHANGELOG 의 마크다운)
+    #[serde(default)]
+    pub notes: Option<String>,
     #[serde(default)]
     pub assets: BTreeMap<String, Asset>,
 }
@@ -93,7 +100,7 @@ pub fn newer(a: &str, b: &str) -> bool {
     parse_ver(a) > parse_ver(b)
 }
 
-fn parse_ver(v: &str) -> (u64, u64, u64) {
+pub(crate) fn parse_ver(v: &str) -> (u64, u64, u64) {
     let mut it = v.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
     (
         it.next().unwrap_or(0),
@@ -177,7 +184,7 @@ pub fn pick<'a>(
         .filter_map(|v| {
             v.assets
                 .get(platform)
-                .or_else(|| v.assets.get("any"))
+                .or_else(|| v.assets.get(ANY))
                 .map(|a| (v, a))
         })
         .max_by(|a, b| parse_ver(&a.0.version).cmp(&parse_ver(&b.0.version)))
@@ -217,6 +224,10 @@ impl Remote {
     pub fn allowed(&self, repo: &str, url: &str) -> bool {
         let prefix = format!("{}/{repo}/releases/download/", self.download);
         url.starts_with(&prefix) && !url[prefix.len()..].contains("..")
+    }
+
+    pub fn release_page(&self, repo: &str, tag: &str) -> String {
+        format!("{}/{repo}/releases/tag/{tag}", self.download)
     }
 
     pub fn check_url(&self, repo: &str, url: &str) -> AppResult<()> {

@@ -94,7 +94,7 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
       }
     >
       {selected && detail ? (
-        <PluginDetail key={selected.id} entry={selected} actions={actions} repo={catalog.data?.registry.repo} onSaved={list.reload} />
+        <PluginDetail key={selected.id} entry={selected} tab={route.tab} actions={actions} repo={catalog.data?.registry.repo} onSaved={list.reload} />
       ) : (
         <ScrollArea className="flex-1">
           <div className="mx-auto flex w-full max-w-page-wide flex-col gap-5 px-screen-x py-6">
@@ -189,6 +189,7 @@ function PluginCard({ entry, actions }: { entry: Entry; actions: ReturnType<type
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="truncate text-heading font-semibold text-ink">{entry.name}</span>
+            {p?.update ? <Badge tone="accent">{t('plugins.update_badge')}</Badge> : null}
             {p?.delisted ? <Badge tone="warn">{t('plugins.delisted')}</Badge> : null}
           </div>
           <p className="mt-0.5 line-clamp-2 text-sub text-ink2">{entry.description}</p>

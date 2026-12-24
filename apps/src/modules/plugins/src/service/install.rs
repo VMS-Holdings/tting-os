@@ -1,4 +1,4 @@
-//! 설치 · 업데이트 · 롤백 · 지우기 · 켜고 끄기 · 자동 업데이트.
+//! 설치 · 업데이트 · 롤백 · 지우기 · 켜고 끄기.
 
 use super::*;
 
@@ -142,6 +142,7 @@ impl PluginService {
         self.switch_to(id, &v.version, &digest).await
     }
 
+    /// 새 버전으로 올린다. 못 올렸으면 까닭을 남겨 화면이 다시 시도할 길과 함께 보인다.
     pub async fn update(&self, id: &str, consent: Option<&str>) -> AppResult<Value> {
         self.guard_installable(id)?;
         self.guard_live(id)?;
@@ -150,13 +151,23 @@ impl PluginService {
             .get(id)
             .cloned()
             .ok_or_else(|| not_installed(id))?;
+        let out = self.update_from(id, &st, consent).await;
+        self.update_state(id, |s| {
+            s.update_error = out.as_ref().err().map(|e| json!(e));
+        })?;
+        self.changed();
+        out
+    }
+
+    async fn update_from(
+        &self,
+        id: &str,
+        st: &PluginState,
+        consent: Option<&str>,
+    ) -> AppResult<Value> {
         let reg = self.registry(true).await?;
         let p = self.find(&reg, id)?;
         let (v, asset) = self.pick(p, None)?;
-        self.update_state(id, |s| {
-            s.latest = Some(v.version.clone());
-            s.checked_at = Some(Utc::now());
-        })?;
         if st
             .version
             .as_deref()
@@ -167,17 +178,22 @@ impl PluginService {
         let m = self.stage(id, &v.version, asset).await?;
         let digest = m.consent_digest();
         if st.granted.as_deref() != Some(digest.as_str()) && consent != Some(digest.as_str()) {
-            self.update_state(id, |s| s.needs_consent = Some(v.version.clone()))?;
             return Ok(self.consent_payload(&m, &digest));
         }
         let _g = self.ops.lock().await;
         self.commit_staged(id, &v.version).await?;
-        self.switch_to(id, &v.version, &digest).await
+        let out = self.switch_to(id, &v.version, &digest).await?;
+        if !st.enabled {
+            self.deactivate(id).await;
+            self.update_state(id, |s| s.enabled = false)?;
+        }
+        Ok(out)
     }
 
     /// 새 버전을 켠다. 활성화가 실패하면 직전 버전으로 되돌린다.
     pub(super) async fn switch_to(&self, id: &str, ver: &str, granted: &str) -> AppResult<Value> {
-        let prev = self.read_state().get(id).and_then(|s| s.version.clone());
+        let before = self.read_state().get(id).cloned().unwrap_or_default();
+        let prev = before.version;
         let dir = self.installed_dir(id, ver);
         self.deactivate(id).await;
         match self.activate(&dir, false).await {
@@ -189,47 +205,43 @@ impl PluginService {
                         s.previous = prev.clone();
                     }
                     s.version = Some(ver.to_string());
-                    s.latest = Some(ver.to_string());
                     s.enabled = true;
                     s.error = None;
-                    s.needs_consent = None;
                     s.granted = Some(granted.to_string());
-                    s.checked_at = Some(Utc::now());
-                    if prev.is_none() {
-                        s.auto_update = self.ctx.config().plugins.auto_update;
-                    }
                 })?;
+                self.ctx.events.resolved(&update_subject(id));
                 self.prune_versions(id, &[Some(ver.to_string()), prev.clone()]);
                 self.changed();
                 Ok(json!({"status": "installed", "id": id, "version": ver}))
             }
             Err(e) => {
-                let msg = e.to_string();
                 if prev.as_deref() != Some(ver) {
                     let _ = std::fs::remove_dir_all(&dir);
                 }
                 match &prev {
-                    Some(p) => {
-                        if let Err(e2) = self.start(&self.installed_dir(id, p), false).await {
+                    Some(p) if before.enabled => {
+                        let back = self.start(&self.installed_dir(id, p), false).await;
+                        if let Err(e2) = &back {
                             tracing::warn!(plugin = id, error = %e2, "rollback restart failed");
                         }
-                        self.update_state(id, |s| {
-                            s.error = Some(format!("{ver} failed to start, kept {p}: {msg}"))
-                        })?;
+                        self.update_state(id, |s| s.error = back.err().map(|e2| e2.to_string()))?;
                     }
+                    Some(_) => {}
                     None => {
                         let mut s = state::read_for_update(&self.ctx.paths)?;
                         s.remove(id);
                         state::write(&self.ctx.paths, &s)?;
                     }
                 }
-                self.notice(
-                    NoticeLevel::Error,
-                    "plugins.notice_activate_failed",
-                    json!({"id": id, "version": ver}),
-                    "plugins",
-                    id,
-                );
+                if prev.is_some() {
+                    self.notice(
+                        NoticeLevel::Error,
+                        "plugins.notice_activate_failed",
+                        json!({"id": id, "version": ver}),
+                        "plugins",
+                        id,
+                    );
+                }
                 Err(e)
             }
         }
@@ -266,6 +278,7 @@ impl PluginService {
                 let _ = self.ctx.secrets.delete(&k).await;
             }
         }
+        self.ctx.events.resolved(&update_subject(id));
         self.changed();
         Ok(json!({"id": id, "removed": true}))
     }
@@ -303,50 +316,5 @@ impl PluginService {
         }
         self.changed();
         Ok(json!({"id": id, "enabled": enabled}))
-    }
-
-    pub fn set_auto_update(&self, id: &str, on: bool) -> AppResult<Value> {
-        if !self.read_state().contains_key(id) {
-            return Err(not_installed(id));
-        }
-        self.update_state(id, |s| s.auto_update = on)?;
-        Ok(json!({"id": id, "auto_update": on}))
-    }
-
-    /// 24시간마다: 동의한 권한 그대로인 새 버전만 받는다. 권한이 늘었으면 멈추고 알린다.
-    pub async fn auto_update_due(&self) {
-        if !self.ctx.config().plugins.auto_update {
-            return;
-        }
-        let now = Utc::now();
-        for (id, st) in self.read_state() {
-            if !st.auto_update
-                || !st.enabled
-                || st.delisted.is_some()
-                || crate::superseded(&id)
-                || state::dev_dir(&id).is_some()
-                || st
-                    .checked_at
-                    .is_some_and(|t| now - t < chrono::Duration::hours(UPDATE_EVERY_H))
-            {
-                continue;
-            }
-            match self.update(&id, None).await {
-                Ok(v) if v["status"] == "consent_required" => {
-                    self.notice(
-                        NoticeLevel::Warn,
-                        "plugins.notice_needs_consent",
-                        json!({"id": id, "version": v["version"]}),
-                        "plugins",
-                        &id,
-                    );
-                }
-                Ok(_) => {}
-                Err(e) => {
-                    tracing::warn!(plugin = %id, error = %e, "plugin auto update failed");
-                    let _ = self.update_state(&id, |s| s.checked_at = Some(now));
-                }
-            }
-        }
     }
 }

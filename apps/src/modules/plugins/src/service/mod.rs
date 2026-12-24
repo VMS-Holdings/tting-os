@@ -1,4 +1,4 @@
-//! PluginService — 레지스트리 · 설치/업데이트/롤백(직렬 큐) · 권한 동의 · 활성 인스턴스 · tick · 자동 업데이트.
+//! PluginService — 레지스트리 · 설치/업데이트/롤백(직렬 큐) · 권한 동의 · 활성 인스턴스 · tick · 새 버전 알림.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -24,7 +24,6 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 const ACTIVATE_TIMEOUT: Duration = Duration::from_secs(60);
 const PAGE_TIMEOUT: Duration = Duration::from_secs(30);
 const REGISTRY_TTL_H: i64 = 6;
-const UPDATE_EVERY_H: i64 = 24;
 const NOT_CONNECTED: i64 = -32001;
 const NOTIFY_MAX_CHARS: usize = 300;
 const TICK_TIMEOUT: Duration = Duration::from_secs(50);
@@ -218,7 +217,10 @@ mod install;
 mod list;
 mod run;
 mod settings;
+mod updates;
 mod views;
+
+use updates::update_subject;
 
 /// 플러그인 프로세스 환경변수. 비밀 · `.env` 경로는 넘기지 않는다.
 pub(crate) fn plugin_env(
