@@ -488,5 +488,9 @@
   "connections.figma_open": "Figma を開く",
   "connections.step.figma_settings": "Figma の左上にある自分の名前をクリックして「Settings」を選び、「Security」タブを開いてください。",
   "connections.step.figma_generate": "「Personal access tokens」で「Generate new token」をクリックしてください。名前は自由に入力し、期間は 90 日、権限は次のすべてを選びます。",
-  "connections.step.figma_copy": "「Generate token」、続けて「Copy this token」をクリックし、下に貼り付けてください。Figma がトークンを表示するのは一度だけです。"
+  "connections.step.figma_copy": "「Generate token」、続けて「Copy this token」をクリックし、下に貼り付けてください。Figma がトークンを表示するのは一度だけです。",
+  "general.semantic": "意味で探す",
+  "general.semantic_hint": "言葉が違っても意味が近いナレッジやタスクを見つけます。このコンピューター内だけで動作し、初めてオンにしたときにモデル（214MB）を一度だけダウンロードします。",
+  "general.semantic_downloading": "モデルをダウンロードしています（{percent}%）",
+  "general.semantic_failed": "モデルをダウンロードできませんでした。インターネットに接続すると続きから再開します。"
 }

@@ -182,7 +182,10 @@ async fn semantic_channel_with_fake_embeddings() {
     let cfg = tting_task_manager_config::parse(&config).unwrap();
     let (t, _job) = common::fixture_with(
         &config,
-        tting_task_manager_knowledge::embed::for_index(&cfg.embeddings),
+        tting_task_manager_knowledge::embed::for_index(
+            &cfg.embeddings,
+            std::path::Path::new("unused"),
+        ),
     )
     .await;
     write_docs(&t);

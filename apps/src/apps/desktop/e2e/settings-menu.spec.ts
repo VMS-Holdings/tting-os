@@ -117,6 +117,21 @@ test('General says which issues give no knowledge, one word at a time', async ({
   await expect(row.getByRole('listitem')).toHaveText(['billing'])
 })
 
+test('General turns search by meaning off and on, and says a restart applies it', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=general`)
+  const row = page.getByTestId('semantic-search')
+  const toggle = row.getByRole('switch', { name: 'Search by meaning' })
+  await expect(toggle).toBeChecked()
+  await expect(row).toContainText('Runs only on this computer')
+  await expect(row.getByRole('button', { name: 'Restart now' })).toHaveCount(0)
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(row).toContainText('Restart tting-task-manager to apply this change.')
+  await expect(row.getByRole('button', { name: 'Restart now' })).toBeVisible()
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+})
+
 test('Service status shows whether the tting services are up and lets the address change', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=account`)
   await expect(page.getByText('tting API address')).toHaveCount(0)

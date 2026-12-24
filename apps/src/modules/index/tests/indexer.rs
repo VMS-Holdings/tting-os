@@ -235,3 +235,41 @@ async fn rebuild_without_embedder_uses_cache_only() {
     assert_eq!(idx.vectors.len(), 1);
     assert_eq!(idx.graph.counts().unwrap().0, 4);
 }
+
+#[tokio::test]
+async fn vectors_left_out_are_filled_once_the_embedder_arrives() {
+    let data = tempfile::tempdir().unwrap();
+    let app = FakeSource::new("app");
+    seed(&app);
+    let set = Arc::new(IndexSet::open(data.path(), Some(MODEL)).unwrap());
+    // 임베더 없이 만든 색인: 낱말 · 그래프만 있고 벡터는 비어 있다
+    Indexer::new(set.clone(), None)
+        .rebuild(&[&app])
+        .await
+        .unwrap();
+    assert_eq!(set.current().unwrap().vectors.len(), 0);
+    assert_eq!(
+        Indexer::new(set.clone(), None)
+            .refill_vectors(&[&app])
+            .await
+            .unwrap(),
+        0
+    );
+
+    let embed = Arc::new(FakeEmbed::default());
+    let indexer = Indexer::new(set.clone(), Some(embed.clone() as Arc<dyn Embed>));
+    let before = snapshot(&set);
+    assert_eq!(indexer.refill_vectors(&[&app]).await.unwrap(), 4);
+    let after = snapshot(&set);
+    assert_eq!(after.vectors, 4);
+    assert_eq!(after.near[0], "k2");
+    // 낱말 · 그래프 색인은 그대로다
+    assert_eq!(after.search, before.search);
+    assert_eq!(after.counts, before.counts);
+
+    // 다시 채워도 캐시에서 읽어 모델을 부르지 않는다
+    let calls = embed.calls.load(Ordering::SeqCst);
+    assert_eq!(indexer.refill_vectors(&[&app]).await.unwrap(), 4);
+    assert_eq!(embed.calls.load(Ordering::SeqCst), calls);
+    assert_eq!(set.current().unwrap().vectors.len(), 4);
+}

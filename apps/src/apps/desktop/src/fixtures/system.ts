@@ -57,6 +57,7 @@ export const SETTINGS: SettingsView = {
   },
   assistant: { call: { enabled: ASK.get('call') !== 'off' }, name: null, persona: null, look: null, voice: { enabled: true }, desktop: { enabled: ASK.get('desktop') !== 'off' } },
   knowledge: { skip_issues: ['atlas'] },
+  embeddings: { local: true },
   telemetry: { usage: ASK.get('usage') === 'ask' ? null : false },
   skills: { dirs: EMPTY ? [] : ['/Users/sample/Workspace/team-skills', '/Users/sample/Workspace/old-skills'] },
   version: '0.1.0',
@@ -170,6 +171,7 @@ export default {
     if (path === 'assistant.call.enabled') SETTINGS.assistant.call.enabled = value === true
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
     if (path === 'telemetry.usage') SETTINGS.telemetry.usage = value === true
+    if (path === 'embeddings.local') SETTINGS.embeddings.local = value === true
     if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)
     if (path === 'remote.enabled') {
       remoteSince = value ? Date.now() : null
@@ -179,7 +181,7 @@ export default {
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value
     SETTINGS.revision = `r-${Date.now()}`
     changed('settings')
-    return { revision: SETTINGS.revision }
+    return { revision: SETTINGS.revision, restart_required: path === 'ports.app' || path === 'embeddings.local' }
   },
   'settings.save_raw': ({ raw, revision }) => {
     if (revision !== SETTINGS.revision) throw new FixtureError('conflict', 'revision')

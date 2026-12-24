@@ -488,5 +488,9 @@
   "connections.figma_open": "打开 Figma",
   "connections.step.figma_settings": "在 Figma 中点击左上角的账户名称，选择“Settings”，然后打开“Security”标签页。",
   "connections.step.figma_generate": "在“Personal access tokens”下点击“Generate new token”。名称可随意填写，期限选择 90 天，并勾选以下全部权限：",
-  "connections.step.figma_copy": "依次点击“Generate token”和“Copy this token”，然后粘贴到下方。Figma 只显示一次。"
+  "connections.step.figma_copy": "依次点击“Generate token”和“Copy this token”，然后粘贴到下方。Figma 只显示一次。",
+  "general.semantic": "按含义查找",
+  "general.semantic_hint": "即使用词不同，也能找到含义相近的知识和任务。只在这台电脑上运行，首次开启时会下载一次模型（214MB）。",
+  "general.semantic_downloading": "正在下载模型（{percent}%）",
+  "general.semantic_failed": "模型下载失败。联网后会继续下载。"
 }

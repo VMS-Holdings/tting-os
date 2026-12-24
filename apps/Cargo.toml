@@ -65,6 +65,7 @@ tting-task-manager-skillhub = { path = "src/modules/skillhub" }
 tting-task-manager-lab = { path = "src/modules/lab" }
 tting-task-manager-assistant = { path = "src/modules/assistant" }
 tting-task-manager-voice = { path = "src/modules/voice" }
+tting-task-manager-embed = { path = "src/modules/embed" }
 tting-task-manager-remote = { path = "src/modules/remote" }
 tting-task-manager-usage = { path = "src/modules/usage" }
 
@@ -121,3 +122,15 @@ debug = 1
 
 [profile.dev.package."*"]
 debug = 0
+
+# 임베딩 모델 계산은 최적화 없이는 글 하나에 0.1초가 넘게 걸린다.
+[profile.dev.package.tting-task-manager-embed]
+opt-level = 3
+[profile.dev.package.candle-core]
+opt-level = 3
+[profile.dev.package.gemm]
+opt-level = 3
+[profile.dev.package.gemm-common]
+opt-level = 3
+[profile.dev.package.gemm-f32]
+opt-level = 3

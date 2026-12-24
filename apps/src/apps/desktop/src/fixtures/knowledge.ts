@@ -275,6 +275,7 @@ const health = (): KnowledgeHealth => ({
       { date: '2026-11-30', proposals: 1, path: '/Users/alex/.tting/data/proposals/2026-11-30.md' },
     ],
   },
+  semantic: { provider: 'local', model: 'granite-embedding-107m-multilingual', state: 'ready', received: 223_081_614, total: 223_081_614 },
 })
 
 export default {

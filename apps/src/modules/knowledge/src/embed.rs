@@ -1,6 +1,7 @@
-//! 임베더 (OpenAI 호환 라우터) · kg 개념 벡터를 임베딩 캐시와 벡터 색인에 채우기.
+//! 임베더 (앱 안의 모델 · OpenAI 호환 라우터) · kg 개념 벡터를 임베딩 캐시와 벡터 색인에 채우기.
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -9,6 +10,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_config::EmbeddingSettings;
+use tting_task_manager_embed::Local;
 use tting_task_manager_index::{IndexSet, Indexes};
 
 use crate::nodes::KgNode;
@@ -31,13 +33,13 @@ pub trait Embedder: Send + Sync {
 static CLIENT: LazyLock<reqwest::Client> =
     LazyLock::new(|| tting_task_manager_server_kit::http_client(Duration::from_secs(120)));
 
-/// 1024 차원으로 맞춘다 (길면 잘라 정규화, 짧으면 오류).
+/// 벡터 색인의 1024 차원으로 맞춘다. 길면 잘라 정규화하고, 짧으면 0 으로 채운다(코사인 거리는 그대로다).
 fn fit_dim(mut v: Vec<f32>) -> AppResult<Vec<f32>> {
+    if v.is_empty() {
+        return Err(AppError::internal("empty embedding"));
+    }
     if v.len() < EMBED_DIM {
-        return Err(AppError::internal(format!(
-            "embedding dimension {} < {EMBED_DIM}",
-            v.len()
-        )));
+        v.resize(EMBED_DIM, 0.0);
     }
     if v.len() > EMBED_DIM {
         v.truncate(EMBED_DIM);
@@ -116,17 +118,44 @@ impl Embedder for RouterEmbedder {
     }
 }
 
-/// 설정에 라우터가 있을 때만 임베더가 생긴다.
-fn router(cfg: &EmbeddingSettings) -> Option<RouterEmbedder> {
-    let url = cfg.router_url.as_deref().filter(|s| !s.is_empty())?;
-    Some(RouterEmbedder {
-        url: url.into(),
-        model: cfg.router_model.clone(),
-        headers: cfg.router_headers.clone(),
-    })
+/// 앱 안에서 도는 모델. 글이 밖으로 나가지 않는다.
+pub struct LocalEmbedder(Local);
+
+#[async_trait]
+impl Embedder for LocalEmbedder {
+    fn model_key(&self) -> String {
+        format!("local/{}", tting_task_manager_embed::MODEL)
+    }
+    async fn embed(&self, texts: &[String], timeout: Duration) -> AppResult<Vec<Vec<f32>>> {
+        tokio::time::timeout(timeout, self.0.embed(texts))
+            .await
+            .map_err(|_| AppError::unavailable("local embedding timed out"))??
+            .into_iter()
+            .map(fit_dim)
+            .collect()
+    }
 }
 
-struct IndexEmbed(RouterEmbedder);
+/// 설정대로 고른다: 라우터 주소가 있으면 라우터, 없고 `local` 이 켜져 있으면 앱 안의 모델(`models` 폴더).
+fn pick(cfg: &EmbeddingSettings, models: &Path) -> Option<Arc<dyn Embedder>> {
+    if let Some(url) = cfg.router_url.as_deref().filter(|s| !s.is_empty()) {
+        return Some(Arc::new(RouterEmbedder {
+            url: url.into(),
+            model: cfg.router_model.clone(),
+            headers: cfg.router_headers.clone(),
+        }));
+    }
+    cfg.local
+        .then(|| Arc::new(LocalEmbedder(Local::at(models))) as Arc<dyn Embedder>)
+}
+
+/// 앱 안의 모델을 쓰는 설정이면 그 모델.
+pub fn local(cfg: &EmbeddingSettings, models: &Path) -> Option<Local> {
+    let router = cfg.router_url.as_deref().is_some_and(|s| !s.is_empty());
+    (cfg.local && !router).then(|| Local::at(models))
+}
+
+struct IndexEmbed(Arc<dyn Embedder>);
 
 #[async_trait]
 impl tting_task_manager_index::Embed for IndexEmbed {
@@ -135,19 +164,24 @@ impl tting_task_manager_index::Embed for IndexEmbed {
     }
 }
 
-/// 파생 색인기용 (모델 키, 임베더). 라우터 설정이 없으면 `None`.
+/// 파생 색인기용 (모델 키, 임베더). 임베딩을 쓰지 않는 설정이면 `None`.
 pub fn for_index(
     cfg: &EmbeddingSettings,
+    models: &Path,
 ) -> Option<(String, Arc<dyn tting_task_manager_index::Embed>)> {
-    let r = router(cfg)?;
-    Some((r.model_key(), Arc::new(IndexEmbed(r))))
+    let e = pick(cfg, models)?;
+    Some((e.model_key(), Arc::new(IndexEmbed(e))))
 }
 
 /// 쓸 수 있는 임베더 (짧게 찔러 본다).
-pub async fn select(cfg: &EmbeddingSettings, probe: Duration) -> Option<Box<dyn Embedder>> {
-    let p = router(cfg)?;
+pub async fn select(
+    cfg: &EmbeddingSettings,
+    models: &Path,
+    probe: Duration,
+) -> Option<Arc<dyn Embedder>> {
+    let p = pick(cfg, models)?;
     match p.embed(&["ping".to_string()], probe).await {
-        Ok(_) => Some(Box::new(p)),
+        Ok(_) => Some(p),
         Err(e) => {
             tracing::debug!(model = p.model_key(), error = %e, "embedder unavailable");
             None
@@ -155,13 +189,14 @@ pub async fn select(cfg: &EmbeddingSettings, probe: Duration) -> Option<Box<dyn 
     }
 }
 
-/// 실시간 임베딩 (`tryEmbedTexts`). 예산 안에 라우터가 답하지 않으면 None (어휘·구조 채널로 강등).
+/// 실시간 임베딩 (`tryEmbedTexts`). 예산 안에 답이 없으면 None (어휘·구조 채널로 강등).
 pub async fn try_embed_texts(
     cfg: &EmbeddingSettings,
+    models: &Path,
     texts: &[String],
     budget: Duration,
 ) -> Option<(String, Vec<Vec<f32>>)> {
-    let p = router(cfg)?;
+    let p = pick(cfg, models)?;
     match tokio::time::timeout(budget, p.embed(texts, budget)).await {
         Ok(Ok(v)) if v.len() == texts.len() => Some((p.model_key(), v)),
         Ok(Ok(_)) => None,
@@ -343,8 +378,13 @@ mod tests {
 
     #[test]
     fn dims_and_cosine() {
-        assert!(fit_dim(vec![0.0; 10]).is_err());
+        assert!(fit_dim(vec![]).is_err());
         assert_eq!(fit_dim(vec![1.0; 2048]).unwrap().len(), EMBED_DIM);
+        // 짧은 벡터는 0 으로 채운다: 길이와 서로의 코사인이 그대로다
+        let (a, b) = (vec![0.6, 0.8, 0.0], vec![0.0, 0.8, 0.6]);
+        let (pa, pb) = (fit_dim(a.clone()).unwrap(), fit_dim(b.clone()).unwrap());
+        assert_eq!(pa.len(), EMBED_DIM);
+        assert!((cosine(&pa, &pb) - cosine(&a, &b)).abs() < 1e-9);
         assert!((cosine(&hash_vector("캐시 개선"), &hash_vector("캐시 개선")) - 1.0).abs() < 1e-6);
         assert!(cosine(&hash_vector("캐시 개선"), &hash_vector("결제 대시보드")) < 0.5);
     }
@@ -358,10 +398,46 @@ mod tests {
         };
         let t = std::time::Instant::now();
         assert!(
-            try_embed_texts(&cfg, &["x".into()], Duration::from_millis(1500))
+            try_embed_texts(
+                &cfg,
+                Path::new("unused"),
+                &["x".into()],
+                Duration::from_millis(1500)
+            )
+            .await
+            .is_none()
+        );
+        assert!(t.elapsed() < Duration::from_millis(2500));
+    }
+
+    #[tokio::test]
+    async fn the_router_wins_over_the_local_model_and_off_means_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let on = EmbeddingSettings::default();
+        assert!(on.local && local(&on, dir.path()).is_some());
+        let key = for_index(&on, dir.path()).unwrap().0;
+        assert_eq!(key, "local/granite-embedding-107m-multilingual");
+        // 모델을 아직 받지 않았다: 고를 수는 있어도 쓸 수는 없다
+        assert!(
+            select(&on, dir.path(), Duration::from_millis(500))
                 .await
                 .is_none()
         );
-        assert!(t.elapsed() < Duration::from_millis(2500));
+        let router = EmbeddingSettings {
+            router_url: Some("http://127.0.0.1:9/v1/embeddings".into()),
+            ..Default::default()
+        };
+        assert!(local(&router, dir.path()).is_none());
+        assert!(
+            for_index(&router, dir.path())
+                .unwrap()
+                .0
+                .ends_with("+similarity")
+        );
+        let off = EmbeddingSettings {
+            local: false,
+            ..Default::default()
+        };
+        assert!(for_index(&off, dir.path()).is_none() && local(&off, dir.path()).is_none());
     }
 }

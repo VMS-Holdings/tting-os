@@ -77,6 +77,10 @@ impl Paths {
     pub fn voice_models_dir(&self) -> PathBuf {
         self.home.join("models").join("whisper")
     }
+    /// 뜻으로 찾는 데 쓰는 임베딩 모델. 처음 켤 때 받는다.
+    pub fn embed_models_dir(&self) -> PathBuf {
+        self.home.join("models").join("embed")
+    }
 
     pub fn code_skills_dir(&self) -> PathBuf {
         self.apps_home.join("skills")

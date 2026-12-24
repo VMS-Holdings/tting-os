@@ -5,6 +5,7 @@ mod events;
 mod guard;
 mod http;
 mod log;
+pub mod model_files;
 mod rpc;
 mod screen;
 

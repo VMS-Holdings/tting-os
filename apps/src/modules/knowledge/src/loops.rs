@@ -18,6 +18,8 @@ const RELEVANCE_PER_TICK: i64 = 20;
 /// 1분 tick 한 번에 저장하는 후보 수.
 const SAVE_PER_TICK: i64 = 20;
 const VAULT_LOAD_EVERY: Duration = Duration::from_secs(15);
+/// 앱 안의 임베딩 모델: 없으면 받기를 (다시) 시작하고, 다 받았으면 빠진 벡터를 한 번 채운다.
+const EMBED_MODEL_EVERY: Duration = Duration::from_secs(30);
 
 async fn tick(ctx: &Ctx) -> AppResult<()> {
     let tb = service::tbox(ctx)?;
@@ -120,6 +122,11 @@ pub fn spawn(ctx: Arc<Ctx>) {
     tting_task_manager_runtime::every_setting(ctx.clone(), "knowledge", move || {
         let c = c.clone();
         async move { tick(&c).await }
+    });
+    let c = ctx.clone();
+    tting_task_manager_runtime::every("knowledge.embed_model", EMBED_MODEL_EVERY, move || {
+        let c = c.clone();
+        async move { service::prepare_local_embeddings(&c).await }
     });
     let c = ctx.clone();
     let day = Arc::new(Mutex::new(None));
