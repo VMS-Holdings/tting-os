@@ -16,6 +16,8 @@ const BUNDLES: [&str; 2] = ["knowledge", "user"];
 const OKF_VERSION: &str = "0.2";
 pub const STATUSES: [&str; 3] = ["draft", "stable", "deprecated"];
 const LOG_MAX_LINES: usize = 500;
+/// 앱이 만들어 채우는 폴더. 지식의 주제로 고르지 않는다.
+const GENERATED_TOPICS: [&str; 1] = ["community"];
 
 static MD_LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)"#).unwrap());
@@ -185,6 +187,23 @@ pub fn vault_bundles(vault_dir: &Path) -> Vec<String> {
         }
     }
     set.into_iter().collect()
+}
+
+/// 지식 번들의 주제 폴더와 그 안의 개념 수. 많은 것부터.
+pub fn knowledge_topics(vault_dir: &Path) -> Vec<(String, usize)> {
+    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    for rel in bundle_md_files(vault_dir, "knowledge") {
+        let mut parts = rel.split('/').skip(1);
+        if let (Some(topic), Some(_)) = (parts.next(), parts.next())
+            && is_concept(&rel)
+            && !GENERATED_TOPICS.contains(&topic)
+        {
+            *count.entry(topic.to_string()).or_default() += 1;
+        }
+    }
+    let mut out: Vec<(String, usize)> = count.into_iter().collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -809,6 +828,33 @@ fn check_concept(
                             .and_then(|mm| fm::get_str(mm, "last_modified"))
                         {
                             check_time(c, rel, "sources[].last_modified", Some(lm), true);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(ch) = fm::get(m, "changes") {
+            match ch.as_sequence() {
+                None => c.err(
+                    rel,
+                    "invalid_changes",
+                    "`changes` 는 [{ at, what }] 목록이어야 합니다",
+                ),
+                Some(seq) => {
+                    for (i, it) in seq.iter().enumerate() {
+                        let entry = it.as_mapping();
+                        let what = entry.and_then(|mm| fm::get_str(mm, "what"));
+                        let at = entry.and_then(|mm| fm::get_str(mm, "at"));
+                        if what.is_none_or(|s| s.trim().is_empty())
+                            || !at.is_some_and(|s| is_iso_tz(&s))
+                        {
+                            c.err(
+                                rel,
+                                "invalid_changes",
+                                format!(
+                                    "`changes[{i}]` 에 at(ISO 8601+시간대) · what 이 필요합니다"
+                                ),
+                            );
                         }
                     }
                 }

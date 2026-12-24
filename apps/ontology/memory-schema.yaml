@@ -80,7 +80,7 @@ disjoint_pairs:
   - [person, policy]
   - [person, decision]
 
-# 15 relation terms. Empty domain/range means unrestricted (a subclass satisfies its superclass).
+# 17 relation terms. Empty domain/range means unrestricted (a subclass satisfies its superclass).
 relations:
   same_work_as:
     symmetric: true
@@ -132,6 +132,12 @@ relations:
     description: Follow-up of finished work
   about:
     description: Topic · target
+  decided_by:
+    range: [person]
+    description: The person who decided it
+  requested_by:
+    range: [person]
+    description: The person who asked for it
   mentions:
     description: Mention
 

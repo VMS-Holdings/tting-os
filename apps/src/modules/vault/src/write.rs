@@ -86,6 +86,38 @@ pub fn write_concept(vault_root: &Path, c: &NewConcept) -> AppResult<String> {
     Ok(rel)
 }
 
+/// 있는 개념 파일의 머리말과 본문을 바꿔 쓰고 목차를 다시 만든다. `log` 가 있으면 log.md 에 한 줄 남긴다.
+pub fn rewrite_concept(
+    vault_root: &Path,
+    path_in_root: &str,
+    frontmatter: &Mapping,
+    body: &str,
+    log: Option<(&str, &str)>,
+) -> AppResult<()> {
+    let mut parts = path_in_root.splitn(3, '/');
+    let (Some(vault), Some(bundle), Some(inner)) = (parts.next(), parts.next(), parts.next())
+    else {
+        return Err(AppError::invalid(format!("invalid path: {path_in_root}")));
+    };
+    let p = vault_root.join(path_in_root);
+    if !p.is_file() {
+        return Err(AppError::not_found(path_in_root.to_string()));
+    }
+    std::fs::write(&p, fm::render(frontmatter, body)).map_err(AppError::internal)?;
+    let vdir = vault_root.join(vault);
+    if let Some((date, verb)) = log {
+        let title = fm::get_str(frontmatter, "title").unwrap_or_else(|| inner.to_string());
+        okf::append_log(
+            &vdir.join(bundle).join("log.md"),
+            date,
+            &format!("- {verb} [{}](./{inner})", title.replace(['[', ']'], "")),
+        )
+        .map_err(AppError::internal)?;
+    }
+    okf::write_indexes(&vdir, bundle).map_err(AppError::internal)?;
+    Ok(())
+}
+
 /// 다시 써도 보존하는 머리말 키 (시간 롤업이 단 표시).
 const KEEP_KEYS: [&str; 2] = ["index_tier", "rolled_up_into"];
 
