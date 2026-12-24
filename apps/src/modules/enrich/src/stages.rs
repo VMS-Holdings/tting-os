@@ -26,6 +26,8 @@ const BODY_MAX: usize = 4000;
 const KNOWN_SHOWN: usize = 5;
 const KNOWN_QUERY_MAX: usize = 300;
 const TOPICS_SHOWN: usize = 60;
+/// 원문 언어로 나온 글을 앱 언어로 옮겨 쓰게 하는 지침 (지식 추출과 같이 쓴다).
+const RETELL_SKILL: &str = "knowledge/knowledge-retell";
 
 /// `<domain>:<subject>.<attribute>` 꼴인가. 아니면 앱이 후보를 통째로 거절하니 키만 뺀다.
 fn is_fact_key(k: &str) -> bool {
@@ -344,6 +346,68 @@ fn topic_ctx(env: &EnrichEnv) -> Value {
     json!({"topics": topics, "projects": projects})
 }
 
+/// 제목 · 글이 원문 언어로 나온 사실을 앱 언어로 한 번 옮겨 쓰게 한다. 그래도 아니면 그대로 넘긴다.
+async fn facts_in_app_language(
+    env: &EnrichEnv,
+    rep: &mut StageReport,
+    mut res: Vec<(usize, Value)>,
+) -> Vec<(usize, Value)> {
+    use tting_task_manager_model::retell;
+    let mut slots: Vec<(usize, usize, &str)> = Vec::new();
+    let mut texts: Vec<String> = Vec::new();
+    for (ri, (_, r)) in res.iter().enumerate() {
+        for (fi, f) in r["facts"].as_array().into_iter().flatten().enumerate() {
+            let said = |k: &str| str_arg(f, k).unwrap_or_default();
+            if !retell::needed(&env.lang, &[said("title"), said("text")]) {
+                continue;
+            }
+            for k in ["title", "text"]
+                .into_iter()
+                .filter(|k| !said(k).is_empty())
+            {
+                slots.push((ri, fi, k));
+                texts.push(said(k).to_string());
+            }
+        }
+    }
+    if texts.is_empty() {
+        return res;
+    }
+    let language = tting_task_manager_i18n::language_label(&env.lang);
+    let system = env.skills.render(
+        RETELL_SKILL,
+        "system",
+        &tting_task_manager_skills::slots! {"language" => language},
+    );
+    let asked = match system {
+        Ok(system) => {
+            let input = retell::request(&env.lang, &texts);
+            ask(
+                env,
+                rep,
+                &env.config.models.batch,
+                &system,
+                &input,
+                &retell::SCHEMA,
+            )
+            .await
+        }
+        Err(e) => Err(e),
+    };
+    match asked {
+        Ok(v) => {
+            for ((ri, fi, k), t) in slots.into_iter().zip(retell::replies(&v, texts.len())) {
+                if let Some(t) = t {
+                    res[ri].1["facts"][fi][k] = json!(t);
+                }
+            }
+            rep.bump("retold", 1);
+        }
+        Err(e) => tracing::debug!(error = %e, "retelling extracted knowledge skipped"),
+    }
+    res
+}
+
 pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
     let mut pending = Vec::new();
     let mut inputs = Vec::new();
@@ -389,6 +453,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
         &schema::knowledge(&language),
     )
     .await?;
+    let res = facts_in_app_language(env, rep, res).await;
     let vault_of = |acc: Option<&str>| {
         acc.and_then(|a| env.config.accounts.get(a))
             .and_then(|a| a.vault.clone())

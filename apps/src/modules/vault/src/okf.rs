@@ -30,6 +30,8 @@ static SCHEME: LazyLock<Regex> =
 static ISO_TZ: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$").unwrap()
 });
+static TICKET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^#?([A-Za-z]{1,10}-\d{2,}|[tT]?\d+)$").unwrap());
 static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}$").unwrap());
 static LOG_HEAD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^##\s+(\d{4}-\d{2}-\d{2})").unwrap());
@@ -189,20 +191,32 @@ pub fn vault_bundles(vault_dir: &Path) -> Vec<String> {
     set.into_iter().collect()
 }
 
+/// `TNG-123` · `#T1001` 같은 티켓 번호인가. 티켓 번호는 주제 이름으로 쓰지 않는다.
+pub fn looks_like_ticket(name: &str) -> bool {
+    TICKET.is_match(name.trim())
+}
+
+/// 지식 번들의 주제 폴더와 그 안의 개념 수. 요즘 쓰인 것부터(가장 늦게 바뀐 파일 순). 티켓 번호로 된 옛 폴더는 뺀다.
 pub fn knowledge_topics(vault_dir: &Path) -> Vec<(String, usize)> {
-    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    let mut seen: BTreeMap<String, (usize, std::time::SystemTime)> = BTreeMap::new();
     for rel in bundle_md_files(vault_dir, "knowledge") {
         let mut parts = rel.split('/').skip(1);
-        if let (Some(topic), Some(_)) = (parts.next(), parts.next())
-            && is_concept(&rel)
-            && !GENERATED_TOPICS.contains(&topic)
-        {
-            *count.entry(topic.to_string()).or_default() += 1;
+        let (Some(topic), Some(_)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        if !is_concept(&rel) || GENERATED_TOPICS.contains(&topic) || looks_like_ticket(topic) {
+            continue;
         }
+        let at = std::fs::metadata(vault_dir.join(&rel))
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        let e = seen.entry(topic.to_string()).or_insert((0, at));
+        e.0 += 1;
+        e.1 = e.1.max(at);
     }
-    let mut out: Vec<(String, usize)> = count.into_iter().collect();
-    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    out
+    let mut out: Vec<(String, (usize, std::time::SystemTime))> = seen.into_iter().collect();
+    out.sort_by(|a, b| b.1.1.cmp(&a.1.1).then_with(|| a.0.cmp(&b.0)));
+    out.into_iter().map(|(name, (n, _))| (name, n)).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -832,31 +846,14 @@ fn check_concept(
                 }
             }
         }
-        if let Some(ch) = fm::get(m, "changes") {
-            match ch.as_sequence() {
-                None => c.err(
+        if let Some(ch) = fm::get(m, "change") {
+            let what = ch.as_mapping().and_then(|mm| fm::get_str(mm, "what"));
+            if what.is_none_or(|s| s.trim().is_empty()) {
+                c.err(
                     rel,
-                    "invalid_changes",
-                    "`changes` 는 [{ at, what }] 목록이어야 합니다",
-                ),
-                Some(seq) => {
-                    for (i, it) in seq.iter().enumerate() {
-                        let entry = it.as_mapping();
-                        let what = entry.and_then(|mm| fm::get_str(mm, "what"));
-                        let at = entry.and_then(|mm| fm::get_str(mm, "at"));
-                        if what.is_none_or(|s| s.trim().is_empty())
-                            || !at.is_some_and(|s| is_iso_tz(&s))
-                        {
-                            c.err(
-                                rel,
-                                "invalid_changes",
-                                format!(
-                                    "`changes[{i}]` 에 at(ISO 8601+시간대) · what 이 필요합니다"
-                                ),
-                            );
-                        }
-                    }
-                }
+                    "invalid_change",
+                    "`change` 는 { what, why? } 맵이어야 합니다 (이 진술이 앞의 것을 대체한 까닭)",
+                );
             }
         }
         check_time(

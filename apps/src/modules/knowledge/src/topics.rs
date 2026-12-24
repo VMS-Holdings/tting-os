@@ -1,9 +1,7 @@
 //! 주제와 관계 대상 — 주제로 쓰지 않는 이름을 거르고, 관계의 대상을 vault 가 읽는 urn 으로 바꾼다.
 
 use std::path::Path;
-use std::sync::LazyLock;
 
-use regex::Regex;
 use serde_json::{Value, json};
 use tting_task_manager_base::AppResult;
 use tting_task_manager_base::hash::urn_id;
@@ -13,10 +11,6 @@ use tting_task_manager_vault::write::slugify;
 use crate::ontology::TBox;
 
 pub(crate) const TOPICS_SHOWN: usize = 60;
-/// `TNG-123` · `#T1001` 같은 티켓 번호.
-static TICKET: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^#?([A-Za-z]{1,10}-\d{2,}|[tT]?\d+)$").unwrap());
-
 fn same(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
@@ -52,7 +46,10 @@ pub(crate) fn project_names(cfg: &Config) -> Vec<String> {
 /// 주제로 쓸 수 있는 이름만 남긴다. 티켓 번호와 사람 이름은 주제가 아니다.
 pub(crate) fn clean_topic(cfg: &Config, raw: Option<&str>) -> Option<String> {
     let t = raw?.trim();
-    if t.is_empty() || TICKET.is_match(t) || person_of(cfg, t).is_some() {
+    if t.is_empty()
+        || tting_task_manager_vault::okf::looks_like_ticket(t)
+        || person_of(cfg, t).is_some()
+    {
         return None;
     }
     Some(t.to_string())

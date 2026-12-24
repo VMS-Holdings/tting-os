@@ -17,7 +17,7 @@ describe('지식 한 건', () => {
     expect([workTone(run), workTone(task), workTone({ ...task, state: 'todo' }), workTone({ ...run, state: null })]).toEqual(['warn', 'ok', 'idle', 'idle'])
   })
   it('메타는 위에서 보인 키와 빈 값을 빼고 묶음 값은 한 줄로 편다', () => {
-    const rows = metaRows({ type: 'fact', changes: [{ what: 'x' }], sources: [], relations: [], community: 'c', time: { result_at: '2026-12-22T10:00:00+09:00' }, value: null })
+    const rows = metaRows({ type: 'fact', change: { what: 'x' }, sources: [], relations: [], community: 'c', time: { result_at: '2026-12-22T10:00:00+09:00' }, value: null })
     expect(rows).toEqual([
       ['type', 'fact'],
       ['time', '{"result_at":"2026-12-22T10:00:00+09:00"}'],

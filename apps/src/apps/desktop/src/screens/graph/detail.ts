@@ -14,7 +14,7 @@ export function changeDetail(c: KnowledgeChange, works: KnowledgeWork[], label: 
 }
 
 /** 위 구획이 이미 보인 머리말 키 */
-const SHOWN = new Set(['community', 'changes', 'sources', 'relations'])
+const SHOWN = new Set(['community', 'change', 'sources', 'relations'])
 
 /** 온톨로지 메타에 보일 머리말 줄. 묶음 값은 JSON 한 줄로 편다 */
 export function metaRows(meta: NodeDetail['meta']): [string, unknown][] {

@@ -360,14 +360,8 @@ pub(crate) async fn of_run(ctx: &Ctx, run: &str) -> AppResult<Value> {
             (Some(k), Some(idx)) => nodes::get(&idx.graph, k)?,
             _ => None,
         };
-        let saved = (c.status == "confirmed")
-            .then(|| {
-                target
-                    .as_ref()
-                    .map(|n| n.key.clone())
-                    .or_else(|| node_key(c))
-            })
-            .flatten();
+        // 같은 말이면 근거를 붙인 그 Statement, 바꿨으면 새로 쓴 Statement
+        let saved = (c.status == "confirmed").then(|| node_key(c)).flatten();
         items.push(json!({
             "id": c.id,
             "change": if c.supersedes.is_some() { "update" } else { "new" },

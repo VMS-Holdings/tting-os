@@ -7,7 +7,7 @@ description: Knowledge·memory tool descriptions for the app MCP (remember · re
 Confirmed knowledge lives canonically in the vault's OKF files (`knowledge/` · `user/`); candidates become knowledge by themselves once they pass the conflict check, and only conflicts are put to a person in the Check column of Today. Before creating a task call `check_duplicate_work`, when starting work call `get_team_memory`, and for questions like "why did we change this before" call `trace_history` first.
 
 ## remember
-Adds one sentence of knowledge as a candidate memory. It is saved into a vault file by itself within about a minute unless it conflicts with existing knowledge; a conflict waits for a person. Remember only work knowledge or what the user asked to keep — not small talk, and not company-life rules such as attendance·leave·welfare notices. The first line is the title (a short name of the target) and the rest is what is true now. Same content merges only the sources; new content for the same `fact_key` rewrites that knowledge (what is true now, with the old content kept in its history), a different scope (qualifiers) coexists, and a contradiction waits for a person. Knowledge confirmed by a person is never overwritten automatically.
+Adds one sentence of knowledge as a candidate memory. It is saved into a vault file by itself within about a minute unless it conflicts with existing knowledge; a conflict waits for a person. Remember only work knowledge or what the user asked to keep — not small talk, and not company-life rules such as attendance·leave·welfare notices. The first line is the title (a short name of the target) and the rest is what is true now. Same content merges only the sources; new content for the same `fact_key` becomes a new statement that supersedes the old one (the old file is kept as `deprecated` and linked by `supersedes`), a different scope (qualifiers) coexists, and a contradiction waits for a person. Knowledge confirmed by a person is never overwritten automatically.
 
 ## remember.args.text
 One sentence of knowledge (the first line is the title). Do not include secrets·tokens·evaluations of people.
@@ -52,7 +52,7 @@ Time it actually happened (was decided), ISO 8601 + time zone.
 Named links `[{ rel, to }]` written into the knowledge file. `rel` is a relation of the memory schema (`decided_by` · `requested_by` · `about` · `produced_by` …); `to` is a roster handle (`person:<handle>`), a project (`project:<name>`), a Run or task (`run:<id>` · `task:<id>`) or the `urn_id` of other knowledge. Unknown relations·targets are dropped.
 
 ## remember.args.same_as
-`urn_id` (or graph key) of saved knowledge about the same target. When given, that knowledge is rewritten — what is true now changes and the old content moves into its history — instead of a new file being written.
+`urn_id` (or graph key) of saved knowledge about the same target. When given, the new content supersedes that knowledge — or, if it says the same thing, only its source is added there — instead of a separate file being written.
 
 ## review_knowledge
 Confirms (confirm)·rejects (reject)·pins (pin) a candidate before it is saved by itself, or pins knowledge already saved. Confirming writes an OKF file to the vault, updates log.md · the index, then applies it to kg. A pin is always injected into every session (max 20 items / 2,000 chars).
@@ -112,7 +112,7 @@ Where the result will be used: personal (only me) · team (default) · external 
 Maximum count (default 30, max 100).
 
 ## trace_history
-Shows the lineage of past decisions and work history in time order (CQ-3). Follows supersedes · same_work_as · derived_from, etc. up to 5 hops, and can keep only items before the as_of time.
+Shows the lineage of past decisions and work history in time order (CQ-3). Follows supersedes · same_work_as · derived_from, etc. up to 5 hops, and can keep only items before the as_of time. A statement that replaced an earlier one carries `change` (what changed · why).
 
 ## trace_history.args.query
 Search terms · urn_id · fact_key.

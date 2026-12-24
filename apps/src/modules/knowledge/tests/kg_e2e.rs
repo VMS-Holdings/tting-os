@@ -379,7 +379,7 @@ async fn fixture_vault_end_to_end() {
     }
     assert_eq!(h["completeness"]["urn_id_fill_rate"], 1.0);
 
-    // 8) remember → 1단: 같은 대상은 그 지식을 다시 쓰고 범위가 다르면 공존 → review confirm → 그 OKF 파일 → kg sync
+    // 8) remember → 1단 자동 대체 · 공존 → review confirm → OKF 파일 → kg sync
     let a = RememberArgs {
         text: "prod 검색 모드는 semantic 으로 바꿨다".into(),
         kind: Some("fact".into()),
@@ -399,7 +399,7 @@ async fn fixture_vault_end_to_end() {
     assert!(
         r.stage1
             .iter()
-            .any(|s| s == "rewrite:work/knowledge:ai-tting/search-env-prod.md"),
+            .any(|s| s == "supersede:work/knowledge:ai-tting/search-env-prod.md"),
         "{:?}",
         r.stage1
     );
@@ -424,18 +424,26 @@ async fn fixture_vault_end_to_end() {
         .await
         .unwrap();
     let fpath = rv.file_path.clone().unwrap();
-    assert_eq!(fpath, "work/knowledge/ai-tting/search-env-prod.md");
     let text = std::fs::read_to_string(ctx.paths.vault_root().join(&fpath)).unwrap();
     assert!(
         text.contains("urn_id: unv:fact:")
+            && text.contains("verified:")
             && text.contains("human:alex")
-            && text.contains("value: semantic")
-            && text.contains("was: ")
-            && text.contains("ADSDATA-900")
-            && !text.contains("status: deprecated"),
+            && text.contains("rel: supersedes")
+            && text.contains("ADSDATA-900"),
         "{text}"
     );
-    assert!(text.ends_with("---\n\nprod 검색 모드는 semantic 으로 바꿨다\n"));
+    assert!(
+        fpath.starts_with("work/knowledge/ai-tting/"),
+        "앞의 진술과 같은 폴더: {fpath}"
+    );
+    let old = std::fs::read_to_string(
+        ctx.paths
+            .vault_root()
+            .join("work/knowledge/ai-tting/search-env-prod.md"),
+    )
+    .unwrap();
+    assert!(old.contains("status: deprecated"));
     let report = tting_task_manager_vault::okf::check_vault(
         &ctx.paths.vault_root().join("work"),
         "work",
@@ -450,7 +458,7 @@ async fn fixture_vault_end_to_end() {
                 && n.status.as_deref() == Some("stable")
         })
         .count();
-    assert_eq!(n, 2, "alpha + 다시 쓴 prod (새 파일은 없다)");
+    assert_eq!(n, 2, "alpha + 새 prod (옛 prod 는 deprecated)");
     assert!(!meta::read_lines(&meta::judgments_path(&ctx.paths.runtime_dir())).is_empty());
 
     // 9) 사람 확정 지식 보호 → 3단 → resolve
@@ -688,26 +696,54 @@ async fn fixture_vault_end_to_end() {
     assert_eq!(n["node"]["truth"], "confirmed");
     assert!(!n["sources"].as_array().unwrap().is_empty());
     assert!(
-        n["changes"].as_array().unwrap().is_empty(),
-        "옛 한 줄 파일은 바뀐 것이 없다"
+        n["changes"].as_array().unwrap().len() >= 2,
+        "이미 supersedes 로 이어진 옛 계보도 「바뀐 것」으로 나온다: {}",
+        n["changes"]
     );
-    let rewritten = rpc
+    let alone = rpc
+        .call(
+            "knowledge.node",
+            json!({"key": "work/knowledge:ops/deploy-rule.md"}),
+        )
+        .await
+        .unwrap();
+    assert!(
+        alone["changes"].as_array().unwrap().is_empty(),
+        "한 번도 대체되지 않은 옛 한 줄 파일은 바뀐 것이 없다"
+    );
+    assert_eq!(
+        alone["node"]["now"],
+        "금요일 오후에는 운영 배포를 하지 않는다."
+    );
+
+    // 대체당한 지난 진술을 열어도 같은 보기가 나온다: 「지금」은 계보 맨 앞의 본문, 「바뀐 것」은 계보의 각 대체
+    let old_view = rpc
         .call(
             "knowledge.node",
             json!({"key": "work/knowledge:ai-tting/search-env-prod.md"}),
         )
         .await
         .unwrap();
-    let changes = rewritten["changes"].as_array().unwrap();
-    assert_eq!(changes.len(), 2, "처음 적힌 말 + 다시 쓴 것: {changes:?}");
+    assert_eq!(old_view["node"]["truth"], "deprecated");
+    assert_eq!(
+        old_view["node"]["now"],
+        "prod 검색 모드는 semantic 으로 바꿨다"
+    );
+    let changes = old_view["changes"].as_array().unwrap();
+    assert_eq!(
+        changes.len(),
+        2,
+        "앞의 진술 + 그것을 대체한 진술: {changes:?}"
+    );
     assert_eq!(changes[0]["what"], "prod 검색 모드는 semantic 으로 바꿨다");
     assert_eq!(changes[0]["source"], "Linear ADSDATA-900");
     assert!(
-        rewritten["sources"]
+        old_view["sources"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|s| s["kind"] == "linear")
+            .any(|s| s["kind"] == "linear"),
+        "근거는 계보 전체에서 모은다"
     );
     let s = rpc
         .call("knowledge.search", json!({"q": "배포", "semantic": false}))

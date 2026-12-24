@@ -63,6 +63,21 @@ pub fn resolve_language(configured: Option<&str>, system: Option<&str>) -> Strin
         .unwrap_or_else(|| BASE.to_string())
 }
 
+/// 글에 그 언어의 글자가 있는가. 글자로 가릴 수 없는 언어(라틴 문자를 쓰는 언어)는 `None`.
+/// 일본어는 가나로 본다(한자만으로는 중국어와 가를 수 없다).
+pub fn has_script(code: &str, text: &str) -> Option<bool> {
+    let in_range = |ranges: &[(char, char)]| {
+        text.chars()
+            .any(|c| ranges.iter().any(|(a, b)| (*a..=*b).contains(&c)))
+    };
+    match code {
+        "ko" => Some(in_range(&[('가', '힣'), ('ᄀ', 'ᇿ'), ('ㄱ', 'ㆎ')])),
+        "ja" => Some(in_range(&[('ぁ', 'ゟ'), ('゠', 'ヿ')])),
+        "zh-Hans" => Some(in_range(&[('一', '鿿')])),
+        _ => None,
+    }
+}
+
 /// 모델에게 알려 줄 언어 이름 (예: Korean (`ko`)). 코드만 주면 덜 따른다.
 pub fn language_label(code: &str) -> String {
     let name = match code {
@@ -152,6 +167,17 @@ macro_rules! vars {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scripts_tell_languages_apart() {
+        assert_eq!(has_script("ko", "마감은 D+2"), Some(true));
+        assert_eq!(has_script("ko", "The close is D+2"), Some(false));
+        assert_eq!(has_script("ja", "締めはD+2とする"), Some(true));
+        assert_eq!(has_script("ja", "마감은 D+2"), Some(false));
+        assert_eq!(has_script("zh-Hans", "结算"), Some(true));
+        assert_eq!(has_script("fr", "La clôture"), None);
+        assert_eq!(has_script("en", "마감"), None);
+    }
 
     #[test]
     fn language_matching() {

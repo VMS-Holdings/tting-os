@@ -1,4 +1,4 @@
-//! e2e: 끝난 Run · 끝낸 할 일에서 지식이 만들어지고, 같은 대상이면 그 지식 한 건이 다시 쓰인다.
+//! e2e: 끝난 Run · 끝낸 할 일에서 지식이 만들어지고, 같은 대상이면 근거만 붙거나 새 진술이 앞의 것을 대체한다.
 
 mod common;
 
@@ -35,7 +35,7 @@ workspaces:
       - name: ads-billing
 "#;
 
-/// 스키마를 보고 답하는 가짜 모델: 추출 · 업무 가르기 · 다시 쓰기.
+/// 스키마를 보고 답하는 가짜 모델: 추출 · 업무 가르기 · 같은 말인지 가리기.
 struct Fake {
     extract: fn(&Value) -> Value,
     rewrite: fn(&Value) -> Value,
@@ -46,7 +46,12 @@ impl JsonModel for Fake {
     async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
         let input: Value = serde_json::from_str(c.input).unwrap();
         let schema = c.schema.to_string();
-        let value = if schema.contains("statements") {
+        let value = if schema.contains("\"texts\"") {
+            // 앱 언어로 옮겨 쓰라는 청
+            assert!(c.system.contains("into Korean"), "{}", c.system);
+            let n = input["texts"].as_array().unwrap().len();
+            json!({"texts": (0..n).map(|i| json!({"i": i, "text": format!("옮겨 쓴 글 {i}")})).collect::<Vec<_>>()})
+        } else if schema.contains("statements") {
             (self.extract)(&input)
         } else if schema.contains("relevance") {
             let n = input["items"].as_array().unwrap().len();
@@ -230,24 +235,50 @@ async fn a_finished_run_and_task_become_knowledge() {
         (Some("update"), Some("청구 마감"), Some("마감은 D+2 다."))
     );
 
-    // 2) 받아들이면 저장한다: 새 것은 새 파일, 같은 대상은 그 지식을 다시 쓴다
+    // 2) 받아들이면 저장한다: 새 것은 새 파일, 같은 대상을 바꾸는 것은 새 진술이 앞의 것을 대체한다
+    let before = file(&ctx, "work/knowledge/ads-billing/fact-close.md");
     app_exec(&ctx, "UPDATE runs SET pending_result = 0 WHERE id = 'R1'").await;
     assert_eq!(save_ready_with(&ctx, &j, 20).await.unwrap(), 2);
-    let close = file(&ctx, "work/knowledge/ads-billing/fact-close.md");
-    assert!(close.ends_with("---\n\n마감은 D+2 다.\n"), "{close}");
-    assert!(close.contains("value: D+2") && close.contains("was: 마감은 D+1 이다."));
-    assert!(close.contains("why: 정정 요청이 D+1 에 몰려서") && close.contains("by: run:R1"));
-    assert!(close.contains("resource: run:R1") && close.contains("pull/231"));
     let card = of_run(&ctx, "R1").await.unwrap();
     assert_eq!(card["held"], false);
-    assert_eq!(card["items"][1]["key"], CLOSE);
+    let replaced = file(&ctx, "work/knowledge/ads-billing/fact-close.md");
+    assert_eq!(
+        replaced,
+        before
+            .replace("status: stable\n", "status: deprecated\n")
+            .replace("---\n\n마감은", "rank: deprecated\n---\n\n마감은"),
+        "대체당한 파일은 상태 두 줄 말고는 본문 · 근거가 한 글자도 바뀌지 않는다"
+    );
+    let head = card["items"][1]["key"].as_str().unwrap().to_string();
+    assert!(
+        head.starts_with("work/knowledge:ads-billing/fact-") && head != CLOSE,
+        "{head}"
+    );
+    let close = file(&ctx, &head.replacen(':', "/", 1));
+    assert!(close.ends_with("---\n\n마감은 D+2 다.\n"), "{close}");
+    assert!(
+        close.contains("value: D+2") && close.contains("fact_key: ads-billing:daily-close.day")
+    );
+    assert!(
+        close.contains(
+            "change:\n  what: 마감을 D+1 에서 D+2 로\n  why: 정정 요청이 D+1 에 몰려서\n"
+        ),
+        "{close}"
+    );
+    assert!(
+        close.contains("rel: supersedes\n  to: unv:fact:c105ec105ec1"),
+        "{close}"
+    );
+    assert!(close.contains("resource: run:R1") && close.contains("pull/231"));
     let made = card["items"][0]["key"].as_str().unwrap().to_string();
     assert!(
         made.starts_with("work/knowledge:general/decision-"),
         "{made}"
     );
     let report = file(&ctx, &made.replacen(':', "/", 1));
-    assert!(report.contains("fact_key: ads-billing:slack-report.format"));
+    assert!(
+        report.contains("fact_key: ads-billing:slack-report.format") && !report.contains("change:")
+    );
     assert!(report.ends_with("---\n\n매일 09:00 에 어제 집계를 #ads-report 에 올린다.\n"));
     let checked = tting_task_manager_vault::okf::check_vault(
         &root.join("work"),
@@ -290,39 +321,94 @@ async fn a_finished_run_and_task_become_knowledge() {
     run_kg_sync(&ctx, false, true).await.unwrap();
     assert_eq!(edges("decided_by"), 1);
 
-    // 4) 지식 한 건: 지금 · 바뀐 것 · 만든 작업 · 근거 · 사람
-    let d = node(&ctx, CLOSE).await.unwrap();
-    assert_eq!(d["node"]["now"], "마감은 D+2 다.");
-    assert_eq!(d["node"]["topic"], "ads-billing");
-    let changes = d["changes"].as_array().unwrap();
-    assert_eq!(changes.len(), 2, "{changes:?}");
-    assert_eq!(changes[0]["what"], "마감을 D+1 에서 D+2 로");
-    assert_eq!(changes[0]["source"], "PR #231");
-    assert_eq!(changes[0]["work"], 0);
-    assert_eq!(changes[1]["what"], "마감은 D+1 이다.");
-    assert_eq!(changes[1]["source"], "Linear ADS-412");
-    let work = &d["works"][0];
-    assert_eq!(
-        (
-            work["kind"].as_str(),
-            work["run"].as_str(),
-            work["task"].as_str(),
-            work["letter"].as_str()
-        ),
-        (Some("run"), Some("R1"), Some("#T1"), Some("A"))
-    );
-    assert_eq!(
-        (work["state"].as_str(), work["pr"].as_str()),
-        (
-            Some("done"),
-            Some("https://github.com/acme/ads-billing/pull/231")
-        )
-    );
-    assert_eq!(d["sources"].as_array().unwrap().len(), 3);
+    // 4) 지식 한 건은 계보를 모은 보기다: 지난 진술을 열어도 지금 · 바뀐 것 · 만든 작업 · 근거가 같다
+    for (key, truth) in [(CLOSE, "deprecated"), (head.as_str(), "confirmed")] {
+        let d = node(&ctx, key).await.unwrap();
+        assert_eq!(d["node"]["truth"], truth);
+        assert_eq!(d["node"]["now"], "마감은 D+2 다.");
+        assert_eq!(d["node"]["topic"], "ads-billing");
+        let changes = d["changes"].as_array().unwrap();
+        assert_eq!(changes.len(), 2, "{changes:?}");
+        assert_eq!(changes[0]["what"], "마감을 D+1 에서 D+2 로");
+        assert_eq!(changes[0]["why"], "정정 요청이 D+1 에 몰려서");
+        assert_eq!(changes[0]["source"], "PR #231");
+        assert_eq!(changes[0]["work"], 0);
+        assert_eq!(changes[1]["what"], "마감은 D+1 이다.");
+        assert_eq!(changes[1]["source"], "Linear ADS-412");
+        let work = &d["works"][0];
+        assert_eq!(
+            (
+                work["kind"].as_str(),
+                work["run"].as_str(),
+                work["task"].as_str(),
+                work["letter"].as_str()
+            ),
+            (Some("run"), Some("R1"), Some("#T1"), Some("A"))
+        );
+        assert_eq!(
+            (work["state"].as_str(), work["pr"].as_str()),
+            (
+                Some("done"),
+                Some("https://github.com/acme/ads-billing/pull/231")
+            )
+        );
+        assert_eq!(
+            d["sources"].as_array().unwrap().len(),
+            3,
+            "계보 전체의 근거"
+        );
+    }
     let made_d = node(&ctx, &made).await.unwrap();
     assert_eq!(
         made_d["people"],
         json!([{"handle": "alex", "name": "Alex Morgan", "role": "decided"}])
+    );
+    assert_eq!(
+        made_d["changes"],
+        json!([]),
+        "대체된 적이 없으면 바뀐 것이 없다"
+    );
+
+    // 「예전에 이거 왜 바꿨지?」: 새로 생긴 계보도 옛 계보와 같이 supersedes 로 나온다
+    let trace = |as_of: Option<&str>| {
+        let args = tting_task_manager_knowledge::queries::TraceArgs {
+            node_key: Some(CLOSE.into()),
+            as_of: as_of.map(str::to_string),
+            ..Default::default()
+        };
+        let ctx = ctx.clone();
+        async move {
+            tting_task_manager_knowledge::trace(&ctx, &args, "team")
+                .await
+                .unwrap()
+        }
+    };
+    let line = trace(None).await;
+    let at = |v: &Value, key: &str| {
+        v["timeline"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["key"] == key)
+            .cloned()
+    };
+    let newer = at(&line, &head).unwrap();
+    assert_eq!(newer["supersedes"], json!([CLOSE]));
+    assert_eq!(newer["change"]["why"], "정정 요청이 D+1 에 몰려서");
+    assert_eq!(at(&line, CLOSE).unwrap()["superseded_by"], json!([head]));
+    assert!(
+        line["lineage_edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["src"] == head.as_str() && e["dst"] == CLOSE && e["rel"] == "supersedes"),
+        "{}",
+        line["lineage_edges"]
+    );
+    let then = trace(Some("2026-12-10T00:00:00+09:00")).await;
+    assert!(
+        at(&then, CLOSE).is_some() && at(&then, &head).is_none(),
+        "그 시점에는 앞의 진술만 있었다"
     );
 
     // 5) 버린 Run 의 후보는 버린다. 다시 낸 결과는 앞의 후보를 물리고 다시 읽는다
@@ -390,7 +476,7 @@ async fn a_finished_run_and_task_become_knowledge() {
 }
 
 #[tokio::test]
-async fn same_target_is_rewritten_and_only_conflicts_ask() {
+async fn same_target_is_superseded_and_only_conflicts_ask() {
     let (t, _job) = common::fixture(CONFIG).await;
     let ctx = t.ctx.clone();
     run_kg_sync(&ctx, false, false).await.unwrap();
@@ -474,7 +560,7 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
     )
     .await
     .unwrap();
-    assert!(reworded.stage1[0].starts_with("rewrite:"));
+    assert!(reworded.stage1[0].starts_with("supersede:"));
     assert_eq!(
         save_ready_with(&ctx, &judge(nothing, same), 20)
             .await
@@ -482,11 +568,7 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
         1
     );
     assert!(read().contains("value: D+1") && read().contains("archives/C1/p3"));
-    assert_eq!(
-        read().matches("- at: ").count(),
-        1,
-        "바뀐 것은 처음 한 줄뿐"
-    );
+    assert!(!read().contains("change:") && read().contains("status: stable"));
 
     // 어긋나는데 어느 쪽이 맞는지 모른다 → 저장하지 않고 사람에게 묻는다
     let clash = remember(
@@ -510,12 +592,30 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
     let conflict = &p["conflicts"][0];
     assert_eq!(conflict["a"]["ref"], format!("cand:{}", clash.id));
     assert!(read().ends_with("---\n\n마감은 D+1 이다.\n"));
-    // 사람이 새 말을 고르면 그 지식을 다시 쓴다 (사람이 확정한 지식이 된다)
+    // 사람이 새 말을 고르면 그 말이 새 진술이 되어 앞의 것을 대체한다 (사람이 확정한 지식이 된다)
+    let before = read();
     tting_task_manager_knowledge::resolve(&ctx, conflict["id"].as_str().unwrap(), "keep_a")
         .await
         .unwrap();
-    assert!(read().ends_with("---\n\n마감은 D+3 이다.\n") && read().contains("by: human:alex"));
-    assert!(read().contains("was: 마감은 D+1 이다.") && read().contains("title: 청구 마감\n"));
+    assert_eq!(
+        read(),
+        before
+            .replace("status: stable\n", "status: deprecated\n")
+            .replace("rank: preferred\n", "rank: deprecated\n"),
+        "대체당한 파일은 상태 두 줄만 바뀐다"
+    );
+    let chosen = memory::get_candidate(&app, &clash.id)
+        .await
+        .unwrap()
+        .file_path
+        .unwrap();
+    let head = || file(&ctx, &format!("work/{chosen}"));
+    assert!(
+        chosen != path && chosen.starts_with("knowledge/ads-billing/"),
+        "{chosen}"
+    );
+    assert!(head().ends_with("---\n\n마감은 D+3 이다.\n") && head().contains("by: human:alex"));
+    assert!(head().contains("rel: supersedes") && head().contains("title: 청구 마감\n"));
 
     // 사람이 확정한 지식을 바꾸는 새 근거 → 판정을 거쳐 사람에게 묻는다
     let later = remember(
@@ -528,7 +628,11 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
     )
     .await
     .unwrap();
-    assert!(later.stage1[0].starts_with("human_protected:"));
+    assert!(
+        later.stage1[0].starts_with("human_protected:"),
+        "{:?}",
+        later.stage1
+    );
     let replace =
         |_: &str| json!({"verdict": "supersede", "confidence": 0.9, "reason": "더 새 결정"});
     struct Plain(fn(&str) -> Value);
@@ -567,10 +671,15 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
     );
     let p = pending(&ctx).await.unwrap();
     assert_eq!(p["conflicts"][0]["a"]["ref"], format!("cand:{}", later.id));
-    assert!(read().ends_with("---\n\n마감은 D+3 이다.\n"));
-    assert_eq!(files().await, 1, "같은 대상은 끝까지 파일 하나");
+    assert!(head().ends_with("---\n\n마감은 D+3 이다.\n"));
+    assert_eq!(
+        files().await,
+        2,
+        "같은 말은 파일을 늘리지 않고, 대체할 때만 진술이 하나 는다"
+    );
 
-    // 옛 한 줄 파일(키 없음)도 모델이 같은 대상이라고 짚으면 그 파일이 다시 쓰인다
+    // 옛 한 줄 파일(키 없음)도 모델이 같은 대상이라고 짚으면 새 진술이 그것을 대체한다. 옛 파일은 그대로 남는다
+    let old_rule = file(&ctx, "work/knowledge/ops/deploy-rule.md");
     let legacy = remember(
         &ctx,
         &RememberArgs {
@@ -584,10 +693,13 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
     )
     .await
     .unwrap();
-    assert_eq!(legacy.stage1, ["rewrite:work/knowledge:ops/deploy-rule.md"]);
+    assert_eq!(
+        legacy.stage1,
+        ["supersede:work/knowledge:ops/deploy-rule.md"]
+    );
     let lifted = |input: &Value| {
         assert_eq!(input["current"]["title"], "금요일 배포 금지");
-        json!({"reasoning": "오전은 풀렸다", "effect": "overturns", "now": "금요일에는 오전에만 배포한다.", "what": "금요일 오전 배포를 허용", "why": null, "title": "금요일 배포"})
+        json!({"reasoning": "오전은 풀렸다", "effect": "extends", "now": "금요일에는 오전에만 배포한다.", "what": "금요일 오전 배포를 허용", "why": null, "title": "금요일 배포"})
     };
     assert_eq!(
         save_ready_with(&ctx, &judge(nothing, lifted), 20)
@@ -595,12 +707,40 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
             .unwrap(),
         1
     );
-    let rule = file(&ctx, "work/knowledge/ops/deploy-rule.md");
+    assert_eq!(
+        file(&ctx, "work/knowledge/ops/deploy-rule.md"),
+        old_rule.replace(
+            "---\n\n금요일",
+            "status: deprecated\nrank: deprecated\n---\n\n금요일"
+        ),
+        "넓히는 변경이어도 옛 파일의 본문은 한 글자도 바뀌지 않는다"
+    );
+    let rule_path = memory::get_candidate(&app, &legacy.id)
+        .await
+        .unwrap()
+        .file_path
+        .unwrap();
+    let rule_key = format!(
+        "work/knowledge:{}",
+        rule_path.strip_prefix("knowledge/").unwrap()
+    );
+    let rule = file(&ctx, &format!("work/{rule_path}"));
+    assert!(
+        rule_path.starts_with("knowledge/ops/"),
+        "앞의 진술과 같은 폴더: {rule_path}"
+    );
     assert!(
         rule.contains("fact_key: ops:deploy.friday") && rule.contains("title: 금요일 배포\n"),
         "{rule}"
     );
-    assert_eq!(rule.matches("- at: ").count(), 2, "처음 적힌 말 + 바뀐 것");
+    assert!(
+        rule.contains("change:\n  what: 금요일 오전 배포를 허용\n")
+            && rule.contains("rel: supersedes\n  to: unv:rule:cccccccccccc")
+    );
+    assert!(
+        rule.contains("scope: ops"),
+        "범위는 앞의 진술을 잇는다: {rule}"
+    );
 
     // 모델이 같은 대상이라고 짚었으면 scope 를 다르게 적어도 따로 두지 않는다. env 가 다르면 따로 둔다
     let scoped = |value: &str, scope: Value| RememberArgs {
@@ -609,13 +749,11 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
         fact_key: Some("ops:deploy.friday".into()),
         value: Some(value.into()),
         qualifiers: Some(scope),
-        same_as: Some("work/knowledge:ops/deploy-rule.md".into()),
+        same_as: Some(rule_key.clone()),
         ..Default::default()
     };
     std::fs::write(
-        ctx.paths
-            .vault_root()
-            .join("work/knowledge/ops/deploy-rule.md"),
+        ctx.paths.vault_root().join("work").join(&rule_path),
         rule.replacen("  scope: ops\n", "  scope: ops\n  env: prod\n", 1),
     )
     .unwrap();
@@ -629,14 +767,11 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
     )
     .await
     .unwrap();
-    assert_eq!(worded.stage1, ["rewrite:work/knowledge:ops/deploy-rule.md"]);
+    assert_eq!(worded.stage1, [format!("supersede:{rule_key}")]);
     let alpha = remember(&ctx, &scoped("any-time", json!({"env": "alpha"})))
         .await
         .unwrap();
-    assert_eq!(
-        alpha.stage1,
-        ["scoped_coexist:work/knowledge:ops/deploy-rule.md"]
-    );
+    assert_eq!(alpha.stage1, [format!("scoped_coexist:{rule_key}")]);
 
     // 하루 한 번 도는 일에 관계 다시 쌓기가 들어 있다
     std::fs::write(
@@ -659,4 +794,92 @@ async fn same_target_is_rewritten_and_only_conflicts_ask() {
     assert_eq!(derived(), 0);
     daily_layers(&ctx, &judge(nothing, same)).await;
     assert!(derived() >= 1);
+    // 파일의 `supersedes` 와 재적재의 「같은 fact_key 시간순 → supersedes」가 같은 간선을 두 번 잇지 않는다
+    assert_eq!(
+        graph_i64(
+            &ctx,
+            &format!(
+                "SELECT count(*) FROM edges WHERE rel = 'supersedes' AND src = '{rule_key}' AND dst = 'work/knowledge:ops/deploy-rule.md'"
+            )
+        ),
+        1
+    );
+    let key_pairs = graph_i64(
+        &ctx,
+        "SELECT count(*) FROM edges e JOIN nodes a ON a.key = e.src JOIN nodes b ON b.key = e.dst
+          WHERE e.rel = 'supersedes' AND json_extract(a.attrs, '$.fact_key') = 'ads-billing:daily-close.day'
+            AND json_extract(b.attrs, '$.fact_key') = 'ads-billing:daily-close.day'",
+    );
+    assert_eq!(key_pairs, 1, "같은 키의 두 진술 사이 대체 간선은 하나");
+}
+
+#[tokio::test]
+async fn text_in_the_source_language_is_retold_once() {
+    let (t, _job) = common::fixture(&format!("language: ko\n{CONFIG}")).await;
+    let ctx = t.ctx.clone();
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    let now = Utc::now().timestamp_millis();
+    app_exec(
+        &ctx,
+        &format!(
+            "INSERT INTO items (id, kind, title, status, source, source_id, workspace, created_at) VALUES ('T9', 'task', 'Report', 'in_progress', 'app', 'T9', 'acme', {now});
+             INSERT INTO runs (id, task_id, state, note, summary, pending_result, started_at, updated_at, finished_at)
+               VALUES ('R9', 'T9', 'done', 'report time', 'The daily report goes out at 10:00.', 0, {now}, {now}, {now})"
+        ),
+    )
+    .await;
+    let english = |_: &Value| {
+        json!({"statements": [
+            {"quote": "q", "reasoning": "r", "type": "decision", "title": "Daily report time", "body": "The daily report goes out at 10:00.",
+             "fact_key": "ads-billing:daily-report.time", "value": "10:00"},
+            {"quote": "q", "reasoning": "r", "type": "fact", "title": "Slack #ads-report", "body": "ctrl-double-press"},
+        ]})
+    };
+    let mut live = judge(english, same);
+    live.language = "ko".into();
+    assert_eq!(extract_work(&ctx, &live, 5).await.unwrap(), 2);
+    assert_eq!(
+        app_text(
+            &ctx,
+            "SELECT group_concat(title || '/' || body, ' | ') FROM knowledge_candidates"
+        )
+        .await
+        .as_deref(),
+        Some("옮겨 쓴 글 0/옮겨 쓴 글 1 | Slack #ads-report/ctrl-double-press"),
+        "문장만 옮겨 쓰고 이름 · 코드뿐인 글은 그대로 둔다"
+    );
+    sort(&ctx).await;
+    assert_eq!(save_ready_with(&ctx, &live, 20).await.unwrap(), 2);
+
+    // 다시 쓴 글이 원문 언어로 나와도 한 번 옮겨 쓴다
+    app_exec(
+        &ctx,
+        &format!(
+            "INSERT INTO runs (id, task_id, state, note, summary, pending_result, started_at, updated_at, finished_at)
+               VALUES ('R10', 'T9', 'done', 'move it', 'The daily report moves to 11:00.', 0, {now} + 1, {now}, {now} + 1)"
+        ),
+    )
+    .await;
+    let moved = |_: &Value| {
+        json!({"statements": [{"quote": "q", "reasoning": "r", "type": "decision", "title": "보고 시각", "body": "일일 보고는 11:00 에 나간다.",
+            "fact_key": "ads-billing:daily-report.time", "value": "11:00"}]})
+    };
+    let in_english = |_: &Value| json!({"reasoning": "r", "effect": "overturns", "now": "The daily report goes out at 11:00.", "what": "Report time moved from 10:00 to 11:00", "why": null, "title": null});
+    let mut live = judge(moved, in_english);
+    live.language = "ko".into();
+    assert_eq!(extract_work(&ctx, &live, 5).await.unwrap(), 1);
+    sort(&ctx).await;
+    assert_eq!(save_ready_with(&ctx, &live, 20).await.unwrap(), 1);
+    let path = app_text(
+        &ctx,
+        "SELECT file_path FROM knowledge_candidates WHERE origin_ref = 'run:R10'",
+    )
+    .await
+    .unwrap();
+    let text = file(&ctx, &format!("work/{path}"));
+    assert!(text.ends_with("---\n\n옮겨 쓴 글 0\n"), "{text}");
+    assert!(
+        text.contains("change:\n  what: 옮겨 쓴 글 1\n") && text.contains("rel: supersedes"),
+        "{text}"
+    );
 }

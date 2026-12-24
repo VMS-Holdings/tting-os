@@ -2,7 +2,7 @@
 //!
 //! short(14일, 링크당 +7일, 최대 28일) → long(OKF 파일) → pinned(최대 20건 / 2,000자).
 //! 충돌이 없는 후보는 사람을 거치지 않고 저장하고, 충돌만 사람에게 묻는다.
-//! 같은 대상의 지식이 이미 있으면 새 파일을 만들지 않고 그 지식을 다시 쓴다(`rewrite`).
+//! 같은 대상의 Statement 가 있으면: 같은 말은 근거만 붙이고, 내용이 바뀌면 새 Statement 가 앞의 것을 `supersedes` 로 대체한다.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use tting_task_manager_search::trgm;
 use crate::nodes::{self, KgNode};
 use crate::ontology::TBox;
 use crate::qualifiers::{QualCompat, judge_qualifier_compatibility};
-use crate::rewrite::{self, Change, Evidence};
+use crate::rewrite;
 use crate::topics;
 
 pub(crate) const SHORT_DAYS: i64 = 14;
@@ -43,7 +43,6 @@ pub const AUTO_VERIFIED_BY: &str = "process:auto-save";
 const COLLECTED: &str =
     "(origin IN ('enrich', 'output', 'task') OR (origin = 'run' AND origin_ref LIKE 'run:%'))";
 const MERGES_PER_ROUND: usize = 5;
-const REWRITE_HISTORY: usize = 5;
 const OPEN_CHECK: &str = "SELECT 1 FROM knowledge_checks k WHERE k.a = 'cand:' || knowledge_candidates.id AND k.state = 'open'";
 const RELEVANCE_CLIP: usize = 400;
 /// SQL 안의 지금 시각 (UTC 밀리초).
@@ -487,7 +486,7 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
                 "사람이 확정한 지식과 같은 대상",
             ));
         } else {
-            out.stage1.push(format!("rewrite:{key}"));
+            out.stage1.push(format!("supersede:{key}"));
             out.supersedes = Some(key.clone());
             out.checks.push(Check::new(
                 p.cref,
@@ -495,7 +494,7 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
                 "supersede",
                 1,
                 "resolved",
-                "같은 대상 → 그 지식을 다시 씀",
+                "같은 대상 → 저장할 때 같은 말인지 가려 근거를 붙이거나 대체",
             ));
         }
     }
@@ -934,20 +933,6 @@ fn ys(s: &str) -> serde_yaml::Value {
     serde_yaml::Value::String(s.into())
 }
 
-fn evidence_of<'a>(c: &'a Candidate, relations: &'a [Value]) -> Evidence<'a> {
-    Evidence {
-        fact_key: c.fact_key.as_deref(),
-        value: c.value.as_deref(),
-        sources: &c.sources,
-        relations,
-        at: c.phenomenon_at.unwrap_or(c.created_at),
-        by: c
-            .origin_ref
-            .as_deref()
-            .filter(|r| r.starts_with("run:") || r.starts_with("task:")),
-    }
-}
-
 /// 후보의 관계를 머리말에 쓰는 꼴로 바꾼다. 가리키는 프로젝트 문서가 없으면 만든다.
 fn written_relations(rc: &ReviewCtx<'_>, c: &Candidate) -> AppResult<Vec<Value>> {
     let mut out = Vec::new();
@@ -974,6 +959,7 @@ fn build_frontmatter(
     verified_by: &str,
     now_iso: &str,
     relations: &[Value],
+    change: Option<&Replaces>,
 ) -> Mapping {
     let mut m = Mapping::new();
     m.insert(ys("type"), ys(&c.typ));
@@ -1004,7 +990,19 @@ fn build_frontmatter(
     if pinned {
         m.insert(ys("pinned"), serde_yaml::Value::Bool(true));
     }
-    rewrite::start(&mut m, &evidence_of(c, relations), &c.body);
+    let sources = rewrite::entries(&c.sources);
+    if !sources.is_empty() {
+        m.insert(ys("sources"), yv(&Value::Array(sources)));
+    }
+    if let Some(r) = change {
+        // 이 Statement 가 앞의 것을 대체한 까닭. 이력은 쌓지 않는다: `supersedes` 계보가 이력이다
+        let mut ch = Mapping::new();
+        ch.insert(ys("what"), ys(&clip_line(&r.what, 200)));
+        if let Some(why) = r.why.as_deref().filter(|w| !w.trim().is_empty()) {
+            ch.insert(ys("why"), ys(&clip_line(why, 200)));
+        }
+        m.insert(ys("change"), serde_yaml::Value::Mapping(ch));
+    }
     if !relations.is_empty() {
         m.insert(ys("relations"), yv(&Value::Array(relations.to_vec())));
     }
@@ -1067,7 +1065,14 @@ pub struct ReviewCtx<'a> {
     pub verified_by: String,
     pub now_iso: String,
     /// 있는 지식을 다시 쓸 때 묻는 모델과 지침. 사람이 고른 저장은 묻지 않는다.
-    pub rewriter: Option<(&'a Judge, &'a str)>,
+    pub rewriter: Option<Rewriter<'a>>,
+}
+
+/// 다시 쓰기에 쓰는 모델과 두 지침: 근거가 하는 일을 가르는 것(`system`), 앱 언어로 옮겨 쓰는 것(`retell`).
+pub struct Rewriter<'a> {
+    pub judge: &'a Judge,
+    pub system: &'a str,
+    pub retell: &'a str,
 }
 
 /// `review_knowledge`: confirm · pin → OKF 파일 쓰기, reject → 반려.
@@ -1143,14 +1148,29 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
     }
 }
 
+/// 새 Statement 가 앞의 것을 대체할 때 적는 글.
+struct Replaces {
+    /// 지금 맞는 것 (새 Statement 의 본문).
+    now: String,
+    /// 무엇이 어떻게 바뀌었나 · 왜.
+    what: String,
+    why: Option<String>,
+    title: Option<String>,
+}
+
+/// 같은 대상의 Statement 가 있을 때 후보가 가는 길.
 enum Merged {
+    /// 같은 말이라 그 Statement 에 근거만 붙였다.
     Saved(ReviewResult),
     /// 사람의 답이나 모델을 기다린다. 이번에는 저장하지 않는다.
     Waits,
-    /// 다른 대상이었다. 새 지식으로 쓴다.
+    /// 다른 대상이었다. 따로 새 지식으로 쓴다.
     Apart,
+    /// 내용이 바뀌었다. 새 Statement 를 쓰고 앞의 것을 `supersedes` 로 대체한다.
+    Replace(Replaces),
 }
 
+/// 후보가 가리키는, 아직 살아 있는 Statement.
 fn target_of(rc: &ReviewCtx<'_>, c: &Candidate) -> AppResult<Option<KgNode>> {
     let (Some(key), Some(kg)) = (&c.supersedes, rc.kg) else {
         return Ok(None);
@@ -1210,13 +1230,19 @@ async fn ask_person(
     Ok(())
 }
 
+/// 모델에게 묻는다: 새 근거가 저장된 Statement 와 같은 말인가(`Ok(None)`), 내용을 바꾸는가(`Ok(Some)`), 모순 · 다른 대상인가(`Err`).
 async fn judged_change(
     rc: &ReviewCtx<'_>,
     c: &Candidate,
     n: &KgNode,
     now_text: &str,
-) -> AppResult<Option<Result<Change, &'static str>>> {
-    let Some((judge, system)) = rc.rewriter else {
+) -> AppResult<Option<Result<Option<Replaces>, &'static str>>> {
+    let Some(Rewriter {
+        judge,
+        system,
+        retell,
+    }) = &rc.rewriter
+    else {
         return Ok(None);
     };
     let language = if judge.language.is_empty() {
@@ -1224,13 +1250,8 @@ async fn judged_change(
     } else {
         tting_task_manager_i18n::language_label(&judge.language)
     };
-    let history: Vec<Value> = rewrite::changes_of(&n.frontmatter)
-        .into_iter()
-        .take(REWRITE_HISTORY)
-        .map(|h| json!({"at": h.get("at"), "what": h.get("what")}))
-        .collect();
     let input = json!({
-        "current": {"title": n.title, "now": clip(now_text, 1500), "fact_key": n.fact_key, "value": value_of(&n.frontmatter), "at": n.ts(), "changes": history},
+        "current": {"title": n.title, "now": clip(now_text, 1500), "fact_key": n.fact_key, "value": value_of(&n.frontmatter), "at": n.ts()},
         "evidence": {"title": c.title, "text": clip(&c.body, 1500), "quote": c.quote.as_deref().map(|q| clip(q, 600)), "value": c.value, "at": c.phenomenon_at.unwrap_or(c.created_at)},
         "write_in": language,
     });
@@ -1241,6 +1262,7 @@ async fn judged_change(
             &crate::schema::rewrite(&language),
         )
         .await?;
+    let out = retold(judge, retell, out).await;
     let s = |k: &str| {
         out.get(k)
             .and_then(Value::as_str)
@@ -1249,52 +1271,74 @@ async fn judged_change(
     };
     let effect = s("effect").unwrap_or("unrelated");
     Ok(Some(match (effect, s("now"), s("what")) {
-        ("same", ..) => Ok(Change::Evidence),
-        ("extends" | "overturns", Some(now), Some(what)) => Ok(Change::Rewrite {
+        ("same", ..) => Ok(None),
+        ("extends" | "overturns", Some(now), Some(what)) => Ok(Some(Replaces {
             now: now.to_string(),
             what: what.to_string(),
             why: s("why").map(str::to_string),
             title: s("title").map(str::to_string),
-            overturns: effect == "overturns",
-        }),
+        })),
         ("contradicts", ..) => Err("contradict"),
         _ => Err("unrelated"),
     }))
 }
 
-/// 같은 대상의 지식이 있으면 그 파일을 다시 쓴다: 같은 말이면 근거만, 바뀌었으면 「지금」과 「바뀐 것」.
-async fn merge(
-    rc: &ReviewCtx<'_>,
-    c: &Candidate,
-    n: &KgNode,
-    pin: bool,
-    by: &str,
-) -> AppResult<Merged> {
+/// 다시 쓴 글(`now` · `what` · `why`)이 원문 언어로 나왔으면 앱 언어로 한 번 옮겨 쓰게 한다. 그래도 아니면 그대로 쓴다.
+async fn retold(judge: &Judge, system: &str, mut out: Value) -> Value {
+    use tting_task_manager_model::retell;
+    let keys: Vec<&str> = ["now", "what", "why", "title"]
+        .into_iter()
+        .filter(|k| {
+            out.get(*k)
+                .and_then(Value::as_str)
+                .is_some_and(|t| !t.trim().is_empty())
+        })
+        .collect();
+    let texts: Vec<String> = keys
+        .iter()
+        .map(|k| out[*k].as_str().unwrap_or_default().to_string())
+        .collect();
+    let said: Vec<&str> = texts.iter().map(String::as_str).collect();
+    if !retell::needed(&judge.language, &said) {
+        return out;
+    }
+    match judge
+        .judge(
+            system,
+            &retell::request(&judge.language, &texts),
+            &retell::SCHEMA,
+        )
+        .await
+    {
+        Ok(v) => {
+            for (k, t) in keys.iter().zip(retell::replies(&v, texts.len())) {
+                if let Some(t) = t {
+                    out[*k] = json!(t);
+                }
+            }
+        }
+        Err(e) => tracing::debug!(error = %e, "retelling the rewrite skipped"),
+    }
+    out
+}
+
+/// 같은 말이면 그 Statement 에 근거만 붙이고 끝낸다. 내용이 바뀌면 대체할 글을 돌려준다.
+async fn merge(rc: &ReviewCtx<'_>, c: &Candidate, n: &KgNode, by: &str) -> AppResult<Merged> {
     let path = n.path.clone().unwrap_or_default();
     let cref = format!("cand:{}", c.id);
     let verdict = check_verdict(rc.app, &cref, &n.key).await?;
-    let now_text = std::fs::read_to_string(rc.vault_root.join(&path))
-        .map(|t| tting_task_manager_vault::fm::split(&t).1.trim().to_string())
-        .unwrap_or_default();
-    let change = if verdict.as_deref() == Some("duplicate") {
-        Change::Evidence
+    let same = if verdict.as_deref() == Some("duplicate") {
+        true
     } else if by == "human" {
-        Change::Rewrite {
-            now: c.body.clone(),
-            what: clip_line(&c.body, 200),
-            why: None,
-            title: n
-                .frontmatter
-                .get("changes")
-                .is_none()
-                .then(|| c.title.clone()),
-            overturns: true,
-        }
+        false
     } else {
+        let now_text = std::fs::read_to_string(rc.vault_root.join(&path))
+            .map(|t| tting_task_manager_vault::fm::split(&t).1.trim().to_string())
+            .unwrap_or_default();
         match judged_change(rc, c, n, &now_text).await? {
             None => return Ok(Merged::Waits),
-            Some(Ok(Change::Evidence)) => Change::Evidence,
-            Some(Ok(_)) if verified_by_human(&n.frontmatter) => {
+            Some(Ok(None)) => true,
+            Some(Ok(Some(_))) if verified_by_human(&n.frontmatter) => {
                 ask_person(
                     rc,
                     c,
@@ -1305,7 +1349,7 @@ async fn merge(
                 .await?;
                 return Ok(Merged::Waits);
             }
-            Some(Ok(change)) => change,
+            Some(Ok(Some(r))) => return Ok(Merged::Replace(r)),
             Some(Err("contradict")) => {
                 ask_person(rc, c, &n.key, "contradict", "같은 대상에 대해 어긋나는 말").await?;
                 return Ok(Merged::Waits);
@@ -1330,42 +1374,35 @@ async fn merge(
             }
         }
     };
-    let relations = written_relations(rc, c)?;
-    rewrite::apply(
-        rc.vault_root,
-        &path,
-        &evidence_of(c, &relations),
-        &change,
-        &rc.verified_by,
-        &rc.now_iso,
-    )?;
-    if pin {
-        tting_task_manager_vault::write::update_frontmatter(rc.vault_root, &path, |m| {
-            m.insert(ys("pinned"), serde_yaml::Value::Bool(true));
-        })?;
+    if !same {
+        // 사람이 충돌에서 새 말을 골랐다: 그 말이 그대로 새 Statement 가 된다
+        return Ok(Merged::Replace(Replaces {
+            now: c.body.clone(),
+            what: clip_line(&c.body, 200),
+            why: None,
+            title: Some(c.title.clone()),
+        }));
     }
+    let relations = written_relations(rc, c)?;
+    rewrite::add_evidence(rc.vault_root, &path, &c.sources, &relations)?;
     let rel = path
         .strip_prefix(&format!("{}/", c.vault))
         .unwrap_or(&path)
         .to_string();
     exec(
         rc.app,
-        format!("UPDATE knowledge_candidates SET status = 'confirmed', tier = ?2, file_path = ?3, urn_id = ?4,
-           decided_at = {NOW_MS}, decided_by = ?5, expires_at = NULL WHERE id = ?1"),
-        vec![json!(c.id), json!(if pin { "pinned" } else { "long" }), json!(rel), json!(n.urn_id), json!(by)],
+        format!("UPDATE knowledge_candidates SET status = 'confirmed', tier = 'long', file_path = ?2, urn_id = ?3,
+           decided_at = {NOW_MS}, decided_by = ?4, expires_at = NULL WHERE id = ?1"),
+        vec![json!(c.id), json!(rel), json!(n.urn_id), json!(by)],
     )
     .await?;
-    let how = match change {
-        Change::Evidence => "저장된 지식에 근거를 더함",
-        Change::Rewrite { .. } => "저장된 지식을 다시 씀",
-    };
     record_truth(
         rc.app,
         rc.runtime_dir,
         &cref,
         "confirmed",
         by,
-        Some(how),
+        Some("같은 말: 저장된 지식에 근거를 더함"),
         n.urn_id.as_deref(),
     )
     .await?;
@@ -1377,7 +1414,25 @@ async fn merge(
     }))
 }
 
-/// 후보를 vault 의 OKF 파일로 확정한다: 같은 대상의 지식이 있으면 그것을 다시 쓰고, 없으면 새 파일을 쓴다. `by` 는 `human` 또는 `auto`.
+/// 새 Statement 가 `n` 을 대체할 때의 후보: 키 · 범위는 앞의 것을 잇고, 본문은 지금 맞는 것으로 둔다.
+fn replacing(c: &Candidate, n: &KgNode, r: &Replaces) -> Candidate {
+    let mut c = c.clone();
+    c.body = r.now.clone();
+    c.title = r
+        .title
+        .clone()
+        .or_else(|| n.title.clone())
+        .unwrap_or(c.title);
+    c.fact_key = c.fact_key.or_else(|| n.fact_key.clone());
+    if !c.qualifiers.as_object().is_some_and(|o| !o.is_empty()) {
+        c.qualifiers = n.qualifiers.clone();
+    }
+    c
+}
+
+/// 후보를 vault 의 OKF 파일로 확정한다. 같은 대상의 Statement 가 있으면: 같은 말은 근거만 붙이고,
+/// 내용이 바뀌면 새 Statement 를 쓰고 앞의 것을 `deprecated` 로 내려 `supersedes` 로 잇는다(앞 파일의 본문 · 근거는 그대로 둔다).
+/// `by` 는 `human` 또는 `auto`.
 async fn confirm(
     rc: &ReviewCtx<'_>,
     c: &Candidate,
@@ -1386,8 +1441,9 @@ async fn confirm(
 ) -> AppResult<ReviewResult> {
     let id = c.id.as_str();
     let mut fresh = None;
+    let mut replaced: Option<(KgNode, Replaces)> = None;
     if let Some(n) = target_of(rc, c)? {
-        match merge(rc, c, &n, pin, by).await? {
+        match merge(rc, c, &n, by).await? {
             Merged::Saved(r) => return Ok(r),
             Merged::Waits => {
                 return Ok(ReviewResult {
@@ -1398,6 +1454,10 @@ async fn confirm(
                 });
             }
             Merged::Apart => fresh = Some(get_candidate(rc.app, id).await?),
+            Merged::Replace(r) => {
+                fresh = Some(replacing(c, &n, &r));
+                replaced = Some((n, r));
+            }
         }
     }
     let c = fresh.as_ref().unwrap_or(c);
@@ -1413,12 +1473,36 @@ async fn confirm(
             slug_base
         }
     );
-    let relations = written_relations(rc, c)?;
-    let fm = build_frontmatter(c, &slug, pin, &rc.verified_by, &rc.now_iso, &relations);
-    let dir = if c.bundle == "user" {
-        c.person.clone().unwrap_or_else(|| "me".into())
-    } else {
-        topics::folder(c.topic.as_deref())
+    let mut relations = written_relations(rc, c)?;
+    let old = replaced.as_ref().map(|(n, _)| n);
+    // 앞의 Statement 와 같은 폴더에 둔다: 계보가 한 주제에 모인다
+    let beside = old
+        .and_then(|n| n.path.as_deref())
+        .and_then(|p| p.splitn(3, '/').nth(2))
+        .and_then(|inner| inner.rsplit_once('/'))
+        .map(|(dir, file)| (dir.to_string(), file.to_string()));
+    if let Some(n) = old {
+        let to = n
+            .urn_id
+            .clone()
+            .or_else(|| beside.as_ref().map(|(_, file)| format!("./{file}")));
+        if let Some(to) = to {
+            relations.push(json!({"rel": "supersedes", "to": to}));
+        }
+    }
+    let fm = build_frontmatter(
+        c,
+        &slug,
+        pin,
+        &rc.verified_by,
+        &rc.now_iso,
+        &relations,
+        replaced.as_ref().map(|(_, r)| r),
+    );
+    let dir = match (&beside, c.bundle.as_str()) {
+        (Some((dir, _)), _) => dir.clone(),
+        (None, "user") => c.person.clone().unwrap_or_else(|| "me".into()),
+        _ => topics::folder(c.topic.as_deref()),
     };
     let body = format!("{}\n", c.body.trim());
     let rel = tting_task_manager_vault::write::write_concept(
@@ -1433,6 +1517,11 @@ async fn confirm(
             date,
         },
     )?;
+    if let Some(p) = old.and_then(|n| n.path.as_deref())
+        && let Err(e) = tting_task_manager_vault::write::deprecate(rc.vault_root, p)
+    {
+        tracing::warn!(path = %p, error = %e, "mark superseded statement deprecated failed");
+    }
     let urn = tting_task_manager_vault::fm::get_str(&fm, "urn_id");
     exec(
         rc.app,
@@ -1451,6 +1540,18 @@ async fn confirm(
         urn.as_deref(),
     )
     .await?;
+    if let Some(n) = old {
+        record_truth(
+            rc.app,
+            rc.runtime_dir,
+            &n.key,
+            "superseded",
+            by,
+            Some("새 진술로 대체"),
+            urn.as_deref(),
+        )
+        .await?;
+    }
     Ok(ReviewResult {
         id: id.into(),
         status: "confirmed".into(),

@@ -118,6 +118,41 @@ pub fn rewrite_concept(
     Ok(())
 }
 
+/// 대체된 Statement 를 지난 것으로 내린다: 머리말의 `status` · `rank` 줄만 바꾸고 나머지 글자(본문 · 근거)는 그대로 둔다.
+pub fn deprecate(vault_root: &Path, path_in_root: &str) -> AppResult<()> {
+    let p = vault_root.join(path_in_root);
+    let text = std::fs::read_to_string(&p)
+        .map_err(|e| AppError::not_found(format!("{path_in_root}: {e}")))?;
+    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
+    let close = lines
+        .iter()
+        .skip(1)
+        .position(|l| l.trim_end() == "---")
+        .map(|i| i + 1)
+        .filter(|_| lines.first().is_some_and(|l| l.trim_end() == "---"))
+        .ok_or_else(|| AppError::invalid(format!("{path_in_root}: no front matter")))?;
+    let mut end = close;
+    for key in ["status", "rank"] {
+        let line = format!("{key}: deprecated\n");
+        match lines[1..end]
+            .iter()
+            .position(|l| l.starts_with(&format!("{key}:")))
+        {
+            Some(i) => lines[i + 1] = line,
+            None => {
+                lines.insert(end, line);
+                end += 1;
+            }
+        }
+    }
+    std::fs::write(&p, lines.concat()).map_err(AppError::internal)?;
+    let mut parts = path_in_root.splitn(3, '/');
+    if let (Some(v), Some(b)) = (parts.next(), parts.next()) {
+        okf::write_indexes(&vault_root.join(v), b).map_err(AppError::internal)?;
+    }
+    Ok(())
+}
+
 /// 다시 써도 보존하는 머리말 키 (시간 롤업이 단 표시).
 const KEEP_KEYS: [&str; 2] = ["index_tier", "rolled_up_into"];
 
@@ -207,6 +242,26 @@ pub fn edit_frontmatter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deprecating_touches_only_the_status_lines() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("work/knowledge/ops");
+        std::fs::create_dir_all(&dir).unwrap();
+        let before = "---\ntype: rule\ntitle: \"금요일 배포 금지\"\nstatus: stable\ntime:\n  phenomenon_at: \"2026-10-01T09:00:00+09:00\"\nsources:\n- resource: https://example.com/a\n  quote: '금요일: 금지'\n---\n\n금요일 오후에는 배포하지 않는다.\n";
+        std::fs::write(dir.join("rule.md"), before).unwrap();
+        deprecate(d.path(), "work/knowledge/ops/rule.md").unwrap();
+        let after = std::fs::read_to_string(dir.join("rule.md")).unwrap();
+        assert_eq!(
+            after,
+            before
+                .replace("status: stable\n", "status: deprecated\n")
+                .replace("---\n\n금요일", "rank: deprecated\n---\n\n금요일"),
+            "상태 두 줄 말고는 한 글자도 바뀌지 않는다"
+        );
+        deprecate(d.path(), "work/knowledge/ops/rule.md").unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("rule.md")).unwrap(), after);
+    }
 
     #[test]
     fn slug() {

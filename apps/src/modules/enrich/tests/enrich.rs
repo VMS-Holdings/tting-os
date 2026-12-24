@@ -659,3 +659,82 @@ async fn issues_the_user_skips_give_no_knowledge() {
     let again = run_stage(&env, "knowledge").await.unwrap();
     assert_eq!((again.calls, again.counts.get("skipped")), (0, None));
 }
+
+/// 원문 언어(영어)로 답하는 모델. 옮겨 쓰라는 청에는 `retold` 로 답한다.
+struct English {
+    retold: &'static str,
+    retells: Mutex<usize>,
+}
+
+#[async_trait]
+impl JsonModel for English {
+    async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+        let value = if c.schema.to_string().contains("\"texts\"") {
+            *self.retells.lock().unwrap() += 1;
+            assert!(c.system.contains("into Korean") && c.input.contains("\"write_in\":\"Korean"));
+            let asked: Value = serde_json::from_str(c.input).unwrap();
+            let n = asked["texts"].as_array().unwrap().len();
+            json!({"texts": (0..n).map(|i| json!({"i": i, "text": self.retold})).collect::<Vec<_>>()})
+        } else {
+            json!({"items": [{"i": 0, "facts": [
+                {"quote": "Deploys go out on Thursday", "reasoning": "team decision", "kind": "decision",
+                 "title": "Deploy day", "text": "Deploys go out on Thursday.", "subject": null, "relations": []},
+                {"quote": "#ads-report", "reasoning": "name", "kind": "fact", "title": "Slack #ads-report", "text": "ctrl-double-press", "subject": null, "relations": []},
+            ]}]})
+        };
+        Ok(ModelOutput {
+            value,
+            cost_usd: 0.0,
+            engine: Engine::Claude,
+        })
+    }
+}
+
+#[tokio::test]
+async fn text_in_the_source_language_is_asked_for_once_more() {
+    for (retold, want) in [
+        ("배포는 목요일에 나간다.", "배포는 목요일에 나간다."),
+        ("Still English after all.", "Still English after all."),
+    ] {
+        let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
+        let ws = tempfile::tempdir().unwrap();
+        let app = Arc::new(FakeApp::default());
+        let model = Arc::new(English {
+            retold,
+            retells: Mutex::new(0),
+        });
+        let mut env = env_for(
+            &db.store,
+            ws.path(),
+            Arc::new(FakeModel::default()),
+            app.clone(),
+        );
+        env.model = model.clone();
+        items::upsert_item(
+            &db.store,
+            NewItem {
+                kind: "message".into(),
+                title: Some("deploys".into()),
+                body: Some("Deploys go out on Thursday".into()),
+                source: "slack".into(),
+                source_id: "m-en".into(),
+                meta: json!({"summary": "deploy day"}),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let r = run_stage(&env, "knowledge").await.unwrap();
+        assert_eq!(r.counts["remembered"], 2);
+        let sent = app.sent.lock().unwrap().clone();
+        assert_eq!(
+            sent[0]["text"], want,
+            "옮겨 쓴 답을 쓰고, 그래도 아니면 그대로 넘긴다"
+        );
+        assert_eq!(
+            sent[1]["text"], "Slack #ads-report\nctrl-double-press",
+            "이름 · 코드뿐인 글은 청하지 않는다"
+        );
+        assert_eq!(*model.retells.lock().unwrap(), 1, "한 번만 다시 청한다");
+    }
+}

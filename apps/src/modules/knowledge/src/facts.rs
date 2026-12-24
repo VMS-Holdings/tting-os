@@ -22,6 +22,8 @@ use crate::{nodes, service, topics};
 const MAX_INPUT_CHARS: usize = 8000;
 const KNOWN_SHOWN: usize = 6;
 const KNOWN_QUERY_CHARS: usize = 300;
+/// 이 앱의 지금 이름. 원문이 앱을 다른 이름으로 불러도 주제 · 키는 이 이름으로 모은다.
+const APP: &str = "tting-task-manager";
 /// 이미 뽑은 것과 제목이 이만큼 비슷하면 같은 것으로 본다.
 const REPEAT_SIMILARITY: f64 = 0.6;
 
@@ -157,6 +159,54 @@ impl Extract<'_> {
             .collect()
     }
 
+    /// 제목 · 본문이 원문 언어로 나온 항목을 앱 언어로 한 번 옮겨 쓰게 한다. 그래도 아니면 그대로 둔다.
+    async fn in_app_language(&self, mut out: Value) -> Value {
+        use tting_task_manager_model::retell;
+        let language = &self.judge.language;
+        let mut slots: Vec<(usize, &str)> = Vec::new();
+        let mut texts: Vec<String> = Vec::new();
+        for (i, s) in out["statements"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let said = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or_default();
+            if !retell::needed(language, &[said("title"), said("body")]) {
+                continue;
+            }
+            for k in ["title", "body"]
+                .into_iter()
+                .filter(|k| !said(k).is_empty())
+            {
+                slots.push((i, k));
+                texts.push(said(k).to_string());
+            }
+        }
+        if texts.is_empty() {
+            return out;
+        }
+        let asked = match service::retell_system(self.ctx) {
+            Ok(system) => {
+                self.judge
+                    .judge(&system, &retell::request(language, &texts), &retell::SCHEMA)
+                    .await
+            }
+            Err(e) => Err(e),
+        };
+        match asked {
+            Ok(v) => {
+                for ((i, k), t) in slots.into_iter().zip(retell::replies(&v, texts.len())) {
+                    if let Some(t) = t {
+                        out["statements"][i][k] = json!(t);
+                    }
+                }
+            }
+            Err(e) => tracing::debug!(error = %e, "retelling extracted knowledge skipped"),
+        }
+        out
+    }
+
     /// 모델에게 함께 보여 주는 것: 사람 · 프로젝트 · 지금 있는 주제 · 비슷한 확정 지식.
     async fn context(&self, vault: &str, query: &str) -> Value {
         let cfg = self.ctx.config();
@@ -166,6 +216,7 @@ impl Extract<'_> {
             "people": cfg.people.iter().map(|p| json!({"handle": p.handle, "name": p.name})).collect::<Vec<_>>(),
             "projects": topics::project_names(&cfg),
             "topics": topics::existing(&self.ctx.paths.vault_root(), vault),
+            "app": APP,
             "known": self.known(query).await,
         })
     }
@@ -198,6 +249,7 @@ impl Extract<'_> {
                 json!({"statements": []})
             }
         };
+        let out = self.in_app_language(out).await;
         let app = self.ctx.app_sqlite()?;
         let idx = service::index(self.ctx).ok();
         let mut ids = Vec::new();

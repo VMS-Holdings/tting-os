@@ -30,6 +30,7 @@ const EXTRACT_SKILL: &str = "knowledge/knowledge-extract";
 const CONFLICT_SKILL: &str = "knowledge/knowledge-conflict";
 const RELEVANCE_SKILL: &str = "knowledge/knowledge-relevance";
 const REWRITE_SKILL: &str = "knowledge/knowledge-rewrite";
+const RETELL_SKILL: &str = "knowledge/knowledge-retell";
 const PER_CHANNEL: usize = 30;
 const SEMANTIC_HINTS: usize = 10;
 const SEMANTIC_HINT_MIN: f32 = 0.5;
@@ -67,6 +68,14 @@ pub fn conflict_system(ctx: &Ctx) -> AppResult<String> {
 
 pub fn relevance_system(ctx: &Ctx) -> AppResult<String> {
     skill_system(ctx, RELEVANCE_SKILL)
+}
+
+pub(crate) fn retell_system(ctx: &Ctx) -> AppResult<String> {
+    ctx.skills.get().render(
+        RETELL_SKILL,
+        "system",
+        &tting_task_manager_skills::slots! {"language" => ctx.lang_label()},
+    )
 }
 
 pub fn rewrite_system(ctx: &Ctx) -> AppResult<String> {
@@ -589,7 +598,7 @@ pub async fn save_ready_with(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<us
     let root = ctx.paths.vault_root();
     let rt = ctx.paths.runtime_dir();
     let idx = index(ctx)?;
-    let system = rewrite_system(ctx)?;
+    let (system, retell) = (rewrite_system(ctx)?, retell_system(ctx)?);
     let app = ctx.app_sqlite()?;
     crate::work::drop_discarded(app).await?;
     let rc = ReviewCtx {
@@ -599,7 +608,11 @@ pub async fn save_ready_with(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<us
         runtime_dir: &rt,
         verified_by: memory::AUTO_VERIFIED_BY.into(),
         now_iso: tting_task_manager_vault::now_kst(),
-        rewriter: Some((judge, &system)),
+        rewriter: Some(memory::Rewriter {
+            judge,
+            system: &system,
+            retell: &retell,
+        }),
     };
     let n = memory::save_ready(&rc, &tbox(ctx)?, max).await?;
     if n > 0 {

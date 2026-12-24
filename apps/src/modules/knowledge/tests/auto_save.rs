@@ -180,7 +180,7 @@ async fn work_news_is_saved_without_a_person_and_only_conflicts_wait() {
     assert_eq!(save_ready(&ctx, 20).await.unwrap(), 1);
     assert_eq!(state(&ctx, &asked.id).await, "confirmed auto");
 
-    // 3) 같은 회차에 들어온 같은 대상의 두 사실: 하나만 저장하고, 다음 회차에 더 새 것이 그 지식을 다시 쓴다
+    // 3) 같은 회차에 들어온 같은 대상의 두 사실: 하나만 저장하고, 다음 회차에 더 새 것이 앞의 것을 대체한다
     let fact = |text: &str, value: &str, at: &str| RememberArgs {
         text: text.into(),
         kind: Some("fact".into()),
@@ -218,14 +218,18 @@ async fn work_news_is_saved_without_a_person_and_only_conflicts_wait() {
     );
     assert_eq!(state(&ctx, &new.id).await, "confirmed auto");
     let text = saved_file(&ctx, &new.id).await;
-    assert_eq!(
-        text,
-        saved_file(&ctx, &old.id).await,
-        "새 파일을 만들지 않는다"
-    );
+    assert!(text.contains("rel: supersedes") && text.contains("value: USD"));
     assert!(text.contains("title: 청구 통화\n") && text.ends_with("---\n\n청구 통화는 USD 다.\n"));
-    assert!(text.contains("was: 청구 통화는 KRW 다") && text.contains("value: USD"));
-    assert!(text.contains("status: stable") && !text.contains("rel: supersedes"));
+    assert!(
+        text.contains("change:\n  what: 청구 통화를 KRW 에서 USD 로\n"),
+        "대체한 까닭은 새 진술에 적는다: {text}"
+    );
+    let replaced = saved_file(&ctx, &old.id).await;
+    assert!(replaced.contains("status: deprecated") && replaced.contains("rank: deprecated"));
+    assert!(
+        replaced.ends_with("---\n\n청구 통화는 KRW 다\n") && replaced.contains("value: KRW"),
+        "대체당한 파일의 본문 · 값은 그대로다: {replaced}"
+    );
 
     // 4) 모순은 저장하지 않고 사람에게만 묻는다. 고르면 바로 저장한다
     let clash = remember(
@@ -273,12 +277,17 @@ async fn work_news_is_saved_without_a_person_and_only_conflicts_wait() {
     assert!(r["file_path"].is_string(), "{r}");
     assert_eq!(state(&ctx, &clash.id).await, "confirmed human");
     let text = saved_file(&ctx, &clash.id).await;
-    assert_eq!(text, node_file(&ctx, "work/knowledge/ops/deploy-rule.md"));
-    assert!(text.contains("by: human:alex") && text.contains("title: 금요일 배포 금지 해제\n"));
-    assert!(text.contains("was: ") && text.contains("linear.app/acme/issue/OPS-7"));
+    assert!(text.contains("by: human:alex") && text.contains("rel: supersedes"));
     assert!(
-        !text.contains("status: deprecated"),
-        "옛 지식을 지난 것으로 내리지 않고 다시 쓴다"
+        text.contains("title: 금요일 배포 금지 해제\n")
+            && text.contains("linear.app/acme/issue/OPS-7")
+    );
+    let rule = node_file(&ctx, "work/knowledge/ops/deploy-rule.md");
+    assert!(rule.contains("status: deprecated") && rule.contains("rank: deprecated"));
+    assert!(
+        rule.ends_with("금요일 오후에는 운영 배포를 하지 않는다.\n")
+            && rule.contains("title: 금요일 배포 금지\n"),
+        "대체당한 파일의 본문은 그대로다: {rule}"
     );
     assert!(
         pending(&ctx).await.unwrap()["conflicts"]
