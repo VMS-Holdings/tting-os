@@ -48,15 +48,25 @@ pub static DIGEST: LazyLock<Value> = LazyLock::new(|| {
     )
 });
 
-/// E4 결정 · 약속 · 사람 정보 (앱 `remember` 로 넘긴다).
+/// E4 가 적을 수 있는 관계: 정한 사람 · 요청한 사람 · 상위 지식.
+pub const KNOWLEDGE_RELATIONS: [&str; 3] = ["decided_by", "requested_by", "about"];
+
+/// E4 결정 · 약속 · 사람 정보 (앱 `remember` 로 넘긴다). 같은 대상은 같은 `fact_key` 로 모인다.
 pub static KNOWLEDGE: LazyLock<Value> = LazyLock::new(|| {
+    let relation = obj(
+        json!({"rel": {"type": "string", "enum": KNOWLEDGE_RELATIONS}, "to": {"type": "string"}}),
+        &["rel", "to"],
+    );
     let fact = obj(
         json!({
             "quote": {"type": "string"}, "reasoning": {"type": "string"},
             "kind": {"type": "string", "enum": ["decision", "promise", "fact", "preference", "rule"]},
-            "text": {"type": "string"}, "subject": {"type": ["string", "null"]},
+            "title": {"type": "string"}, "text": {"type": "string"}, "subject": {"type": ["string", "null"]},
+            "fact_key": {"type": ["string", "null"]}, "value": {"type": ["string", "null"]},
+            "topic": {"type": ["string", "null"]}, "same_as": {"type": ["string", "null"]},
+            "relations": {"type": "array", "items": relation},
         }),
-        &["quote", "reasoning", "kind", "text"],
+        &["quote", "reasoning", "kind", "title", "text"],
     );
     items(
         json!({"facts": {"type": "array", "items": fact}}),

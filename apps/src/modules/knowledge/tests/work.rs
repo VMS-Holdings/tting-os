@@ -1,0 +1,626 @@
+//! e2e: 끝난 Run · 끝낸 할 일에서 지식이 만들어지고, 같은 대상이면 그 지식 한 건이 다시 쓰인다.
+
+mod common;
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use chrono::Utc;
+use serde_json::{Value, json};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::chat_models::Engine;
+use tting_task_manager_knowledge::memory::{self, Judge, RememberArgs};
+use tting_task_manager_knowledge::{
+    daily_layers, extract_work, node, of_run, pending, remember, run_kg_sync, save_ready_with,
+};
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+use tting_task_manager_runtime::Ctx;
+
+use common::{app_exec, app_i64, app_text, graph_i64, idx};
+
+const CONFIG: &str = r#"
+people:
+  - handle: alex
+    name: Alex Morgan
+    me: true
+  - handle: dana
+    name: Dana Kim
+vaults:
+  work:
+    title: window
+    default: true
+workspaces:
+  - name: acme
+    projects:
+      - name: ads-billing
+"#;
+
+/// 스키마를 보고 답하는 가짜 모델: 추출 · 업무 가르기 · 다시 쓰기.
+struct Fake {
+    extract: fn(&Value) -> Value,
+    rewrite: fn(&Value) -> Value,
+}
+
+#[async_trait]
+impl JsonModel for Fake {
+    async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+        let input: Value = serde_json::from_str(c.input).unwrap();
+        let schema = c.schema.to_string();
+        let value = if schema.contains("statements") {
+            (self.extract)(&input)
+        } else if schema.contains("relevance") {
+            let n = input["items"].as_array().unwrap().len();
+            json!({"items": (0..n).map(|i| json!({"i": i, "relevance": "work"})).collect::<Vec<_>>()})
+        } else {
+            (self.rewrite)(&input)
+        };
+        Ok(ModelOutput {
+            value,
+            cost_usd: 0.0,
+            engine: Engine::Claude,
+        })
+    }
+}
+
+fn judge(extract: fn(&Value) -> Value, rewrite: fn(&Value) -> Value) -> Judge {
+    Judge {
+        runner: Arc::new(Fake { extract, rewrite }),
+        model: String::new(),
+        timeout: std::time::Duration::from_secs(60),
+        language: String::new(),
+    }
+}
+
+fn nothing(_: &Value) -> Value {
+    json!({"statements": []})
+}
+
+fn same(_: &Value) -> Value {
+    json!({"reasoning": "같은 말", "effect": "same", "now": "", "what": ""})
+}
+
+/// Run 의 결과에서: 새 지식 하나(보고 형식) + 이미 있는 지식(청구 마감)을 고치는 것 하나.
+fn from_run(input: &Value) -> Value {
+    let src = &input["source"];
+    if src["kind"] == "task" {
+        return from_task(input);
+    }
+    assert_eq!(src["kind"], "run");
+    assert!(src["result"].as_str().unwrap().contains("#ads-report"));
+    assert_eq!(input["context"]["projects"], json!(["ads-billing"]));
+    let known = input["context"]["known"].as_array().unwrap();
+    let close = known
+        .iter()
+        .find(|k| k["fact_key"] == "ads-billing:daily-close.day")
+        .unwrap_or_else(|| panic!("비슷한 확정 지식을 보여 준다: {known:?}"));
+    json!({"statements": [
+        {"quote": "매일 09:00 에 #ads-report 로 올린다", "reasoning": "보고 형식을 정했다", "type": "decision",
+         "title": "Slack 보고 메시지 형식", "body": "매일 09:00 에 어제 집계를 #ads-report 에 올린다.",
+         "fact_key": "ads-billing:slack-report.format", "value": "daily-0900", "topic": "TNG-5644",
+         "relations": [{"rel": "decided_by", "to": "alex"}, {"rel": "requested_by", "to": "Dana Kim"}]},
+        {"quote": "마감을 D+2 로 옮겼다", "reasoning": "마감 날짜가 바뀌었다", "type": "fact",
+         "title": "청구 마감", "body": "마감은 D+2 다.", "fact_key": close["fact_key"], "value": "D+2",
+         "same_as": close["urn_id"], "topic": "ads-billing"},
+    ]})
+}
+
+/// 할 일을 끝낼 때: Run 에서 이미 나온 것(같은 키)과 새 것 하나.
+fn from_task(input: &Value) -> Value {
+    let src = &input["source"];
+    assert_eq!(
+        src["description"],
+        "집계를 배치로 돌리고 결과를 Slack 에 올린다"
+    );
+    assert_eq!(src["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(src["already_extracted"].as_array().unwrap().len(), 2);
+    json!({"statements": [
+        {"quote": "q", "reasoning": "r", "type": "decision", "title": "보고 형식",
+         "body": "매일 09:00 에 올린다.", "fact_key": "ads-billing:slack-report.format", "value": "daily-0900"},
+        {"quote": "q", "reasoning": "r", "type": "rule", "title": "집계 배치 재시도",
+         "body": "집계 배치는 실패하면 세 번까지 다시 돈다.", "fact_key": "ads-billing:batch.retry", "value": "3"},
+    ]})
+}
+
+fn overturn(input: &Value) -> Value {
+    assert_eq!(input["current"]["now"], "마감은 D+1 이다.");
+    assert_eq!(input["evidence"]["text"], "마감은 D+2 다.");
+    json!({"reasoning": "마감 날짜를 바꿨다", "effect": "overturns", "now": "마감은 D+2 다.",
+        "what": "마감을 D+1 에서 D+2 로", "why": "정정 요청이 D+1 에 몰려서", "title": null})
+}
+
+async fn status(ctx: &Ctx, where_sql: &str) -> Vec<String> {
+    let sql = format!(
+        "SELECT json_group_array(status) FROM (SELECT status FROM knowledge_candidates WHERE {where_sql} ORDER BY created_at, rowid)"
+    );
+    serde_json::from_str(&app_text(ctx, &sql).await.unwrap()).unwrap()
+}
+
+fn file(ctx: &Ctx, rel: &str) -> String {
+    std::fs::read_to_string(ctx.paths.vault_root().join(rel)).unwrap()
+}
+
+async fn sort(ctx: &Ctx) {
+    let app = ctx.app_sqlite().unwrap();
+    memory::sort_relevance(
+        app,
+        &ctx.paths.runtime_dir(),
+        &judge(nothing, same),
+        "sys",
+        20,
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_finished_run_and_task_become_knowledge() {
+    let (t, _job) = common::fixture(CONFIG).await;
+    let ctx = t.ctx.clone();
+    let root = ctx.paths.vault_root();
+    // 이미 있는 지식: 청구 마감 D+1 (자동 저장된 것)
+    let dir = root.join("work/knowledge/ads-billing");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("fact-close.md"),
+        "---\ntype: fact\nid: fact-close\nurn_id: unv:fact:c105ec105ec1\ntitle: 청구 마감\nstatus: stable\nfact_key: ads-billing:daily-close.day\nvalue: D+1\ntime:\n  phenomenon_at: 2026-12-08T10:00:00+09:00\nsources:\n- resource: https://linear.app/acme/issue/ADS-412\ngenerated:\n  by: tting-task-manager/0123456789\n  at: 2026-12-08T10:00:00+09:00\nverified:\n  by: process:auto-save\n  at: 2026-12-08T10:00:00+09:00\n---\n\n마감은 D+1 이다.\n",
+    )
+    .unwrap();
+    tting_task_manager_vault::reindex(&root, "work", None).unwrap();
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    const CLOSE: &str = "work/knowledge:ads-billing/fact-close.md";
+
+    let now = Utc::now().timestamp_millis();
+    app_exec(
+        &ctx,
+        &format!(
+            "INSERT INTO items (id, kind, title, body, status, project, source, source_id, workspace, created_at)
+               VALUES ('T1', 'task', 'Automate ad billing report', '집계를 배치로 돌리고 결과를 Slack 에 올린다', 'in_progress', 'ads-billing', 'app', 'T1', 'acme', {now});
+             INSERT INTO runs (id, task_id, state, note, summary, pr_url, project, pending_result, started_at, updated_at, finished_at)
+               VALUES ('R1', 'T1', 'done', 'Slack 보고 형식을 정한다', '매일 09:00 에 #ads-report 로 올린다. 마감을 D+2 로 옮겼다.', 'https://github.com/acme/ads-billing/pull/231', 'ads-billing', 1, {now}, {now}, {now});
+             INSERT INTO runs (id, task_id, state, note, summary, pending_result, started_at, updated_at, finished_at)
+               VALUES ('R2', 'T1', 'working', '주간 묶음', NULL, 0, {now} + 1, {now}, NULL)"
+        ),
+    )
+    .await;
+
+    // 1) 결과를 낸 Run 에서 후보가 나온다. 받아들이기 전에는 저장하지 않는다
+    let j = judge(from_run, overturn);
+    assert_eq!(extract_work(&ctx, &j, 5).await.unwrap(), 2);
+    assert_eq!(
+        extract_work(&ctx, &j, 5).await.unwrap(),
+        0,
+        "같은 결과는 한 번만 읽는다"
+    );
+    assert_eq!(
+        app_text(
+            &ctx,
+            "SELECT group_concat(DISTINCT origin || ' ' || origin_ref) FROM knowledge_candidates"
+        )
+        .await
+        .as_deref(),
+        Some("run run:R1")
+    );
+    assert_eq!(
+        app_text(&ctx, "SELECT coalesce(topic, '-') FROM knowledge_candidates WHERE title = 'Slack 보고 메시지 형식'")
+            .await
+            .as_deref(),
+        Some("-"),
+        "티켓 번호는 주제가 아니다"
+    );
+    sort(&ctx).await;
+    assert_eq!(save_ready_with(&ctx, &j, 20).await.unwrap(), 0);
+    let card = of_run(&ctx, "R1").await.unwrap();
+    assert_eq!(card["held"], true);
+    let items = card["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{card}");
+    assert_eq!(
+        (
+            items[0]["change"].as_str(),
+            items[0]["title"].as_str(),
+            items[0]["key"].is_null()
+        ),
+        (Some("new"), Some("Slack 보고 메시지 형식"), true)
+    );
+    assert_eq!(
+        (
+            items[1]["change"].as_str(),
+            items[1]["title"].as_str(),
+            items[1]["text"].as_str()
+        ),
+        (Some("update"), Some("청구 마감"), Some("마감은 D+2 다."))
+    );
+
+    // 2) 받아들이면 저장한다: 새 것은 새 파일, 같은 대상은 그 지식을 다시 쓴다
+    app_exec(&ctx, "UPDATE runs SET pending_result = 0 WHERE id = 'R1'").await;
+    assert_eq!(save_ready_with(&ctx, &j, 20).await.unwrap(), 2);
+    let close = file(&ctx, "work/knowledge/ads-billing/fact-close.md");
+    assert!(close.ends_with("---\n\n마감은 D+2 다.\n"), "{close}");
+    assert!(close.contains("value: D+2") && close.contains("was: 마감은 D+1 이다."));
+    assert!(close.contains("why: 정정 요청이 D+1 에 몰려서") && close.contains("by: run:R1"));
+    assert!(close.contains("resource: run:R1") && close.contains("pull/231"));
+    let card = of_run(&ctx, "R1").await.unwrap();
+    assert_eq!(card["held"], false);
+    assert_eq!(card["items"][1]["key"], CLOSE);
+    let made = card["items"][0]["key"].as_str().unwrap().to_string();
+    assert!(
+        made.starts_with("work/knowledge:general/decision-"),
+        "{made}"
+    );
+    let report = file(&ctx, &made.replacen(':', "/", 1));
+    assert!(report.contains("fact_key: ads-billing:slack-report.format"));
+    assert!(report.ends_with("---\n\n매일 09:00 에 어제 집계를 #ads-report 에 올린다.\n"));
+    let checked = tting_task_manager_vault::okf::check_vault(
+        &root.join("work"),
+        "work",
+        tting_task_manager_base::time::today_kst(),
+    );
+    assert!(checked.ok, "{:#?}", checked.errors);
+
+    // 3) 관계가 그래프 간선이 된다: 만든 작업 · 프로젝트 · 정한 사람
+    let edges = |rel: &str| {
+        graph_i64(
+            &ctx,
+            &format!(
+                "SELECT count(*) FROM edges e JOIN nodes d ON d.key = e.dst WHERE e.kind = 'rel' AND e.rel = '{rel}' AND d.kind = 'concept' AND e.src LIKE 'work/knowledge:%'"
+            ),
+        )
+    };
+    assert_eq!(edges("produced_by"), 2, "두 지식 → Run 문서");
+    assert_eq!(edges("about"), 2, "두 지식 → 프로젝트 문서");
+    assert_eq!(
+        graph_i64(
+            &ctx,
+            "SELECT count(*) FROM edges WHERE rel = 'subtask_of' AND src LIKE 'work/episodic:run/%' AND dst LIKE 'work/episodic:task/alex/%'"
+        ),
+        1,
+        "Run 문서 → 할 일 문서"
+    );
+    // 사람 문서는 보강이 만든다. 있으면 간선이 된다
+    let people = root.join("work/user/alex");
+    std::fs::create_dir_all(&people).unwrap();
+    std::fs::write(
+        people.join("profile.md"),
+        format!(
+            "---\ntype: person\nid: person-alex\nurn_id: {}\ntitle: Alex Morgan\nstatus: stable\n---\n\n# Alex Morgan\n",
+            tting_task_manager_base::hash::urn_id("person", "alex")
+        ),
+    )
+    .unwrap();
+    tting_task_manager_vault::reindex(&root, "work", None).unwrap();
+    run_kg_sync(&ctx, false, true).await.unwrap();
+    assert_eq!(edges("decided_by"), 1);
+
+    // 4) 지식 한 건: 지금 · 바뀐 것 · 만든 작업 · 근거 · 사람
+    let d = node(&ctx, CLOSE).await.unwrap();
+    assert_eq!(d["node"]["now"], "마감은 D+2 다.");
+    assert_eq!(d["node"]["topic"], "ads-billing");
+    let changes = d["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    assert_eq!(changes[0]["what"], "마감을 D+1 에서 D+2 로");
+    assert_eq!(changes[0]["source"], "PR #231");
+    assert_eq!(changes[0]["work"], 0);
+    assert_eq!(changes[1]["what"], "마감은 D+1 이다.");
+    assert_eq!(changes[1]["source"], "Linear ADS-412");
+    let work = &d["works"][0];
+    assert_eq!(
+        (
+            work["kind"].as_str(),
+            work["run"].as_str(),
+            work["task"].as_str(),
+            work["letter"].as_str()
+        ),
+        (Some("run"), Some("R1"), Some("#T1"), Some("A"))
+    );
+    assert_eq!(
+        (work["state"].as_str(), work["pr"].as_str()),
+        (
+            Some("done"),
+            Some("https://github.com/acme/ads-billing/pull/231")
+        )
+    );
+    assert_eq!(d["sources"].as_array().unwrap().len(), 3);
+    let made_d = node(&ctx, &made).await.unwrap();
+    assert_eq!(
+        made_d["people"],
+        json!([{"handle": "alex", "name": "Alex Morgan", "role": "decided"}])
+    );
+
+    // 5) 버린 Run 의 후보는 버린다. 다시 낸 결과는 앞의 후보를 물리고 다시 읽는다
+    app_exec(
+        &ctx,
+        &format!("UPDATE runs SET state = 'done', pending_result = 1, summary = '#ads-report 주간 묶음도 같은 형식으로 올린다', finished_at = {now} WHERE id = 'R2'"),
+    )
+    .await;
+    let weekly = |_: &Value| json!({"statements": [{"quote": "q", "reasoning": "r", "type": "decision", "title": "주간 묶음 보고", "body": "주간 묶음도 같은 형식으로 올린다."}]});
+    assert_eq!(
+        extract_work(&ctx, &judge(weekly, same), 5).await.unwrap(),
+        1
+    );
+    app_exec(
+        &ctx,
+        "UPDATE runs SET summary = '#ads-report 주간 묶음은 월요일에 올린다' WHERE id = 'R2'",
+    )
+    .await;
+    assert_eq!(
+        extract_work(&ctx, &judge(weekly, same), 5).await.unwrap(),
+        1
+    );
+    assert_eq!(
+        status(&ctx, "origin_ref = 'run:R2'").await,
+        ["deprecated", "candidate"]
+    );
+    app_exec(
+        &ctx,
+        "UPDATE runs SET state = 'stopped', pending_result = 0 WHERE id = 'R2'",
+    )
+    .await;
+    sort(&ctx).await;
+    assert_eq!(save_ready_with(&ctx, &j, 20).await.unwrap(), 0);
+    assert_eq!(
+        status(&ctx, "origin_ref = 'run:R2'").await,
+        ["deprecated", "rejected"]
+    );
+    assert_eq!(of_run(&ctx, "R2").await.unwrap()["items"], json!([]));
+
+    // 6) 할 일을 끝내면 설명 · 딸린 Run 에서 뽑는다. Run 에서 이미 나온 것은 다시 만들지 않는다
+    app_exec(
+        &ctx,
+        &format!("UPDATE items SET status = 'done', done_at = {now} WHERE id = 'T1'"),
+    )
+    .await;
+    assert_eq!(extract_work(&ctx, &j, 5).await.unwrap(), 1);
+    assert_eq!(
+        app_text(
+            &ctx,
+            "SELECT title || ' ' || relations FROM knowledge_candidates WHERE origin = 'task'"
+        )
+        .await
+        .as_deref(),
+        Some(
+            r#"집계 배치 재시도 [{"rel":"produced_by","to":"task:T1"},{"rel":"about","to":"project:ads-billing"}]"#
+        )
+    );
+    sort(&ctx).await;
+    assert_eq!(
+        save_ready_with(&ctx, &j, 20).await.unwrap(),
+        1,
+        "할 일에서 나온 것은 기다리지 않는다"
+    );
+    assert_eq!(extract_work(&ctx, &j, 5).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn same_target_is_rewritten_and_only_conflicts_ask() {
+    let (t, _job) = common::fixture(CONFIG).await;
+    let ctx = t.ctx.clone();
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    let app = ctx.app_sqlite().unwrap().clone();
+    let fact = |text: &str, value: &str, url: &str| RememberArgs {
+        text: text.into(),
+        kind: Some("fact".into()),
+        topic: Some("ads-billing".into()),
+        fact_key: Some("ads-billing:daily-close.day".into()),
+        value: Some(value.into()),
+        source_url: Some(url.into()),
+        ..Default::default()
+    };
+    let first = remember(
+        &ctx,
+        &fact(
+            "청구 마감\n마감은 D+1 이다.",
+            "D+1",
+            "https://linear.app/acme/issue/ADS-412",
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, same), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    let path = memory::get_candidate(&app, &first.id)
+        .await
+        .unwrap()
+        .file_path
+        .unwrap();
+    let read = || file(&ctx, &format!("work/{path}"));
+    assert!(path.starts_with("knowledge/ads-billing/"), "{path}");
+    let files = || {
+        app_i64(
+            &ctx,
+            "SELECT count(DISTINCT file_path) FROM knowledge_candidates WHERE file_path IS NOT NULL",
+        )
+    };
+
+    // 같은 값 → 모델 없이 근거만
+    let again = remember(
+        &ctx,
+        &fact(
+            "청구 마감\n마감은 하루 뒤다.",
+            "d+1",
+            "https://acme.slack.com/archives/C1/p2",
+        ),
+    )
+    .await
+    .unwrap();
+    assert!(
+        again.stage1[0].starts_with("duplicate_of:"),
+        "{:?}",
+        again.stage1
+    );
+    let unreachable =
+        |_: &Value| -> Value { panic!("같은 값은 모델에게 묻지 않는다") };
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, unreachable), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(
+        read().contains("acme.slack.com/archives/C1/p2")
+            && read().ends_with("---\n\n마감은 D+1 이다.\n")
+    );
+
+    // 다른 값이지만 같은 말(모델 판정) → 근거만
+    let reworded = remember(
+        &ctx,
+        &fact(
+            "청구 마감\n마감은 집계 다음 날이다.",
+            "next-day",
+            "https://acme.slack.com/archives/C1/p3",
+        ),
+    )
+    .await
+    .unwrap();
+    assert!(reworded.stage1[0].starts_with("rewrite:"));
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, same), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(read().contains("value: D+1") && read().contains("archives/C1/p3"));
+    assert_eq!(
+        read().matches("- at: ").count(),
+        1,
+        "바뀐 것은 처음 한 줄뿐"
+    );
+
+    // 어긋나는데 어느 쪽이 맞는지 모른다 → 저장하지 않고 사람에게 묻는다
+    let clash = remember(
+        &ctx,
+        &fact(
+            "청구 마감\n마감은 D+3 이다.",
+            "D+3",
+            "https://acme.slack.com/archives/C1/p4",
+        ),
+    )
+    .await
+    .unwrap();
+    let contradicts = |_: &Value| json!({"reasoning": "둘 다 지금이라고 한다", "effect": "contradicts", "now": "", "what": ""});
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, contradicts), 20)
+            .await
+            .unwrap(),
+        0
+    );
+    let p = pending(&ctx).await.unwrap();
+    let conflict = &p["conflicts"][0];
+    assert_eq!(conflict["a"]["ref"], format!("cand:{}", clash.id));
+    assert!(read().ends_with("---\n\n마감은 D+1 이다.\n"));
+    // 사람이 새 말을 고르면 그 지식을 다시 쓴다 (사람이 확정한 지식이 된다)
+    tting_task_manager_knowledge::resolve(&ctx, conflict["id"].as_str().unwrap(), "keep_a")
+        .await
+        .unwrap();
+    assert!(read().ends_with("---\n\n마감은 D+3 이다.\n") && read().contains("by: human:alex"));
+    assert!(read().contains("was: 마감은 D+1 이다.") && read().contains("title: 청구 마감\n"));
+
+    // 사람이 확정한 지식을 바꾸는 새 근거 → 판정을 거쳐 사람에게 묻는다
+    let later = remember(
+        &ctx,
+        &fact(
+            "청구 마감\n마감은 D+5 다.",
+            "D+5",
+            "https://acme.slack.com/archives/C1/p5",
+        ),
+    )
+    .await
+    .unwrap();
+    assert!(later.stage1[0].starts_with("human_protected:"));
+    let replace =
+        |_: &str| json!({"verdict": "supersede", "confidence": 0.9, "reason": "더 새 결정"});
+    struct Plain(fn(&str) -> Value);
+    #[async_trait]
+    impl JsonModel for Plain {
+        async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+            Ok(ModelOutput {
+                value: (self.0)(c.input),
+                cost_usd: 0.0,
+                engine: Engine::Claude,
+            })
+        }
+    }
+    let conflict_judge = Judge {
+        runner: Arc::new(Plain(replace)),
+        model: String::new(),
+        timeout: std::time::Duration::from_secs(60),
+        language: String::new(),
+    };
+    memory::judge_pending(
+        &app,
+        &idx(&ctx),
+        &ctx.paths.vault_root(),
+        &ctx.paths.runtime_dir(),
+        &conflict_judge,
+        "sys",
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, same), 20)
+            .await
+            .unwrap(),
+        0
+    );
+    let p = pending(&ctx).await.unwrap();
+    assert_eq!(p["conflicts"][0]["a"]["ref"], format!("cand:{}", later.id));
+    assert!(read().ends_with("---\n\n마감은 D+3 이다.\n"));
+    assert_eq!(files().await, 1, "같은 대상은 끝까지 파일 하나");
+
+    // 옛 한 줄 파일(키 없음)도 모델이 같은 대상이라고 짚으면 그 파일이 다시 쓰인다
+    let legacy = remember(
+        &ctx,
+        &RememberArgs {
+            text: "금요일 배포\n금요일에도 오전에는 배포한다.".into(),
+            kind: Some("rule".into()),
+            fact_key: Some("ops:deploy.friday".into()),
+            value: Some("morning-only".into()),
+            same_as: Some("work/knowledge:ops/deploy-rule.md".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(legacy.stage1, ["rewrite:work/knowledge:ops/deploy-rule.md"]);
+    let lifted = |input: &Value| {
+        assert_eq!(input["current"]["title"], "금요일 배포 금지");
+        json!({"reasoning": "오전은 풀렸다", "effect": "overturns", "now": "금요일에는 오전에만 배포한다.", "what": "금요일 오전 배포를 허용", "why": null, "title": "금요일 배포"})
+    };
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, lifted), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    let rule = file(&ctx, "work/knowledge/ops/deploy-rule.md");
+    assert!(
+        rule.contains("fact_key: ops:deploy.friday") && rule.contains("title: 금요일 배포\n"),
+        "{rule}"
+    );
+    assert_eq!(rule.matches("- at: ").count(), 2, "처음 적힌 말 + 바뀐 것");
+
+    // 하루 한 번 도는 일에 관계 다시 쌓기가 들어 있다
+    std::fs::write(
+        ctx.paths.vault_root().join("work/knowledge/ops/ops-9-meeting.md"),
+        "---\ntype: episode\nid: ops-9-meeting\nurn_id: unv:episode:0909090909ab\ntitle: OPS-9 회의\ntime:\n  phenomenon_at: \"2026-12-08T10:00:00+09:00\"\n---\n\n회의.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        ctx.paths.vault_root().join("work/knowledge/ops/ops-9-rule.md"),
+        "---\ntype: rule\nid: ops-9-rule\nurn_id: unv:rule:0909090909cd\ntitle: OPS-9 에서 정한 점검 규칙\n---\n\n배포 전에 점검한다.\n",
+    )
+    .unwrap();
+    run_kg_sync(&ctx, false, true).await.unwrap();
+    let derived = || {
+        graph_i64(
+            &ctx,
+            "SELECT count(*) FROM edges WHERE origin = 'reaccumulate' AND rel = 'derived_from'",
+        )
+    };
+    assert_eq!(derived(), 0);
+    daily_layers(&ctx, &judge(nothing, same)).await;
+    assert!(derived() >= 1);
+}

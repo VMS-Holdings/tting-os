@@ -328,6 +328,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
         &["app.tidy"],
     ),
     (
+        "Run 화면이 그 Run 에서 나온 지식 후보를 보여 준다. 저장된 지식은 `search_knowledge` · `get_knowledge` 로 읽는다",
+        &["knowledge.of_run"],
+    ),
+    (
         "앱이 주기로 스스로 한다",
         &[
             "doctor.run",

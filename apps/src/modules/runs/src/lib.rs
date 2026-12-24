@@ -66,6 +66,8 @@ pub use model::{NewRun, Run};
 pub use service::{Driver, TICKET_WAIT, service, service_with};
 pub use workspaces::ensure_workspaces;
 
+/// Run 을 받아들인 직후에 저장하는 지식 후보 수.
+const KNOWLEDGE_ON_ACCEPT: i64 = 20;
 /// 앱이 켜질 때 한 번, 그 뒤 1시간마다.
 const PROJECT_SYNC_EVERY: Duration = Duration::from_secs(3600);
 
@@ -207,7 +209,15 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(service(&c).restart(&a.run).await?.to_json())
     });
     r.handle(&ctx, "runs.accept", |c, a: RunArgs| async move {
-        Ok(service(&c).accept(&a.run).await?.to_json())
+        let run = service(&c).accept(&a.run).await?;
+        // 받아들인 Run 의 지식은 다음 주기를 기다리지 않고 저장한다 (모델을 부를 수 있어 답은 먼저 보낸다)
+        tokio::spawn(async move {
+            if let Err(e) = tting_task_manager_knowledge::save_ready(&c, KNOWLEDGE_ON_ACCEPT).await
+            {
+                tracing::debug!(error = %e, "saving run knowledge skipped");
+            }
+        });
+        Ok(run.to_json())
     });
     r.handle(&ctx, "runs.discard", |c, a: RunArgs| async move {
         Ok(service(&c).discard(&a.run).await?.to_json())

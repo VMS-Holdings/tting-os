@@ -23,6 +23,21 @@ pub const MEANING_KINDS: [&str; 7] = [
 ];
 const SOURCE_KINDS: &[&str] = MEANING_KINDS.split_last().unwrap().1;
 const BODY_MAX: usize = 4000;
+/// 추출 모델에게 보여 주는 비슷한 확정 지식 · 주제 수.
+const KNOWN_SHOWN: usize = 5;
+const KNOWN_QUERY_MAX: usize = 300;
+const TOPICS_SHOWN: usize = 60;
+
+/// `<domain>:<subject>.<attribute>` 꼴인가. 아니면 앱이 후보를 통째로 거절하니 키만 뺀다.
+fn is_fact_key(k: &str) -> bool {
+    let ok = |s: &str, extra: &[char]| {
+        s.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+            && s.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || extra.contains(&c))
+    };
+    k.split_once(':')
+        .is_some_and(|(d, rest)| ok(d, &['.', '_', '-']) && ok(rest, &['.', '_', '-', '/']))
+}
 /// 모델 한 번의 시간 제한.
 const MODEL_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -284,6 +299,52 @@ async fn skipped_issue(env: &EnrichEnv, it: &Item) -> AppResult<bool> {
     Ok(cfg.skips_issue(own.into_iter().flatten().chain(projects)))
 }
 
+/// 이 항목과 비슷한 확정 지식 (앱의 검색). 모델이 같은 대상이면 그 키를 그대로 쓰게 보여 준다.
+async fn known_knowledge(env: &EnrichEnv, it: &Item) -> AppResult<Vec<Value>> {
+    let query = [it.title.as_deref(), it.meta_str("summary")]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if query.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let args = json!({"query": clip_line(&query, KNOWN_QUERY_MAX), "audience": "personal", "limit": KNOWN_SHOWN * 2, "quiet": true});
+    let found = env.app.call_tool("search_knowledge", args).await?;
+    Ok(found
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|k| k["bucket"] == "knowledge" && k["truth"] != "deprecated")
+        .take(KNOWN_SHOWN)
+        .map(|k| json!({"urn_id": k["urn_id"], "type": k["type"], "title": k["title"], "now": k["snippet"], "fact_key": k["fact_key"], "topic": k["topic"]}))
+        .collect())
+}
+
+/// 주제 폴더(계정의 vault 마다 많이 쓰인 것부터)와 프로젝트 이름. 모델이 주제를 여기서 고른다.
+fn topic_ctx(env: &EnrichEnv) -> Value {
+    let root = env.paths.vault_root();
+    let mut topics: Vec<String> = Vec::new();
+    for v in env.config.vaults.keys() {
+        for (t, _) in tting_task_manager_vault::okf::knowledge_topics(&root.join(v)) {
+            if topics.len() < TOPICS_SHOWN && !topics.contains(&t) {
+                topics.push(t);
+            }
+        }
+    }
+    let mut projects: Vec<&str> = env
+        .config
+        .workspaces
+        .iter()
+        .flat_map(|w| &w.projects)
+        .map(|p| p.name.as_str())
+        .collect();
+    projects.sort_unstable();
+    projects.dedup();
+    json!({"topics": topics, "projects": projects})
+}
+
 pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
     let mut pending = Vec::new();
     let mut inputs = Vec::new();
@@ -293,16 +354,36 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
             rep.bump("skipped", 1);
             continue;
         }
-        inputs.push(item_input(env, &it).await?);
+        let mut input = item_input(env, &it).await?;
+        input["known"] = match known_knowledge(env, &it).await {
+            Ok(k) => json!(k),
+            // 앱 서버가 꺼져 있으면 모델을 부르기 전에 멈추고 다음에 다시
+            Err(AppError::Unavailable(e)) => {
+                rep.note = Some(format!(
+                    "앱 서버 없음 — 건너뜀: {}",
+                    tting_task_manager_scrub::scrubbed_line(&e.text, 120)
+                ));
+                return Ok(());
+            }
+            Err(e) => {
+                tracing::debug!(error = %e, "known knowledge lookup skipped");
+                json!([])
+            }
+        };
+        inputs.push(input);
         pending.push(it);
     }
+    let mut ctx = roster_ctx(env);
+    let lists = topic_ctx(env);
+    ctx["topics"] = lists["topics"].clone();
+    ctx["projects"] = lists["projects"].clone();
     let res = batched(
         env,
         rep,
         "knowledge",
         &env.config.models.batch,
         "knowledge-extract",
-        roster_ctx(env),
+        ctx,
         inputs,
         &schema::KNOWLEDGE,
     )
@@ -320,10 +401,20 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
             .cloned()
             .unwrap_or_default()
         {
+            let said = str_arg(&f, "text").unwrap_or("");
+            let text = match str_arg(&f, "title") {
+                Some(title) if title != said => format!("{title}\n{said}"),
+                _ => said.to_string(),
+            };
             let args = json!({
-                "text": tting_task_manager_scrub::scrub(str_arg(&f, "text").unwrap_or("")),
+                "text": tting_task_manager_scrub::scrub(&text),
                 "kind": str_arg(&f, "kind").unwrap_or("fact"),
                 "subject": str_arg(&f, "subject"),
+                "topic": str_arg(&f, "topic"),
+                "fact_key": str_arg(&f, "fact_key").filter(|k| is_fact_key(k)),
+                "value": str_arg(&f, "fact_key").filter(|k| is_fact_key(k)).and(str_arg(&f, "value")),
+                "same_as": str_arg(&f, "same_as"),
+                "relations": f.get("relations").filter(|r| r.is_array()),
                 "quote": tting_task_manager_scrub::scrub(str_arg(&f, "quote").unwrap_or("")),
                 "source_url": it.url,
                 "source_ref": format!("memory:{}", it.id),

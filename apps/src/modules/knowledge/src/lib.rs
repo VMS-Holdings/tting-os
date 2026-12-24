@@ -21,11 +21,14 @@ mod mirror;
 mod ontology;
 mod qualifiers;
 mod rerank;
+mod rewrite;
 mod rollup;
 mod schema;
 mod service;
 mod tools;
+mod topics;
 pub mod transfer;
+mod work;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,6 +61,11 @@ struct KeyArgs {
 }
 
 #[derive(Deserialize)]
+struct RunArgs {
+    run: String,
+}
+
+#[derive(Deserialize)]
 struct ReviewArgs {
     id: String,
     verdict: String,
@@ -81,6 +89,7 @@ async fn search(c: &Ctx, a: SearchArgs) -> AppResult<Value> {
             ctx: QualCtx::default(),
             surface: "cmdk",
             rerank: None,
+            quiet: false,
         },
     )
     .await?;
@@ -106,7 +115,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         |c, a: queries::GraphArgs| async move { queries::graph(service::index(&c)?.as_ref(), &a) },
     );
     r.handle(&ctx, "knowledge.node", |c, a: KeyArgs| async move {
-        queries::node(service::index(&c)?.as_ref(), &c.paths.vault_root(), &a.key)
+        service::node(&c, &a.key).await
+    });
+    r.handle(&ctx, "knowledge.of_run", |c, a: RunArgs| async move {
+        service::of_run(&c, &a.run).await
     });
     r.handle(&ctx, "knowledge.health", |c, _: NoArgs| async move {
         service::health(&c).await
@@ -166,8 +178,8 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     tools::register(ctx, reg)
 }
 
-/// 15초: 빈 그래프면 vault 전체, 바뀐 vault 면 바뀐 만큼 kg 적재+embed. 1분: 출력 사실 추출 · 업무 소식 가르기 · 2단 판정 · 자동 저장 · 후보 GC. 30분: app 상태 거울,
-/// 하루 한 번 롤업 · 커뮤니티 요약, 월요일 진화 제안. 6시간: 메타 백업.
+/// 15초: 빈 그래프면 vault 전체, 바뀐 vault 면 바뀐 만큼 kg 적재+embed. 1분: 보낸 글 · 끝난 작업에서 사실 추출 · 업무 소식 가르기 · 2단 판정 · 자동 저장 · 후보 GC.
+/// 30분: app 상태 거울, 하루 한 번 롤업 · 커뮤니티 요약 · 관계 다시 쌓기, 월요일 진화 제안. 6시간: 메타 백업.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     loops::spawn(ctx)
 }

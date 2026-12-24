@@ -149,7 +149,7 @@ pub(crate) fn node_candidate(n: &KgNode, ctx: &QualCtx, ranks: Ranks) -> Candida
         snippet: n.description.clone().unwrap_or_default(),
         meta: json!({
             "key": n.key, "urn_id": n.urn_id, "type": n.typ, "status": n.status, "rank": n.rank,
-            "qualifiers": n.qualifiers, "path": n.path, "vault": n.vault, "ts": n.ts(),
+            "qualifiers": n.qualifiers, "path": n.path, "vault": n.vault, "ts": n.ts(), "fact_key": n.fact_key,
         }),
     }
 }

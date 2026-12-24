@@ -57,6 +57,8 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("value", string()),
             arg("qualifiers", object()),
             arg("phenomenon_at", string()),
+            arg("relations", array_of(object())),
+            arg("same_as", string()),
         ],
         |c, a, _| async move {
             let args: RememberArgs = serde_json::from_value(a)?;
@@ -222,6 +224,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("repo", string()),
             arg("env", string()),
             arg("semantic", boolean()),
+            arg("quiet", boolean()),
             tting_task_manager_mcp::limit_arg(),
         ],
         |c, a, _| async move {
@@ -241,6 +244,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                     },
                     surface: "mcp",
                     rerank: None,
+                    quiet: a.get("quiet").and_then(Value::as_bool).unwrap_or(false),
                 },
             )
             .await?;

@@ -673,11 +673,72 @@ pub fn graph(idx: &Indexes, a: &GraphArgs) -> AppResult<Value> {
     }))
 }
 
-/// 노드 하나 (본문은 vault 파일에서 지연 로드).
+/// 주제 = 지식 번들의 첫 폴더 (`vault/knowledge/<주제>/파일`).
+pub(crate) fn topic_of(path: Option<&str>) -> Option<String> {
+    let mut parts = path?.split('/');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(_), Some("knowledge"), Some(topic), Some(_)) => Some(topic.to_string()),
+        _ => None,
+    }
+}
+
+/// 근거 주소 → (화면에 보일 이름, 종류).
+fn source_label(resource: &str) -> (String, &'static str) {
+    let Some(rest) = resource
+        .strip_prefix("https://")
+        .or_else(|| resource.strip_prefix("http://"))
+    else {
+        let kind = match resource.split_once(':').map(|x| x.0) {
+            Some("run") => "run",
+            Some("task") => "task",
+            Some("output") => "output",
+            Some("memory") => "memory",
+            _ => "ref",
+        };
+        return (resource.to_string(), kind);
+    };
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let parts: Vec<&str> = path
+        .split(['/', '?', '#'])
+        .filter(|p| !p.is_empty())
+        .collect();
+    let after = |word: &str| {
+        parts
+            .iter()
+            .position(|p| *p == word)
+            .and_then(|i| parts.get(i + 1))
+    };
+    if host.ends_with("github.com") {
+        let name = match (after("pull"), after("issues")) {
+            (Some(n), _) => format!("PR #{n}"),
+            (_, Some(n)) => format!("Issue #{n}"),
+            _ => parts.iter().take(2).copied().collect::<Vec<_>>().join("/"),
+        };
+        (name, "github")
+    } else if host.ends_with("linear.app") {
+        (
+            after("issue").map_or_else(|| "Linear".into(), |k| format!("Linear {k}")),
+            "linear",
+        )
+    } else if host.ends_with("slack.com") {
+        ("Slack".into(), "slack")
+    } else if host.ends_with("notion.so") || host.ends_with("notion.site") {
+        ("Notion".into(), "notion")
+    } else if host.ends_with("atlassian.net") {
+        (
+            after("browse").map_or_else(|| "Jira".into(), |k| format!("Jira {k}")),
+            "jira",
+        )
+    } else {
+        (host.to_string(), "web")
+    }
+}
+
+/// 노드 하나 (본문은 vault 파일에서 지연 로드). 지식이면 지금 · 바뀐 것 · 만든 작업 · 근거 · 사람을 함께 낸다.
 pub fn node(idx: &Indexes, vault_root: &std::path::Path, key: &str) -> AppResult<Value> {
     let n =
         nodes::get(&idx.graph, key)?.ok_or_else(|| AppError::not_found(format!("node {key}")))?;
-    let body = n
+    let now = n
         .path
         .as_deref()
         .and_then(|p| std::fs::read_to_string(vault_root.join(p)).ok())
@@ -697,11 +758,88 @@ pub fn node(idx: &Indexes, vault_root: &std::path::Path, key: &str) -> AppResult
         .into_iter()
         .map(|o| (o.key.clone(), o))
         .collect();
-    let sources: Vec<Value> = touching
+    let out = |rels: &[&str]| -> Vec<(&KgEdge, &KgNode)> {
+        touching
+            .iter()
+            .filter(|e| e.src == key && e.kind == "rel" && rels.contains(&e.rel.as_str()))
+            .filter_map(|e| other.get(&e.dst).map(|o| (e, o)))
+            .filter(|(_, o)| o.kind == "concept")
+            .collect()
+    };
+    let fm_str = |o: &KgNode, k: &str| {
+        o.frontmatter
+            .get(k)
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    let mut works: Vec<Value> = Vec::new();
+    let mut made_by: Vec<String> = Vec::new();
+    for (_, o) in out(&["produced_by"]) {
+        let (run, task) = (fm_str(o, "run"), fm_str(o, "task"));
+        let Some(made) = run
+            .as_ref()
+            .map(|r| format!("run:{r}"))
+            .or_else(|| task.as_ref().map(|t| format!("task:{t}")))
+        else {
+            continue;
+        };
+        made_by.push(made);
+        works.push(json!({
+            "kind": if run.is_some() { "run" } else { "task" },
+            "task": task.as_deref().map(tting_task_manager_base::refs::to_ref), "run": run,
+            "letter": null, "title": o.title, "state": null, "pr": null,
+        }));
+    }
+    let files: Vec<&Value> = n
+        .frontmatter
+        .get("sources")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .collect();
+    let named = |s: &Value| -> Option<Value> {
+        let resource = s.get("resource").and_then(Value::as_str)?;
+        let (label, kind) = source_label(resource);
+        let made = made_by.iter().position(|m| m == resource);
+        let title = s
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| made.and_then(|i| works[i]["title"].as_str().map(str::to_string)))
+            .unwrap_or(label);
+        Some(
+            json!({"title": title, "url": resource.starts_with("http").then_some(resource), "kind": kind}),
+        )
+    };
+    let sources: Vec<Value> = files.iter().filter_map(|s| named(s)).collect();
+    let changes: Vec<Value> = crate::rewrite::changes_of(&n.frontmatter)
         .iter()
-        .filter(|e| e.src == key && e.kind == "source")
-        .filter_map(|e| other.get(&e.dst).map(|d| (d, &e.rel)))
-        .map(|(d, r)| json!({"key": d.key, "url": d.key.strip_prefix("url:"), "title": d.title, "id": r}))
+        .map(|c| {
+            let cited = c.get("source").and_then(Value::as_str);
+            let source = files
+                .iter()
+                .find(|s| cited.is_some() && s.get("id").and_then(Value::as_str) == cited)
+                .and_then(|s| named(s))
+                .filter(|s| s["kind"] != "run" && s["kind"] != "task")
+                .map(|s| s["title"].clone());
+            let work = c
+                .get("by")
+                .and_then(Value::as_str)
+                .and_then(|by| made_by.iter().position(|m| m == by));
+            json!({"at": c.get("at"), "what": c.get("what"), "why": c.get("why"), "source": source, "work": work})
+        })
+        .collect();
+    let people: Vec<Value> = out(&["decided_by", "requested_by"])
+        .into_iter()
+        .filter(|(_, o)| o.typ.as_deref() == Some("person"))
+        .map(|(e, o)| {
+            let handle = o
+                .key
+                .split_once(':')
+                .and_then(|(_, p)| p.split('/').next())
+                .unwrap_or_default();
+            json!({"handle": handle, "name": o.title, "role": if e.rel == "decided_by" { "decided" } else { "requested" }})
+        })
         .collect();
     let mut nb: Vec<(&KgEdge, &KgNode, &str)> = touching
         .iter()
@@ -723,18 +861,29 @@ pub fn node(idx: &Indexes, vault_root: &std::path::Path, key: &str) -> AppResult
         ))
     });
     nb.truncate(NEIGHBORS_MAX);
-    let truth = if n.status.as_deref() == Some("deprecated") {
+    let truth = if n.is_deprecated() {
         "deprecated"
     } else {
         "confirmed"
     };
+    let updated = n
+        .frontmatter
+        .pointer("/verified/at")
+        .or_else(|| n.frontmatter.pointer("/time/result_at"))
+        .cloned();
     let mut node = item(&n, truth, Utc::now());
-    node["body"] = json!(body);
-    node["index_tier"] = json!(n.index_tier);
+    node["now"] = json!(now);
+    node["cluster"] = json!(cluster_of(n.path.as_deref()));
+    node["tier"] = json!(n.index_tier);
+    node["topic"] = json!(topic_of(n.path.as_deref()));
+    node["updated_at"] = json!(updated);
     Ok(json!({
         "node": node,
         "meta": n.frontmatter,
+        "changes": changes,
+        "works": works,
         "sources": sources,
+        "people": people,
         "neighbors": nb.iter().map(|(e, o, dir)| json!({"key": o.key, "title": o.title, "type": o.typ, "kind": o.kind, "edge": e.kind, "rel": e.rel, "inferred": e.inferred, "direction": dir})).collect::<Vec<_>>(),
     }))
 }
@@ -751,6 +900,28 @@ mod tests {
         );
         assert_eq!(cluster_of(Some("work/knowledge/x.md")), "work/knowledge");
         assert_eq!(cluster_of(None), "");
+    }
+
+    #[test]
+    fn sources_get_a_name_and_a_kind() {
+        let label = |r: &str| source_label(r);
+        assert_eq!(
+            label("https://github.com/acme/ads-billing/pull/231"),
+            ("PR #231".into(), "github")
+        );
+        assert_eq!(
+            label("https://linear.app/acme/issue/ADS-412/report"),
+            ("Linear ADS-412".into(), "linear")
+        );
+        assert_eq!(label("https://acme.slack.com/archives/C1/p1").1, "slack");
+        assert_eq!(label("run:R1"), ("run:R1".into(), "run"));
+        assert_eq!(label("https://example.com/a").0, "example.com");
+        assert_eq!(
+            topic_of(Some("work/knowledge/ads-billing/x.md")).as_deref(),
+            Some("ads-billing")
+        );
+        assert_eq!(topic_of(Some("work/knowledge/x.md")), None);
+        assert_eq!(topic_of(Some("work/user/alex/profile.md")), None);
     }
 
     #[test]

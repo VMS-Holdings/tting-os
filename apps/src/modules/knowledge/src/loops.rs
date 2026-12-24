@@ -3,14 +3,16 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::{Datelike, NaiveDate, Utc, Weekday};
+use chrono::{Datelike, NaiveDate, Weekday};
 use tting_task_manager_base::AppResult;
 use tting_task_manager_runtime::Ctx;
 
-use crate::{facts, feedback, memory, service};
+use crate::{feedback, memory, service};
 
 /// 1분 tick 한 번에 사실을 뽑는 출력 수.
 const EXTRACT_OUTPUTS_PER_TICK: i64 = 3;
+/// 1분 tick 한 번에 읽는 끝난 Run · 끝낸 할 일 수 (종류마다).
+const EXTRACT_WORK_PER_TICK: usize = 2;
 /// 1분 tick 한 번에 판정 모델로 넘기는 후보 수.
 const JUDGE_PER_TICK: i64 = 5;
 /// 1분 tick 한 번에 업무 소식인지 가르는 후보 수 (모델 한 번에 묶어 묻는다).
@@ -20,28 +22,14 @@ const SAVE_PER_TICK: i64 = 20;
 const VAULT_LOAD_EVERY: Duration = Duration::from_secs(15);
 
 async fn tick(ctx: &Ctx) -> AppResult<()> {
-    let tb = service::tbox(ctx)?;
     let idx = service::index(ctx).ok();
     if let Ok(app) = ctx.app_sqlite() {
         let j = service::judge(ctx);
-        match service::extract_system(ctx, &tb) {
-            Ok(sys) => {
-                if let Err(e) = facts::extract_output_facts(
-                    app,
-                    idx.as_deref(),
-                    &ctx.config(),
-                    &tb,
-                    &j,
-                    &sys,
-                    EXTRACT_OUTPUTS_PER_TICK,
-                    Utc::now(),
-                )
-                .await
-                {
-                    tracing::debug!(error = %e, "output fact extraction skipped");
-                }
-            }
-            Err(e) => tracing::warn!(error = %e, "extract prompt missing"),
+        if let Err(e) = service::extract_sent(ctx, &j, EXTRACT_OUTPUTS_PER_TICK).await {
+            tracing::debug!(error = %e, "output fact extraction skipped");
+        }
+        if let Err(e) = service::extract_work(ctx, &j, EXTRACT_WORK_PER_TICK).await {
+            tracing::debug!(error = %e, "work fact extraction skipped");
         }
         match service::relevance_system(ctx) {
             Ok(sys) => {
@@ -84,7 +72,7 @@ async fn tick(ctx: &Ctx) -> AppResult<()> {
     Ok(())
 }
 
-/// 30분마다 app 상태 거울, 하루 한 번 롤업·커뮤니티, 월요일에 진화 제안.
+/// 30분마다 app 상태 거울, 하루 한 번 롤업 · 커뮤니티 · 관계 다시 쌓기, 월요일에 진화 제안.
 async fn layers_tick(ctx: &Ctx, day: &Mutex<Option<NaiveDate>>) -> AppResult<()> {
     if ctx.app_sqlite().is_ok()
         && let Err(e) = service::mirror(ctx).await
@@ -96,12 +84,7 @@ async fn layers_tick(ctx: &Ctx, day: &Mutex<Option<NaiveDate>>) -> AppResult<()>
         return Ok(());
     }
     *day.lock().expect("day lock") = Some(today);
-    if let Err(e) = service::rollup(ctx).await {
-        tracing::warn!(error = %e, "rollup failed");
-    }
-    if let Err(e) = service::communities(ctx, &service::judge(ctx)).await {
-        tracing::warn!(error = %e, "community summary failed");
-    }
+    service::daily_layers(ctx, &service::judge(ctx)).await;
     let pdir = feedback::proposals_dir(&ctx.paths.home);
     if today.weekday() == Weekday::Mon && !pdir.join(format!("{today}.md")).exists() {
         service::feedback(ctx).await?;

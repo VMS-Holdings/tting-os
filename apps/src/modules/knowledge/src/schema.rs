@@ -9,9 +9,14 @@ use crate::ontology::TBox;
 pub(crate) const MAX_FACTS: usize = 20;
 pub(crate) const DUPLICATE_RELATIONS: [&str; 4] = ["duplicate", "follow_up", "subtask", "new"];
 
-/// 사실 추출. `type` 에 넣을 수 있는 값만 TBox 클래스에서 온다.
+/// 사실 추출. `type` · 관계 이름에 넣을 수 있는 값만 TBox 에서 온다.
 pub(crate) fn extract(tbox: &TBox) -> Value {
     let types: Vec<&String> = tbox.class_order.iter().collect();
+    let relation = json!({
+        "type": "object",
+        "properties": {"rel": {"type": "string", "enum": tbox.rel_order}, "to": {"type": "string"}},
+        "required": ["rel", "to"]
+    });
     json!({
         "type": "object",
         "properties": {
@@ -31,7 +36,9 @@ pub(crate) fn extract(tbox: &TBox) -> Value {
                         "topic": {"type": "string"},
                         "subject": {"type": "string"},
                         "qualifiers": {"type": "object"},
-                        "phenomenon_at": {"type": "string"}
+                        "phenomenon_at": {"type": "string"},
+                        "same_as": {"type": "string"},
+                        "relations": {"type": "array", "items": relation}
                     },
                     "required": ["quote", "reasoning", "type", "title"]
                 }
@@ -51,6 +58,25 @@ pub(crate) static CONFLICT: LazyLock<Value> = LazyLock::new(|| {
             "reason": {"type": "string"}
         },
         "required": ["verdict", "confidence", "reason"]
+    })
+});
+
+pub(crate) const REWRITE_EFFECTS: [&str; 5] =
+    ["same", "extends", "overturns", "contradicts", "unrelated"];
+
+/// 새 근거가 저장된 지식에 하는 일과, 고친 뒤의 글.
+pub(crate) static REWRITE: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {
+            "reasoning": {"type": "string"},
+            "effect": {"type": "string", "enum": REWRITE_EFFECTS},
+            "now": {"type": "string"},
+            "what": {"type": "string"},
+            "why": {"type": ["string", "null"]},
+            "title": {"type": ["string", "null"]}
+        },
+        "required": ["reasoning", "effect", "now", "what"]
     })
 });
 

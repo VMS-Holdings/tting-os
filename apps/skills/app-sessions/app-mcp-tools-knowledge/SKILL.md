@@ -7,7 +7,7 @@ description: Knowledge·memory tool descriptions for the app MCP (remember · re
 Confirmed knowledge lives canonically in the vault's OKF files (`knowledge/` · `user/`); candidates become knowledge by themselves once they pass the conflict check, and only conflicts are put to a person in the Check column of Today. Before creating a task call `check_duplicate_work`, when starting work call `get_team_memory`, and for questions like "why did we change this before" call `trace_history` first.
 
 ## remember
-Adds one sentence of knowledge as a candidate memory. It is saved into a vault file by itself within about a minute unless it conflicts with existing knowledge; a conflict waits for a person. Remember only work knowledge or what the user asked to keep — not small talk, and not company-life rules such as attendance·leave·welfare notices. Same content merges only the sources; a different value for the same `fact_key` is sorted by scope (qualifiers)·time into automatic replace · coexist · conflict. Knowledge confirmed by a person is never overwritten automatically.
+Adds one sentence of knowledge as a candidate memory. It is saved into a vault file by itself within about a minute unless it conflicts with existing knowledge; a conflict waits for a person. Remember only work knowledge or what the user asked to keep — not small talk, and not company-life rules such as attendance·leave·welfare notices. The first line is the title (a short name of the target) and the rest is what is true now. Same content merges only the sources; new content for the same `fact_key` rewrites that knowledge (what is true now, with the old content kept in its history), a different scope (qualifiers) coexists, and a contradiction waits for a person. Knowledge confirmed by a person is never overwritten automatically.
 
 ## remember.args.text
 One sentence of knowledge (the first line is the title). Do not include secrets·tokens·evaluations of people.
@@ -47,6 +47,12 @@ Scope `{ scope, env, repo, applies_to[] }`. A different env means coexistence, n
 
 ## remember.args.phenomenon_at
 Time it actually happened (was decided), ISO 8601 + time zone.
+
+## remember.args.relations
+Named links `[{ rel, to }]` written into the knowledge file. `rel` is a relation of the memory schema (`decided_by` · `requested_by` · `about` · `produced_by` …); `to` is a roster handle (`person:<handle>`), a project (`project:<name>`), a Run or task (`run:<id>` · `task:<id>`) or the `urn_id` of other knowledge. Unknown relations·targets are dropped.
+
+## remember.args.same_as
+`urn_id` (or graph key) of saved knowledge about the same target. When given, that knowledge is rewritten — what is true now changes and the old content moves into its history — instead of a new file being written.
 
 ## review_knowledge
 Confirms (confirm)·rejects (reject)·pins (pin) a candidate before it is saved by itself, or pins knowledge already saved. Confirming writes an OKF file to the vault, updates log.md · the index, then applies it to kg. A pin is always injected into every session (max 20 items / 2,000 chars).
@@ -140,6 +146,9 @@ Context env (weighted by qualifiers match).
 
 ## search_knowledge.args.semantic
 Use semantic search (default true; turned off automatically if there is no embedder).
+
+## search_knowledge.args.quiet
+true for a lookup the app makes by itself (e.g. before extracting knowledge): it is not counted in the search log of misses. Leave it out for a search a person or an agent asked for.
 
 ## search_knowledge.args.limit
 Maximum count (default 20).
