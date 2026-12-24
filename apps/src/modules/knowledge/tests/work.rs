@@ -1132,6 +1132,66 @@ async fn proposals_goals_and_requests_stay_beside_what_is_settled() {
         "{:?}",
         tighter.stage1
     );
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, changed), 20)
+            .await
+            .unwrap(),
+        1
+    );
+
+    // 적용 범위가 다른 결정은 제안을 닫지 않고, 같은 범위의 결정이 닫는다
+    const RETRY: &str = "ads-billing:retry.limit";
+    let scoped = |kind: &str, env: &str, text: &str, value: &str| RememberArgs {
+        qualifiers: Some(json!({"env": env})),
+        ..say(kind, RETRY, text, value)
+    };
+    let staged = remember(
+        &ctx,
+        &scoped(
+            "proposal",
+            "staging",
+            "재시도 횟수를 늘리는 안\n스테이징의 재시도를 5회로 늘리자는 안이 있다.",
+            "5",
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, unreachable), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    let (staged_path, _) = saved(staged.id.clone()).await;
+    for (env, text, value, closes) in [
+        (
+            "prod",
+            "재시도 횟수\n운영의 재시도는 3회로 한다.",
+            "3",
+            false,
+        ),
+        (
+            "staging",
+            "재시도 횟수\n스테이징의 재시도는 5회로 한다.",
+            "5",
+            true,
+        ),
+    ] {
+        remember(&ctx, &scoped("decision", env, text, value))
+            .await
+            .unwrap();
+        assert_eq!(
+            save_ready_with(&ctx, &judge(nothing, unreachable), 20)
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            file(&ctx, &format!("work/{staged_path}")).contains("status: deprecated\n"),
+            closes,
+            "{env}"
+        );
+    }
 }
 
 #[tokio::test]

@@ -619,37 +619,47 @@ pub fn close_answered(kg: &Indexes, tbox: &TBox, vault_root: &Path) -> AppResult
     let mut closed = 0;
     for group in by_target.into_values() {
         let typ = |n: &KgNode| n.typ.clone().unwrap_or_default();
-        // 그 대상의 정해진 말 가운데 가장 새 것
-        let Some(head) = group
+        let settled: Vec<&KgNode> = group
             .iter()
             .filter(|n| tbox.is_claim(&typ(n)) && !tbox.is_unsettled(&typ(n)))
-            .max_by_key(|n| (n.ts(), n.key.clone()))
-        else {
-            continue;
-        };
-        let answered: Vec<&KgNode> = group
-            .iter()
-            .filter(|n| tbox.answers(&typ(head), &typ(n)) && n.ts() < head.ts())
             .collect();
-        let relations: Vec<Value> = answered
-            .iter()
-            .filter_map(|n| n.urn_id.as_ref())
-            .map(|urn| json!({"rel": "supersedes", "to": urn}))
-            .collect();
-        if answered.is_empty() {
-            continue;
+        // 닫는 것은 적용 범위가 같은 정해진 말 가운데 가장 새 것이다
+        let mut answers: std::collections::BTreeMap<String, (&KgNode, Vec<&KgNode>)> =
+            std::collections::BTreeMap::new();
+        for n in &group {
+            let head = settled
+                .iter()
+                .filter(|h| tbox.answers(&typ(h), &typ(n)) && n.ts() < h.ts())
+                .filter(|h| {
+                    judge_qualifier_compatibility(&h.qualifiers, &n.qualifiers) == QualCompat::Same
+                })
+                .max_by_key(|h| (h.ts(), h.key.clone()));
+            if let Some(h) = head {
+                answers
+                    .entry(h.key.clone())
+                    .or_insert_with(|| (*h, Vec::new()))
+                    .1
+                    .push(n);
+            }
         }
-        let head_path = head.path.as_deref().unwrap_or_default();
-        if let Err(e) = rewrite::add_evidence(vault_root, head_path, &json!([]), &relations) {
-            tracing::warn!(path = %head_path, error = %e, "linking the answered proposal failed");
-            continue;
-        }
-        for n in answered {
-            let path = n.path.as_deref().unwrap_or_default();
-            match tting_task_manager_vault::write::deprecate(vault_root, path) {
-                Ok(()) => closed += 1,
-                Err(e) => {
-                    tracing::warn!(path = %path, error = %e, "closing the answered proposal failed")
+        for (head, answered) in answers.into_values() {
+            let relations: Vec<Value> = answered
+                .iter()
+                .filter_map(|n| n.urn_id.as_ref())
+                .map(|urn| json!({"rel": "supersedes", "to": urn}))
+                .collect();
+            let head_path = head.path.as_deref().unwrap_or_default();
+            if let Err(e) = rewrite::add_evidence(vault_root, head_path, &json!([]), &relations) {
+                tracing::warn!(path = %head_path, error = %e, "linking the answered proposal failed");
+                continue;
+            }
+            for n in answered {
+                let path = n.path.as_deref().unwrap_or_default();
+                match tting_task_manager_vault::write::deprecate(vault_root, path) {
+                    Ok(()) => closed += 1,
+                    Err(e) => {
+                        tracing::warn!(path = %path, error = %e, "closing the answered proposal failed")
+                    }
                 }
             }
         }
