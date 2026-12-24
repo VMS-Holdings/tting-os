@@ -43,6 +43,8 @@
   "type_rule": "규칙",
   "type_promise": "약속",
   "type_preference": "선호",
+  "type_feature": "기능",
+  "type_external_service": "외부 서비스",
   "type_project": "프로젝트",
   "type_dataset": "데이터셋",
   "type_guide": "가이드",

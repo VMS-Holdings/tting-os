@@ -62,8 +62,17 @@ pub const KNOWLEDGE_KINDS: [&str; 9] = [
     "request",
 ];
 /// 추출이 낼 수 있는 엔티티 종류 (TBox 의 엔티티 클래스).
-pub const ENTITY_TYPES: [&str; 8] = [
-    "person", "spec", "analysis", "system", "project", "dataset", "guide", "glossary",
+pub const ENTITY_TYPES: [&str; 10] = [
+    "person",
+    "spec",
+    "analysis",
+    "system",
+    "feature",
+    "external_service",
+    "project",
+    "dataset",
+    "guide",
+    "glossary",
 ];
 pub const MAX_ENTITIES: usize = 4;
 

@@ -43,6 +43,8 @@
   "type_rule": "ルール",
   "type_promise": "約束",
   "type_preference": "好み",
+  "type_feature": "機能",
+  "type_external_service": "外部サービス",
   "type_project": "プロジェクト",
   "type_dataset": "データセット",
   "type_guide": "ガイド",

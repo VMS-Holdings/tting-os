@@ -8,7 +8,7 @@ identifiers:
   # <domain>:<subject>.<attribute>
   fact_key: '^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._/-]*$'
 
-# 23 classes. No parent means top level. permanent: false means non-permanent (demoted over time).
+# 25 classes. No parent means top level. permanent: false means non-permanent (demoted over time).
 # settled: false means it states something not decided or reached yet; such a statement never replaces or contradicts a settled one.
 # A settled statement about the same target that comes later closes an earlier unsettled one (the proposal · request got its answer), unless it is standing: true.
 classes:
@@ -76,7 +76,13 @@ classes:
     description: An analysis result
   system:
     parent: entity
-    description: A service·system·repo
+    description: A service·app·repo·server the team itself builds or runs
+  feature:
+    parent: entity
+    description: A named feature·screen·mode inside a product the team builds
+  external_service:
+    parent: entity
+    description: A service·tool·platform made by someone else that the team uses or connects to
   project:
     parent: entity
     description: A project
@@ -93,6 +99,8 @@ classes:
 # OntoEA CCM basics — never merge into the same entity
 disjoint_pairs:
   - [person, system]
+  - [person, feature]
+  - [person, external_service]
   - [person, dataset]
   - [person, project]
   - [person, policy]

@@ -43,6 +43,8 @@
   "type_rule": "Rule",
   "type_promise": "Promise",
   "type_preference": "Preference",
+  "type_feature": "Feature",
+  "type_external_service": "External service",
   "type_project": "Project",
   "type_dataset": "Dataset",
   "type_guide": "Guide",

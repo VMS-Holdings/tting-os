@@ -36,7 +36,7 @@ const PER_CHANNEL: usize = 30;
 const SEMANTIC_HINTS: usize = 10;
 const SEMANTIC_HINT_MIN: f32 = 0.5;
 const VAULT_FINGERPRINT: &str = "vault_fingerprint";
-const ENTITY_PAIRS_PER_DAY: usize = 30;
+const ENTITY_PAIRS_PER_DAY: usize = 200;
 
 pub fn tbox(ctx: &Ctx) -> AppResult<TBox> {
     TBox::load(&ctx.paths.ontology_file())
