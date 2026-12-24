@@ -232,6 +232,41 @@ impl IndexSet {
         Ok(())
     }
 
+    /// 원본 전체를 훑어 빠진 벡터만 채운다 (임베딩 모델을 색인보다 늦게 받았을 때). 낱말 · 그래프 색인은 그대로 둔다.
+    /// 캐시에 있는 벡터는 모델을 부르지 않는다. 벡터 입력이 있는 항목 수를 돌려준다.
+    pub async fn refill_vectors(
+        &self,
+        sources: &[&dyn OutboxSource],
+        embed: &dyn Embed,
+    ) -> AppResult<usize> {
+        let mut seen = 0;
+        for src in sources {
+            let mut after: Option<String> = None;
+            loop {
+                let items = src.scan(after.as_deref(), BATCH).await?;
+                let Some(last) = items.last() else { break };
+                after = Some(last.key.clone());
+                let pending: Vec<(String, String)> = items
+                    .into_iter()
+                    .filter_map(|i| i.embed_text.map(|t| (i.key, t)))
+                    .collect();
+                seen += pending.len();
+                // 묶음마다 차례를 잡는다: 임베딩이 오래 걸려도 그 사이에 색인기가 돈다.
+                let _turn = self.apply_lock.lock().await;
+                if self.is_rebuilding() {
+                    // 다시 만드는 쪽이 새 색인에 벡터를 채운다
+                    return Ok(seen);
+                }
+                let Some(idx) = self.live() else {
+                    return Ok(seen);
+                };
+                self.fill_vectors(&idx, pending, Some(embed)).await?;
+                idx.flush(None)?;
+            }
+        }
+        Ok(seen)
+    }
+
     /// 원본 전체에서 새 폴더에 다시 만들고, 다 되면 이름 바꾸기로 한 번에 교체한다.
     pub async fn rebuild(
         &self,

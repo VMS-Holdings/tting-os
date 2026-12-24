@@ -488,5 +488,9 @@
   "connections.figma_open": "Open Figma",
   "connections.step.figma_settings": "In Figma, click your account name at the top left, then “Settings”, and open the “Security” tab.",
   "connections.step.figma_generate": "Under “Personal access tokens”, click “Generate new token”. Enter any name, choose 90 days, and select these permissions:",
-  "connections.step.figma_copy": "Click “Generate token”, then “Copy this token”, and paste it below. Figma shows it only once."
+  "connections.step.figma_copy": "Click “Generate token”, then “Copy this token”, and paste it below. Figma shows it only once.",
+  "general.semantic": "Search by meaning",
+  "general.semantic_hint": "Finds knowledge and tasks that mean the same thing even when the words differ. Runs only on this computer, and downloads its model (214 MB) once when first turned on.",
+  "general.semantic_downloading": "Downloading the model ({percent}%)",
+  "general.semantic_failed": "The model could not be downloaded. The download resumes when you are back online."
 }

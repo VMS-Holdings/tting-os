@@ -1,7 +1,7 @@
 //! 4버킷 하이브리드 RRF. 순위 · 버킷은 파생 색인 크레이트의 것을 쓴다.
 //!
 //! 대화·툴 로그가 확정 지식과 태스크를 밀어내지 않도록 버킷마다 쿼터를 먼저 확보한 뒤 통합 정렬한다.
-//! `score = RRF(keyword, semantic, graph, recency; k) × (0.7 + 0.3·truthWeight) × (0.85 + 0.3·qualifierMatch)`
+//! `score = RRF(keyword, semantic, graph, recency; k, 채널 무게) × (0.7 + 0.3·truthWeight) × (0.85 + 0.3·qualifierMatch)`
 
 pub mod fetch;
 pub mod trgm;
@@ -107,6 +107,7 @@ fn merge_candidates(cands: Vec<Candidate>) -> Vec<Candidate> {
                 e.ranks.semantic = m(e.ranks.semantic, c.ranks.semantic);
                 e.ranks.graph = m(e.ranks.graph, c.ranks.graph);
                 e.ranks.recency = m(e.ranks.recency, c.ranks.recency);
+                e.ranks.selective |= c.ranks.selective;
                 e.qualifier_match = e.qualifier_match.max(c.qualifier_match);
                 if e.snippet.is_empty() {
                     e.snippet = c.snippet;
@@ -168,6 +169,7 @@ pub fn rank_by<T: Clone>(items: &[(T, f64)]) -> Vec<(T, usize)> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use tting_task_manager_index::rrf::{W_KEYWORD, W_RECENCY, W_SEMANTIC};
 
     const MEMORY_BUCKETS: [Bucket; 4] = [
         Bucket::Knowledge,
@@ -198,12 +200,13 @@ mod tests {
             ranks: Ranks {
                 keyword: Some(1),
                 semantic: Some(2),
-                graph: None,
                 recency: Some(3),
+                ..Default::default()
             },
             ..cand("a", Bucket::Knowledge, None, Truth::Candidate, 1.0)
         };
-        let want = (1.0 / 61.0 + 1.0 / 62.0 + 1.0 / 63.0) * (0.7 + 0.3 * 0.75) * (0.85 + 0.3);
+        let rrf = W_KEYWORD / 61.0 + W_SEMANTIC / 62.0 + W_RECENCY / 63.0;
+        let want = rrf * (0.7 + 0.3 * 0.75) * (0.85 + 0.3);
         assert!((score(&c, 60.0) - want).abs() < 1e-12);
     }
 
@@ -252,8 +255,7 @@ mod tests {
                 ranks: Ranks {
                     keyword: kw,
                     semantic: sem,
-                    graph: None,
-                    recency: None,
+                    ..Default::default()
                 },
                 truth: [
                     Truth::Confirmed,

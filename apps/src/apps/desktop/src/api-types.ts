@@ -1064,7 +1064,14 @@ export interface KnowledgeHealth {
   timeliness: { stale_concepts: number; tiers: { hot: number; warm: number; cold: number } }
   /** 주간 진화 제안 (count = 최근 제안 수) */
   evolution?: { count: number; dir: string; files: { date: string; proposals: number; path: string }[] }
+  /** 뜻으로 찾기가 무엇으로 도는가. `local` 은 앱 안의 모델이고 받은 정도(바이트)가 함께 온다 */
+  semantic?: SemanticStatus
 }
+
+export type SemanticStatus =
+  | { provider: 'local'; model: string; state: 'missing' | 'downloading' | 'ready' | 'failed'; received: number; total: number }
+  | { provider: 'router'; model: string }
+  | { provider: 'off' }
 
 export type DuplicateVerdict = 'duplicate' | 'follow_up' | 'ambiguous' | 'subtask' | 'new'
 export interface DuplicateCheck {
@@ -1763,6 +1770,8 @@ export interface SettingsView {
   notifications: NotificationSettings
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
   knowledge: { skip_issues: string[] }
+  /** 뜻으로 찾기를 앱 안의 모델로 한다 */
+  embeddings: { local: boolean }
   /** 사용 정보 공개. 아직 고르지 않았으면 null */
   telemetry: { usage: boolean | null }
   /** AI 비서. `call`: Ctrl 을 두 번 눌러 부르기. 이름 · persona 를 비워 두면 null */

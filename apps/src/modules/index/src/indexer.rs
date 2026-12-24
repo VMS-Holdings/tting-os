@@ -105,4 +105,11 @@ impl Indexer {
     pub async fn rebuild(&self, sources: &[&dyn OutboxSource]) -> AppResult<()> {
         self.set.rebuild(sources, self.embed.as_deref()).await
     }
+
+    pub async fn refill_vectors(&self, sources: &[&dyn OutboxSource]) -> AppResult<usize> {
+        match &self.embed {
+            Some(e) => self.set.refill_vectors(sources, e.as_ref()).await,
+            None => Ok(0),
+        }
+    }
 }

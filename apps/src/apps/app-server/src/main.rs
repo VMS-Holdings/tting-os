@@ -276,7 +276,10 @@ fn spawn_loops(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>, cut_off: Vec<String>) {
     tting_task_manager_knowledge::spawn_loops(ctx.clone());
     tting_task_manager_index::spawn_loops(
         ctx.clone(),
-        tting_task_manager_knowledge::embed::for_index(&ctx.config().embeddings),
+        tting_task_manager_knowledge::embed::for_index(
+            &ctx.config().embeddings,
+            &ctx.paths.embed_models_dir(),
+        ),
     );
     tting_task_manager_outputs::spawn_loops(ctx.clone());
     tting_task_manager_watch::spawn_loops(ctx.clone());

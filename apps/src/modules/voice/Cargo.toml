@@ -7,14 +7,11 @@ publish.workspace = true
 [dependencies]
 tting-task-manager-base.workspace = true
 tting-task-manager-platform = { workspace = true, features = ["mic"] }
+tting-task-manager-server-kit.workspace = true
 cpal = "0.18"
 whisper-rs = { version = "0.16", features = ["tracing_backend"] }
-futures.workspace = true
-hex.workspace = true
-reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

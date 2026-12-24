@@ -27,7 +27,10 @@ async fn live_router_embedding_end_to_end() {
     let cfg = tting_task_manager_config::parse(&config).unwrap();
     let (t, _job) = common::fixture_with(
         &config,
-        tting_task_manager_knowledge::embed::for_index(&cfg.embeddings),
+        tting_task_manager_knowledge::embed::for_index(
+            &cfg.embeddings,
+            std::path::Path::new("unused"),
+        ),
     )
     .await;
     let ctx = t.ctx.clone();

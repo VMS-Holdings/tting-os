@@ -3,7 +3,7 @@ import { Button, IconButton, Input, Switch } from '@tting-task-manager/ui'
 import { X } from 'lucide-react'
 import { shell } from '../../api'
 import { useT } from '../../i18n'
-import { act } from '../../shell/data'
+import { act, useLatest } from '../../shell/data'
 import { startTutorial } from '../../shell/tour'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
@@ -37,9 +37,62 @@ export function GeneralPage() {
             {t('shell.tour_replay')}
           </Button>
         </SettingsRow>
+        <SemanticRow />
         <SkipIssuesRow />
       </SettingsSection>
     </SettingsPage>
+  )
+}
+
+/** 뜻으로 찾기: 앱 안의 임베딩 모델로 돈다. 모델은 처음 켤 때 한 번 받고, 켜고 끈 것은 다시 시작해야 색인에 반영된다 */
+function SemanticRow() {
+  const t = useT()
+  const { data, busy, set } = useSetter()
+  const [restart, setRestart] = React.useState(false)
+  const semantic = useLatest('knowledge.health', {}, { scopes: ['knowledge'] }).data?.semantic
+  if (!data) return null
+  const on = data.embeddings.local
+  const toggle = async (next: boolean) => {
+    if ((await set('embeddings.local', next))?.restart_required) setRestart(true)
+  }
+  const model = on && semantic?.provider === 'local' ? semantic : null
+  const progress =
+    model?.state === 'downloading'
+      ? t('settings.general.semantic_downloading', { percent: Math.floor((100 * model.received) / model.total) })
+      : model?.state === 'failed'
+        ? t('settings.general.semantic_failed')
+        : null
+  return (
+    <SettingsRow
+      data-testid="semantic-search"
+      htmlFor="semantic-search"
+      label={t('settings.general.semantic')}
+      hint={t('settings.general.semantic_hint')}
+      below={
+        restart || progress ? (
+          <div className="flex flex-col gap-2">
+            {progress ? <p className="text-meta text-ink2">{progress}</p> : null}
+            {restart ? (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-meta text-ink2">{t('settings.advanced.restart_required')}</p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setRestart(false)
+                    void shell('restart_servers')
+                  }}
+                >
+                  {t('common.action.restart_now')}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : undefined
+      }
+    >
+      <Switch id="semantic-search" checked={on} disabled={busy} onCheckedChange={(v) => void toggle(v)} />
+    </SettingsRow>
   )
 }
 
