@@ -501,11 +501,18 @@ async fn run_update(ctx: &Arc<Ctx>, provider: &'static str) {
             "server.notice.agent_cli_current",
             json!({"cli": cli, "version": now["version"]}),
         ),
-        Ok(u) => (
-            NoticeLevel::Error,
-            "server.notice.agent_cli_update_failed",
-            json!({"cli": cli, "reason": u.said}),
-        ),
+        Ok(u) => match u.idle {
+            Some(command) => (
+                NoticeLevel::Warn,
+                "server.notice.agent_cli_unchanged",
+                json!({"cli": cli, "version": u.to, "command": command}),
+            ),
+            None => (
+                NoticeLevel::Error,
+                "server.notice.agent_cli_update_failed",
+                json!({"cli": cli, "reason": u.said}),
+            ),
+        },
         Err(e) => (
             NoticeLevel::Error,
             "server.notice.agent_cli_update_failed",

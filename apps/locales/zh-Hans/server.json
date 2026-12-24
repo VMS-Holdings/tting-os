@@ -305,6 +305,7 @@
   "notice.agent_cli_update": "{cli} {version} 已发布，请更新。",
   "notice.agent_cli_updated": "已将 {cli} 更新到 {version}。",
   "notice.agent_cli_current": "{cli} 已是最新版本（{version}）。",
+  "notice.agent_cli_unchanged": "更新命令已执行完，但 {cli} 仍是 {version}。请在终端中直接运行：{command}",
   "notice.agent_cli_update_failed": "无法更新 {cli}：{reason}",
   "notice.agent_cli_update_resumed": "正在继续 {cli} 更新期间中断的工作。",
   "error.figma_token": "Figma 未接受此令牌。请重新复制，或生成新的令牌。",

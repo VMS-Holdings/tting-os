@@ -571,6 +571,14 @@ export interface CliVersion {
   behind: boolean
   updating: boolean
   checked_at: string | null
+  install?: CliInstall | null
+}
+/** 앱이 쓰는 CLI 가 깔린 방식(모르면 null) · 자리 · 업데이트 명령. `terminal` 이면 관리자 암호를 물어 터미널에서 돌린다 */
+export interface CliInstall {
+  via: 'script' | 'homebrew' | 'npm' | 'pnpm' | 'bun' | 'mise' | 'winget' | 'apt' | 'dnf' | 'apk' | null
+  path: string
+  command: string
+  terminal: boolean
 }
 /** `agents.refresh_usage`: 새로 읽은 제공자마다 결과. 형식을 읽지 못했으면 `unreadable`, 실행이 실패했으면 `failed` */
 export interface UsageRefresh {

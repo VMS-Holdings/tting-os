@@ -1,6 +1,6 @@
 // chat.* · agents.* 고정 자료
 import { emitLocal } from '../api'
-import type { AgentsOverview, Effort, RoomKind, Session, WorkArea } from '../api-types'
+import type { AgentsOverview, CliInstall, Effort, RoomKind, Session, WorkArea } from '../api-types'
 import { joinModel } from '../parts/models'
 import { withDelegated } from '../screens/rooms/room-list'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN, WRITTEN } from './chat-data'
@@ -28,6 +28,11 @@ const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5
 const AGY_MODELS = ['agy:gemini-4-neon-high', 'agy:gemini-4-neon-medium', 'agy:gemini-4-neon-low', 'agy:gemini-4-flash', 'agy:claude-opus-5-5-high']
 
 const UPDATE_MS = 400
+/** `?cli=apt`: Claude Code 를 apt 로 깔아 관리자 암호가 있어야 업데이트되는 상태 */
+const BY_APT = typeof location !== 'undefined' && new URLSearchParams(location.search).get('cli') === 'apt'
+const CLAUDE_INSTALL: CliInstall = BY_APT
+  ? { via: 'apt', path: '/usr/bin/claude', command: 'sudo apt update && sudo apt install --only-upgrade claude-code', terminal: true }
+  : { via: 'script', path: '/Users/alex/.local/bin/claude', command: 'claude update', terminal: false }
 /** 서버가 알림에 적는 CLI 이름 */
 const CLI_NAMES: Record<string, string> = { claude: 'Claude Code', agy: 'Antigravity', codex: 'Codex', grok: 'Grok' }
 
@@ -50,7 +55,7 @@ export const AGENTS: AgentsOverview = {
       usage_at: iso(30),
       models: CLAUDE_MODELS,
       models_at: iso(12),
-      cli: { version: '2.1.354', latest: '2.1.355', behind: true, updating: false, checked_at: iso(40) },
+      cli: { version: '2.1.354', latest: '2.1.355', behind: true, updating: false, checked_at: iso(40), install: CLAUDE_INSTALL },
     },
     {
       id: 'agy',
@@ -65,7 +70,14 @@ export const AGENTS: AgentsOverview = {
       usage_at: iso(1),
       models: AGY_MODELS,
       models_at: iso(12),
-      cli: { version: '1.6.2', latest: '1.6.2', behind: false, updating: false, checked_at: iso(40) },
+      cli: {
+        version: '1.6.2',
+        latest: '1.6.2',
+        behind: false,
+        updating: false,
+        checked_at: iso(40),
+        install: { via: 'homebrew', path: '/opt/homebrew/bin/agy', command: 'brew upgrade --cask antigravity-cli', terminal: false },
+      },
     },
     {
       id: 'codex',
@@ -76,7 +88,14 @@ export const AGENTS: AgentsOverview = {
       accounts: [{ id: 'x-work', name: 'alex@acme.example', primary: true, usage_cached_at: iso(1440) }],
       usage: [{ label: 'Weekly', percent: 12, resets_at: null }],
       usage_at: iso(1),
-      cli: { version: '0.178.0', latest: '0.179.0', behind: true, updating: false, checked_at: iso(40) },
+      cli: {
+        version: '0.178.0',
+        latest: '0.179.0',
+        behind: true,
+        updating: false,
+        checked_at: iso(40),
+        install: { via: 'npm', path: '/opt/homebrew/bin/codex', command: 'npm install -g --prefix /opt/homebrew @openai/codex@latest', terminal: false },
+      },
     },
     { id: 'grok', installed: false, primary: null, switchable: false, accounts: [], usage: [], cli: null },
   ],
@@ -94,6 +113,17 @@ export const AGENTS: AgentsOverview = {
     run: { model: 'claude-opus-5-5', effort: 'high' },
   },
 }
+/** 터미널에서 돌린 업데이트 명령이면 그 CLI 를 조금 뒤에 올리고 `done` 을 부른다 */
+export function upgrade(line: string, done: () => void): boolean {
+  const cli = AGENTS.providers.map((p) => p.cli).find((c) => c?.install?.terminal && c.install.command === line.trim())
+  if (!cli) return false
+  setTimeout(() => {
+    Object.assign(cli, { version: cli.latest, behind: false })
+    done()
+  }, UPDATE_MS)
+  return true
+}
+
 /** 할 일 대화방 모델 ('' = 일반 대화를 따름) */
 let taskModel = ''
 export const followsChat = (): boolean => !taskModel
@@ -293,6 +323,7 @@ export default {
   },
   'agents.check_cli_updates': ({ provider }) => {
     for (const p of AGENTS.providers) if (p.cli && (!provider || p.id === provider)) p.cli.checked_at = new Date().toISOString()
+    changed('agents')
     return { providers: AGENTS.providers }
   },
   // 잠깐 뒤에 끝난다. Codex 는 업데이트 명령이 실패한 것처럼 그대로 남는다
@@ -305,7 +336,7 @@ export default {
       const done = provider !== 'codex'
       Object.assign(cli, { updating: false, ...(done ? { version: cli.latest, behind: false } : {}) })
       const name = CLI_NAMES[provider] ?? provider
-      const vars: Record<string, string> = done ? { cli: name, version: cli.version ?? '' } : { cli: name, reason: 'npm error code EACCES' }
+      const vars: Record<string, string> = done ? { cli: name, version: cli.version ?? '' } : { cli: name, reason: 'npm error code ETIMEDOUT' }
       const data = { key: `server.notice.agent_cli_${done ? 'updated' : 'update_failed'}`, vars, level: done ? ('ok' as const) : ('error' as const) }
       emitLocal({ kind: 'notice', data })
       changed('agents')

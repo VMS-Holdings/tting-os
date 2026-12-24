@@ -305,6 +305,7 @@
   "notice.agent_cli_update": "{cli} {version} is out. Update it in Settings → Models.",
   "notice.agent_cli_updated": "Updated {cli} to {version}.",
   "notice.agent_cli_current": "{cli} is already up to date ({version}).",
+  "notice.agent_cli_unchanged": "The update finished, but {cli} is still {version}. Try running it in a terminal: {command}",
   "notice.agent_cli_update_failed": "Could not update {cli}: {reason}",
   "notice.agent_cli_update_resumed": "Picking up the work that stopped while {cli} was updating.",
   "error.figma_token": "Figma did not accept this token. Copy it again, or generate a new one.",

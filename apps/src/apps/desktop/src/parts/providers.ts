@@ -4,6 +4,9 @@ import { t } from '../i18n'
 
 const NAMES: Record<string, string> = { claude: 'Claude Code', agy: 'Antigravity', antigravity: 'Antigravity', codex: 'ChatGPT · Codex', grok: 'Grok' }
 
+/** CLI 를 깐 도구의 이름(고유 명사). 공식 설치 스크립트는 화면 문구로 적는다 */
+export const INSTALLERS = { homebrew: 'Homebrew', npm: 'npm', pnpm: 'pnpm', bun: 'Bun', mise: 'mise', winget: 'WinGet', apt: 'apt', dnf: 'dnf', apk: 'apk' } as const
+
 export const providerName = (id: string): string => NAMES[id] ?? id
 
 export type UsedProvider = Provider & { usage: NonNullable<Provider['usage']> }

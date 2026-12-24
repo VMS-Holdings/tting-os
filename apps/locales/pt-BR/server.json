@@ -305,6 +305,7 @@
   "notice.agent_cli_update": "O {cli} {version} está disponível. Atualize.",
   "notice.agent_cli_updated": "O {cli} foi atualizado para a versão {version}.",
   "notice.agent_cli_current": "O {cli} já está na versão mais recente ({version}).",
+  "notice.agent_cli_unchanged": "A atualização terminou, mas o {cli} continua na versão {version}. Tente executá-la em um terminal: {command}",
   "notice.agent_cli_update_failed": "Não foi possível atualizar o {cli}: {reason}",
   "notice.agent_cli_update_resumed": "Retomando o trabalho interrompido durante a atualização do {cli}.",
   "error.figma_token": "O Figma não aceitou este token. Copie de novo ou gere outro.",
