@@ -213,7 +213,7 @@ const ENTITIES: EntitySeed[] = [
 ]
 interface StatementSeed {
   key: string
-  type: 'policy' | 'rule' | 'decision' | 'fact'
+  type: 'policy' | 'rule' | 'decision' | 'fact' | 'proposal'
   title: string
   text: string
   at: string
@@ -230,6 +230,7 @@ const STATEMENTS: StatementSeed[] = [
   { key: 'ads:fact-channel', type: 'fact', title: 'Where the export is posted', text: 'The exporter posts the file link to #ads-report.', at: day('2026-12-08'), links: [['about', EXPORTER]] },
   { key: 'ads:fact-retry', type: 'fact', title: 'Export retries', text: 'A failed export is retried up to three times.', at: day('2026-12-15'), links: [['about', 'entity:exporter-queue'], ['mentions', EXPORTER]] },
   { key: 'ads:fact-grain', type: 'fact', title: 'invoice_daily grain', text: 'invoice_daily holds one row per advertiser per day.', at: day('2026-11-28'), links: [['about', 'entity:invoice-daily']] },
+  { key: 'ads:proposal-csv', type: 'proposal', title: 'Keep a CSV copy for finance', text: 'Finance asked whether the exporter could also write a CSV copy; under review.', at: day('2026-12-21'), links: [['about', EXPORTER]] },
   { key: 'ads:fact-close-day', type: 'fact', title: 'Close day', text: 'Billing closes on D+2.', at: day('2026-12-15'), links: [['about', 'entity:close'], ['applies_to', 'entity:ads-billing'], ['mentions', 'entity:close-runbook']] },
 ]
 /** 엔티티 → 엔티티: 부분이 전체를 가리킨다 */
@@ -262,7 +263,7 @@ const ref = (key: string) => {
   return { key, title: n.title, type: n.type }
 }
 /** 엔티티 한 건의 보기: 이어진 지식을 종류별로 모으고, 그 지식의 내력 · 작업 · 사람을 모은다 */
-function entityDetail(e: EntitySeed): Pick<NodeDetail, 'statements' | 'parts' | 'part_of' | 'changes' | 'works' | 'people'> {
+function entityDetail(e: EntitySeed): Pick<NodeDetail, 'statements' | 'unsettled' | 'parts' | 'part_of' | 'changes' | 'works' | 'people'> {
   const linked = STATEMENTS.flatMap((st) => {
     const role = st.links.find(([rel, to]) => to === e.key && rel !== 'mentions')?.[0] as EntityStatement['role'] | undefined
     return role ? [{ st, role }] : []
@@ -271,6 +272,9 @@ function entityDetail(e: EntitySeed): Pick<NodeDetail, 'statements' | 'parts' | 
     kind,
     items: linked.filter((x) => x.st.type === kind).map(({ st, role }) => ({ key: st.key, title: st.title, text: st.text, role, at: st.at })),
   })).filter((g) => g.items.length)
+  const unsettled = ['proposal', 'goal', 'request']
+    .map((kind) => ({ kind, items: linked.filter((x) => x.st.type === kind).map(({ st, role }) => ({ key: st.key, title: st.title, text: st.text, role, at: st.at })) }))
+    .filter((g) => g.items.length)
   const changes = linked
     .flatMap(({ st }) => (STATEMENT_CHANGES[st.key] ?? []).map((c) => ({ ...c, title: st.title, key: st.key })))
     .sort((a, b) => b.at.localeCompare(a.at))
@@ -281,6 +285,7 @@ function entityDetail(e: EntitySeed): Pick<NodeDetail, 'statements' | 'parts' | 
   )
   return {
     statements,
+    unsettled,
     parts: PART_OF.filter(([, whole]) => whole === e.key).map(([part]) => ref(part)),
     part_of: PART_OF.filter(([part]) => part === e.key).map(([, whole]) => ref(whole)),
     changes,

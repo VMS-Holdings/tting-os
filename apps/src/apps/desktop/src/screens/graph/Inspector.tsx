@@ -1,6 +1,7 @@
 // 오른쪽 검사 칸: 지금 맞는 것 · 바뀐 것 · 만든 작업 · 근거 · 사람 · 한 칸 이웃 · 메타. 엔티티면 그 엔티티에 대한 지식을 종류별로
 import { Badge, Dot, ErrorLine, KeyValue, KindDot, LabeledBox, ListRow, Section, SidePanel, SkeletonList, Timeline } from '@tting-task-manager/ui'
 import { ExternalLink } from 'lucide-react'
+import { Fragment } from 'react'
 import { openUrl } from '../../api'
 import type { EntityRef, KnowledgeWork } from '../../api-types'
 import { ago, shortDate, tKey, useT } from '../../i18n'
@@ -93,31 +94,38 @@ export function Inspector({
               />
             </Section>
           ) : null}
-          {entity && !statementCount(d) ? (
+          {entity && !statementCount(d) && !d.unsettled?.length ? (
             <Section title={t('graph.statements')}>
               <p className="text-meta text-ink2" data-testid="entity-empty">
                 {t('graph.no_statements')}
               </p>
             </Section>
           ) : null}
-          {(d.statements ?? []).map((g) => (
-            <Section key={g.kind} title={typeLabel(g.kind)} count={g.items.length} bodyClassName="flex flex-col">
-              {g.items.map((s) => {
-                const tag = roleTag(s.role)
-                return (
-                  <ListRow
-                    key={s.key}
-                    data-testid="entity-statement"
-                    className="min-h-9 items-start py-1.5"
-                    leading={<KindDot type={g.kind} className="mt-1.5" />}
-                    title={s.title}
-                    subtitle={s.text && s.text !== s.title ? <span className="line-clamp-3 whitespace-normal">{s.text}</span> : undefined}
-                    meta={tag ? <span className="text-min whitespace-nowrap">{t(tag === 'applies_to' ? 'graph.role_applies_to' : tag === 'decided' ? 'graph.person_decided' : 'graph.person_requested')}</span> : undefined}
-                    onClick={() => onPick(s.key)}
-                  />
-                )
-              })}
-            </Section>
+          {[...(d.statements ?? []).map((g) => ({ g, open: false })), ...(d.unsettled ?? []).map((g) => ({ g, open: true }))].map(({ g, open }, i, all) => (
+            <Fragment key={`${open}-${g.kind}`}>
+              {open && !all[i - 1]?.open ? (
+                <p className="px-4 pt-3 text-min text-ink2" data-testid="entity-unsettled">
+                  {t('graph.unsettled')}
+                </p>
+              ) : null}
+              <Section title={typeLabel(g.kind)} count={g.items.length} bodyClassName="flex flex-col">
+                {g.items.map((s) => {
+                  const tag = roleTag(s.role)
+                  return (
+                    <ListRow
+                      key={s.key}
+                      data-testid="entity-statement"
+                      className="min-h-9 items-start py-1.5"
+                      leading={<KindDot type={g.kind} className="mt-1.5" />}
+                      title={s.title}
+                      subtitle={s.text && s.text !== s.title ? <span className="line-clamp-3 whitespace-normal">{s.text}</span> : undefined}
+                      meta={tag ? <span className="text-min whitespace-nowrap">{t(tag === 'applies_to' ? 'graph.role_applies_to' : tag === 'decided' ? 'graph.person_decided' : 'graph.person_requested')}</span> : undefined}
+                      onClick={() => onPick(s.key)}
+                    />
+                  )
+                })}
+              </Section>
+            </Fragment>
           ))}
           {d.changes.length ? (
             <Section title={t('graph.changes')} count={d.changes.length}>

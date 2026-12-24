@@ -38,7 +38,8 @@ export const roleTag = (role: EntityStatement['role']): 'applies_to' | 'decided'
   role === 'applies_to' ? 'applies_to' : role === 'decided_by' ? 'decided' : role === 'requested_by' ? 'requested' : null
 
 /** 「바로 이웃」에 보일 것. 엔티티는 위에서 이미 보인 지식 · 속한 곳 · 포함하는 것을 뺀다 */
-export function otherNeighbors(d: Pick<NodeDetail, 'neighbors' | 'statements' | 'parts' | 'part_of'>): NodeDetail['neighbors'] {
-  const shown = new Set([...(d.statements ?? []).flatMap((g) => g.items.map((s) => s.key)), ...(d.parts ?? []).map((e) => e.key), ...(d.part_of ?? []).map((e) => e.key)])
+export function otherNeighbors(d: Pick<NodeDetail, 'neighbors' | 'statements' | 'unsettled' | 'parts' | 'part_of'>): NodeDetail['neighbors'] {
+  const groups = [...(d.statements ?? []), ...(d.unsettled ?? [])]
+  const shown = new Set([...groups.flatMap((g) => g.items.map((s) => s.key)), ...(d.parts ?? []).map((e) => e.key), ...(d.part_of ?? []).map((e) => e.key)])
   return d.neighbors.filter((n) => !shown.has(n.key))
 }

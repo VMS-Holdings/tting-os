@@ -65,6 +65,7 @@
   "statements": "知識",
   "statements_n": "知識 {n}",
   "no_statements": "つながっている知識はまだありません",
+  "unsettled": "まだ決まっていないこと",
   "role_applies_to": "適用範囲",
   "part_of": "属する先",
   "parts": "含むもの",

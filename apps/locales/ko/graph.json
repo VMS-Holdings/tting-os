@@ -65,6 +65,7 @@
   "statements": "지식",
   "statements_n": "지식 {n}",
   "no_statements": "아직 이어진 지식이 없어요",
+  "unsettled": "아직 정해지지 않은 것",
   "role_applies_to": "적용 범위",
   "part_of": "속한 곳",
   "parts": "포함하는 것",

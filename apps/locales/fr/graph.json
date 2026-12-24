@@ -65,6 +65,7 @@
   "statements": "Connaissances",
   "statements_n": "Connaissances {n}",
   "no_statements": "Aucune connaissance liée pour l’instant",
+  "unsettled": "Pas encore décidé",
   "role_applies_to": "S’applique ici",
   "part_of": "Fait partie de",
   "parts": "Parties",

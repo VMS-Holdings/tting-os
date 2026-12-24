@@ -52,11 +52,14 @@ test('an entity shows what it is, its other names, and the knowledge about it by
   await expect(inspector(page).getByTestId('knowledge-now')).toContainText('Writes the daily billing report to a file and posts the link to Slack.')
   await expect(graph(page).getByText('System · Also called 리포트 내보내기, report-exporter')).toBeVisible()
   for (const badge of ['Confirmed', 'Knowledge 5']) await expect(inspector(page).getByText(badge, { exact: true })).toBeVisible()
-  expect(await inspector(page).locator('section h2').allInnerTexts()).toEqual(['Policy', 'Rule', 'Decision', 'Fact', 'Changes', 'Work behind it', 'People', 'Parts', '1-hop neighbours', 'Ontology meta'])
+  expect(await inspector(page).locator('section h2').allInnerTexts()).toEqual(['Policy', 'Rule', 'Decision', 'Fact', 'Proposal', 'Changes', 'Work behind it', 'People', 'Parts', '1-hop neighbours', 'Ontology meta'])
 
   const statements = inspector(page).getByTestId('entity-statement')
-  await expect(statements).toHaveCount(5)
+  await expect(statements).toHaveCount(6)
   await expect(statements.nth(0)).toContainText('Export file retention')
+  // 제안 · 목표 · 요청은 정해진 지식 아래에 따로 묶인다
+  await expect(inspector(page).getByTestId('entity-unsettled')).toHaveText('Not settled yet')
+  await expect(statements.nth(5)).toContainText('Keep a CSV copy for finance')
   await expect(statements.nth(0)).toContainText('Exported report files are kept for 90 days, then deleted.')
   await expect(inspector(page).getByText('Applies here')).toHaveCount(0)
 

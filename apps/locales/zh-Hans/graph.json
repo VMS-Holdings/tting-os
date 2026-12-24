@@ -65,6 +65,7 @@
   "statements": "知识",
   "statements_n": "知识 {n}",
   "no_statements": "还没有关联的知识",
+  "unsettled": "尚未确定",
   "role_applies_to": "适用范围",
   "part_of": "所属",
   "parts": "包含的部分",

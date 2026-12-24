@@ -65,6 +65,7 @@
   "statements": "Knowledge",
   "statements_n": "Knowledge {n}",
   "no_statements": "No knowledge is linked to this yet",
+  "unsettled": "Not settled yet",
   "role_applies_to": "Applies here",
   "part_of": "Part of",
   "parts": "Parts",

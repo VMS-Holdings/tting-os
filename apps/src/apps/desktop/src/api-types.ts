@@ -1058,6 +1058,8 @@ export interface NodeDetail {
   }
   /** 엔티티일 때: 이 엔티티에 대해 지금 맞는 지식을 종류별로 (서버가 정한 차례) */
   statements?: { kind: string; items: EntityStatement[] }[]
+  /** 엔티티일 때: 아직 정해지지 않은 것(제안 · 목표 · 요청). 정해진 지식과 섞지 않는다 */
+  unsettled?: { kind: string; items: EntityStatement[] }[]
   parts?: EntityRef[]
   part_of?: EntityRef[]
   /** 바뀐 것. 새것부터. 옛 파일은 빈 목록 */
