@@ -386,7 +386,6 @@ mod tests {
         .to_string()
     }
 
-    /// 답 하나가 여러 줄이어도 한 번, 하위 에이전트의 기록도 함께 센다. 문맥은 세션 자신의 마지막 답이 읽은 양이다.
     #[test]
     fn transcripts_are_counted_once_per_answer() {
         let root = tempfile::tempdir().unwrap();

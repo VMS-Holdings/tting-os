@@ -245,6 +245,8 @@ fn stop_ends_the_cli_and_its_children() {
     let told = tting_task_manager_platform::KILL_IS_ABRUPT;
     let cost = if told { fake::INTERRUPTED_COST } else { 0.0 };
     assert_eq!(b.cost(&r), cost, "the stopped turn is paid for");
+    let tokens = if told { fake::INTERRUPTED_TOKENS } else { 0 };
+    assert_eq!(b.tokens(&r), tokens, "and its tokens are counted");
 
     // 띄우는 사이에 멈춰도 답하는 중으로 남지 않는다. 남으면 다시 켤 때 멈춘 답을 이어 간다
     for _ in 0..12 {

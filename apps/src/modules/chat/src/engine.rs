@@ -1426,9 +1426,15 @@ impl ChatEngine {
 
     async fn on_claude(&self, r: &Arc<Running>, p: Parsed, parser: &StreamParser) -> AppResult<()> {
         if r.interrupted.load(Ordering::Relaxed) {
-            if let Parsed::Result { total_cost_usd, .. } = p {
+            if let Parsed::Result {
+                total_cost_usd,
+                spent,
+                ..
+            } = p
+            {
                 let pool = self.ctx.app_sqlite()?;
                 store::settle_cost(pool, &r.session_id, total_cost_usd).await?;
+                store::add_tokens(pool, &r.session_id, spent).await?;
                 r.interrupted_cost.notify_one();
             }
             return Ok(());

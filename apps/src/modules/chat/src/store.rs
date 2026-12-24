@@ -617,15 +617,7 @@ pub(crate) async fn finish_turn_at(
                turn_started_at = CASE WHEN ?4 THEN turn_started_at END, turn_seq = NULL, draft = NULL, resumes = 0 WHERE id = ?1",
             (&id, spent, Ms::now(), open, cost.total.max(counted)),
         )?;
-        exec(
-            tx,
-            "UPDATE chat_sessions SET tokens_input = tokens_input + ?2, tokens_output = tokens_output + ?3,
-               tokens_cache_write = tokens_cache_write + ?4, tokens_cache_read = tokens_cache_read + ?5,
-               cli_tokens_input = COALESCE(cli_tokens_input, 0) + ?2, cli_tokens_output = COALESCE(cli_tokens_output, 0) + ?3,
-               cli_tokens_cache_write = COALESCE(cli_tokens_cache_write, 0) + ?4, cli_tokens_cache_read = COALESCE(cli_tokens_cache_read, 0) + ?5
-             WHERE id = ?1",
-            (&id, tokens.input, tokens.output, tokens.cache_write, tokens.cache_read),
-        )?;
+        add_tokens_in(tx, &id, tokens)?;
         Ok(spent)
     })
     .await
@@ -650,6 +642,25 @@ pub(crate) async fn set_context(db: &Store, id: &str, c: Context) -> AppResult<(
     )
     .await?;
     Ok(())
+}
+
+fn add_tokens_in(tx: &Transaction<'_>, id: &str, t: Spent) -> AppResult<()> {
+    exec(
+        tx,
+        "UPDATE chat_sessions SET tokens_input = tokens_input + ?2, tokens_output = tokens_output + ?3,
+           tokens_cache_write = tokens_cache_write + ?4, tokens_cache_read = tokens_cache_read + ?5,
+           cli_tokens_input = COALESCE(cli_tokens_input, 0) + ?2, cli_tokens_output = COALESCE(cli_tokens_output, 0) + ?3,
+           cli_tokens_cache_write = COALESCE(cli_tokens_cache_write, 0) + ?4, cli_tokens_cache_read = COALESCE(cli_tokens_cache_read, 0) + ?5
+         WHERE id = ?1",
+        (id, t.input, t.output, t.cache_write, t.cache_read),
+    )?;
+    Ok(())
+}
+
+/// 끊은 턴이 그때까지 쓴 토큰을 더한다. 더한 데까지 적으므로 그 뒤 기록 파일로 맞출 때 다시 더하지 않는다.
+pub(crate) async fn add_tokens(db: &Store, id: &str, t: Spent) -> AppResult<()> {
+    let id = id.to_owned();
+    db.write(move |tx| add_tokens_in(tx, &id, t)).await
 }
 
 const TOKENS_SUM: &str = "SELECT tokens_input + tokens_output + tokens_cache_write + tokens_cache_read FROM chat_sessions WHERE id = ?1";
@@ -1342,7 +1353,6 @@ mod tests {
         let three = plus(two, cut);
         assert!(settle_tokens(&db, &id, recorded(three)).await.unwrap());
         assert_eq!(tokens().await, three);
-        // 다시 띄우기 직전에 또 맞춰도, 갑자기 죽어 누적을 덜 남긴 기록으로 맞춰도 그대로다
         assert!(!settle_tokens(&db, &id, recorded(three)).await.unwrap());
         assert!(!settle_tokens(&db, &id, recorded(two)).await.unwrap());
         assert_eq!(tokens().await, three);
@@ -1392,11 +1402,18 @@ mod tests {
         assert_eq!(shown["context"]["parts"]["buffer"], 33_000);
         assert!(shown.get("tokens_settled").is_none());
 
+        // 끊은 턴은 CLI 가 알린 몫을 바로 더한다 (Windows). 그 뒤 기록에 같은 만큼 쌓여 있어도 또 더하지 않는다
+        add_tokens(&db, &id, cut).await.unwrap();
+        let with_cut = plus(later.spent, cut);
+        assert_eq!(tokens().await, with_cut);
+        assert!(!settle_tokens(&db, &id, recorded(with_cut)).await.unwrap());
+        assert_eq!(tokens().await, with_cut);
+
         // 엔진을 갈아타면 새 세션의 기록은 처음부터 쌓인다: 앞 엔진에서 쓴 것 위에 더한다
         switch_engine(&db, &id, "claude-opus-5-5").await.unwrap();
         assert!(!get(&db, &id).await.unwrap().tokens_settled);
         assert!(settle_tokens(&db, &id, recorded(cut)).await.unwrap());
-        assert_eq!(tokens().await, plus(later.spent, cut));
+        assert_eq!(tokens().await, plus(with_cut, cut));
     }
 
     /// 토큰 칸이 생기기 전의 대화 · 앱이 돌리지 않은 대화는 맞춘 적이 없다: 기록에 쌓인 것을 처음부터 센다.
