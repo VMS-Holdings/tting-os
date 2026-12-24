@@ -1,4 +1,4 @@
-//! AI CLI 의 새 버전. 깔린 버전(`<cli> --version`)과 배포처가 알리는 최신 버전을 견주고, CLI 의 업데이트 명령을 대신 돌린다.
+//! AI CLI 의 새 버전. 깔린 버전(`<cli> --version`)과 깔린 방식의 배포처가 알리는 최신 버전을 견주고, 그 방식의 업데이트 명령을 대신 돌린다.
 //! 본 것은 `<data>/cli-updates.json` 에 두어 같은 버전을 한 번만 알린다.
 
 use std::collections::BTreeMap;
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 
+use super::installs::{How, Install, Shown, bin, npm_package, system_channel};
 use super::{Accounts, Out, PROVIDERS, argv, read_json, write_private};
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
@@ -47,10 +48,19 @@ impl Web for LiveWeb {
 
 enum Latest {
     Text(String),
-    /// JSON 의 이 필드
+    /// JSON 의 이 자리 (JSON pointer)
     Json(String, &'static str),
-    /// CLI 가 스스로 확인해 JSON 의 이 필드로 답한다
-    Cli(&'static [&'static str], &'static str),
+    Ask {
+        program: String,
+        args: Vec<String>,
+        read: fn(&str) -> Option<String>,
+    },
+    /// pnpm 이 받을 버전. 나온 지 얼마 안 된 버전은 pnpm 이 건너뛰므로 레지스트리와 다르다
+    /// ref: https://pnpm.io/settings#minimumreleaseage
+    Pnpm {
+        home: PathBuf,
+        package: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -61,6 +71,7 @@ pub struct Seen {
     /// 알림으로 알린 최신 버전
     pub told: Option<String>,
     pub checked_at: Option<DateTime<Utc>>,
+    pub install: Option<Shown>,
 }
 
 impl Seen {
@@ -89,6 +100,8 @@ pub struct Updated {
     pub to: Option<String>,
     /// CLI 가 마지막에 한 말
     pub said: String,
+    /// 명령은 성공했는데 버전이 그대로면, 사람이 터미널에서 돌려 볼 명령
+    pub idle: Option<String>,
 }
 
 impl Updated {
@@ -105,13 +118,6 @@ pub struct CliUpdates {
     turn: tokio::sync::Mutex<()>,
 }
 
-fn bin(provider: &str) -> &str {
-    match provider {
-        "antigravity" => "agy",
-        other => other,
-    }
-}
-
 fn version_in(text: &str) -> Option<String> {
     VERSION_RE.find(text).map(|m| m.as_str().to_string())
 }
@@ -126,6 +132,22 @@ fn newer(latest: &str, installed: &str) -> bool {
         (Some(l), Some(i)) => l > i,
         _ => false,
     }
+}
+
+fn json_version(text: &str, at: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    version_in(v.pointer(at)?.as_str()?)
+}
+
+/// `winget show --versions` 의 표. 머리글은 OS 언어로 나와 줄 `---` 아래만 읽는다.
+fn newest_in_table(text: &str) -> Option<String> {
+    let rows = text.lines().map(str::trim);
+    let mut rows = rows.skip_while(|l| !l.starts_with("---")).skip(1);
+    let first = rows.by_ref().find_map(version_in)?;
+    Some(
+        rows.filter_map(version_in)
+            .fold(first, |best, v| if newer(&v, &best) { v } else { best }),
+    )
 }
 
 /// Antigravity 배포처가 쓰는 플랫폼 이름 (`darwin_arm64` · `windows_amd64`).
@@ -169,6 +191,7 @@ impl CliUpdates {
                 "behind": s.behind(),
                 "updating": updating.contains(&provider),
                 "checked_at": s.checked_at,
+                "install": s.install,
             }),
             None => Value::Null,
         }
@@ -190,60 +213,124 @@ impl CliUpdates {
         }
     }
 
-    fn latest_of(&self, provider: &str) -> Latest {
+    async fn install_of(&self, provider: &'static str) -> Install {
+        let tag = match provider {
+            "claude" => self.claude_channel(),
+            _ => "latest",
+        };
+        Install::find(self.acc.runner.as_ref(), provider, tag).await
+    }
+
+    /// 배포처마다 새 버전을 싣는 때와 번호가 다르다. 깔린 방식의 배포처에 묻는다.
+    fn latest_of(&self, provider: &str, how: &How) -> Latest {
+        let tag = self.claude_channel();
+        match how {
+            How::Homebrew { name, cask, .. } => {
+                let (kind, at) = match cask {
+                    true => ("cask", "/version"),
+                    false => ("formula", "/versions/stable"),
+                };
+                let url = format!("https://formulae.brew.sh/api/{kind}/{name}.json");
+                Latest::Json(url, at)
+            }
+            How::Npm { .. } | How::Pnpm { .. } | How::Bun { .. } => {
+                let package = npm_package(provider).unwrap_or_default();
+                let tag = if provider == "claude" { tag } else { "latest" };
+                if let (How::Pnpm { home }, "latest") = (how, tag) {
+                    let home = home.clone();
+                    return Latest::Pnpm { home, package };
+                }
+                let url = format!("https://registry.npmjs.org/{package}/{tag}");
+                Latest::Json(url, "/version")
+            }
+            How::Mise { bin, tool } => Latest::Ask {
+                program: bin.to_string_lossy().to_string(),
+                args: argv(&["latest", tool]),
+                read: version_in,
+            },
+            How::Winget { id } => Latest::Ask {
+                program: "winget".into(),
+                args: argv(&[
+                    "show",
+                    "--id",
+                    id,
+                    "--exact",
+                    "--versions",
+                    "--accept-source-agreements",
+                    "--disable-interactivity",
+                ]),
+                read: newest_in_table,
+            },
+            How::Apt | How::Dnf | How::Apk => claude_release(system_channel()),
+            How::Script | How::Unknown => self.published(provider),
+        }
+    }
+
+    fn published(&self, provider: &str) -> Latest {
         match provider {
-            // ref: https://claude.ai/install.sh
-            "claude" => Latest::Text(format!(
-                "https://downloads.claude.ai/claude-code-releases/{}",
-                self.claude_channel()
-            )),
+            "claude" => claude_release(self.claude_channel()),
             // ref: https://antigravity.google/cli/install.sh
             "antigravity" => Latest::Json(
                 format!(
                     "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{}.json",
                     agy_platform(tting_task_manager_platform::platform_name())
                 ),
-                "version",
-            ),
-            // Homebrew 는 새 버전을 늦게 싣는다. ref: https://github.com/openai/codex/blob/main/codex-rs/tui/src/updates.rs
-            "codex" if self.acc.runner.is_homebrew("codex") => Latest::Json(
-                "https://formulae.brew.sh/api/cask/codex.json".into(),
-                "version",
+                "/version",
             ),
             "codex" => Latest::Json(
                 "https://registry.npmjs.org/@openai/codex/latest".into(),
-                "version",
+                "/version",
             ),
-            _ => Latest::Cli(&["update", "--check", "--json"], "latestVersion"),
+            _ => Latest::Ask {
+                program: bin(provider).into(),
+                args: argv(&["update", "--check", "--json"]),
+                read: |text| json_version(text, "/latestVersion"),
+            },
         }
     }
 
-    async fn run(&self, provider: &str, args: &[&str], timeout: Duration) -> AppResult<Out> {
-        let args = argv(args);
-        self.acc
-            .runner
-            .run(bin(provider), &args, None, timeout)
-            .await
+    async fn run(&self, program: &str, args: &[String]) -> AppResult<Out> {
+        let runner = &self.acc.runner;
+        runner.run(program, args, None, VERSION_TIMEOUT).await
     }
 
-    async fn installed_version(&self, provider: &str) -> AppResult<String> {
-        let out = self.run(provider, &["--version"], VERSION_TIMEOUT).await?;
-        version_in(&out.stdout)
-            .ok_or_else(|| AppError::unavailable(format!("{}: no version", bin(provider))))
+    async fn installed_version(&self, provider: &str, i: &Install) -> AppResult<String> {
+        let said = self.run(bin(provider), &argv(&["--version"])).await;
+        if let Some(v) = said.as_ref().ok().and_then(|o| version_in(&o.stdout)) {
+            return Ok(v);
+        }
+        let packaged = i.package_version();
+        packaged.and_then(|v| version_in(&v)).ok_or_else(|| {
+            let none = || AppError::unavailable(format!("{}: no version", bin(provider)));
+            said.err().unwrap_or_else(none)
+        })
     }
 
-    async fn latest_version(&self, provider: &str) -> AppResult<String> {
-        let field = |text: &str, key: &str| {
-            let v: Value = serde_json::from_str(text).unwrap_or_default();
-            v[key].as_str().and_then(version_in)
-        };
-        let found = match self.latest_of(provider) {
+    async fn latest_version(
+        &self,
+        provider: &str,
+        i: &Install,
+        installed: Option<&str>,
+    ) -> AppResult<String> {
+        let found = match self.latest_of(provider, &i.how) {
             Latest::Text(url) => version_in(&self.web.get(&url).await?),
-            Latest::Json(url, key) => field(&self.web.get(&url).await?, key),
-            Latest::Cli(args, key) => field(
-                &self.run(provider, args, VERSION_TIMEOUT).await?.stdout,
-                key,
-            ),
+            Latest::Json(url, at) => json_version(&self.web.get(&url).await?, at),
+            Latest::Ask {
+                program,
+                args,
+                read,
+            } => read(&self.run(&program, &args).await?.stdout),
+            Latest::Pnpm { home, package } => {
+                let args = argv(&["outdated", "-g", "--format", "json", package]);
+                let env = [("PNPM_HOME", home.to_string_lossy().to_string())];
+                let runner = &self.acc.runner;
+                let out = runner.run_env("pnpm", &args, &env, VERSION_TIMEOUT);
+                let list: Option<Value> = serde_json::from_str(&out.await?.stdout).ok();
+                list.and_then(|l| {
+                    let newer = l[package]["latest"].as_str().and_then(version_in);
+                    newer.or(installed.map(Into::into))
+                })
+            }
         };
         found.ok_or_else(|| AppError::unavailable(format!("{}: no latest version", bin(provider))))
     }
@@ -263,12 +350,19 @@ impl CliUpdates {
                 }
                 continue;
             }
+            let install = self.install_of(p).await;
             let seen = all.entry(p.into()).or_default();
-            match self.installed_version(p).await {
+            let shown = install.shown();
+            if seen.install.as_ref().is_some_and(|s| s.via != shown.via) {
+                seen.latest = None;
+            }
+            seen.install = Some(shown);
+            match self.installed_version(p, &install).await {
                 Ok(v) => seen.version = Some(v),
                 Err(e) => tracing::warn!(provider = p, error = %e, "cli version not read"),
             }
-            match self.latest_version(p).await {
+            let installed = seen.version.clone();
+            match self.latest_version(p, &install, installed.as_deref()).await {
                 Ok(v) => {
                     seen.latest = Some(v);
                     seen.checked_at = Some(Utc::now());
@@ -309,28 +403,54 @@ impl CliUpdates {
         done
     }
 
-    async fn run_update(&self, provider: &str) -> AppResult<Updated> {
-        let out = self.run(provider, &["update"], UPDATE_TIMEOUT).await?;
+    async fn run_update(&self, provider: &'static str) -> AppResult<Updated> {
+        let install = self.install_of(provider).await;
+        if install.needs_admin() {
+            return Err(AppError::invalid(install.command()));
+        }
+        let step = install.step();
+        tracing::info!(provider, command = install.command(), "cli update");
+        let runner = &self.acc.runner;
+        let out = runner
+            .run_env(&step.program, &step.argv(), &step.env, UPDATE_TIMEOUT)
+            .await?;
         let mut all = self.load();
         let seen = all.entry(provider.into()).or_default();
         let from = seen.version.clone();
-        if let Ok(v) = self.installed_version(provider).await {
+        if let Ok(v) = self.installed_version(provider, &install).await {
             seen.version = Some(v);
         }
         let to = seen.version.clone();
         self.save(&all)?;
-        let said = [out.stderr.as_str(), out.stdout.as_str()]
-            .into_iter()
-            .flat_map(str::lines)
-            .map(str::trim)
-            .rfind(|l| !l.is_empty())
-            .unwrap_or_default();
+        let by_manager = !matches!(install.how, How::Script | How::Unknown);
+        let same = to.is_some() && from == to;
+        let idle = (out.ok && by_manager && same).then(|| install.command());
         Ok(Updated {
             from,
             to,
-            said: tting_task_manager_scrub::scrubbed_line(said, OUTPUT_CHARS),
+            idle,
+            said: tting_task_manager_scrub::scrubbed_line(last_words(&out), OUTPUT_CHARS),
         })
     }
+}
+
+// ref: https://claude.ai/install.sh
+fn claude_release(channel: &str) -> Latest {
+    Latest::Text(format!(
+        "https://downloads.claude.ai/claude-code-releases/{channel}"
+    ))
+}
+
+/// 명령이 남긴 말 한 줄. 실패했으면 오류를 적은 첫 줄이다: npm 은 까닭을 먼저 적고 로그 파일 자리로 끝낸다.
+fn last_words(out: &Out) -> &str {
+    let lines = || {
+        let all = [out.stderr.as_str(), out.stdout.as_str()].into_iter();
+        let lines = all.flat_map(str::lines).map(str::trim);
+        lines.filter(|l| !l.is_empty())
+    };
+    let error = |l: &&str| l.to_lowercase().contains("error");
+    let first = (!out.ok).then(|| lines().find(error)).flatten();
+    first.or_else(|| lines().next_back()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -360,6 +480,27 @@ mod tests {
         assert!(!newer("2.1.354", "2.1.354"));
         assert!(!newer("2.1.352", "2.1.354"), "채널이 뒤에 있다");
         assert!(!newer("", "2.1.354"));
+    }
+
+    #[test]
+    fn the_newest_version_is_read_from_a_table_in_any_language() {
+        let table = "  - \r\n찾음 Claude Code [Anthropic.ClaudeCode] 1.12.350\r\n버전\r\n-------\r\n2.1.96\r\n2.1.357\r\n2.1.355\r\n";
+        assert_eq!(newest_in_table(table).as_deref(), Some("2.1.357"));
+        assert_eq!(newest_in_table("No package found 1.2.3"), None);
+    }
+
+    #[test]
+    fn the_reason_of_a_failure_is_its_first_error_line() {
+        let out = |ok, stdout: &str, stderr: &str| Out {
+            ok,
+            stdout: stdout.into(),
+            stderr: stderr.into(),
+        };
+        let npm = "npm warn old\nnpm error code EACCES\nnpm error A complete log of this run can be found in: /x.log\n";
+        assert_eq!(last_words(&out(false, "", npm)), "npm error code EACCES");
+        let done = out(true, "Checking\nUpdated to 2.1.355\n\n", "0 errors\n");
+        assert_eq!(last_words(&done), "Updated to 2.1.355");
+        assert_eq!(last_words(&out(false, "in use\n", "")), "in use");
     }
 
     #[test]

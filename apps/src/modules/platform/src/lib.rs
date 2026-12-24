@@ -304,6 +304,10 @@ fn extra_bin_dirs(home: Option<&Path>) -> Vec<PathBuf> {
             v.push(local.join("Microsoft").join("WindowsApps"));
             v.push(local.join("Microsoft").join("WinGet").join("Links"));
             v.push(local.join("agy").join("bin"));
+            v.push(local.join("pnpm"));
+        }
+        if let Some(roaming) = dirs::config_dir() {
+            v.push(roaming.join("npm"));
         }
         let pf = std::env::var_os("ProgramFiles")
             .map(PathBuf::from)
@@ -328,22 +332,39 @@ fn extra_bin_dirs(home: Option<&Path>) -> Vec<PathBuf> {
         }
         v.push(PathBuf::from("/usr/local/bin"));
         v.push(PathBuf::from("/snap/bin"));
+        v.push(PathBuf::from("/home/linuxbrew/.linuxbrew/bin"));
+    }
+    // CLI 를 깔 때 셸 설정에만 PATH 를 더하는 자리
+    if let Some(h) = home {
+        v.push(h.join(".grok").join("bin"));
+        v.push(h.join(".bun").join("bin"));
+    }
+    #[cfg(unix)]
+    if let Some(h) = home {
+        v.push(h.join(".npm-global/bin"));
+        let pnpm = h.join(if cfg!(target_os = "macos") {
+            "Library/pnpm"
+        } else {
+            ".local/share/pnpm"
+        });
+        v.push(pnpm.join("bin"));
+        v.push(pnpm);
+        v.extend(node_bins(&h.join(".nvm/versions/node")));
     }
     // mise · asdf 는 셸 설정에서만 PATH 에 든다. 같은 이름의 shim 이 다른 설치를 가리지 않게 맨 뒤에 둔다.
     #[cfg(unix)]
     if let Some(h) = home {
         v.push(h.join(".local/share/mise/shims"));
         v.push(h.join(".asdf/shims"));
-        v.extend(mise_node_bins(h));
+        v.extend(node_bins(&h.join(".local/share/mise/installs/node")));
     }
     v
 }
 
-/// mise 로 깐 node 마다의 `bin`, 새 버전부터. shim 은 전역 버전이 없으면 프로젝트 폴더 밖에서 실패하지만,
+/// mise · nvm 으로 깐 node 마다의 `bin`, 새 버전부터. mise 의 shim 은 전역 버전이 없으면 프로젝트 폴더 밖에서 실패하지만,
 /// 뒤에 이 폴더들이 있으면 여기서 찾는다. 프로젝트가 정한 버전은 앞에 있는 shim 이 그대로 고른다.
 #[cfg(unix)]
-fn mise_node_bins(home: &Path) -> Vec<PathBuf> {
-    let root = home.join(".local/share/mise/installs/node");
+fn node_bins(root: &Path) -> Vec<PathBuf> {
     let mut found: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(root)
         .into_iter()
         .flatten()
@@ -352,7 +373,9 @@ fn mise_node_bins(home: &Path) -> Vec<PathBuf> {
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
         .filter_map(|e| {
             let name = e.file_name();
-            let version: Result<Vec<u32>, _> = name.to_str()?.split('.').map(str::parse).collect();
+            let name = name.to_str()?;
+            let numbers = name.strip_prefix('v').unwrap_or(name).split('.');
+            let version: Result<Vec<u32>, _> = numbers.map(str::parse).collect();
             Some((version.ok()?, e.path().join("bin")))
         })
         .collect();
@@ -385,7 +408,8 @@ fn mise_picks(shim: &Path) -> bool {
     cmd.output().is_ok_and(|o| o.status.success())
 }
 
-/// PATH 에서 실행 파일을 찾는다 (Windows 는 `.exe` · `.cmd` 도 본다). 못 찾으면 이름 그대로.
+/// PATH 에서 실행 파일을 찾는다. 못 찾으면 이름 그대로.
+/// Windows 는 `.exe` · `.cmd` 를 먼저 본다: npm 은 같은 폴더에 확장자 없는 sh 스크립트도 두는데 Windows 는 그것을 실행하지 못한다.
 /// shim 은 다른 설치가 없을 때만 쓴다. mise 가 전역 버전을 모르면 shim 이 실패하므로 node 폴더의 실물을 바로 쓴다.
 pub fn resolve_bin(name: &str) -> PathBuf {
     find_bin(name, &user_path(std::env::var_os("PATH").as_deref()))
@@ -393,7 +417,7 @@ pub fn resolve_bin(name: &str) -> PathBuf {
 
 fn find_bin(name: &str, path: &OsStr) -> PathBuf {
     let exts: &[&str] = if cfg!(windows) {
-        &["", ".exe", ".cmd"]
+        &[".exe", ".cmd", ""]
     } else {
         &[""]
     };
@@ -412,6 +436,21 @@ fn find_bin(name: &str, path: &OsStr) -> PathBuf {
             (shim, real) => shim.or(real),
         })
         .unwrap_or_else(|| PathBuf::from(name))
+}
+
+/// 이 폴더에 쓸 수 있는가. Windows 는 권한 비트로 알 수 없어 `true` 로 둔다.
+pub fn can_write(dir: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        std::ffi::CString::new(dir.as_os_str().as_bytes())
+            .is_ok_and(|p| unsafe { libc::access(p.as_ptr(), libc::W_OK) } == 0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        true
+    }
 }
 
 /// 다른 앱의 설정에 적어 두는 명령 한 줄. 앱을 지운 뒤에는 조용히 아무 일도 하지 않는다.
@@ -568,6 +607,44 @@ mod tests {
         assert!(at(shims) < at(node.join("22.23.1/bin")));
         assert!(at(node.join("22.23.1/bin")) < at(node.join("20.19.0/bin")));
         assert!(!dirs.contains(&node.join("lts/bin")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clis_whose_folder_is_only_in_the_shell_settings_are_found() {
+        let home = tempfile::tempdir().unwrap();
+        let put = |dir: &str, name: &str| {
+            let d = home.path().join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(name), "").unwrap();
+            d.join(name)
+        };
+        let path = || std::env::join_paths(extra_bin_dirs(Some(home.path()))).unwrap();
+        for dir in [".grok/bin", ".bun/bin", ".npm-global/bin"] {
+            let name = format!("tool-in{}", dir.replace(['.', '/'], "-"));
+            let at = put(dir, &name);
+            assert_eq!(find_bin(&name, &path()), at);
+        }
+        put(".nvm/versions/node/v9.11.0/bin", "tool-y");
+        let newest = put(".nvm/versions/node/v22.3.0/bin", "tool-y");
+        assert_eq!(find_bin("tool-y", &path()), newest);
+        let shim = put(".local/share/mise/shims", "tool-z");
+        assert_eq!(find_bin("tool-z", &path()), shim);
+        let own = put(".nvm/versions/node/v9.11.0/bin", "tool-z");
+        assert_eq!(find_bin("tool-z", &path()), own);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn npm_shims_are_run_through_their_cmd_file() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["tool-w", "tool-w.cmd", "tool-w.ps1"] {
+            std::fs::write(dir.path().join(name), "").unwrap();
+        }
+        let path = std::env::join_paths([dir.path()]).unwrap();
+        let cmd = dir.path().join("tool-w.cmd");
+        assert_eq!(find_bin("tool-w", &path), cmd);
+        assert_eq!(find_bin(cmd.to_str().unwrap(), &path), cmd);
     }
 
     #[test]

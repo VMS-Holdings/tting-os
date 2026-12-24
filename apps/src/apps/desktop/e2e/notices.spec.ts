@@ -27,6 +27,8 @@ test('a new CLI version is told in the bell and updated on Models while the work
 
   const claude = page.locator('[data-cli-version="claude"]')
   await expect(claude).toContainText('2.1.354 · Version 2.1.355 is out. Chats and runs in progress keep going when you update.')
+  await expect(claude).toContainText('Official installer')
+  await expect(claude.locator('code')).toHaveText('claude update')
   await claude.getByRole('button', { name: 'Update' }).click()
   await expect(claude).toContainText('Updating. Chats and runs in progress keep going.')
   await expect(claude.getByRole('button', { name: 'Update' })).toBeDisabled()
@@ -36,14 +38,36 @@ test('a new CLI version is told in the bell and updated on Models while the work
 
   const agy = page.locator('[data-cli-version="agy"]')
   await expect(agy).toContainText('1.6.2 · Up to date.')
+  await expect(agy).toContainText('Homebrew')
+  await expect(agy.locator('code')).toHaveCount(0)
   await agy.getByRole('button', { name: 'Check for updates' }).click()
   await expect(page.getByText('Antigravity is already up to date.')).toBeVisible()
 
   const codex = page.locator('[data-cli-version="codex"]')
+  await expect(codex.locator('code')).toHaveText('npm install -g --prefix /opt/homebrew @openai/codex@latest')
   await codex.getByRole('button', { name: 'Update' }).click()
-  await expect(page.getByText('Could not update Codex: npm error code EACCES')).toBeVisible()
+  await expect(page.getByText('Could not update Codex: npm error code ETIMEDOUT')).toBeVisible()
   await expect(codex).toContainText('0.178.0 · Version 0.179.0 is out.')
   await expect(page.locator('[data-cli-version="grok"]')).toHaveCount(0)
+})
+
+test('an update that needs the administrator password runs in a terminal on the row, which closes once the new version is in', async ({ page }) => {
+  await page.goto(`${APP}/?cli=apt#/settings?tab=models`)
+  const claude = page.locator('[data-cli-version="claude"]')
+  await expect(claude).toContainText('Updating needs your administrator password.')
+  await expect(claude.locator('code')).toHaveText('sudo apt update && sudo apt upgrade claude-code')
+  const start = claude.getByRole('button', { name: 'Update in terminal' })
+  await start.click()
+  await expect(claude.getByTestId('terminal')).toContainText('sudo apt update')
+  await claude.getByRole('button', { name: 'Close' }).click()
+  await expect(claude.getByTestId('terminal')).toHaveCount(0)
+  await expect(start).toBeEnabled()
+
+  await page.reload()
+  await start.click()
+  await expect(claude.getByTestId('terminal')).toContainText('[sudo] password')
+  await expect(claude).toContainText('2.1.355 · Up to date.', { timeout: 10_000 })
+  await expect(claude.getByTestId('terminal')).toHaveCount(0)
 })
 
 test('a notification from tting opens in the browser and is read, and the screen stays', async ({ page }) => {

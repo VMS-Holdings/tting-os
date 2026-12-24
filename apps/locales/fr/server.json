@@ -305,6 +305,7 @@
   "notice.agent_cli_update": "{cli} {version} est disponible. Mettez-le à jour.",
   "notice.agent_cli_updated": "{cli} a été mis à jour vers la version {version}.",
   "notice.agent_cli_current": "{cli} est déjà à jour ({version}).",
+  "notice.agent_cli_unchanged": "La mise à jour est terminée, mais {cli} est toujours en version {version}. Essayez de la lancer dans un terminal : {command}",
   "notice.agent_cli_update_failed": "Impossible de mettre à jour {cli} : {reason}",
   "notice.agent_cli_update_resumed": "Reprise du travail interrompu pendant la mise à jour de {cli}.",
   "error.figma_token": "Figma a refusé ce jeton. Copiez-le à nouveau ou générez-en un autre.",

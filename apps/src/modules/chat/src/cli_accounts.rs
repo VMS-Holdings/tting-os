@@ -24,6 +24,7 @@ use tting_task_manager_base::hash::sha256_hex;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_secrets::{SecretKey, SecretStore, SecretString};
 
+mod installs;
 mod live;
 mod login;
 mod updates;
@@ -100,11 +101,11 @@ pub trait Runner: Send + Sync {
         self.run(bin, args, None, timeout).await
     }
     fn has(&self, bin: &str) -> bool;
+    fn path(&self, _bin: &str) -> Option<PathBuf> {
+        None
+    }
     fn has_keychain(&self) -> bool {
         true
-    }
-    fn is_homebrew(&self, _bin: &str) -> bool {
-        false
     }
     fn has_desktop(&self, _provider: &str) -> bool {
         false
@@ -191,7 +192,10 @@ impl Runner for LiveRunner {
         self.spawn(bin, args, env, None, timeout).await
     }
     fn has(&self, bin: &str) -> bool {
-        tting_task_manager_platform::resolve_bin(bin).is_absolute()
+        self.path(bin).is_some()
+    }
+    fn path(&self, bin: &str) -> Option<PathBuf> {
+        Some(tting_task_manager_platform::resolve_bin(bin)).filter(|p| p.is_absolute())
     }
     fn has_keychain(&self) -> bool {
         tting_task_manager_platform::has_security_cli()
@@ -204,12 +208,6 @@ impl Runner for LiveRunner {
             _ => return false,
         };
         tting_task_manager_platform::has_desktop_app(app)
-    }
-    fn is_homebrew(&self, bin: &str) -> bool {
-        let real = tting_task_manager_platform::canonicalize(
-            &tting_task_manager_platform::resolve_bin(bin),
-        );
-        real.is_ok_and(|p| p.components().any(|c| c.as_os_str() == "Caskroom"))
     }
 }
 

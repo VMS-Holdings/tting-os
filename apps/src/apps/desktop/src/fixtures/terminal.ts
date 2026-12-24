@@ -1,5 +1,6 @@
 // 가짜 셸 (예시 자료 · E2E): 친 글을 되비추고, 정해 둔 명령에만 답한다
 import type { TermEvent, TermPort } from '../shell/terminal'
+import { upgrade } from './chat'
 import { install } from './clis'
 
 const PROMPT = '\x1b[32macme\x1b[0m \x1b[34m~\x1b[0m % '
@@ -36,6 +37,7 @@ export function fakeTerminal(): TermPort {
       out(`Installed\r\n${PROMPT}`)
     }
     if (install(cmd, installed)) return ((busy = true), out('Downloading...\r\n'))
+    if (upgrade(cmd, installed)) return ((busy = true), out('[sudo] password for alex: \r\n'))
     out(answer(cmd, size) + PROMPT)
   }
   const type = (data: string) => {

@@ -2,20 +2,27 @@
 import { AlertDialog, Badge, Button, ErrorLine, IconButton, Progress, SkeletonList, Status, toast } from '@tting-task-manager/ui'
 import { Trash2 } from 'lucide-react'
 import * as React from 'react'
-import type { AgentAccount, Provider, SystemModelRole } from '../../api-types'
+import type { AgentAccount, CliInstall, Provider, SystemModelRole } from '../../api-types'
 import { ago, dayTime, useT } from '../../i18n'
+import { CodeLine } from '../../parts/code-line'
 import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
 import { fromFields, joinModel, type ModelEffort, modelLabel, splitModel, toFields } from '../../parts/models'
-import { providerName, usageLabel } from '../../parts/providers'
+import { INSTALLERS, providerName, usageLabel } from '../../parts/providers'
+import { TerminalPane } from '../../parts/terminal-pane'
 import { act, useLatest } from '../../shell/data'
+import { closeTerminal, runInTerminal } from '../../shell/terminal'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 const ROLES: SystemModelRole[] = ['conversation', 'run', 'judge', 'batch']
+/** 터미널에서 업데이트하는 동안 깔린 버전을 다시 보는 간격 */
+const WATCH_MS = 5000
 
 export function ModelsPage() {
   const t = useT()
   const head = { title: t('settings.menu.models'), description: t('settings.menu_desc.models') }
   const q = useLatest('agents.overview', {}, { scopes: ['agents'] })
+  /** 터미널은 하나라서 한 번에 한 CLI 만 업데이트한다 */
+  const [inTerminal, setInTerminal] = React.useState<string | null>(null)
   if (q.error && !q.data)
     return (
       <SettingsPage {...head}>
@@ -54,13 +61,18 @@ export function ModelsPage() {
       </SettingsSection>
 
       {d.providers.map((p) => (
-        <ProviderSection key={p.id} p={p} onSwitched={q.reload} />
+        <ProviderSection key={p.id} p={p} inTerminal={inTerminal} onTerminal={setInTerminal} onSwitched={q.reload} />
       ))}
     </SettingsPage>
   )
 }
 
-function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => void }) {
+interface TerminalTurn {
+  inTerminal: string | null
+  onTerminal: (id: string | null) => void
+}
+
+function ProviderSection({ p, inTerminal, onTerminal, onSwitched }: { p: Provider; onSwitched: () => void } & TerminalTurn) {
   const t = useT()
   const models = [...new Set(p.models?.map((m) => splitModel(m).model))]
   const [reading, setReading] = React.useState(false)
@@ -88,7 +100,7 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
       description={installed ? t('settings.accounts_n', { n: p.accounts.length }) : undefined}
       actions={<Status tone={installed ? 'ok' : 'idle'} label={installed ? t('settings.cli_installed') : t('settings.cli_missing')} />}
     >
-      {installed ? <CliVersion p={p} onChanged={onSwitched} /> : null}
+      {installed ? <CliVersion p={p} inTerminal={inTerminal} onTerminal={onTerminal} onChanged={onSwitched} /> : null}
       {installed ? <Accounts p={p} onChanged={onSwitched} /> : null}
       {readsUsage ? (
         <SettingsRow
@@ -138,11 +150,20 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
   )
 }
 
-/** 깔린 버전과 새 버전. 업데이트는 서버가 뒤에서 돌리고 끝나면 알림으로 알린다 */
-function CliVersion({ p, onChanged }: { p: Provider; onChanged: () => void }) {
+/** 깔린 방식 · 버전과 새 버전. 업데이트는 서버가 뒤에서 돌리고 끝나면 알림으로 알린다. 관리자 암호가 필요하면 여기 터미널에서 돌린다 */
+function CliVersion({ p, inTerminal, onTerminal, onChanged }: { p: Provider; onChanged: () => void } & TerminalTurn) {
   const t = useT()
   const [checking, setChecking] = React.useState(false)
   const cli = p.cli
+  const install = cli?.install
+  const behind = !!cli?.behind
+  const open = inTerminal === p.id
+  React.useEffect(() => {
+    if (!open) return
+    if (!behind) return onTerminal(null)
+    const timer = setInterval(() => void act('agents.check_cli_updates', { provider: p.id }), WATCH_MS)
+    return () => clearInterval(timer)
+  }, [open, behind, p.id, onTerminal])
   const hint = cli?.updating
     ? t('settings.cli_updating')
     : !cli
@@ -150,12 +171,20 @@ function CliVersion({ p, onChanged }: { p: Provider; onChanged: () => void }) {
       : !cli.version
         ? t('settings.cli_version_unread')
         : cli.behind && cli.latest
-        ? t('settings.cli_version_behind', { version: cli.version, latest: cli.latest })
-        : cli.latest
-          ? t('settings.cli_version_current', { version: cli.version })
-          : cli.version
+          ? t('settings.cli_version_behind', { version: cli.version, latest: cli.latest })
+          : cli.latest
+            ? t('settings.cli_version_current', { version: cli.version })
+            : cli.version
   const update = async () => {
     if ((await act('agents.update_cli', { provider: p.id })) !== undefined) onChanged()
+  }
+  const updateInTerminal = (line: string) => {
+    onTerminal(p.id)
+    runInTerminal(line)
+  }
+  const stop = () => {
+    closeTerminal()
+    onTerminal(null)
   }
   const check = async () => {
     setChecking(true)
@@ -167,9 +196,36 @@ function CliVersion({ p, onChanged }: { p: Provider; onChanged: () => void }) {
     onChanged()
   }
   return (
-    <SettingsRow data-cli-version={p.id} data-behind={!!cli?.behind} label={t('settings.cli_version')} hint={hint}>
-      {cli?.behind ? (
-        <Button size="sm" variant="primary" disabled={cli.updating} onClick={() => void update()}>
+    <SettingsRow
+      data-cli-version={p.id}
+      data-behind={behind}
+      label={
+        <span className="flex items-center gap-2">
+          {t('settings.cli_version')}
+          <InstalledBy install={install} />
+        </span>
+      }
+      hint={hint}
+      below={
+        behind && install ? (
+          <div className="flex flex-col gap-2">
+            {install.terminal ? <p className="text-meta text-ink2">{t('settings.cli_admin')}</p> : null}
+            <CodeLine text={install.command} />
+            {open ? <TerminalPane className="h-40 rounded-md border border-line bg-bg px-2 py-1" /> : null}
+          </div>
+        ) : undefined
+      }
+    >
+      {open ? (
+        <Button size="sm" onClick={stop}>
+          {t('common.close')}
+        </Button>
+      ) : behind && install?.terminal ? (
+        <Button size="sm" variant="primary" disabled={!!inTerminal} onClick={() => updateInTerminal(install.command)}>
+          {t('settings.cli_update_terminal')}
+        </Button>
+      ) : behind ? (
+        <Button size="sm" variant="primary" disabled={cli?.updating} onClick={() => void update()}>
           {t('settings.cli_update')}
         </Button>
       ) : (
@@ -179,6 +235,12 @@ function CliVersion({ p, onChanged }: { p: Provider; onChanged: () => void }) {
       )}
     </SettingsRow>
   )
+}
+
+function InstalledBy({ install }: { install: CliInstall | null | undefined }) {
+  const t = useT()
+  if (!install?.via) return null
+  return <Badge title={install.path}>{install.via === 'script' ? t('settings.cli_via_script') : INSTALLERS[install.via]}</Badge>
 }
 
 /** 앱이 로그인을 보관한 계정: 더하기 · 전환 · 지우기 */
