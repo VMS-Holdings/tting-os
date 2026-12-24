@@ -6,7 +6,10 @@ use serde_json::json;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_db::{Json, Ms, Op, Store, all, db_err, outbox};
 
-use crate::items::{ITEMS_TABLE, NewIdentity, NewItem, upsert_identity_in, upsert_in};
+use crate::items::{
+    ITEM_COLS, ITEMS_TABLE, Item, NewIdentity, NewItem, add_link_in, items, upsert_identity_in,
+    upsert_in,
+};
 
 /// 수집 자료에 나온 계정 하나.
 #[derive(Debug, Clone, Default)]
@@ -95,6 +98,43 @@ pub async fn person_seen(store: &Store, s: SeenAccount) -> AppResult<Option<Stri
                 },
             )?;
             Ok(Some(person))
+        })
+        .await
+}
+
+/// 보낸 사람이 이어지지 않은 옛 원문 (`kind`, `source` 를 주면 그 소스만). 새것부터. 한 번 살펴본 것은 다시 내지 않는다.
+pub async fn without_sender(
+    store: &Store,
+    kind: &str,
+    source: Option<&str>,
+    limit: i64,
+) -> AppResult<Vec<Item>> {
+    let (kind, source) = (kind.to_string(), source.map(str::to_string));
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items i WHERE i.kind = ?1 AND (?2 IS NULL OR i.source = ?2) AND i.invalid_at IS NULL
+                        AND json_extract(i.meta, '$.sender_checked') IS NULL
+                        AND NOT EXISTS (SELECT 1 FROM links l WHERE l.src = i.id AND l.rel = 'from')
+                      ORDER BY i.seq DESC LIMIT ?3"
+                ),
+                params![kind, source, limit],
+            )
+        })
+        .await
+}
+
+/// 옛 원문에 보낸 사람을 잇고(찾았으면), 살펴봤다고 적는다.
+pub async fn set_sender(store: &Store, item: &str, person: Option<&str>) -> AppResult<()> {
+    let (item, person) = (item.to_string(), person.map(str::to_string));
+    store
+        .write(move |tx| {
+            if let Some(p) = &person {
+                add_link_in(tx, &item, p, "from", "collect", None)?;
+            }
+            set_meta(tx, &item, json!({"sender_checked": true}))
         })
         .await
 }

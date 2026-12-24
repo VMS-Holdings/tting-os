@@ -110,6 +110,35 @@ pub async fn seen_person(
     .await
 }
 
+/// 한 회차에 보낸 사람을 다시 잇는 옛 원문 수.
+pub const OLD_SENDERS_PER_RUN: i64 = 200;
+
+/// 예전에 모은 메일 가운데 보낸 사람이 이어지지 않은 것을 잇는다 (그때는 명부 사람만 이었다). 이은 수.
+pub async fn link_old_mail_senders(store: &Store) -> AppResult<usize> {
+    let mut linked = 0;
+    for it in people::without_sender(store, "mail", None, OLD_SENDERS_PER_RUN).await? {
+        let from = &it.meta["from"];
+        let human = it.meta.get("sent").is_none() && it.meta["automated"] != true;
+        let person = match from["email"].as_str().filter(|_| human) {
+            Some(mail) => {
+                let seen = SeenAccount {
+                    source: "email".into(),
+                    account: it.account.clone(),
+                    account_id: mail.into(),
+                    name: from["name"].as_str().map(str::to_string),
+                    email: Some(mail.into()),
+                    ..Default::default()
+                };
+                people::person_seen(store, seen).await?
+            }
+            None => None,
+        };
+        people::set_sender(store, &it.id, person.as_deref()).await?;
+        linked += usize::from(person.is_some());
+    }
+    Ok(linked)
+}
+
 pub async fn save(
     store: &Store,
     acc: &Account,

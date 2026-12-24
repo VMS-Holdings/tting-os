@@ -132,6 +132,9 @@ const NOT_COLLECTED: [&str; 5] = [
 /// 설정의 모든 계정 (소스 필터).
 pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Vec<Report>> {
     tting_task_manager_store::items::seed_roster(&env.store, &env.config.people).await?;
+    if let Err(e) = common::link_old_mail_senders(&env.store).await {
+        tracing::debug!(error = %e, "linking senders of old mails skipped");
+    }
     let mut out = Vec::new();
     for (name, a) in &env.config.accounts {
         if NOT_COLLECTED.contains(&a.source.as_str()) {
