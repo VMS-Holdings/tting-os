@@ -19,6 +19,7 @@ const OUTBOX_EVERY: Duration = Duration::from_secs(5);
 const TRIM_EVERY: Duration = Duration::from_secs(60);
 
 static SETS: OnceLock<Mutex<Vec<(usize, Arc<IndexSet>)>>> = OnceLock::new();
+static JOBS: OnceLock<Mutex<Vec<(usize, Arc<IndexJob>)>>> = OnceLock::new();
 /// 읽기만 하는 프로세스가 연 전문 검색 색인과 그 색인을 만든 시각 (다시 만들어 바꿔 끼우면 다시 연다).
 static READ_ONLY: OnceLock<Mutex<Vec<(PathBuf, i64, Arc<TextIndex>)>>> = OnceLock::new();
 
@@ -60,6 +61,28 @@ pub fn index_set(ctx: &Ctx) -> Option<Arc<IndexSet>> {
         .iter()
         .find(|(k, s)| *k == key && s.data_dir() == data)
         .map(|(_, s)| s.clone())
+}
+
+/// 이 ctx 의 색인기. 색인을 열기 전이면 `None`.
+pub fn index_job(ctx: &Ctx) -> Option<Arc<IndexJob>> {
+    let key = ctx as *const Ctx as usize;
+    let data = ctx.paths.data_dir();
+    JOBS.get_or_init(Default::default)
+        .lock()
+        .expect("index jobs lock")
+        .iter()
+        .find(|(k, j)| *k == key && j.set.data_dir() == data)
+        .map(|(_, j)| j.clone())
+}
+
+fn register_job(ctx: &Ctx, job: Arc<IndexJob>) {
+    let key = ctx as *const Ctx as usize;
+    let mut all = JOBS
+        .get_or_init(Default::default)
+        .lock()
+        .expect("index jobs lock");
+    all.retain(|(k, _)| *k != key);
+    all.push((key, job));
 }
 
 fn register(ctx: &Ctx, set: Arc<IndexSet>) {
@@ -128,6 +151,12 @@ impl IndexJob {
         self.indexer.rebuild(&refs(&all)).await?;
         self.notes.sync(&self.set).await.map(drop)
     }
+
+    /// 빠진 벡터만 채운다 (임베딩 모델을 늦게 받았을 때).
+    pub async fn refill_vectors(&self) -> AppResult<usize> {
+        let all = self.sources.all().await;
+        self.indexer.refill_vectors(&refs(&all)).await
+    }
 }
 
 /// 색인을 열어 이 ctx 에 등록한다. `embed` 는 (모델 키, 임베더). 없으면 벡터 색인은 캐시에 있는 것만 쓴다.
@@ -150,12 +179,14 @@ pub async fn open(
         .map_err(AppError::internal)??;
     let set = Arc::new(set);
     register(ctx, set.clone());
-    Ok(Arc::new(IndexJob {
+    let job = Arc::new(IndexJob {
         indexer: Indexer::new(set.clone(), embed),
         sources,
         notes: NotePages::new(ctx.clone()),
         set,
-    }))
+    });
+    register_job(ctx, job.clone());
+    Ok(job)
 }
 
 /// app-server: 색인을 열고, 빌드가 다르거나 깨졌으면 백그라운드로 다시 만들고, outbox 를 주기적으로 반영한다.

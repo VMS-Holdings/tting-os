@@ -18,7 +18,7 @@ use tting_task_manager_search::fetch::QualCtx;
 use tting_task_manager_search::{FuseOpts, Scored};
 use tting_task_manager_vault::okf::{bundle_md_files, vault_bundles};
 
-use crate::embed::{self, EmbedReport, Embedder};
+use crate::embed::{self, EmbedReport};
 use crate::fetch::KgQuery;
 use crate::kg::{self, SyncReport};
 use crate::memory::{self, Judge, RememberArgs, ReviewCtx};
@@ -114,15 +114,13 @@ pub(crate) async fn run_embed(ctx: &Ctx, force: bool) -> AppResult<EmbedReport> 
     let idx = set.current()?;
     let texts = kg::update_embed_hashes(&idx.graph)?;
     let cfg = ctx.config();
-    let e = embed::select(&cfg.embeddings, Duration::from_millis(2500)).await;
-    embed::sync_embeddings(
-        &set,
-        &idx,
-        e.as_deref().map(|b| b as &dyn Embedder),
-        &texts,
-        force,
+    let e = embed::select(
+        &cfg.embeddings,
+        &ctx.paths.embed_models_dir(),
+        Duration::from_millis(2500),
     )
-    .await
+    .await;
+    embed::sync_embeddings(&set, &idx, e.as_deref(), &texts, force).await
 }
 
 pub struct SearchOut {
@@ -164,6 +162,7 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
             let qvec = if r.semantic {
                 embed::try_embed_texts(
                     &cfg.embeddings,
+                    &ctx.paths.embed_models_dir(),
                     std::slice::from_ref(&r.q),
                     embed::REALTIME_TIMEOUT,
                 )
@@ -186,8 +185,14 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
                 && let Ok(app) = ctx.app_sqlite()
             {
                 cands.extend(
-                    tting_task_manager_search::fetch::app_candidates(idx, app, &r.q, PER_CHANNEL)
-                        .await?,
+                    tting_task_manager_search::fetch::app_candidates(
+                        idx,
+                        app,
+                        &r.q,
+                        q.qvec,
+                        PER_CHANNEL,
+                    )
+                    .await?,
                 );
             }
         }
@@ -324,7 +329,13 @@ pub async fn check_duplicate(
     let vecs = if top.is_empty() {
         None
     } else {
-        embed::try_embed_texts(&cfg.embeddings, &texts, embed::REALTIME_TIMEOUT).await
+        embed::try_embed_texts(
+            &cfg.embeddings,
+            &ctx.paths.embed_models_dir(),
+            &texts,
+            embed::REALTIME_TIMEOUT,
+        )
+        .await
     };
     let res = match &vecs {
         Some((_, v)) => {
@@ -477,8 +488,13 @@ pub async fn team_memory(ctx: &Ctx, a: &queries::TeamMemoryArgs) -> AppResult<Va
     let idx = index(ctx)?;
     let mut sem = Vec::new();
     if let Some(q) = a.query.as_deref().filter(|q| !q.is_empty())
-        && let Some((m, v)) =
-            embed::try_embed_texts(&cfg.embeddings, &[q.to_string()], embed::REALTIME_TIMEOUT).await
+        && let Some((m, v)) = embed::try_embed_texts(
+            &cfg.embeddings,
+            &ctx.paths.embed_models_dir(),
+            &[q.to_string()],
+            embed::REALTIME_TIMEOUT,
+        )
+        .await
     {
         let vaults = queries::allowed_vaults(&cfg, a.audience.as_deref().unwrap_or("team"));
         sem = crate::fetch::kg_semantic(&idx, &m, &v[0], vaults.as_deref(), SEMANTIC_HINTS)?
@@ -507,7 +523,67 @@ pub async fn health(ctx: &Ctx) -> AppResult<Value> {
     let idx = set.current()?;
     let mut v = queries::memory_health(&set, &idx, ctx.app_sqlite().ok(), Utc::now()).await?;
     v["evolution"] = proposals(ctx);
+    v["semantic"] = semantic_status(ctx);
     Ok(v)
+}
+
+/// 뜻으로 찾기가 무엇으로 도는가: 앱 안의 모델(받은 정도까지) · 라우터 · 꺼짐.
+fn semantic_status(ctx: &Ctx) -> Value {
+    let cfg = ctx.config();
+    match embed::local(&cfg.embeddings, &ctx.paths.embed_models_dir()) {
+        Some(local) => {
+            let s = local.status();
+            json!({"provider": "local", "model": tting_task_manager_embed::MODEL, "state": s.state, "received": s.received, "total": s.total})
+        }
+        None if cfg.embeddings.local => {
+            json!({"provider": "router", "model": cfg.embeddings.router_model})
+        }
+        None => json!({"provider": "off"}),
+    }
+}
+
+/// 한 프로세스에서 한 번: 받아 둔 모델로 빠진 벡터를 채웠는가.
+static VECTORS_FILLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 앱 안의 임베딩 모델을 쓰는 설정이면 모델을 준비한다. 없으면 뒤에서 받고, 있으면 빠진 벡터를 채운다
+/// (모델을 색인보다 늦게 받았거나, 채우다가 앱이 꺼졌을 때). 캐시에 있는 벡터는 다시 만들지 않는다.
+pub async fn prepare_local_embeddings(ctx: &Arc<Ctx>) -> AppResult<()> {
+    use std::sync::atomic::Ordering;
+    let cfg = ctx.config();
+    let Some(local) = embed::local(&cfg.embeddings, &ctx.paths.embed_models_dir()) else {
+        return Ok(());
+    };
+    if !local.present() {
+        // 설치본만 받는다. 개발 빌드와 시험용 홈은 받아 둔 모델이 있을 때만 쓴다.
+        if !(tting_task_manager_base::RELEASE && !tting_task_manager_platform::is_dev_home()) {
+            return Ok(());
+        }
+        let c = ctx.clone();
+        local.fetch(move || {
+            VECTORS_FILLED.store(false, Ordering::SeqCst);
+            c.events.changed("knowledge");
+        });
+        return Ok(());
+    }
+    if VECTORS_FILLED.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    let Some(job) = tting_task_manager_index::index_job(ctx) else {
+        return Ok(());
+    };
+    if job.set().status() != Status::Ready {
+        return Ok(());
+    }
+    let items = job.refill_vectors().await?;
+    let concepts = run_embed(ctx, false).await?;
+    VECTORS_FILLED.store(true, Ordering::SeqCst);
+    tracing::info!(
+        items,
+        concepts = concepts.embedded,
+        "vectors filled with the local model"
+    );
+    ctx.events.changed("knowledge");
+    Ok(())
 }
 
 pub async fn remember(ctx: &Ctx, a: &RememberArgs) -> AppResult<memory::RememberResult> {

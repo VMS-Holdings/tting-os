@@ -1,4 +1,4 @@
-//! app 원본(할 일 · Run · 대화) 후보. 낱말 채널은 전문 검색 색인, 최신성과 본문은 `app.sqlite`.
+//! app 원본(할 일 · Run · 대화) 후보. 낱말 채널은 전문 검색 색인, 뜻 채널은 벡터 색인, 최신성과 본문은 `app.sqlite`.
 
 use std::collections::BTreeMap;
 
@@ -16,6 +16,18 @@ use crate::{Bucket, Candidate, Ranks, Truth, rank_by};
 const APP_SOURCE: &str = "app";
 /// 다른 원본(memory) · 다른 버킷이 섞여 나오므로 채널 수보다 넉넉히 받는다.
 const OVERSAMPLE: usize = 4;
+
+/// 낱말 채널이 앞서는 질의의 조건: 이 마디 수 이하이고, 강하게 맞은 것이 이 건수 이하.
+const SELECTIVE_WORDS: usize = 2;
+const SELECTIVE_HITS: usize = 2;
+/// 뜻 채널에 남기는 것: 1등 코사인 유사도의 이 비율 이상. 벡터 최근접은 늘 k 개를 채워 돌려주므로 먼 것을 자른다.
+pub const SEMANTIC_MIN_SHARE: f32 = 0.75;
+
+/// 낱말 채널이 앞서야 하는 질의인가: 한두 마디가 한두 건에만 강하게 맞았다 (이슈 번호 · 사람 이름 · 고유한 말).
+/// 문장으로 물은 것은 낱말 몇 개가 겹친 것보다 뜻이 가까운 것이 맞을 때가 많다.
+pub fn selective(q: &str, strong_hits: usize) -> bool {
+    q.split_whitespace().count() <= SELECTIVE_WORDS && (1..=SELECTIVE_HITS).contains(&strong_hits)
+}
 
 /// 낱말 채널에 남기는 히트: 1등 BM25 점수의 이 비율 이상.
 /// 질의 낱말 하나만 겹친 것이 최신성 순위를 업고 제대로 맞은 것을 밀어내지 않게 한다.
@@ -156,67 +168,102 @@ fn candidate(bucket: Bucket, id: String, row: &AppRow, ranks: Ranks) -> Candidat
     }
 }
 
-/// 할 일(work) · Run(episode) · 대화(chat). 표마다 낱말 순위 `per_channel` 개, 그 안에서 최신성 순위.
+/// 색인 키 `app:<표>:<행 키>` 를 표마다 순서대로 모은다 (표마다 `per_channel` 개까지).
+fn by_table(
+    keys: impl Iterator<Item = String>,
+    per_channel: usize,
+) -> BTreeMap<&'static str, Vec<String>> {
+    let mut out: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
+    for id in keys {
+        let mut parts = id.splitn(3, ':');
+        let (Some(APP_SOURCE), Some(table), Some(key)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        if let Some((name, ..)) = TABLES.iter().find(|(n, ..)| *n == table) {
+            let keys = out.entry(name).or_default();
+            if keys.len() < per_channel {
+                keys.push(key.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// 뜻이 가까운 app 항목의 색인 키. 벡터 색인을 만든 모델과 질의 모델이 다르면 비운다.
+fn near(idx: &Indexes, qvec: Option<(&str, &[f32])>, limit: usize) -> AppResult<Vec<String>> {
+    let Some((model, v)) = qvec else {
+        return Ok(Vec::new());
+    };
+    if idx.manifest().build.embedding_model.as_deref() != Some(model) {
+        return Ok(Vec::new());
+    }
+    let found = idx.vectors.nearest(v, limit)?;
+    let top = found.first().map(|(_, s)| *s).unwrap_or_default();
+    Ok(found
+        .into_iter()
+        .filter(|(_, s)| *s >= top * SEMANTIC_MIN_SHARE)
+        .map(|(k, _)| k)
+        .collect())
+}
+
+/// 할 일(work) · Run(episode) · 대화(chat). 표마다 낱말 · 뜻 순위 `per_channel` 개씩, 그 안에서 최신성 순위.
+/// `qvec` 는 (모델 키, 질의 벡터).
 pub async fn app_candidates(
     idx: &Indexes,
     app: &Store,
     q: &str,
+    qvec: Option<(&str, &[f32])>,
     per_channel: usize,
 ) -> AppResult<Vec<Candidate>> {
     let filters = Filters {
         buckets: vec![Bucket::Work, Bucket::Episode, Bucket::Chat],
         ..Default::default()
     };
-    let hits = strong_hits(idx.text.search(
-        q,
-        &filters,
-        per_channel * TABLES.len() * OVERSAMPLE,
-    )?);
-    let mut by_table: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
-    for h in &hits {
-        let mut parts = h.id.splitn(3, ':');
-        let (Some(APP_SOURCE), Some(table), Some(key)) = (parts.next(), parts.next(), parts.next())
-        else {
-            continue;
-        };
-        if let Some((name, ..)) = TABLES.iter().find(|(n, ..)| *n == table) {
-            let keys = by_table.entry(name).or_default();
-            if keys.len() < per_channel {
-                keys.push(key.to_string());
-            }
-        }
-    }
+    let wide = per_channel * TABLES.len() * OVERSAMPLE;
+    let hits = strong_hits(idx.text.search(q, &filters, wide)?);
+    let lead = selective(q, hits.len());
+    let keyword = by_table(hits.into_iter().map(|h| h.id), per_channel);
+    let semantic = by_table(near(idx, qvec, wide)?.into_iter(), per_channel);
+    let (kw, sem) = (keyword.clone(), semantic.clone());
     let loaded = app
         .read(move |c| {
             let mut out = Vec::new();
             for (table, bucket, sql) in TABLES {
-                let Some(keys) = by_table.get(table) else {
-                    continue;
-                };
-                let mut found: BTreeMap<String, AppRow> = rows(c, sql, keys)?
-                    .into_iter()
-                    .map(|r| (r.id.clone(), r))
-                    .collect();
-                let ordered: Vec<AppRow> = keys.iter().filter_map(|k| found.remove(k)).collect();
-                out.push((table, bucket, ordered));
+                let mut keys = kw.get(table).cloned().unwrap_or_default();
+                for k in sem.get(table).into_iter().flatten() {
+                    if !keys.contains(k) {
+                        keys.push(k.clone());
+                    }
+                }
+                if !keys.is_empty() {
+                    out.push((table, bucket, rows(c, sql, &keys)?));
+                }
             }
             Ok(out)
         })
         .await?;
     let mut out = Vec::new();
-    for (table, bucket, ordered) in loaded {
+    for (table, bucket, found) in loaded {
         let rec: BTreeMap<String, usize> = rank_by(
-            &ordered
+            &found
                 .iter()
                 .filter_map(|r| r.ts.map(|t| (r.id.clone(), t.timestamp_millis() as f64)))
                 .collect::<Vec<_>>(),
         )
         .into_iter()
         .collect();
-        for (i, r) in ordered.iter().enumerate() {
+        let rank = |list: &BTreeMap<&'static str, Vec<String>>, id: &str| {
+            list.get(table)
+                .and_then(|keys| keys.iter().position(|k| k == id))
+                .map(|i| i + 1)
+        };
+        for r in &found {
             let ranks = Ranks {
-                keyword: Some(i + 1),
+                keyword: rank(&keyword, &r.id),
+                semantic: rank(&semantic, &r.id),
                 recency: rec.get(&r.id).copied(),
+                selective: lead,
                 ..Default::default()
             };
             out.push(candidate(bucket, public_id(table, &r.id), r, ranks));
@@ -294,6 +341,10 @@ mod tests {
         assert_eq!(qualifier_match(&json!({"env": "alpha"}), &ctx), 0.0);
         assert_eq!(qualifier_match(&json!({}), &QualCtx::default()), 0.0);
         assert_eq!(public_id("chat_messages", "s1/3"), "s1:3");
+        // 한두 마디가 한두 건에만 맞을 때만 낱말이 앞선다
+        assert!(selective("TNG-5594", 1) && selective("김준호 권한", 2));
+        assert!(!selective("TNG-5594", 0) && !selective("릴리스", 9));
+        assert!(!selective("AI 비서는 어떻게 부르지", 1));
         assert_eq!(bucket_of_type(Some("issue")), Bucket::Work);
     }
 }

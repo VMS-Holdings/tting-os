@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 tting-task-manager-base.workspace = true
+tting-task-manager-platform.workspace = true
 tting-task-manager-config.workspace = true
 tting-task-manager-secrets.workspace = true
 tting-task-manager-db.workspace = true
@@ -19,6 +20,7 @@ tting-task-manager-scrub.workspace = true
 tting-task-manager-vault.workspace = true
 tting-task-manager-search.workspace = true
 tting-task-manager-index.workspace = true
+tting-task-manager-embed.workspace = true
 tting-task-manager-app.workspace = true
 tting-task-manager-chat.workspace = true
 tting-task-manager-i18n.workspace = true

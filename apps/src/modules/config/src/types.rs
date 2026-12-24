@@ -469,7 +469,9 @@ impl BatchLimit {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EmbeddingSettings {
-    /// 임베딩 라우터 (OpenAI 호환 `/v1/embeddings`). 없으면 임베딩 없이 어휘·구조 채널만 쓴다.
+    /// 앱 안의 모델로 임베딩을 만든다 (뜻으로 찾기). 모델 파일은 처음 켤 때 받는다.
+    pub local: bool,
+    /// 임베딩 라우터 (OpenAI 호환 `/v1/embeddings`). 있으면 앱 안의 모델 대신 이 주소로 보낸다.
     pub router_url: Option<String>,
     pub router_model: String,
     pub router_headers: BTreeMap<String, String>,
@@ -478,6 +480,7 @@ pub struct EmbeddingSettings {
 impl Default for EmbeddingSettings {
     fn default() -> Self {
         Self {
+            local: true,
             router_url: None,
             router_model: "google/gemini-embedding-2".into(),
             router_headers: BTreeMap::new(),

@@ -488,5 +488,9 @@
   "connections.figma_open": "Figma 열기",
   "connections.step.figma_settings": "Figma 왼쪽 위의 내 이름을 누르고 「Settings」를 고른 뒤 「Security」 탭을 여세요.",
   "connections.step.figma_generate": "「Personal access tokens」에서 「Generate new token」을 누르세요. 이름은 자유롭게 적고, 기간은 90일로, 권한은 아래를 모두 고르세요.",
-  "connections.step.figma_copy": "「Generate token」을 누르고 「Copy this token」을 눌러 복사한 뒤 아래에 붙여 넣으세요. Figma 는 토큰을 한 번만 보여 줍니다."
+  "connections.step.figma_copy": "「Generate token」을 누르고 「Copy this token」을 눌러 복사한 뒤 아래에 붙여 넣으세요. Figma 는 토큰을 한 번만 보여 줍니다.",
+  "general.semantic": "뜻으로 찾기",
+  "general.semantic_hint": "낱말이 달라도 뜻이 가까운 지식과 할 일을 찾습니다. 이 컴퓨터 안에서만 돌고, 처음 켤 때 모델(214MB)을 한 번 받습니다.",
+  "general.semantic_downloading": "모델을 받는 중입니다 ({percent}%)",
+  "general.semantic_failed": "모델을 받지 못했습니다. 인터넷에 연결되면 이어서 받습니다."
 }

@@ -20,7 +20,7 @@ pub mod vectors;
 pub use graph::{Dir, Edge, GraphStore, Layer, Node, Step};
 pub use graph_calc::{Community, GraphView};
 pub use indexer::{Embed, Indexer, Item, OutboxRow, OutboxSource};
-pub use loops::{IndexJob, index_set, memory_spawn_loops, open, read_text, spawn_loops};
+pub use loops::{IndexJob, index_job, index_set, memory_spawn_loops, open, read_text, spawn_loops};
 pub use notes::{NOTE_KEY_PREFIX, NOTE_KIND, note_key, parse_note_key};
 pub use rrf::{Bucket, Ranks};
 pub use set::{IndexSet, Indexes, Status};

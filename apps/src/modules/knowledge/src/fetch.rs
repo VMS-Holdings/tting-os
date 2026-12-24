@@ -6,7 +6,7 @@ use serde_json::json;
 use tting_task_manager_base::AppResult;
 use tting_task_manager_index::{Filters, Indexes};
 use tting_task_manager_search::fetch::{
-    QualCtx, bucket_of_type, qualifier_match, strong_hits, truth_of,
+    QualCtx, SEMANTIC_MIN_SHARE, bucket_of_type, qualifier_match, selective, strong_hits, truth_of,
 };
 use tting_task_manager_search::{Candidate, Ranks, rank_by};
 use tting_task_manager_vault::Export;
@@ -17,8 +17,6 @@ use crate::nodes::{self, KgNode};
 /// 그래프 채널 씨앗 수와 따라가는 단계.
 const GRAPH_SEEDS: usize = 5;
 const GRAPH_DEPTH: usize = 1;
-/// 의미 채널에 남기는 것: 1등 코사인 유사도의 이 비율 이상. 벡터 최근접은 늘 k 개를 채워 돌려주므로 먼 것을 자른다.
-const SEMANTIC_MIN_SHARE: f32 = 0.75;
 /// 색인에는 다른 vault · 다른 원본이 함께 있어 거른 뒤 모자라지 않게 넉넉히 받는다.
 const OVERSAMPLE: usize = 4;
 
@@ -164,11 +162,12 @@ fn ranks_of(by_key: &mut BTreeMap<String, (KgNode, Ranks)>, n: KgNode) -> &mut R
 /// kg 후보 (채널 4개 순위 포함).
 pub fn kg_candidates(idx: &Indexes, q: &KgQuery<'_>) -> AppResult<Vec<Candidate>> {
     let mut by_key: BTreeMap<String, (KgNode, Ranks)> = BTreeMap::new();
-    for (i, n) in kg_keyword(idx, q.q, q.vaults, q.per_channel)?
-        .into_iter()
-        .enumerate()
-    {
-        ranks_of(&mut by_key, n).keyword = Some(i + 1);
+    let keyword = kg_keyword(idx, q.q, q.vaults, q.per_channel)?;
+    let lead = selective(q.q, keyword.len());
+    for (i, n) in keyword.into_iter().enumerate() {
+        let ranks = ranks_of(&mut by_key, n);
+        ranks.keyword = Some(i + 1);
+        ranks.selective = lead;
     }
     if let Some((model, v)) = q.qvec {
         for (i, (n, _)) in kg_semantic(idx, model, v, q.vaults, q.per_channel)?
