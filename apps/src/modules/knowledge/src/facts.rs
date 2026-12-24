@@ -111,7 +111,7 @@ fn to_remember(
             // 글에 나온 엔티티는 이름만 적어 둔다: 어느 엔티티인지, 무엇에 관한 지식인지는 저장한 뒤에 가른다
             for m in crate::entity_work::mentions_of(tbox, shown, &s["entities"]) {
                 relations.push(
-                    json!({"rel": MENTIONS, "to": format!("{}:{}", m.typ, m.name), "what": m.what}),
+                    json!({"rel": MENTIONS, "to": format!("{}:{}", m.typ, m.name), "what": m.what, "picked": m.picked}),
                 );
             }
             Some(RememberArgs {
@@ -408,7 +408,7 @@ mod tests {
             v[0].relations,
             Some(
                 json!([{"rel": "decided_by", "to": "alex"}, {"rel": "produced_by", "to": "run:R1"},
-                       {"rel": "mentions", "to": "system:Search API", "what": "검색 서버"}])
+                       {"rel": "mentions", "to": "system:Search API", "what": "검색 서버", "picked": null}])
             )
         );
         assert_eq!(

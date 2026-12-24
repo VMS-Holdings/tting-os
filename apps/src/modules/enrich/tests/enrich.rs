@@ -61,7 +61,7 @@ impl JsonModel for FakeModel {
                 json!({"facts": [{"quote": quote, "reasoning": "팀 결정", "kind": "decision", "title": "배포 요일", "text": "배포는 목요일에 한다",
                     "subject": null, "fact_key": known["fact_key"], "value": "thursday", "topic": known["topic"], "same_as": known["urn_id"],
                     "relations": [{"rel": "decided_by", "to": "bob"}],
-                    "entities": [{"id": it["entities"][0]["id"]}, {"type": "guide", "name": "배포 런북", "what": "배포 절차 문서"}, {"type": "weather", "name": "비"}]}]})
+                    "entities": [{"id": it["entities"][0]["id"], "name": "배포 로봇"}, {"type": "guide", "name": "배포 런북", "what": "배포 절차 문서"}, {"type": "weather", "name": "비"}]}]})
             })
         } else if sch.contains("answered") {
             each(
@@ -336,10 +336,10 @@ async fn stages_end_to_end_with_fake_model() {
         sent[0]["relations"],
         json!([
             {"rel": "decided_by", "to": "bob"},
-            {"rel": "mentions", "to": "system:Deploy bot", "what": null},
-            {"rel": "mentions", "to": "guide:배포 런북", "what": "배포 절차 문서"},
+            {"rel": "mentions", "to": "system:배포 로봇", "what": null, "picked": "Deploy bot"},
+            {"rel": "mentions", "to": "guide:배포 런북", "what": "배포 절차 문서", "picked": null},
         ]),
-        "사전에서 고른 엔티티는 그 이름으로, 새 엔티티는 종류와 이름으로 넘긴다"
+        "사전에서 고른 엔티티를 원문이 다른 이름으로 적었으면 그 이름과 고른 이름을 함께 넘긴다"
     );
     assert!(
         sent[0]["source_ref"]

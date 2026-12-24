@@ -337,17 +337,26 @@ fn mention_relations(shown: &[Value], fact: &Value) -> Vec<Value> {
                 .as_str()
                 .and_then(|id| id.trim().strip_prefix('e')?.parse::<usize>().ok())
                 .and_then(|i| shown.get(i));
-            let (typ, name, what) = match picked {
-                Some(p) => (p["type"].as_str()?, p["name"].as_str()?, None),
+            let written = e["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
+            let (typ, name, what, picked) = match picked {
+                // 사전에서 고른 것을 원문이 다른 이름으로 적었으면 그 이름도 넘긴다: 같은 것인지는 앱이 판정한다
+                Some(p) => {
+                    let canon = p["name"].as_str()?;
+                    match written.filter(|w| !w.eq_ignore_ascii_case(canon)) {
+                        Some(w) => (p["type"].as_str()?, w, None, Some(canon)),
+                        None => (p["type"].as_str()?, canon, None, None),
+                    }
+                }
                 None => (
                     e["type"]
                         .as_str()
                         .filter(|t| schema::ENTITY_TYPES.contains(t))?,
-                    e["name"].as_str().filter(|n| !n.trim().is_empty())?,
+                    written?,
                     e["what"].as_str(),
+                    None,
                 ),
             };
-            Some(json!({"rel": "mentions", "to": format!("{typ}:{name}"), "what": what}))
+            Some(json!({"rel": "mentions", "to": format!("{typ}:{name}"), "what": what, "picked": picked}))
         })
         .collect()
 }

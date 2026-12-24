@@ -9,6 +9,7 @@ You keep a team's dictionary of named things (systems, projects, datasets, specs
 
 For each item choose one `verdict` and the `candidate` it is about:
 - `same`: the name is another way of writing that candidate — a translation ("deploy runbook" / "배포 런북"), an abbreviation or a shortened form that drops a qualifier ("alert bot" / "Slack alert bot", "exporter" / "report exporter"), a different spelling, a code name and its product name. A statement about one would be a statement about the other.
+  When `seen_in` itself says so — the name was renamed to, replaced by, or is the former or internal name of the candidate — that settles it: `same` with high confidence, even though the two names share nothing.
 - `part_of`: the name adds a word that names a component, module, table or sub-area inside that candidate ("report exporter queue" inside "report exporter").
 - `contains`: the reverse — that candidate is a component inside the thing the name refers to.
 - `different`: none of the candidates is the same thing or contains it. Set `candidate` to -1. Two things that share a word but differ in the word that says what they are ("report viewer" and "report exporter", "billing API" and "billing batch", "invoice_daily" and "invoice_monthly"), two versions the team treats separately, or a thing and its owner are `different`.

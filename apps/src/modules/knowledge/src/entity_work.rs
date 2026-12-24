@@ -269,11 +269,13 @@ pub async fn link_statements(
     let tbox = service::tbox(ctx)?;
     let sys = Systems::load(ctx)?;
     let root = ctx.paths.vault_root();
+    let all_vaults = vaults(ctx);
     let near = near(ctx);
     let linker = Linker {
         vault_root: &root,
         tbox: &tbox,
         judge,
+        vaults: &all_vaults,
         resolve_system: &sys.resolve,
         link_system: &sys.link,
         near: near.as_ref().map(|n| n as &dyn Near),
@@ -296,6 +298,7 @@ fn pending_of(c: &Candidate) -> (Vec<Mention>, Vec<(String, String)>) {
                 typ: typ.into(),
                 name: name.into(),
                 what: r["what"].as_str().map(str::to_string),
+                picked: r["picked"].as_str().map(str::to_string),
             });
         } else if typ == "person" {
             people.push((rel.to_string(), name.to_string()));
@@ -517,17 +520,18 @@ pub fn mentions_of(tbox: &TBox, shown: &Shown, v: &Value) -> Vec<Mention> {
     let mut out: Vec<Mention> = Vec::new();
     for e in v.as_array().into_iter().flatten() {
         let known = e["id"].as_str().and_then(|id| shown.pick(id));
-        let (typ, name) = match known {
-            Some((typ, name)) => (typ.to_string(), name.to_string()),
-            None => {
-                let (Some(typ), Some(name)) = (
-                    e["type"].as_str().filter(|t| entities::is_type(tbox, t)),
-                    e["name"].as_str().and_then(entities::clean_name),
-                ) else {
-                    continue;
-                };
-                (typ.to_string(), name)
+        let written = e["name"].as_str().and_then(entities::clean_name);
+        let (typ, name, picked) = match (known, written) {
+            // 사전에서 골랐는데 글은 다른 이름으로 적었다: 그 이름이 같은 것인지는 뒤에서 판정한다
+            (Some((typ, canon)), Some(w)) if entities::norm(&w) != entities::norm(canon) => {
+                (typ.to_string(), w, Some(canon.to_string()))
             }
+            (Some((typ, canon)), _) => (typ.to_string(), canon.to_string(), None),
+            (None, Some(w)) => match e["type"].as_str().filter(|t| entities::is_type(tbox, t)) {
+                Some(typ) => (typ.to_string(), w, None),
+                None => continue,
+            },
+            (None, None) => continue,
         };
         let seen = out
             .iter()
@@ -540,6 +544,7 @@ pub fn mentions_of(tbox: &TBox, shown: &Shown, v: &Value) -> Vec<Mention> {
                     .as_str()
                     .filter(|_| known.is_none())
                     .map(str::to_string),
+                picked,
             });
         }
     }
@@ -600,6 +605,7 @@ pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppRes
         vault_root: &root,
         tbox: &tbox,
         judge,
+        vaults: &all,
         resolve_system: &sys.resolve,
         link_system: &sys.link,
         near: None,
@@ -646,10 +652,12 @@ pub async fn merge_people(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppResu
     let tbox = service::tbox(ctx)?;
     let sys = Systems::load(ctx)?;
     let root = ctx.paths.vault_root();
+    let all_vaults = vaults(ctx);
     let linker = Linker {
         vault_root: &root,
         tbox: &tbox,
         judge,
+        vaults: &all_vaults,
         resolve_system: &sys.resolve,
         link_system: &sys.link,
         near: None,

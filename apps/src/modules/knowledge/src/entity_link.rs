@@ -25,14 +25,18 @@ const SURE: f64 = 0.75;
 /// 한 이름의 후보 가운데 이름이 포함 관계인 것이 차지하는 자리. 나머지는 뜻이 가까운 것의 몫이다.
 const CONTAINED: usize = 2;
 const TEXT_CLIP: usize = 600;
+const SEEN_CLIP: usize = 400;
 /// 후보 자리에 적는, 이번에 함께 가르는 앞선 이름의 표시.
 const PEER: &str = "peer:";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mention {
     pub typ: String,
+    /// 글에 적힌 이름.
     pub name: String,
     pub what: Option<String>,
+    /// 모델이 사전에서 고른 엔티티의 이름. 글의 이름과 다르면 그 엔티티의 다른 이름인지 판정한다.
+    pub picked: Option<String>,
 }
 
 /// 엔티티에 이을 지식 한 건.
@@ -69,6 +73,7 @@ pub struct LinkReport {
 
 pub struct Linker<'a> {
     pub vault_root: &'a Path,
+    pub vaults: &'a [String],
     pub tbox: &'a TBox,
     pub judge: &'a Judge,
     pub resolve_system: &'a str,
@@ -130,17 +135,31 @@ pub(crate) fn verdicts(out: &Value, n: usize) -> Vec<Verdict> {
 
 impl Linker<'_> {
     /// 견줄 후보: 사전에서 이름이 포함 관계이거나 뜻이 가까운 것, 그리고 이번에 함께 가르는 앞선 이름(`peer:<n>`).
-    async fn candidates(&self, dict: &Dictionary, m: &Mention, asked: &[Asked]) -> Vec<String> {
+    async fn candidates(
+        &self,
+        dict: &Dictionary,
+        m: &Mention,
+        asked: &[Asked],
+        done: &Resolved,
+    ) -> Vec<String> {
         let peers: Vec<(String, Vec<String>)> = asked
             .iter()
             .enumerate()
             .filter(|(_, a)| a.mention.typ == m.typ)
             .map(|(j, a)| (format!("{PEER}{j}"), vec![a.mention.name.clone()]))
             .collect();
-        let mut out: Vec<String> = dict
-            .contained(&m.typ, &m.name)
+        let picked = m
+            .picked
+            .as_deref()
+            .and_then(|p| dict.find(self.tbox, &m.typ, p))
+            .map(|e| e.urn.clone());
+        let mut out: Vec<String> = picked
             .into_iter()
-            .map(|i| dict.entities[i].urn.clone())
+            .chain(
+                dict.contained(&m.typ, &m.name)
+                    .into_iter()
+                    .map(|i| dict.entities[i].urn.clone()),
+            )
             .chain(
                 peers
                     .iter()
@@ -158,6 +177,22 @@ impl Linker<'_> {
                 }
             }
         }
+        // 앞선 이름이 사전의 후보와 같은 엔티티이면 한 번만 보인다
+        let mut seen: HashSet<usize> = HashSet::new();
+        out.retain(|c| {
+            let named = c
+                .strip_prefix(PEER)
+                .and_then(|j| asked.get(j.parse::<usize>().ok()?))
+                .and_then(
+                    |a| match dict.known(self.tbox, &a.mention.typ, &a.mention.name) {
+                        Known::Is(i) => Some(i),
+                        _ => None,
+                    },
+                );
+            self.candidate_at(dict, asked, done, c)
+                .or(named)
+                .is_none_or(|at| seen.insert(at))
+        });
         out.truncate(CANDIDATES);
         out
     }
@@ -215,7 +250,7 @@ impl Linker<'_> {
                     })
                     .collect();
                 json!({"i": i, "type": a.mention.typ, "name": a.mention.name, "what": a.mention.what,
-                       "seen_in": clip(&a.seen_in, 200), "candidates": cands})
+                       "seen_in": clip(&a.seen_in, SEEN_CLIP), "candidates": cands})
             })
             .collect();
         let input = tting_task_manager_scrub::scrub(&json!({"items": items}).to_string());
@@ -237,21 +272,40 @@ impl Linker<'_> {
     ) -> AppResult<()> {
         let a = &asked[at];
         let key = key_of(&a.mention);
-        if let Known::Is(i) = dict.known(self.tbox, &a.mention.typ, &a.mention.name) {
-            done.insert(key, dict.entities[i].urn.clone());
-            return Ok(());
-        }
+        let holder = match dict.known(self.tbox, &a.mention.typ, &a.mention.name) {
+            Known::Is(i) => Some(i),
+            _ => None,
+        };
         let picked = v
             .candidate
             .and_then(|c| a.candidates.get(c))
             .and_then(|c| self.candidate_at(dict, asked, done, c))
             .filter(|_| v.confidence >= SURE);
         if let (Some(i), "same") = (picked, v.verdict.as_str()) {
-            let names = [a.mention.name.clone()];
-            if entities::add_names(self.vault_root, &mut dict.entities[i], &names)? {
-                rep.aliased += 1;
+            let urn = dict.entities[i].urn.clone();
+            match holder {
+                // 이 이름을 이미 다른 엔티티가 쓰고 있다: 같은 것의 두 이름이니 그 엔티티를 합친다
+                Some(h) if h != i && dict.entities[h].typ == dict.entities[i].typ => {
+                    let gone = dict.entities[h].urn.clone();
+                    dict.merge(self.vault_root, self.vaults, i, h)?;
+                    rep.aliased += 1;
+                    for u in done.values_mut().filter(|u| **u == gone) {
+                        *u = urn.clone();
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    let names = [a.mention.name.clone()];
+                    if entities::add_names(self.vault_root, &mut dict.entities[i], &names)? {
+                        rep.aliased += 1;
+                    }
+                }
             }
-            done.insert(key, dict.entities[i].urn.clone());
+            done.insert(key, urn);
+            return Ok(());
+        }
+        if let Some(h) = holder {
+            done.insert(key, dict.entities[h].urn.clone());
             return Ok(());
         }
         let others: Vec<String> = a
@@ -294,7 +348,21 @@ impl Linker<'_> {
                 if !seen.insert(key.clone()) {
                     continue;
                 }
+                let picked = m
+                    .picked
+                    .as_deref()
+                    .and_then(|p| dict.find(self.tbox, &m.typ, p))
+                    .map(|e| e.urn.clone());
                 match dict.known(self.tbox, &m.typ, &m.name) {
+                    // 글의 이름은 이미 한 엔티티인데 모델은 사전의 다른 엔티티라고 짚었다: 같은 것의 두 이름인지 묻는다
+                    Known::Is(i) if picked.as_ref().is_some_and(|u| u != &dict.entities[i].urn) => {
+                        asked.push(Asked {
+                            mention: m.clone(),
+                            vault: st.vault.clone(),
+                            seen_in: format!("{} — {}", st.title, st.text),
+                            candidates: picked.into_iter().collect(),
+                        });
+                    }
                     Known::Is(i) => {
                         done.insert(key, dict.entities[i].urn.clone());
                     }
@@ -302,7 +370,7 @@ impl Linker<'_> {
                     Known::Blocked => rep.dropped += 1,
                     Known::No if m.typ == "person" => rep.dropped += 1,
                     Known::No => {
-                        let candidates = self.candidates(dict, m, &asked).await;
+                        let candidates = self.candidates(dict, m, &asked, &done).await;
                         if candidates.is_empty() {
                             let i = self.make(dict, &st.vault, m);
                             done.insert(key, dict.entities[i].urn.clone());
@@ -310,7 +378,7 @@ impl Linker<'_> {
                             asked.push(Asked {
                                 mention: m.clone(),
                                 vault: st.vault.clone(),
-                                seen_in: st.title.clone(),
+                                seen_in: format!("{} — {}", st.title, st.text),
                                 candidates,
                             });
                         }
@@ -542,6 +610,7 @@ impl Linker<'_> {
                         typ: e.typ.clone(),
                         name: e.title.clone(),
                         what: e.description.clone(),
+                        picked: None,
                     },
                     vault: e.vault.clone(),
                     seen_in: e.aliases.join(", "),
@@ -674,6 +743,7 @@ mod tests {
             typ: typ.into(),
             name: name.into(),
             what: None,
+            picked: None,
         }
     }
 
@@ -762,6 +832,7 @@ mod tests {
             resolve_system: "resolve",
             link_system: "link",
             near: Some(&near),
+            vaults: &vaults,
         };
         let mut asked_by_dana = st(
             "내보내기 시각은 09:00",
@@ -920,7 +991,8 @@ mod tests {
         let (d, t) = (tempfile::tempdir().unwrap(), repo_tbox());
         let root = d.path();
         let exporter = entities::create(root, "work", "system", "Report exporter", None).unwrap();
-        let mut dict = Dictionary::load(root, &["work".to_string()], &t);
+        let vaults = vec!["work".to_string()];
+        let mut dict = Dictionary::load(root, &vaults, &t);
         let fake = Arc::new(Fake {
             resolve,
             link,
@@ -935,6 +1007,7 @@ mod tests {
             resolve_system: "resolve",
             link_system: "link",
             near: Some(&near),
+            vaults: &vaults,
         };
         let sts = vec![
             st(
@@ -951,6 +1024,64 @@ mod tests {
         assert_eq!(
             (bot.title.as_str(), bot.aliases.as_slice()),
             ("Slack alert bot", &["alert bot".to_string()][..])
+        );
+    }
+    /// 글이 「이름을 바꿨다」고 말하면 두 이름은 한 엔티티가 된다: 옛 이름의 엔티티는 합쳐지고, 그 지식도 따라온다.
+    #[tokio::test]
+    async fn a_renamed_thing_becomes_one_entity() {
+        fn resolve(input: &Value) -> Value {
+            let it = &input["items"][0];
+            assert_eq!(it["name"], "Old exporter");
+            assert_eq!(it["candidates"][0]["name"], "Report exporter");
+            assert!(
+                it["seen_in"].as_str().unwrap().contains("이름을 바꿨다"),
+                "{it}"
+            );
+            json!({"items": [{"i": 0, "verdict": "same", "candidate": 0, "confidence": 0.95}]})
+        }
+        let (d, t) = (tempfile::tempdir().unwrap(), repo_tbox());
+        let root = d.path();
+        let vaults = vec!["work".to_string()];
+        let new = entities::create(root, "work", "system", "Report exporter", None).unwrap();
+        let old = entities::create(root, "work", "system", "Old exporter", None).unwrap();
+        std::fs::create_dir_all(root.join("work/knowledge/ads-billing")).unwrap();
+        let rule = root.join("work/knowledge/ads-billing/rule.md");
+        std::fs::write(&rule, format!("---\ntype: rule\nid: rule\ntitle: 내보내기 시각\nrelations:\n- rel: about\n  to: {}\n---\n\n09:00\n", old.urn)).unwrap();
+        let mut dict = Dictionary::load(root, &vaults, &t);
+        let fake = Arc::new(Fake {
+            resolve,
+            link,
+            seen: Mutex::new(Vec::new()),
+        });
+        let j = judge(fake.clone());
+        let linker = Linker {
+            vault_root: root,
+            vaults: &vaults,
+            tbox: &t,
+            judge: &j,
+            resolve_system: "resolve",
+            link_system: "link",
+            near: None,
+        };
+        let mut renamed = st("이름 변경", "decision", vec![m("system", "Old exporter")]);
+        renamed.text = "Old exporter 를 Report exporter 로 이름을 바꿨다.".into();
+        renamed.mentions[0].picked = Some("Report exporter".into());
+        let (rels, rep) = linker.run(&mut dict, &[renamed]).await.unwrap();
+        assert_eq!(rep.aliased, 1, "{rep:?}");
+        assert_eq!(rels[0][0], json!({"rel": "about", "to": new.urn}));
+        let one = dict.find(&t, "system", "Old exporter").unwrap();
+        assert_eq!(
+            (one.urn.as_str(), one.aliases.as_slice()),
+            (new.urn.as_str(), &["Old exporter".to_string()][..])
+        );
+        assert!(
+            std::fs::read_to_string(&rule).unwrap().contains(&new.urn),
+            "옛 이름에 이어진 지식이 따라온다"
+        );
+        let gone = std::fs::read_to_string(root.join(old.path.unwrap())).unwrap();
+        assert!(
+            gone.contains("status: deprecated") && gone.contains("rel: duplicate_of"),
+            "{gone}"
         );
     }
 }

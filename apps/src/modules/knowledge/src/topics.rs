@@ -140,12 +140,14 @@ pub(crate) fn relations(tbox: &TBox, cfg: &Config, v: Option<&Value>) -> Vec<Val
             continue;
         };
         let mut row = json!({"rel": rel, "to": to});
-        if let Some(what) = r
-            .get("what")
-            .and_then(Value::as_str)
-            .filter(|_| rel == MENTIONS)
-        {
-            row["what"] = json!(tting_task_manager_base::text::clip_line(what, 160));
+        for key in ["what", "picked"] {
+            if let Some(text) = r
+                .get(key)
+                .and_then(Value::as_str)
+                .filter(|_| rel == MENTIONS)
+            {
+                row[key] = json!(tting_task_manager_base::text::clip_line(text, 160));
+            }
         }
         if !out
             .iter()
