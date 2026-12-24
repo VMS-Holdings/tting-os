@@ -411,6 +411,7 @@ async fn facts_in_app_language(
 pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
     let mut pending = Vec::new();
     let mut inputs = Vec::new();
+    let mut said = Vec::new();
     for it in items::pending_flag(&env.store, SOURCE_KINDS, "summary", "e4_at", limit).await? {
         if skipped_issue(env, &it).await? {
             items::merge_meta(&env.store, &it.id, &json!({"e4_at": Utc::now()})).await?;
@@ -418,6 +419,10 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
             continue;
         }
         let mut input = item_input(env, &it).await?;
+        // 인용문은 이 원문에서 온 것만 받는다 (모델에게 함께 보여 주는 `known` 은 원문이 아니다)
+        said.push(tting_task_manager_scrub::scrub(
+            &tting_task_manager_base::text::strings_of(&input),
+        ));
         input["known"] = match known_knowledge(env, &it).await {
             Ok(k) => json!(k),
             // 앱 서버가 꺼져 있으면 모델을 부르기 전에 멈추고 다음에 다시
@@ -467,10 +472,16 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
             .cloned()
             .unwrap_or_default()
         {
-            let said = str_arg(&f, "text").unwrap_or("");
+            // 원문에 없는 인용을 단 것은 모델이 지어낸 것으로 보고 저장하지 않는다
+            let quote = tting_task_manager_scrub::scrub(str_arg(&f, "quote").unwrap_or(""));
+            if !tting_task_manager_base::text::quoted_in(&quote, &said[gi]) {
+                rep.bump("unquoted", 1);
+                continue;
+            }
+            let now = str_arg(&f, "text").unwrap_or("");
             let text = match str_arg(&f, "title") {
-                Some(title) if title != said => format!("{title}\n{said}"),
-                _ => said.to_string(),
+                Some(title) if title != now => format!("{title}\n{now}"),
+                _ => now.to_string(),
             };
             let args = json!({
                 "text": tting_task_manager_scrub::scrub(&text),
@@ -481,7 +492,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
                 "value": str_arg(&f, "fact_key").filter(|k| is_fact_key(k)).and(str_arg(&f, "value")),
                 "same_as": str_arg(&f, "same_as"),
                 "relations": f.get("relations").filter(|r| r.is_array()),
-                "quote": tting_task_manager_scrub::scrub(str_arg(&f, "quote").unwrap_or("")),
+                "quote": quote,
                 "source_url": it.url,
                 "source_ref": format!("memory:{}", it.id),
                 "vault": vault_of(it.account.as_deref()),

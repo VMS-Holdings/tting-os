@@ -13,6 +13,8 @@ Extract only decisions·rules·policies·confirmed facts·promises·per-person p
 What you extract is saved as knowledge without a person checking it, so leave out anything you are unsure belongs. Do not extract what was merely done (files changed, tests run, a PR opened), nor the goal, to-do list or delivery scope of this one piece of work ("build the screen", "PR only, no merge"); extract what was decided or what is now true because of it.
 Keep it few: most sources give none to three items. Details of one feature that were decided together belong in one item's `body`; split only what can change on its own later.
 
+`type` says how settled it is: decision·rule·policy·fact for what the source says is decided, in effect or done — the result of a finished Run or task, and what a work item says will be built, are decisions·facts. Use `proposal` only when the source itself presents it as a suggestion, a draft or under review; `goal` only for a target it names as a goal·KPI·deadline (a number, a date); `request` only when a person asked another person or team to decide or do something and the source shows no answer. These three are kept apart from settled knowledge and never replace it, so do not use them for the to-do list of this one piece of work.
+
 Fill each item strictly in this order: 1) `quote` verbatim from the source → 2) `reasoning` why this type·value → 3) the remaining structured fields.
 Do not invent anything not in the quote. Write people's names·repos exactly as they appear in the source.
 

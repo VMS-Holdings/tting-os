@@ -50,7 +50,15 @@ impl JsonModel for FakeModel {
                 // 이미 있는 지식 가운데 주장만 보여 준다. 모델은 그 키를 그대로 쓴다
                 assert_eq!(it["known"].as_array().unwrap().len(), 1, "{it}");
                 let known = &it["known"][0];
-                json!({"facts": [{"quote": "배포는 목요일", "reasoning": "팀 결정", "kind": "decision", "title": "배포 요일", "text": "배포는 목요일에 한다",
+                // 인용은 그 원문에서 딴다
+                let quote: String = [&it["body"], &it["title"]]
+                    .iter()
+                    .find_map(|v| v.as_str().filter(|s| !s.is_empty()))
+                    .unwrap_or_default()
+                    .chars()
+                    .take(8)
+                    .collect();
+                json!({"facts": [{"quote": quote, "reasoning": "팀 결정", "kind": "decision", "title": "배포 요일", "text": "배포는 목요일에 한다",
                     "subject": null, "fact_key": known["fact_key"], "value": "thursday", "topic": known["topic"], "same_as": known["urn_id"],
                     "relations": [{"rel": "decided_by", "to": "bob"}]}]})
             })
@@ -691,6 +699,43 @@ impl JsonModel for English {
 }
 
 #[tokio::test]
+async fn a_fact_quoting_what_the_source_does_not_say_is_not_remembered() {
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
+    let ws = tempfile::tempdir().unwrap();
+    let app = Arc::new(FakeApp::default());
+    let mut env = env_for(
+        &db.store,
+        ws.path(),
+        Arc::new(FakeModel::default()),
+        app.clone(),
+    );
+    // 이 모델은 둘째 사실에 `#ads-report` 를 인용하는데, 원문에는 그 말이 없다
+    env.model = Arc::new(English {
+        retold: "배포는 목요일에 나간다.",
+        retells: Mutex::new(0),
+    });
+    items::upsert_item(
+        &db.store,
+        NewItem {
+            kind: "message".into(),
+            title: Some("deploys".into()),
+            body: Some("Deploys go out on Thursday".into()),
+            source: "slack".into(),
+            source_id: "m-en".into(),
+            meta: json!({"summary": "deploy day"}),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let r = run_stage(&env, "knowledge").await.unwrap();
+    assert_eq!((r.counts["remembered"], r.counts["unquoted"]), (1, 1));
+    let sent = app.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["quote"], "Deploys go out on Thursday");
+}
+
+#[tokio::test]
 async fn text_in_the_source_language_is_asked_for_once_more() {
     for (retold, want) in [
         ("배포는 목요일에 나간다.", "배포는 목요일에 나간다."),
@@ -715,7 +760,7 @@ async fn text_in_the_source_language_is_asked_for_once_more() {
             NewItem {
                 kind: "message".into(),
                 title: Some("deploys".into()),
-                body: Some("Deploys go out on Thursday".into()),
+                body: Some("Deploys go out on Thursday, as posted in #ads-report".into()),
                 source: "slack".into(),
                 source_id: "m-en".into(),
                 meta: json!({"summary": "deploy day"}),

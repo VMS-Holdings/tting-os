@@ -119,9 +119,9 @@ fn from_task(input: &Value) -> Value {
     assert_eq!(src["runs"].as_array().unwrap().len(), 1);
     assert_eq!(src["already_extracted"].as_array().unwrap().len(), 2);
     json!({"statements": [
-        {"quote": "q", "reasoning": "r", "type": "decision", "title": "보고 형식",
+        {"quote": "결과를 Slack 에 올린다", "reasoning": "r", "type": "decision", "title": "보고 형식",
          "body": "매일 09:00 에 올린다.", "fact_key": "ads-billing:slack-report.format", "value": "daily-0900"},
-        {"quote": "q", "reasoning": "r", "type": "rule", "title": "집계 배치 재시도",
+        {"quote": "집계를 배치로 돌리고", "reasoning": "r", "type": "rule", "title": "집계 배치 재시도",
          "body": "집계 배치는 실패하면 세 번까지 다시 돈다.", "fact_key": "ads-billing:batch.retry", "value": "3"},
     ]})
 }
@@ -417,7 +417,7 @@ async fn a_finished_run_and_task_become_knowledge() {
         &format!("UPDATE runs SET state = 'done', pending_result = 1, summary = '#ads-report 주간 묶음도 같은 형식으로 올린다', finished_at = {now} WHERE id = 'R2'"),
     )
     .await;
-    let weekly = |_: &Value| json!({"statements": [{"quote": "q", "reasoning": "r", "type": "decision", "title": "주간 묶음 보고", "body": "주간 묶음도 같은 형식으로 올린다."}]});
+    let weekly = |_: &Value| json!({"statements": [{"quote": "#ads-report 주간 묶음", "reasoning": "r", "type": "decision", "title": "주간 묶음 보고", "body": "주간 묶음도 같은 형식으로 올린다."}]});
     assert_eq!(
         extract_work(&ctx, &judge(weekly, same), 5).await.unwrap(),
         1
@@ -592,6 +592,20 @@ async fn same_target_is_superseded_and_only_conflicts_ask() {
     let conflict = &p["conflicts"][0];
     assert_eq!(conflict["a"]["ref"], format!("cand:{}", clash.id));
     assert!(read().ends_with("---\n\n마감은 D+1 이다.\n"));
+    // 사람의 판단을 기다리는 동안 Run 에는 둘 다 알린다
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    let related = tting_task_manager_knowledge::run_context::related(&ctx, "청구 마감")
+        .await
+        .unwrap()
+        .unwrap();
+    let unsettled = related
+        .lines()
+        .find(|l| l.starts_with("Not settled"))
+        .unwrap_or_else(|| panic!("{related}"));
+    assert!(
+        unsettled.contains("마감은 D+1 이다") && unsettled.contains("마감은 D+3 이다"),
+        "{related}"
+    );
     // 사람이 새 말을 고르면 그 말이 새 진술이 되어 앞의 것을 대체한다 (사람이 확정한 지식이 된다)
     let before = read();
     tting_task_manager_knowledge::resolve(&ctx, conflict["id"].as_str().unwrap(), "keep_a")
@@ -814,6 +828,461 @@ async fn same_target_is_superseded_and_only_conflicts_ask() {
 }
 
 #[tokio::test]
+async fn proposals_goals_and_requests_stay_beside_what_is_settled() {
+    let (t, _job) = common::fixture(CONFIG).await;
+    let ctx = t.ctx.clone();
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    let app = ctx.app_sqlite().unwrap().clone();
+    // 말한 날을 하루씩 뒤로 준다: 무엇이 먼저 나왔는지로 닫을 제안을 가린다
+    let day = std::cell::Cell::new(0);
+    let say = |kind: &str, key: &str, text: &str, value: &str| {
+        day.set(day.get() + 1);
+        RememberArgs {
+            text: text.into(),
+            kind: Some(kind.into()),
+            topic: Some("ads-billing".into()),
+            fact_key: Some(key.into()),
+            value: Some(value.into()),
+            source_url: Some(format!("https://linear.app/acme/issue/ADS-{value}")),
+            phenomenon_at: Some(format!("2026-12-{:02}T10:00:00+09:00", day.get())),
+            ..Default::default()
+        }
+    };
+    let saved = |id: String| {
+        let (app, ctx) = (app.clone(), ctx.clone());
+        async move {
+            let rel = memory::get_candidate(&app, &id)
+                .await
+                .unwrap()
+                .file_path
+                .unwrap();
+            (rel.clone(), file(&ctx, &format!("work/{rel}")))
+        }
+    };
+    let unreachable = |_: &Value| -> Value {
+        panic!("정해지지 않은 것과 정해진 것은 모델에게 견주게 하지 않는다")
+    };
+    let changed = |_: &Value| {
+        json!({"reasoning": "채널을 바꿨다", "effect": "overturns", "now": "보고는 #ads-daily 에 올린다.",
+            "what": "보고 채널을 #ads-report 에서 #ads-daily 로", "why": null, "title": null})
+    };
+    const KEY: &str = "ads-billing:report.channel";
+
+    // 결정이 먼저 있다
+    let decided = remember(
+        &ctx,
+        &say(
+            "decision",
+            KEY,
+            "보고 채널\n보고는 #ads-report 에 올린다.",
+            "ads-report",
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, same), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    let (decided_path, _) = saved(decided.id.clone()).await;
+
+    // 같은 대상의 제안: 값이 달라도 결정을 대체하지 않고, 충돌로 묻지도 않고, 제 파일로 저장된다
+    let proposal = remember(
+        &ctx,
+        &say(
+            "proposal",
+            KEY,
+            "보고 채널을 옮기는 안\n보고를 #ads-ops 로 옮기자는 안이 있다.",
+            "ads-ops",
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(proposal.status, "candidate");
+    assert!(
+        proposal.stage1.len() == 1 && proposal.stage1[0].starts_with("unsettled_coexist:"),
+        "{:?}",
+        proposal.stage1
+    );
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, unreachable), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    let (proposal_path, proposal_file) = saved(proposal.id.clone()).await;
+    assert!(proposal_path != decided_path);
+    assert!(
+        proposal_file.contains("type: proposal\n") && !proposal_file.contains("rel: supersedes"),
+        "{proposal_file}"
+    );
+    assert!(file(&ctx, &format!("work/{decided_path}")).contains("status: stable\n"));
+    assert_eq!(pending(&ctx).await.unwrap()["conflicts"], json!([]));
+
+    // Run 을 시작할 때: 결정은 그대로 한 줄, 뒤에 나온 제안은 제 꼬리표를 달고 따로 한 줄
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    let related = tting_task_manager_knowledge::run_context::related(&ctx, "보고 채널")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(related.starts_with("How to read this list"), "{related}");
+    assert!(
+        related
+            .lines()
+            .any(|l| l.starts_with("- [decision] 보고 채널") && l.contains("#ads-report"))
+            && related
+                .lines()
+                .any(|l| l.starts_with("- [proposal] ") && l.contains("#ads-ops")),
+        "{related}"
+    );
+    assert!(
+        !related.contains("    was: ") && !related.contains("Not settled"),
+        "{related}"
+    );
+
+    // 뒤에 온 결정은 앞의 결정을 대체하고, 같은 대상의 앞선 제안도 닫는다 (제안이 답을 얻었다)
+    let newer = remember(
+        &ctx,
+        &say(
+            "decision",
+            KEY,
+            "보고 채널\n보고는 #ads-daily 에 올린다.",
+            "ads-daily",
+        ),
+    )
+    .await
+    .unwrap();
+    let (replaced, beside): (Vec<&String>, Vec<&String>) = newer
+        .stage1
+        .iter()
+        .partition(|s| s.starts_with("supersede:"));
+    assert!(
+        replaced.len() == 1 && beside.len() == 1 && beside[0].starts_with("unsettled_coexist:"),
+        "{:?}",
+        newer.stage1
+    );
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, changed), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(file(&ctx, &format!("work/{decided_path}")).contains("status: deprecated\n"));
+    assert!(file(&ctx, &format!("work/{proposal_path}")).contains("status: deprecated\n"));
+    let (_, newer_file) = saved(newer.id.clone()).await;
+    assert_eq!(
+        newer_file.matches("rel: supersedes").count(),
+        2,
+        "{newer_file}"
+    );
+    assert!(newer_file.contains("value: ads-daily"));
+
+    // 지금 맞는 결정 아래에 앞의 말이 `was:` 로 붙는다. 닫힌 제안은 제 줄로 나오지 않는다
+    let related = tting_task_manager_knowledge::run_context::related(&ctx, "보고 채널")
+        .await
+        .unwrap()
+        .unwrap();
+    let lines: Vec<&str> = related.lines().collect();
+    let now = lines
+        .iter()
+        .position(|l| l.starts_with("- [decision] 보고 채널") && l.contains("#ads-daily"))
+        .unwrap_or_else(|| panic!("{related}"));
+    assert!(
+        lines[now + 1].starts_with("    was: ")
+            && lines[now + 1].contains("[proposal] 보고를 #ads-ops 로 옮기자는 안이 있다.")
+            && lines[now + 1].contains("보고는 #ads-report 에 올린다."),
+        "{related}"
+    );
+    assert!(
+        !lines.iter().any(|l| l.starts_with("- [proposal] "))
+            && !related.contains("- [decision] 보고 채널 — 보고는 #ads-report"),
+        "{related}"
+    );
+
+    // 검색 도구의 결과에도 앞의 말이 `was` 로 붙는다
+    let found = tting_task_manager_knowledge::hybrid_search(
+        &ctx,
+        &tting_task_manager_knowledge::SearchReq {
+            q: "보고 채널".into(),
+            limit: 5,
+            audience: "personal".into(),
+            surface: "mcp",
+            quiet: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let mut items: Vec<Value> = found
+        .items
+        .iter()
+        .map(tting_task_manager_knowledge::search_item)
+        .collect();
+    tting_task_manager_knowledge::add_history(&ctx, &mut items);
+    let with_history: Vec<&Value> = items.iter().filter(|i| i.get("was").is_some()).collect();
+    assert_eq!(with_history.len(), 1, "{items:?}");
+    assert_eq!(with_history[0]["type"], "decision");
+    let was: Vec<&str> = with_history[0]["was"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["said"].as_str().unwrap())
+        .collect();
+    assert_eq!(was.len(), 2, "{was:?}");
+    assert!(
+        was.contains(&"보고는 #ads-report 에 올린다.")
+            && was.iter().any(|w| w.starts_with("[proposal] "))
+    );
+
+    // 같은 종류끼리는 견준다: 목표가 바뀌면 앞의 목표를 대체하고, 지금 값(사실)과는 견주지 않는다
+    const SPEED: &str = "ads-billing:batch.minutes";
+    for (kind, text, value) in [
+        (
+            "fact",
+            "집계 배치 시간\n집계 배치는 지금 40분 걸린다.",
+            "40",
+        ),
+        (
+            "goal",
+            "집계 배치 시간 목표\n집계 배치를 20분 안에 끝내는 것이 목표다.",
+            "20",
+        ),
+    ] {
+        let r = remember(&ctx, &say(kind, SPEED, text, value))
+            .await
+            .unwrap();
+        assert!(
+            r.stage1.iter().all(|s| s.starts_with("unsettled_coexist:")),
+            "{kind} {:?}",
+            r.stage1
+        );
+        assert_eq!(
+            save_ready_with(&ctx, &judge(nothing, unreachable), 20)
+                .await
+                .unwrap(),
+            1
+        );
+    }
+    // 뒤에 온 사실은 앞의 사실만 대체하고, 목표는 닫지 않는다
+    let faster = remember(
+        &ctx,
+        &say(
+            "fact",
+            SPEED,
+            "집계 배치 시간\n집계 배치는 지금 35분 걸린다.",
+            "35",
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, changed), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    let (_, faster_file) = saved(faster.id.clone()).await;
+    assert_eq!(
+        faster_file.matches("rel: supersedes").count(),
+        1,
+        "{faster_file}"
+    );
+    assert_eq!(
+        app_i64(
+            &ctx,
+            "SELECT count(*) FROM knowledge_candidates WHERE type = 'goal' AND status = 'confirmed'"
+        )
+        .await,
+        1
+    );
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    let goals = tting_task_manager_knowledge::run_context::related(&ctx, "집계 배치 시간 목표")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        goals
+            .lines()
+            .any(|l| l.starts_with("- [goal] ") && l.contains("20분")),
+        "{goals}"
+    );
+
+    let tighter = remember(
+        &ctx,
+        &say(
+            "goal",
+            SPEED,
+            "집계 배치 시간 목표\n집계 배치를 10분 안에 끝내는 것이 목표다.",
+            "10",
+        ),
+    )
+    .await
+    .unwrap();
+    let mut marks: Vec<&str> = tighter
+        .stage1
+        .iter()
+        .map(|s| s.split(':').next().unwrap())
+        .collect();
+    marks.sort();
+    assert_eq!(
+        marks,
+        ["supersede", "unsettled_coexist"],
+        "{:?}",
+        tighter.stage1
+    );
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, changed), 20)
+            .await
+            .unwrap(),
+        1
+    );
+
+    // 적용 범위가 다른 결정은 제안을 닫지 않고, 같은 범위의 결정이 닫는다
+    const RETRY: &str = "ads-billing:retry.limit";
+    let scoped = |kind: &str, env: &str, text: &str, value: &str| RememberArgs {
+        qualifiers: Some(json!({"env": env})),
+        ..say(kind, RETRY, text, value)
+    };
+    let staged = remember(
+        &ctx,
+        &scoped(
+            "proposal",
+            "staging",
+            "재시도 횟수를 늘리는 안\n스테이징의 재시도를 5회로 늘리자는 안이 있다.",
+            "5",
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, unreachable), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    let (staged_path, _) = saved(staged.id.clone()).await;
+    for (env, text, value, closes) in [
+        (
+            "prod",
+            "재시도 횟수\n운영의 재시도는 3회로 한다.",
+            "3",
+            false,
+        ),
+        (
+            "staging",
+            "재시도 횟수\n스테이징의 재시도는 5회로 한다.",
+            "5",
+            true,
+        ),
+    ] {
+        remember(&ctx, &scoped("decision", env, text, value))
+            .await
+            .unwrap();
+        assert_eq!(
+            save_ready_with(&ctx, &judge(nothing, unreachable), 20)
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            file(&ctx, &format!("work/{staged_path}")).contains("status: deprecated\n"),
+            closes,
+            "{env}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_statement_close_in_meaning_is_judged_even_under_another_name() {
+    use tting_task_manager_knowledge::embed::{self, Embedder, HashEmbedder, hash_vector};
+    let (t, _job) = common::fixture(CONFIG).await;
+    let ctx = t.ctx.clone();
+    run_kg_sync(&ctx, false, false).await.unwrap();
+    let app = ctx.app_sqlite().unwrap().clone();
+    // 본문이 길어 제목과 키가 달라도 벡터가 가깝다 (시험용 임베더는 글자 3개 묶음을 센다)
+    const SAID: &str = "내 컴퓨터의 앱을 폰과 웹에서 조종하는 리모트는 Claude Code Remote Control 방식으로 만든다. \
+        컴퓨터가 tting 서버로 나가는 연결을 열어 두고, 폰과 웹은 그 연결로 명령을 보낸다. \
+        통신 기록은 서버에 하루만 두고, 허용 목록 밖의 명령은 컴퓨터가 거절한다. 설정에서 꺼져 있는 것이 기본이다.";
+    let first = RememberArgs {
+        text: format!("리모트 구현 방식\n{SAID}"),
+        kind: Some("decision".into()),
+        topic: Some("ads-billing".into()),
+        fact_key: Some("tting-os:remote.approach".into()),
+        value: Some("remote-control".into()),
+        ..Default::default()
+    };
+    remember(&ctx, &first).await.unwrap();
+    assert_eq!(
+        save_ready_with(&ctx, &judge(nothing, same), 20)
+            .await
+            .unwrap(),
+        1
+    );
+    // 저장된 진술의 벡터를 색인에 채운다
+    let set = tting_task_manager_index::index_set(&ctx).unwrap();
+    let texts = tting_task_manager_knowledge::kg::owl2vec_texts(&idx(&ctx).graph).unwrap();
+    let he = HashEmbedder::default();
+    embed::sync_embeddings(&set, &idx(&ctx), Some(&he), &texts, false)
+        .await
+        .unwrap();
+
+    // 같은 말을 다른 이름 · 다른 키로: 제목은 닮지 않았지만 뜻이 가깝다
+    let mut again = RememberArgs {
+        text: format!("원격 조종 만드는 법\n{SAID}"),
+        kind: Some("decision".into()),
+        topic: Some("ads-billing".into()),
+        fact_key: Some("tting-os:remote.method".into()),
+        value: Some("remote-control".into()),
+        ..Default::default()
+    };
+    let pending = |id: String| {
+        let ctx = ctx.clone();
+        async move {
+            let sql = format!(
+                "SELECT coalesce(group_concat(reason, ' | '), '') FROM knowledge_checks WHERE a = 'cand:{id}' AND verdict = 'pending' AND state = 'open'"
+            );
+            app_text(&ctx, &sql).await.unwrap_or_default()
+        }
+    };
+    let tbox = tting_task_manager_knowledge::tbox(&ctx).unwrap();
+    let cfg = ctx.config();
+    let without = memory::remember(&app, Some(&idx(&ctx)), &cfg, &tbox, &again, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(
+        pending(without.id.clone()).await,
+        "",
+        "임베딩이 없으면 제목만 본다"
+    );
+    app_exec(
+        &ctx,
+        "DELETE FROM knowledge_candidates WHERE status = 'candidate'",
+    )
+    .await;
+
+    again.near = Some((he.model_key(), hash_vector(&again.embed_text())));
+    let with = memory::remember(&app, Some(&idx(&ctx)), &cfg, &tbox, &again, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(pending(with.id.clone()).await, "뜻이 가까운 확정 진술");
+
+    // 정해지지 않은 것은 뜻이 가까워도 정해진 것과 견주지 않는다
+    app_exec(
+        &ctx,
+        "DELETE FROM knowledge_checks; DELETE FROM knowledge_candidates WHERE status = 'candidate'",
+    )
+    .await;
+    again.kind = Some("proposal".into());
+    again.near = Some((he.model_key(), hash_vector(&again.embed_text())));
+    let proposal = memory::remember(&app, Some(&idx(&ctx)), &cfg, &tbox, &again, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(pending(proposal.id.clone()).await, "");
+}
+
+#[tokio::test]
 async fn text_in_the_source_language_is_retold_once() {
     let (t, _job) = common::fixture(&format!("language: ko\n{CONFIG}")).await;
     let ctx = t.ctx.clone();
@@ -830,9 +1299,9 @@ async fn text_in_the_source_language_is_retold_once() {
     .await;
     let english = |_: &Value| {
         json!({"statements": [
-            {"quote": "q", "reasoning": "r", "type": "decision", "title": "Daily report time", "body": "The daily report goes out at 10:00.",
+            {"quote": "The daily report goes out at 10:00.", "reasoning": "r", "type": "decision", "title": "Daily report time", "body": "The daily report goes out at 10:00.",
              "fact_key": "ads-billing:daily-report.time", "value": "10:00"},
-            {"quote": "q", "reasoning": "r", "type": "fact", "title": "Slack #ads-report", "body": "ctrl-double-press"},
+            {"quote": "daily report", "reasoning": "r", "type": "fact", "title": "Slack #ads-report", "body": "ctrl-double-press"},
         ]})
     };
     let mut live = judge(english, same);
@@ -861,7 +1330,7 @@ async fn text_in_the_source_language_is_retold_once() {
     )
     .await;
     let moved = |_: &Value| {
-        json!({"statements": [{"quote": "q", "reasoning": "r", "type": "decision", "title": "보고 시각", "body": "일일 보고는 11:00 에 나간다.",
+        json!({"statements": [{"quote": "The daily report moves to 11:00.", "reasoning": "r", "type": "decision", "title": "보고 시각", "body": "일일 보고는 11:00 에 나간다.",
             "fact_key": "ads-billing:daily-report.time", "value": "11:00"}]})
     };
     let in_english = |_: &Value| json!({"reasoning": "r", "effect": "overturns", "now": "The daily report goes out at 11:00.", "what": "Report time moved from 10:00 to 11:00", "why": null, "title": null});
