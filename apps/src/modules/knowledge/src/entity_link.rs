@@ -21,8 +21,12 @@ const RESOLVE_BATCH: usize = 10;
 const LINK_BATCH: usize = 8;
 const CLOSED_MAX: usize = 8;
 /// 이 확신에 못 미치는 「같다 · 포함한다」는 받지 않는다. 애매하면 합치지 않는다.
-const SURE: f64 = 0.8;
+const SURE: f64 = 0.75;
+/// 한 이름의 후보 가운데 이름이 포함 관계인 것이 차지하는 자리. 나머지는 뜻이 가까운 것의 몫이다.
+const CONTAINED: usize = 2;
 const TEXT_CLIP: usize = 600;
+/// 후보 자리에 적는, 이번에 함께 가르는 앞선 이름의 표시.
+const PEER: &str = "peer:";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mention {
@@ -47,8 +51,8 @@ pub struct Statement {
 /// 뜻이 가까운 엔티티를 찾는 채널. 벡터가 없으면 이름 채널만 쓴다.
 #[async_trait]
 pub trait Near: Send + Sync {
-    /// `typ` 종류에서 `name` 과 뜻이 가까운 엔티티의 urn. 가까운 순.
-    async fn near(&self, typ: &str, name: &str) -> Vec<String>;
+    /// `others`(같은 종류 엔티티의 urn 과 이름들) 가운데 `name` 과 뜻이 가까운 것의 urn. 가까운 순.
+    async fn near(&self, name: &str, others: &[(String, Vec<String>)]) -> Vec<String>;
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -125,23 +129,52 @@ pub(crate) fn verdicts(out: &Value, n: usize) -> Vec<Verdict> {
 }
 
 impl Linker<'_> {
-    async fn candidates(&self, dict: &Dictionary, m: &Mention) -> Vec<String> {
-        let mut urns: Vec<String> = dict
+    /// 견줄 후보: 사전에서 이름이 포함 관계이거나 뜻이 가까운 것, 그리고 이번에 함께 가르는 앞선 이름(`peer:<n>`).
+    async fn candidates(&self, dict: &Dictionary, m: &Mention, asked: &[Asked]) -> Vec<String> {
+        let peers: Vec<(String, Vec<String>)> = asked
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.mention.typ == m.typ)
+            .map(|(j, a)| (format!("{PEER}{j}"), vec![a.mention.name.clone()]))
+            .collect();
+        let mut out: Vec<String> = dict
             .contained(&m.typ, &m.name)
             .into_iter()
-            .take(CANDIDATES - 1)
             .map(|i| dict.entities[i].urn.clone())
+            .chain(
+                peers
+                    .iter()
+                    .filter(|(_, names)| entities::name_contains(&names[0], &m.name))
+                    .map(|(id, _)| id.clone()),
+            )
+            .take(CONTAINED)
             .collect();
         if let Some(n) = self.near {
-            for u in n.near(&m.typ, &m.name).await {
-                let same_type = dict.at(&u).is_some_and(|i| dict.entities[i].typ == m.typ);
-                if same_type && !urns.contains(&u) {
-                    urns.push(u);
+            let mut others = dict.names_of(&m.typ);
+            others.extend(peers);
+            for u in n.near(&m.name, &others).await {
+                if !out.contains(&u) {
+                    out.push(u);
                 }
             }
         }
-        urns.truncate(CANDIDATES);
-        urns
+        out.truncate(CANDIDATES);
+        out
+    }
+
+    /// 후보가 가리키는 사전의 자리. 앞선 이름이 아직 갈리지 않았으면 `None`.
+    fn candidate_at(
+        &self,
+        dict: &Dictionary,
+        asked: &[Asked],
+        done: &Resolved,
+        c: &str,
+    ) -> Option<usize> {
+        let urn = match c.strip_prefix(PEER) {
+            Some(j) => done.get(&key_of(&asked.get(j.parse::<usize>().ok()?)?.mention))?,
+            None => c,
+        };
+        dict.at(urn)
     }
 
     fn make(
@@ -162,8 +195,15 @@ impl Linker<'_> {
         })
     }
 
-    async fn ask(&self, dict: &Dictionary, chunk: &[Asked]) -> AppResult<Vec<Verdict>> {
-        let items: Vec<Value> = chunk
+    /// `asked[from..to]` 를 한 번에 묻는다. 후보가 앞선 이름이면 그 이름을 그대로 보여 준다.
+    async fn ask(
+        &self,
+        dict: &Dictionary,
+        asked: &[Asked],
+        done: &Resolved,
+        (from, to): (usize, usize),
+    ) -> AppResult<Vec<Verdict>> {
+        let items: Vec<Value> = asked[from..to]
             .iter()
             .enumerate()
             .map(|(i, a)| {
@@ -171,8 +211,14 @@ impl Linker<'_> {
                     .candidates
                     .iter()
                     .enumerate()
-                    .filter_map(|(c, u)| dict.at(u).map(|at| (c, &dict.entities[at])))
-                    .map(|(c, e)| json!({"c": c, "name": e.title, "aliases": e.aliases, "description": e.description}))
+                    .filter_map(|(c, id)| {
+                        if let Some(at) = self.candidate_at(dict, asked, done, id) {
+                            let e = &dict.entities[at];
+                            return Some(json!({"c": c, "name": e.title, "aliases": e.aliases, "description": e.description}));
+                        }
+                        let peer = asked.get(id.strip_prefix(PEER)?.parse::<usize>().ok()?)?;
+                        Some(json!({"c": c, "name": peer.mention.name, "aliases": [], "description": peer.mention.what}))
+                    })
                     .collect();
                 json!({"i": i, "type": a.mention.typ, "name": a.mention.name, "what": a.mention.what,
                        "seen_in": clip(&a.seen_in, 200), "candidates": cands})
@@ -183,17 +229,19 @@ impl Linker<'_> {
             .judge
             .judge(self.resolve_system, &input, &ENTITY_RESOLVE)
             .await?;
-        Ok(verdicts(&out, chunk.len()))
+        Ok(verdicts(&out, to - from))
     }
 
     fn apply(
         &self,
         dict: &mut Dictionary,
-        a: &Asked,
+        asked: &[Asked],
+        at: usize,
         v: &Verdict,
         done: &mut Resolved,
         rep: &mut LinkReport,
     ) -> AppResult<()> {
+        let a = &asked[at];
         let key = key_of(&a.mention);
         if let Known::Is(i) = dict.known(self.tbox, &a.mention.typ, &a.mention.name) {
             done.insert(key, dict.entities[i].urn.clone());
@@ -202,7 +250,7 @@ impl Linker<'_> {
         let picked = v
             .candidate
             .and_then(|c| a.candidates.get(c))
-            .and_then(|u| dict.at(u))
+            .and_then(|c| self.candidate_at(dict, asked, done, c))
             .filter(|_| v.confidence >= SURE);
         if let (Some(i), "same") = (picked, v.verdict.as_str()) {
             let names = [a.mention.name.clone()];
@@ -212,6 +260,12 @@ impl Linker<'_> {
             done.insert(key, dict.entities[i].urn.clone());
             return Ok(());
         }
+        let others: Vec<String> = a
+            .candidates
+            .iter()
+            .filter_map(|c| self.candidate_at(dict, asked, done, c))
+            .map(|i| dict.entities[i].urn.clone())
+            .collect();
         let new = self.make(dict, &a.vault, &a.mention, rep)?;
         done.insert(key, dict.entities[new].urn.clone());
         let part = match (picked, v.verdict.as_str()) {
@@ -220,7 +274,9 @@ impl Linker<'_> {
             _ => false,
         };
         rep.parts += usize::from(part);
-        for u in &a.candidates {
+        // 「같아 보이지만 확신이 낮다」는 다르다고 적지 않는다: 하루 한 번 합칠 때 다시 견준다
+        let undecided = v.verdict == "same" && v.candidate.is_some();
+        for u in others.iter().filter(|_| !undecided) {
             if let Some(i) = dict.at(u).filter(|&i| i != new) {
                 dict.set_distinct(self.vault_root, new, i)?;
             }
@@ -252,7 +308,7 @@ impl Linker<'_> {
                     Known::Blocked => rep.dropped += 1,
                     Known::No if m.typ == "person" => rep.dropped += 1,
                     Known::No => {
-                        let candidates = self.candidates(dict, m).await;
+                        let candidates = self.candidates(dict, m, &asked).await;
                         if candidates.is_empty() {
                             let i = self.make(dict, &st.vault, m, rep)?;
                             done.insert(key, dict.entities[i].urn.clone());
@@ -268,11 +324,12 @@ impl Linker<'_> {
                 }
             }
         }
-        for chunk in asked.chunks(RESOLVE_BATCH) {
-            let vs = self.ask(dict, chunk).await?;
+        for from in (0..asked.len()).step_by(RESOLVE_BATCH) {
+            let to = (from + RESOLVE_BATCH).min(asked.len());
+            let vs = self.ask(dict, &asked, &done, (from, to)).await?;
             rep.model_calls += 1;
-            for (a, v) in chunk.iter().zip(&vs) {
-                self.apply(dict, a, v, &mut done, rep)?;
+            for (at, v) in (from..to).zip(&vs) {
+                self.apply(dict, &asked, at, v, &mut done, rep)?;
             }
         }
         Ok(done)
@@ -483,7 +540,10 @@ impl Linker<'_> {
                     "compared entity is not in the dictionary",
                 ));
             }
-            out.extend(self.ask(dict, &asked).await?);
+            out.extend(
+                self.ask(dict, &asked, &HashMap::new(), (0, asked.len()))
+                    .await?,
+            );
         }
         Ok(out)
     }
@@ -518,6 +578,7 @@ impl Linker<'_> {
                     } else if sure && verdict == "contains" {
                         dict.set_part_of(self.vault_root, ib, ia)?;
                     }
+                    // 두 번째로 견준 것이다: 확신이 낮은 「같다」도 이제 다른 것으로 적어 더 묻지 않는다
                     dict.set_distinct(self.vault_root, ia, ib)?;
                 }
             }
@@ -577,7 +638,7 @@ mod tests {
 
     #[async_trait]
     impl Near for NearBy {
-        async fn near(&self, _typ: &str, name: &str) -> Vec<String> {
+        async fn near(&self, name: &str, _others: &[(String, Vec<String>)]) -> Vec<String> {
             self.0
                 .iter()
                 .filter(|(n, _)| *n == name)
@@ -791,7 +852,11 @@ mod tests {
         let at = |u: &str| &dict.entities[dict.at(u).unwrap()];
         assert_eq!(at(&exporter.urn).aliases, vec!["리포트 내보내기"]);
         assert_eq!(at(&queue).part_of, vec![exporter.urn.clone()]);
-        assert_eq!(at(&v2).distinct_from, vec![exporter.urn.clone()]);
+        assert_eq!(at(&queue).distinct_from, vec![exporter.urn.clone()]);
+        assert!(
+            at(&v2).distinct_from.is_empty(),
+            "확신이 낮은 「같다」는 다르다고 적어 두지 않는다"
+        );
         assert_eq!(
             at(dana).path.as_deref(),
             Some("work/knowledge/entities/person-dana-kim.md")
@@ -819,6 +884,60 @@ mod tests {
                     &json!({"relations": [{"rel": "mentions", "to": queue}]}),
                     &dict
                 )
+        );
+    }
+    /// 같은 회차에 함께 나온 두 이름도 서로 견준다: 뒤의 이름이 앞의 이름과 같으면 한 엔티티의 별칭이 된다.
+    #[tokio::test]
+    async fn names_seen_in_the_same_pass_are_compared_with_each_other() {
+        fn resolve(input: &Value) -> Value {
+            let items: Vec<Value> = input["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|it| match it["name"].as_str().unwrap() {
+                    "alert bot" => {
+                        assert_eq!(it["candidates"][0]["name"], "Slack alert bot");
+                        json!({"i": it["i"], "verdict": "same", "candidate": 0, "confidence": 0.9})
+                    }
+                    _ => json!({"i": it["i"], "verdict": "different", "candidate": -1, "confidence": 0.9}),
+                })
+                .collect();
+            json!({"items": items})
+        }
+        let (d, t) = (tempfile::tempdir().unwrap(), repo_tbox());
+        let root = d.path();
+        let exporter = entities::create(root, "work", "system", "Report exporter", None).unwrap();
+        let mut dict = Dictionary::load(root, &["work".to_string()], &t);
+        let fake = Arc::new(Fake {
+            resolve,
+            link,
+            seen: Mutex::new(Vec::new()),
+        });
+        let j = judge(fake.clone());
+        let near = NearBy(vec![("Slack alert bot", exporter.urn.clone())]);
+        let linker = Linker {
+            vault_root: root,
+            tbox: &t,
+            judge: &j,
+            resolve_system: "resolve",
+            link_system: "link",
+            near: Some(&near),
+        };
+        let sts = vec![
+            st(
+                "알림 형식",
+                "decision",
+                vec![m("system", "Slack alert bot")],
+            ),
+            st("조용한 시간", "fact", vec![m("system", "alert bot")]),
+        ];
+        let (rels, rep) = linker.run(&mut dict, &sts).await.unwrap();
+        assert_eq!((rep.created, rep.aliased), (1, 1), "{rep:?}");
+        assert_eq!(rels[0][0], rels[1][0], "두 지식이 같은 엔티티에 이어진다");
+        let bot = dict.find(&t, "system", "alert bot").unwrap();
+        assert_eq!(
+            (bot.title.as_str(), bot.aliases.as_slice()),
+            ("Slack alert bot", &["alert bot".to_string()][..])
         );
     }
 }

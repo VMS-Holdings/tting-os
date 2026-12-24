@@ -253,6 +253,14 @@ impl Dictionary {
         self.entities.iter().position(|e| e.urn == urn)
     }
 
+    /// 이름(제목이나 별칭)이 가리키는 엔티티. 같은 종류를 먼저 찾는다.
+    pub fn find(&self, tbox: &TBox, typ: &str, name: &str) -> Option<&Entity> {
+        match self.known(tbox, typ, name) {
+            Known::Is(i) => Some(&self.entities[i]),
+            _ => None,
+        }
+    }
+
     pub(crate) fn known(&self, tbox: &TBox, typ: &str, name: &str) -> Known {
         let want = norm(name);
         let same_name: Vec<usize> = (0..self.entities.len())
@@ -291,14 +299,55 @@ impl Dictionary {
         hits.into_iter().map(|(i, _)| i).collect()
     }
 
-    /// 추출 프롬프트에 보여 줄 사전. 사람은 명부로 따로 보여 주므로 뺀다.
-    pub(crate) fn shown(&self, max: usize) -> Vec<Value> {
+    /// `typ` 종류 엔티티의 urn 과 이름들 (뜻이 가까운 것을 찾을 때 견줄 대상).
+    pub(crate) fn names_of(&self, typ: &str) -> Vec<(String, Vec<String>)> {
         self.entities
             .iter()
-            .filter(|e| e.typ != "person")
-            .take(max)
-            .map(|e| json!({"type": e.typ, "name": e.title, "aliases": e.aliases}))
+            .filter(|e| e.typ == typ)
+            .map(|e| (e.urn.clone(), e.names().map(str::to_string).collect()))
             .collect()
+    }
+
+    /// 추출 프롬프트에 보여 줄 사전 (b08 4단계 grounding). 글에 이름이 나온 엔티티를 먼저 싣는다.
+    /// 사람은 명부로 따로 보여 주므로 뺀다.
+    pub fn shown(&self, texts: &[&str], max: usize) -> Shown {
+        let hay: Vec<String> = texts.iter().map(|t| norm(t)).collect();
+        let named = |e: &Entity| {
+            e.names()
+                .map(norm)
+                .any(|n| n.chars().count() >= 2 && hay.iter().any(|h| h.contains(&n)))
+        };
+        let mut picked: Vec<&Entity> = self.entities.iter().filter(|e| e.typ != "person").collect();
+        picked.sort_by_key(|e| !named(e));
+        picked.truncate(max);
+        Shown(
+            picked
+                .into_iter()
+                .map(|e| (e.typ.clone(), e.title.clone(), e.aliases.clone()))
+                .collect(),
+        )
+    }
+}
+
+/// 모델에게 보여 준 사전. 모델은 그 안의 것을 `id`(`e<n>`)로 고른다.
+#[derive(Debug, Clone, Default)]
+pub struct Shown(Vec<(String, String, Vec<String>)>);
+
+impl Shown {
+    pub fn json(&self) -> Vec<Value> {
+        self.0
+            .iter()
+            .enumerate()
+            .map(|(i, (typ, name, aliases))| json!({"id": format!("e{i}"), "type": typ, "name": name, "aliases": aliases}))
+            .collect()
+    }
+
+    /// 모델이 고른 `id` 의 (종류, 이름).
+    pub fn pick(&self, id: &str) -> Option<(&str, &str)> {
+        let (typ, name, _) = self
+            .0
+            .get(id.trim().strip_prefix('e')?.parse::<usize>().ok()?)?;
+        Some((typ, name))
     }
 }
 
@@ -724,7 +773,15 @@ mod tests {
             dict.contained("dataset", "exporter").is_empty(),
             "같은 종류 안에서만 견준다"
         );
-        assert_eq!(dict.shown(10).len(), 2);
+        let shown = dict.shown(&["어제 ads-billing 배포"], 10);
+        assert_eq!(
+            shown.json()[0]["name"],
+            "ads-billing",
+            "글에 나온 것이 먼저다"
+        );
+        assert_eq!(shown.json().len(), 2);
+        assert_eq!(shown.pick("e1"), Some(("system", "Report exporter")));
+        assert_eq!(shown.pick("e9"), None);
     }
 
     #[test]

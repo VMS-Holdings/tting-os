@@ -1,8 +1,8 @@
 //! 엔티티 층이 도는 자리: 저장한 지식 잇기(저장할 때마다) · 이미 있던 지식 잇기(켰을 때만) · 비슷한 엔티티 합치기(하루 한 번).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ use tting_task_manager_index::Indexes;
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_store::people;
 
-use crate::entities::{self, Dictionary, Entity, MENTIONS, PENDING};
+use crate::entities::{self, Dictionary, Entity, MENTIONS, PENDING, Shown};
 use crate::entity_link::{LinkReport, Linker, Mention, Near, Statement, is_linked};
 use crate::memory::{Candidate, Judge};
 use crate::nodes::{self, KgNode};
@@ -28,9 +28,11 @@ const LINK_SKILL: &str = "knowledge/entity-link";
 const MENTIONS_SKILL: &str = "knowledge/entity-mentions";
 /// 후보의 관계 JSON 에서 아직 가르지 않은 대상을 찾는 글자.
 const PENDING_MARK: &str = "\"to\":\"?";
-const NEAR_TOP: usize = 6;
-/// 이름 한 줄과 엔티티 글의 코사인이 이보다 낮으면 후보로도 올리지 않는다.
-const NEAR_MIN: f32 = 0.6;
+const NEAR_TOP: usize = 3;
+/// 이름끼리의 코사인이 이보다 낮으면 후보로도 올리지 않는다. 같은 것인지는 모델이 가른다: 이 값은 후보를 추리기만 한다.
+const NEAR_MIN: f64 = 0.6;
+const NEAR_BATCH: usize = 64;
+const NEAR_TIMEOUT: Duration = Duration::from_secs(20);
 const SHOWN: usize = 60;
 const TEXT_CLIP: usize = 600;
 const TRIED_FILE: &str = "entity-linked.json";
@@ -41,6 +43,14 @@ fn system(ctx: &Ctx, skill: &str) -> AppResult<String> {
         "system",
         &tting_task_manager_skills::slots! {"language" => ctx.lang_label()},
     )
+}
+
+/// 엔티티를 가르고 잇는 물음은 짧고 많다: 판정 모델 대신 묶음 처리용 모델(`models.batch`)로 묻는다.
+fn batch(ctx: &Ctx, judge: &Judge) -> Judge {
+    Judge {
+        model: ctx.config().models.batch,
+        ..judge.clone()
+    }
 }
 
 fn vaults(ctx: &Ctx) -> Vec<String> {
@@ -149,56 +159,69 @@ pub(crate) async fn configured(ctx: &Ctx) -> Vec<Entity> {
     out
 }
 
-pub(crate) async fn dictionary(ctx: &Ctx, tbox: &TBox) -> Dictionary {
+/// 지금 사전: vault 의 엔티티 파일과, 설정 · 수집 자료가 아는 사람 · 프로젝트.
+pub async fn dictionary(ctx: &Ctx, tbox: &TBox) -> Dictionary {
     let d = Dictionary::load(&ctx.paths.vault_root(), &vaults(ctx), tbox);
     d.with_people(configured(ctx).await)
 }
 
-/// 벡터 색인에서 뜻이 가까운 엔티티를 찾는다.
-struct KgNear {
-    idx: Arc<Indexes>,
+/// 이름끼리 임베딩을 견줘 뜻이 가까운 엔티티를 찾는다. 같은 회차에 막 생긴 엔티티도 견줄 수 있게 색인을 거치지 않는다.
+struct NameNear {
     cfg: EmbeddingSettings,
     models: PathBuf,
-    model: String,
+    vectors: tokio::sync::Mutex<HashMap<String, Vec<f32>>>,
 }
 
 #[async_trait]
-impl Near for KgNear {
-    async fn near(&self, typ: &str, name: &str) -> Vec<String> {
-        let text = format!("[{typ}] {name}");
-        let Some((model, vecs)) =
-            embed::try_embed_texts(&self.cfg, &self.models, &[text], embed::REALTIME_TIMEOUT).await
-        else {
+impl Near for NameNear {
+    async fn near(&self, name: &str, others: &[(String, Vec<String>)]) -> Vec<String> {
+        let mut vectors = self.vectors.lock().await;
+        let mut missing: Vec<String> = std::iter::once(name)
+            .chain(
+                others
+                    .iter()
+                    .flat_map(|(_, names)| names.iter().map(String::as_str)),
+            )
+            .filter(|n| !vectors.contains_key(*n))
+            .map(str::to_string)
+            .collect();
+        missing.sort();
+        missing.dedup();
+        for chunk in missing.chunks(NEAR_BATCH) {
+            match embed::try_embed_texts(&self.cfg, &self.models, chunk, NEAR_TIMEOUT).await {
+                Some((_, vecs)) => vectors.extend(chunk.iter().cloned().zip(vecs)),
+                None => return Vec::new(),
+            }
+        }
+        let Some(mine) = vectors.get(name) else {
             return Vec::new();
         };
-        if model != self.model {
-            return Vec::new();
-        }
-        let keys: Vec<String> = self
-            .idx
-            .vectors
-            .nearest(&vecs[0], NEAR_TOP)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|(_, sim)| *sim >= NEAR_MIN)
-            .map(|(k, _)| k)
+        let mut hits: Vec<(f64, &String)> = others
+            .iter()
+            .filter_map(|(urn, names)| {
+                let best = names
+                    .iter()
+                    .filter_map(|n| vectors.get(n))
+                    .map(|v| embed::cosine(mine, v))
+                    .fold(f64::MIN, f64::max);
+                (best >= NEAR_MIN).then_some((best, urn))
+            })
             .collect();
-        let found = nodes::get_many(&self.idx.graph, &keys).unwrap_or_default();
-        keys.iter()
-            .filter_map(|k| found.iter().find(|n| &n.key == k))
-            .filter(|n| n.typ.as_deref() == Some(typ))
-            .filter_map(|n| n.urn_id.clone())
+        hits.sort_by(|a, b| b.0.total_cmp(&a.0));
+        hits.into_iter()
+            .take(NEAR_TOP)
+            .map(|(_, u)| u.clone())
             .collect()
     }
 }
 
-fn near(ctx: &Ctx) -> Option<KgNear> {
-    let set = tting_task_manager_index::index_set(ctx)?;
-    Some(KgNear {
-        model: set.embedding_model()?.to_string(),
-        idx: set.current().ok()?,
-        cfg: ctx.config().embeddings,
+fn near(ctx: &Ctx) -> Option<NameNear> {
+    let cfg = ctx.config().embeddings;
+    let router = cfg.router_url.as_deref().is_some_and(|u| !u.is_empty());
+    (cfg.local || router).then(|| NameNear {
+        cfg,
         models: ctx.paths.embed_models_dir(),
+        vectors: Default::default(),
     })
 }
 
@@ -214,6 +237,29 @@ impl Systems {
             link: system(ctx, LINK_SKILL)?,
         })
     }
+}
+
+/// 지식 묶음을 지금 사전에 대고 엔티티에 잇는다. 돌려주는 것은 지식마다 머리말에 더할 관계다.
+pub async fn link_statements(
+    ctx: &Ctx,
+    judge: &Judge,
+    dict: &mut Dictionary,
+    sts: &[Statement],
+) -> AppResult<(Vec<Vec<Value>>, LinkReport)> {
+    let judge = &batch(ctx, judge);
+    let tbox = service::tbox(ctx)?;
+    let sys = Systems::load(ctx)?;
+    let root = ctx.paths.vault_root();
+    let near = near(ctx);
+    let linker = Linker {
+        vault_root: &root,
+        tbox: &tbox,
+        judge,
+        resolve_system: &sys.resolve,
+        link_system: &sys.link,
+        near: near.as_ref().map(|n| n as &dyn Near),
+    };
+    linker.run(dict, sts).await
 }
 
 fn pending_of(c: &Candidate) -> (Vec<Mention>, Vec<(String, String)>) {
@@ -277,19 +323,8 @@ pub async fn settle(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<LinkReport>
     if rows.is_empty() {
         return Ok(LinkReport::default());
     }
-    let tbox = service::tbox(ctx)?;
-    let sys = Systems::load(ctx)?;
-    let mut dict = dictionary(ctx, &tbox).await;
+    let mut dict = dictionary(ctx, &service::tbox(ctx)?).await;
     let root = ctx.paths.vault_root();
-    let near = near(ctx);
-    let linker = Linker {
-        vault_root: &root,
-        tbox: &tbox,
-        judge,
-        resolve_system: &sys.resolve,
-        link_system: &sys.link,
-        near: near.as_ref().map(|n| n as &dyn Near),
-    };
     let sts: Vec<Statement> = rows
         .iter()
         .map(|c| {
@@ -305,7 +340,7 @@ pub async fn settle(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<LinkReport>
             }
         })
         .collect();
-    let (rels, rep) = linker.run(&mut dict, &sts).await?;
+    let (rels, rep) = link_statements(ctx, judge, &mut dict, &sts).await?;
     for (c, rels) in rows.iter().zip(&rels) {
         let path = format!("{}/{}", c.vault, c.file_path.as_deref().unwrap_or_default());
         add_relations(&root, &path, rels);
@@ -381,6 +416,7 @@ fn unlinked(idx: &Indexes, tbox: &TBox, dict: &Dictionary) -> AppResult<(usize, 
 
 /// 이미 저장돼 있던 지식을 엔티티에 잇는다. 설정 `knowledge.link_existing` 을 켰을 때만 돌고, 본 것은 다시 보지 않는다.
 pub async fn link_existing(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<LinkReport> {
+    let judge = &batch(ctx, judge);
     if !ctx.config().knowledge.link_existing {
         return Ok(LinkReport::default());
     }
@@ -410,9 +446,14 @@ pub async fn link_existing(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<Li
         })
         .collect();
     let types = entities::types(&tbox);
+    let texts: Vec<&str> = sts
+        .iter()
+        .flat_map(|s| [s.title.as_str(), s.text.as_str()])
+        .collect();
+    let shown = dict.shown(&texts, SHOWN);
     let input = json!({
         "write_in": ctx.lang_label(),
-        "known": dict.shown(SHOWN),
+        "known": shown.json(),
         "statements": sts.iter().enumerate().map(|(i, s)| json!({
             "i": i, "type": s.typ, "title": s.title, "text": clip(&s.text, TEXT_CLIP), "topic": s.topic,
         })).collect::<Vec<_>>(),
@@ -428,19 +469,9 @@ pub async fn link_existing(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<Li
         let Some(st) = it["i"].as_u64().and_then(|i| sts.get_mut(i as usize)) else {
             continue;
         };
-        st.mentions = mentions_of(&tbox, &it["entities"]);
+        st.mentions = mentions_of(&tbox, &shown, &it["entities"]);
     }
-    let sys = Systems::load(ctx)?;
-    let near = near(ctx);
-    let linker = Linker {
-        vault_root: &root,
-        tbox: &tbox,
-        judge,
-        resolve_system: &sys.resolve,
-        link_system: &sys.link,
-        near: near.as_ref().map(|n| n as &dyn Near),
-    };
-    let (rels, mut rep) = linker.run(&mut dict, &sts).await?;
+    let (rels, mut rep) = link_statements(ctx, judge, &mut dict, &sts).await?;
     rep.model_calls += 1;
     for (n, rels) in todo.iter().zip(&rels) {
         if let Some(p) = n.path.as_deref() {
@@ -453,25 +484,34 @@ pub async fn link_existing(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<Li
     Ok(rep)
 }
 
-/// 모델이 낸 `[{type, name, what}]` 에서 엔티티 종류와 쓸 수 있는 이름만 남긴다.
-pub(crate) fn mentions_of(tbox: &TBox, v: &Value) -> Vec<Mention> {
+/// 모델이 낸 엔티티 목록에서 쓸 수 있는 것만 남긴다: 사전에서 고른 `id` 는 그 엔티티의 이름으로, 새 제안은 종류와 이름으로.
+pub fn mentions_of(tbox: &TBox, shown: &Shown, v: &Value) -> Vec<Mention> {
     let mut out: Vec<Mention> = Vec::new();
     for e in v.as_array().into_iter().flatten() {
-        let (Some(typ), Some(name)) = (
-            e["type"].as_str().filter(|t| entities::is_type(tbox, t)),
-            e["name"].as_str().and_then(entities::clean_name),
-        ) else {
-            continue;
+        let known = e["id"].as_str().and_then(|id| shown.pick(id));
+        let (typ, name) = match known {
+            Some((typ, name)) => (typ.to_string(), name.to_string()),
+            None => {
+                let (Some(typ), Some(name)) = (
+                    e["type"].as_str().filter(|t| entities::is_type(tbox, t)),
+                    e["name"].as_str().and_then(entities::clean_name),
+                ) else {
+                    continue;
+                };
+                (typ.to_string(), name)
+            }
         };
-        if out.len() < schema::MAX_MENTIONS
-            && !out
-                .iter()
-                .any(|m| m.typ == typ && entities::norm(&m.name) == entities::norm(&name))
-        {
+        let seen = out
+            .iter()
+            .any(|m| m.typ == typ && entities::norm(&m.name) == entities::norm(&name));
+        if out.len() < schema::MAX_MENTIONS && !seen {
             out.push(Mention {
-                typ: typ.into(),
+                typ,
                 name,
-                what: e["what"].as_str().map(str::to_string),
+                what: e["what"]
+                    .as_str()
+                    .filter(|_| known.is_none())
+                    .map(str::to_string),
             });
         }
     }
@@ -480,6 +520,7 @@ pub(crate) fn mentions_of(tbox: &TBox, v: &Value) -> Vec<Mention> {
 
 /// 같은 종류에서 이름이 포함 관계이거나 뜻이 가까운 엔티티 쌍을 견줘, 같은 것이면 합친다. 합친 수.
 pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppResult<usize> {
+    let judge = &batch(ctx, judge);
     let tbox = service::tbox(ctx)?;
     let root = ctx.paths.vault_root();
     let all = vaults(ctx);
@@ -492,8 +533,13 @@ pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppRes
         }
         let mut others: Vec<usize> = e.names().flat_map(|n| dict.contained(&e.typ, n)).collect();
         if let Some(n) = &near {
+            let rest: Vec<(String, Vec<String>)> = dict
+                .names_of(&e.typ)
+                .into_iter()
+                .filter(|(u, _)| u != &e.urn)
+                .collect();
             others.extend(
-                n.near(&e.typ, &e.title)
+                n.near(&e.title, &rest)
                     .await
                     .iter()
                     .filter_map(|u| dict.at(u)),
@@ -539,6 +585,7 @@ pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppRes
 
 /// 수집 자료에서 본 사람 가운데 이름이 포함 관계인 쌍을 견줘, 같은 사람이면 한 노드로 합친다. 합친 수.
 pub async fn merge_people(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppResult<usize> {
+    let judge = &batch(ctx, judge);
     let mem = ctx.memory_sqlite()?;
     let cards = people::people(mem).await?;
     let mut dict = Dictionary::default();

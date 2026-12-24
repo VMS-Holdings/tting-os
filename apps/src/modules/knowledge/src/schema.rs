@@ -141,16 +141,16 @@ pub(crate) fn entity_mentions(types: &[String], language: &str) -> Value {
 
 pub(crate) const MAX_MENTIONS: usize = 4;
 
-/// 추출이 내는 엔티티 한 건: 종류 · 이름 · 무엇인지 한 줄.
+/// 추출이 내는 엔티티 한 건: 사전에 있으면 그 `id`, 없으면 새 엔티티 제안(종류 · 이름 · 무엇인지 한 줄).
 pub(crate) fn mention(types: &[String], language: &str) -> Value {
     json!({
         "type": "object",
         "properties": {
+            "id": {"type": "string", "description": "id of an entity in the dictionary shown in the input"},
             "type": {"type": "string", "enum": types},
             "name": {"type": "string"},
             "what": written(language)
-        },
-        "required": ["type", "name"]
+        }
     })
 }
 
