@@ -9,9 +9,22 @@ use crate::ontology::TBox;
 pub(crate) const MAX_FACTS: usize = 20;
 pub(crate) const DUPLICATE_RELATIONS: [&str; 4] = ["duplicate", "follow_up", "subtask", "new"];
 
-/// 사실 추출. `type` 에 넣을 수 있는 값만 TBox 클래스에서 온다.
-pub(crate) fn extract(tbox: &TBox) -> Value {
+/// 사람이 읽을 글 칸. 원문이 다른 언어여도 `language`(언어 이름)로 쓰게 칸 설명에 적는다.
+fn written(language: &str) -> Value {
+    if language.is_empty() {
+        return json!({"type": "string"});
+    }
+    json!({"type": "string", "description": format!("Written in {language}, even when the source is in another language.")})
+}
+
+/// 사실 추출. `type` · 관계 이름에 넣을 수 있는 값만 TBox 에서 온다.
+pub(crate) fn extract(tbox: &TBox, language: &str) -> Value {
     let types: Vec<&String> = tbox.class_order.iter().collect();
+    let relation = json!({
+        "type": "object",
+        "properties": {"rel": {"type": "string", "enum": tbox.rel_order}, "to": {"type": "string"}},
+        "required": ["rel", "to"]
+    });
     json!({
         "type": "object",
         "properties": {
@@ -22,16 +35,18 @@ pub(crate) fn extract(tbox: &TBox) -> Value {
                     "type": "object",
                     "properties": {
                         "quote": {"type": "string"},
-                        "reasoning": {"type": "string"},
+                        "reasoning": written(language),
                         "type": {"type": "string", "enum": types},
-                        "title": {"type": "string"},
-                        "body": {"type": "string"},
+                        "title": written(language),
+                        "body": written(language),
                         "fact_key": {"type": "string"},
                         "value": {"type": "string"},
                         "topic": {"type": "string"},
                         "subject": {"type": "string"},
                         "qualifiers": {"type": "object"},
-                        "phenomenon_at": {"type": "string"}
+                        "phenomenon_at": {"type": "string"},
+                        "same_as": {"type": "string"},
+                        "relations": {"type": "array", "items": relation}
                     },
                     "required": ["quote", "reasoning", "type", "title"]
                 }
@@ -53,6 +68,29 @@ pub(crate) static CONFLICT: LazyLock<Value> = LazyLock::new(|| {
         "required": ["verdict", "confidence", "reason"]
     })
 });
+
+pub(crate) const REWRITE_EFFECTS: [&str; 5] =
+    ["same", "extends", "overturns", "contradicts", "unrelated"];
+
+/// 새 근거가 저장된 지식에 하는 일과, 고친 뒤의 글.
+pub(crate) fn rewrite(language: &str) -> Value {
+    let nullable = |mut v: Value| {
+        v["type"] = json!(["string", "null"]);
+        v
+    };
+    json!({
+        "type": "object",
+        "properties": {
+            "reasoning": written(language),
+            "effect": {"type": "string", "enum": REWRITE_EFFECTS},
+            "now": written(language),
+            "what": written(language),
+            "why": nullable(written(language)),
+            "title": nullable(written(language))
+        },
+        "required": ["reasoning", "effect", "now", "what"]
+    })
+}
 
 pub(crate) const RELEVANCES: [&str; 3] = ["work", "company_life", "off_work"];
 

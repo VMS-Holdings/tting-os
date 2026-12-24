@@ -1,6 +1,6 @@
 // 지식 · 그래프 고정 자료 (knowledge.search · graph · node · health · refresh)
-import type { GraphCommunity, GraphEdge, GraphNode, GraphResult, KnowledgeHealth, NodeDetail } from '../api-types'
-import { iso } from './data'
+import type { GraphCommunity, GraphEdge, GraphNode, GraphResult, KnowledgeChange, KnowledgeHealth, KnowledgeWork, NodeDetail, RunKnowledge } from '../api-types'
+import { findTask, iso, RUNS } from './data'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
@@ -246,6 +246,48 @@ function graph(args: { types?: string[]; tier?: string; q?: string }): GraphResu
   return { nodes: withCommunity, edges, clusters, communities: comms, hubs }
 }
 
+/** 작업이 쌓여 만들어진 지식 한 건: 지금 맞는 것 · 바뀐 것 · 만든 작업 · 근거 · 사람이 모두 있다 */
+const BATCH = 'settlement:0'
+const BATCH_NOW = '매일 00:00 UTC 에 전날 노출을 집계하고 D+2 에 마감한다. 중복 노출은 (advertiser, user_key, creative, minute) 로 걸러 낸다.'
+const BATCH_PR = 'https://github.com/acme/ads-billing/pull/231'
+const BATCH_PR_NAME = 'PR #231' // tokens-ok: 색이 아니라 PR 번호
+const BATCH_SOURCES = [
+  { title: 'Run A 결과 — dedupe CTE 를 더함', url: null, kind: 'run' },
+  { title: `${BATCH_PR_NAME} daily_settlement.sql`, url: BATCH_PR, kind: 'github' },
+  { title: '할 일 대화 — 주간 묶음은 따로 맡김', url: null, kind: 'chat' },
+  { title: 'Notion Billing spec — 마감 규칙', url: 'https://www.notion.so/acme/billing-spec', kind: 'notion' },
+]
+
+function batchWorks(): KnowledgeWork[] {
+  const run = RUNS.find((r) => r.id === 'R4001')
+  const task = findTask('T1001')
+  const reviewing = RUNS.some((r) => r.task_id === 'T1001' && r.pending_result)
+  return [
+    ...(run ? [{ kind: 'run' as const, task: `#${run.task_id}`, run: run.id, letter: 'A', title: (run.note ?? run.id).split('\n')[0]!, state: run.state, pr: BATCH_PR }] : []),
+    ...(task ? [{ kind: 'task' as const, task: task.ref, run: null, letter: null, title: task.title ?? task.ref, state: reviewing ? 'in_review' : task.status, pr: null }] : []),
+  ]
+}
+
+const dayAt = (ymd: string) => `${ymd}T10:00:00+09:00`
+const batchChanges = (): KnowledgeChange[] => [
+  { at: dayAt('2026-12-22'), what: '중복 노출을 걸러 내는 규칙을 더함', why: null, source: BATCH_PR_NAME, work: 0 },
+  { at: dayAt('2026-12-15'), what: '마감을 D+1 에서 D+2 로', why: '광고주 정정 요청이 D+1 에 몰려서', source: 'Slack #ads-dev', work: null },
+  { at: dayAt('2026-12-08'), what: '매일 00:00 UTC 에 집계하기로 정함', why: null, source: 'Linear ADS-412', work: null },
+]
+
+/** 결과 확인을 기다리는 Run 이 만드는 지식. 받아들이면 `saved_as` 의 지식으로 저장된다 */
+const MESSAGE_RUN = 'R4002'
+const RUN_KNOWLEDGE: (Omit<RunKnowledge, 'key'> & { saved_as: string })[] = [
+  {
+    id: 'K7001',
+    change: 'new',
+    title: 'Slack 보고 메시지 형식 (#ads-report)',
+    text: '매일 09:00 에 어제 집계를 올린다. 광고주가 많으면 상위 5곳만 본문에 적고 나머지는 스레드 답글로 단다.',
+    saved_as: 'slack:3',
+  },
+  { id: 'K7002', change: 'update', title: 'Billing batch (ads-billing)', text: '집계 결과를 Slack #ads-report 로 매일 보낸다.', saved_as: BATCH },
+]
+
 let refreshedAt = iso(180)
 
 const health = (): KnowledgeHealth => ({
@@ -315,23 +357,34 @@ export default {
       const other = NODES.find((n) => n.key === (e.src === key ? e.dst : e.src))!
       return { key: other.key, title: other.title, type: other.type, rel: e.rel ?? e.kind }
     })
+    const made = key === BATCH
+    const sources = [
+      { title: `Slack #ads-dev thread — ${node.title}`, url: 'https://acme.slack.com/archives/C02ADSDEV/p1733900000', kind: 'slack' },
+      { title: 'Linear ADS-412', url: 'https://linear.app/acme/issue/ADS-412', kind: 'linear' },
+    ]
     return {
-      node: { ...node, body: BODY[key], status: 'confirmed' },
+      node: { ...node, now: made ? BATCH_NOW : BODY[key]!, truth: 'confirmed', updated_at: iso(60 * 24 * 2), topic: cl.label },
+      changes: made ? batchChanges() : node.type === 'policy' ? [{ at: iso(60 * 24 * 9), what: node.title, why: null, source: 'Linear ADS-412', work: null }] : [],
+      works: made ? batchWorks() : [],
+      sources: made ? [...sources, ...BATCH_SOURCES] : sources,
+      people: made ? [{ handle: 'alex', name: 'Alex Morgan', role: 'decided' }, { handle: 'dana', name: 'Dana Kim', role: 'requested' }] : [],
       meta: {
         urn_id: `urn:acme:${node.type}:${key.replace(':', '-')}`,
-        topic: cl.label,
         tier: node.tier,
         phenomenon_at: iso(60 * 24 * 9),
         result_at: iso(60 * 24 * 2),
         qualifiers: node.type === 'policy' ? 'Scope: domestic advertisers' : '—',
         confidence: 0.86,
       },
-      sources: [
-        { title: `Slack #ads-dev thread — ${node.title}`, url: 'https://acme.slack.com/archives/C02ADSDEV/p1733900000', kind: 'slack' },
-        { title: 'Linear ADS-412', url: 'https://linear.app/acme/issue/ADS-412', kind: 'linear' },
-      ],
       neighbors,
     }
+  },
+  'knowledge.of_run': ({ run }) => {
+    const r = RUNS.find((x) => x.id === run)
+    if (run !== MESSAGE_RUN || !r || r.state === 'stopped' || r.state === 'failed') return { held: false, items: [] }
+    const held = r.pending_result || (r.state === 'waiting' && r.waiting_for === 'draft')
+    const saved = !held && r.state === 'done'
+    return { held, items: RUN_KNOWLEDGE.map(({ saved_as, ...k }) => ({ ...k, key: saved ? saved_as : null })) }
   },
   'knowledge.health': () => health(),
   'knowledge.refresh': () => {

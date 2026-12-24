@@ -178,6 +178,7 @@ async fn fixture_vault_end_to_end() {
             ctx: QualCtx::default(),
             surface: "mcp",
             rerank: None,
+            quiet: false,
         },
     )
     .await
@@ -199,6 +200,7 @@ async fn fixture_vault_end_to_end() {
             ctx: QualCtx::default(),
             surface: "cmdk",
             rerank: None,
+            quiet: false,
         },
     )
     .await
@@ -428,6 +430,12 @@ async fn fixture_vault_end_to_end() {
             && text.contains("verified:")
             && text.contains("human:alex")
             && text.contains("rel: supersedes")
+            && text.contains("ADSDATA-900"),
+        "{text}"
+    );
+    assert!(
+        fpath.starts_with("work/knowledge/ai-tting/"),
+        "앞의 진술과 같은 폴더: {fpath}"
     );
     let old = std::fs::read_to_string(
         ctx.paths
@@ -451,7 +459,7 @@ async fn fixture_vault_end_to_end() {
         })
         .count();
     assert_eq!(n, 2, "alpha + 새 prod (옛 prod 는 deprecated)");
-    assert!(meta::read_lines(&meta::judgments_path(&ctx.paths.runtime_dir())).len() >= 2);
+    assert!(!meta::read_lines(&meta::judgments_path(&ctx.paths.runtime_dir())).is_empty());
 
     // 9) 사람 확정 지식 보호 → 3단 → resolve
     let r = tting_task_manager_knowledge::remember(
@@ -467,7 +475,22 @@ async fn fixture_vault_end_to_end() {
     )
     .await
     .unwrap();
-    assert_eq!(r.status, "disputed");
+    assert_eq!(r.status, "candidate");
+    assert!(r.stage1.iter().any(|s| s.starts_with("human_protected:")));
+    let replace = judge(FakeJudge(
+        json!({"verdict": "supersede", "confidence": 0.9, "reason": "검색 범위를 바꾼다"}),
+    ));
+    memory::judge_pending(
+        &app,
+        &idx(&ctx),
+        &ctx.paths.vault_root(),
+        &ctx.paths.runtime_dir(),
+        &replace,
+        "sys",
+        10,
+    )
+    .await
+    .unwrap();
     let p = tting_task_manager_knowledge::pending(&ctx).await.unwrap();
     let chk = p["conflicts"]
         .as_array()
@@ -528,22 +551,12 @@ async fn fixture_vault_end_to_end() {
 
     // 11) 출력 사실 추출 (1분 루프 몫)
     app_exec(&ctx, "INSERT INTO outputs (id, target, kind, payload, state, idempotency_key, sent_at) VALUES ('O1','linear','linear_comment','{\"body\":\"배포는 화요일에만 한다\"}','sent','k1', 1765000000000)").await;
-    let tb = tting_task_manager_knowledge::tbox(&ctx).unwrap();
     let ex = judge(FakeJudge(
         json!({"statements": [{"quote": "배포는 화요일에만 한다", "reasoning": "팀 규칙", "type": "rule", "title": "배포는 화요일에만 한다"}]}),
     ));
-    let n = tting_task_manager_knowledge::facts::extract_output_facts(
-        &app,
-        Some(&idx(&ctx)),
-        &ctx.config(),
-        &tb,
-        &ex,
-        "sys",
-        5,
-        Utc::now(),
-    )
-    .await
-    .unwrap();
+    let n = tting_task_manager_knowledge::extract_sent(&ctx, &ex, 5)
+        .await
+        .unwrap();
     assert_eq!(n, 1);
     assert_eq!(
         app_i64(
@@ -656,6 +669,7 @@ async fn fixture_vault_end_to_end() {
         "knowledge.search",
         "knowledge.graph",
         "knowledge.node",
+        "knowledge.of_run",
         "knowledge.health",
         "knowledge.refresh",
         "knowledge.check_duplicate",
@@ -677,8 +691,60 @@ async fn fixture_vault_end_to_end() {
         )
         .await
         .unwrap();
-    assert!(n["node"]["body"].as_str().unwrap().contains("개인 vault"));
+    assert!(n["node"]["now"].as_str().unwrap().contains("개인 vault"));
+    assert_eq!(n["node"]["topic"], "ai-tting");
+    assert_eq!(n["node"]["truth"], "confirmed");
     assert!(!n["sources"].as_array().unwrap().is_empty());
+    assert!(
+        n["changes"].as_array().unwrap().len() >= 2,
+        "이미 supersedes 로 이어진 옛 계보도 「바뀐 것」으로 나온다: {}",
+        n["changes"]
+    );
+    let alone = rpc
+        .call(
+            "knowledge.node",
+            json!({"key": "work/knowledge:ops/deploy-rule.md"}),
+        )
+        .await
+        .unwrap();
+    assert!(
+        alone["changes"].as_array().unwrap().is_empty(),
+        "한 번도 대체되지 않은 옛 한 줄 파일은 바뀐 것이 없다"
+    );
+    assert_eq!(
+        alone["node"]["now"],
+        "금요일 오후에는 운영 배포를 하지 않는다."
+    );
+
+    // 대체당한 지난 진술을 열어도 같은 보기가 나온다: 「지금」은 계보 맨 앞의 본문, 「바뀐 것」은 계보의 각 대체
+    let old_view = rpc
+        .call(
+            "knowledge.node",
+            json!({"key": "work/knowledge:ai-tting/search-env-prod.md"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(old_view["node"]["truth"], "deprecated");
+    assert_eq!(
+        old_view["node"]["now"],
+        "prod 검색 모드는 semantic 으로 바꿨다"
+    );
+    let changes = old_view["changes"].as_array().unwrap();
+    assert_eq!(
+        changes.len(),
+        2,
+        "앞의 진술 + 그것을 대체한 진술: {changes:?}"
+    );
+    assert_eq!(changes[0]["what"], "prod 검색 모드는 semantic 으로 바꿨다");
+    assert_eq!(changes[0]["source"], "Linear ADSDATA-900");
+    assert!(
+        old_view["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["kind"] == "linear"),
+        "근거는 계보 전체에서 모은다"
+    );
     let s = rpc
         .call("knowledge.search", json!({"q": "배포", "semantic": false}))
         .await

@@ -45,9 +45,15 @@ impl JsonModel for FakeModel {
                 &|_| json!({"quote": "배포는 목요일", "reasoning": "주간", "summary": "회의 요지", "decisions": ["배포는 목요일"], "action_items": [{"owner": "me", "text": "배포", "due": null}]}),
             )
         } else if sch.contains("facts") {
-            each(
-                &|_| json!({"facts": [{"quote": "배포는 목요일", "reasoning": "팀 결정", "kind": "decision", "text": "배포는 목요일에 한다", "subject": null}]}),
-            )
+            assert!(inp["context"]["topics"].is_array() && inp["context"]["projects"].is_array());
+            each(&|it| {
+                // 이미 있는 지식 가운데 주장만 보여 준다. 모델은 그 키를 그대로 쓴다
+                assert_eq!(it["known"].as_array().unwrap().len(), 1, "{it}");
+                let known = &it["known"][0];
+                json!({"facts": [{"quote": "배포는 목요일", "reasoning": "팀 결정", "kind": "decision", "title": "배포 요일", "text": "배포는 목요일에 한다",
+                    "subject": null, "fact_key": known["fact_key"], "value": "thursday", "topic": known["topic"], "same_as": known["urn_id"],
+                    "relations": [{"rel": "decided_by", "to": "bob"}]}]})
+            })
         } else if sch.contains("answered") {
             each(
                 &|it| json!({"quote": "승인", "reasoning": "답함", "answered": it["replies"].to_string().contains("승인")}),
@@ -84,10 +90,21 @@ struct FakeApp {
 #[async_trait]
 impl ToolCaller for FakeApp {
     async fn call_tool(&self, name: &str, args: Value) -> AppResult<Value> {
-        assert_eq!(name, "remember");
         if self.down {
             return Err(AppError::unavailable("connection refused"));
         }
+        if name == "search_knowledge" {
+            assert_eq!(
+                args["quiet"], true,
+                "앱이 스스로 찾는 것은 검색 기록에 남기지 않는다"
+            );
+            return Ok(json!({"items": [
+                {"key": "work/knowledge:deploy/rule-friday.md", "urn_id": "unv:rule:0123456789ab", "type": "rule", "title": "배포 요일",
+                 "snippet": "금요일에는 배포하지 않는다", "bucket": "knowledge", "truth": "confirmed", "fact_key": "ops:deploy.day", "topic": "deploy"},
+                {"key": "work/episodic:run/r1.md", "type": "episode", "title": "Run", "bucket": "episode", "truth": "confirmed"},
+            ]}));
+        }
+        assert_eq!(name, "remember");
         self.sent.lock().unwrap().push(args);
         Ok(json!({"id": "k1", "status": "candidate"}))
     }
@@ -300,6 +317,15 @@ async fn stages_end_to_end_with_fake_model() {
     let sent = app.sent.lock().unwrap().clone();
     assert_eq!(sent[0]["origin"], "enrich");
     assert_eq!(sent[0]["kind"], "decision");
+    assert_eq!(sent[0]["text"], "배포 요일\n배포는 목요일에 한다");
+    assert_eq!(sent[0]["fact_key"], "ops:deploy.day");
+    assert_eq!(sent[0]["value"], "thursday");
+    assert_eq!(sent[0]["topic"], "deploy");
+    assert_eq!(sent[0]["same_as"], "unv:rule:0123456789ab");
+    assert_eq!(
+        sent[0]["relations"],
+        json!([{"rel": "decided_by", "to": "bob"}])
+    );
     assert!(
         sent[0]["source_ref"]
             .as_str()
@@ -632,4 +658,83 @@ async fn issues_the_user_skips_give_no_knowledge() {
     );
     let again = run_stage(&env, "knowledge").await.unwrap();
     assert_eq!((again.calls, again.counts.get("skipped")), (0, None));
+}
+
+/// 원문 언어(영어)로 답하는 모델. 옮겨 쓰라는 청에는 `retold` 로 답한다.
+struct English {
+    retold: &'static str,
+    retells: Mutex<usize>,
+}
+
+#[async_trait]
+impl JsonModel for English {
+    async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+        let value = if c.schema.to_string().contains("\"texts\"") {
+            *self.retells.lock().unwrap() += 1;
+            assert!(c.system.contains("into Korean") && c.input.contains("\"write_in\":\"Korean"));
+            let asked: Value = serde_json::from_str(c.input).unwrap();
+            let n = asked["texts"].as_array().unwrap().len();
+            json!({"texts": (0..n).map(|i| json!({"i": i, "text": self.retold})).collect::<Vec<_>>()})
+        } else {
+            json!({"items": [{"i": 0, "facts": [
+                {"quote": "Deploys go out on Thursday", "reasoning": "team decision", "kind": "decision",
+                 "title": "Deploy day", "text": "Deploys go out on Thursday.", "subject": null, "relations": []},
+                {"quote": "#ads-report", "reasoning": "name", "kind": "fact", "title": "Slack #ads-report", "text": "ctrl-double-press", "subject": null, "relations": []},
+            ]}]})
+        };
+        Ok(ModelOutput {
+            value,
+            cost_usd: 0.0,
+            engine: Engine::Claude,
+        })
+    }
+}
+
+#[tokio::test]
+async fn text_in_the_source_language_is_asked_for_once_more() {
+    for (retold, want) in [
+        ("배포는 목요일에 나간다.", "배포는 목요일에 나간다."),
+        ("Still English after all.", "Still English after all."),
+    ] {
+        let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
+        let ws = tempfile::tempdir().unwrap();
+        let app = Arc::new(FakeApp::default());
+        let model = Arc::new(English {
+            retold,
+            retells: Mutex::new(0),
+        });
+        let mut env = env_for(
+            &db.store,
+            ws.path(),
+            Arc::new(FakeModel::default()),
+            app.clone(),
+        );
+        env.model = model.clone();
+        items::upsert_item(
+            &db.store,
+            NewItem {
+                kind: "message".into(),
+                title: Some("deploys".into()),
+                body: Some("Deploys go out on Thursday".into()),
+                source: "slack".into(),
+                source_id: "m-en".into(),
+                meta: json!({"summary": "deploy day"}),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let r = run_stage(&env, "knowledge").await.unwrap();
+        assert_eq!(r.counts["remembered"], 2);
+        let sent = app.sent.lock().unwrap().clone();
+        assert_eq!(
+            sent[0]["text"], want,
+            "옮겨 쓴 답을 쓰고, 그래도 아니면 그대로 넘긴다"
+        );
+        assert_eq!(
+            sent[1]["text"], "Slack #ads-report\nctrl-double-press",
+            "이름 · 코드뿐인 글은 청하지 않는다"
+        );
+        assert_eq!(*model.retells.lock().unwrap(), 1, "한 번만 다시 청한다");
+    }
 }

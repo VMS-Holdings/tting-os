@@ -300,6 +300,7 @@ pub async fn confirm(ctx: &Ctx, ids: &[String], tally: &mut Tally) -> AppResult<
                 _ => by.clone(),
             },
             now_iso: tting_task_manager_vault::kst_iso(at),
+            rewriter: None,
         };
         if let Err(e) = memory::review(&rc, id, "confirm").await {
             tally.add(Kind::Knowledge, id, Err(e));

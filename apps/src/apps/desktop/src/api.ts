@@ -201,6 +201,7 @@ interface Methods {
   'knowledge.search': [{ q: string; limit?: number; semantic?: boolean }, { items: T.KnowledgeHit[]; preparing?: boolean }]
   'knowledge.graph': [{ types?: string[]; tier?: string; q?: string }, T.GraphResult]
   'knowledge.node': [{ key: string }, T.NodeDetail]
+  'knowledge.of_run': [{ run: string }, { held: boolean; items: T.RunKnowledge[] }]
   'knowledge.health': [{}, T.KnowledgeHealth]
   'knowledge.refresh': [{}, Ok]
   'knowledge.check_duplicate': [{ title: string; description?: string; repo?: string; topic?: string }, T.DuplicateCheck]

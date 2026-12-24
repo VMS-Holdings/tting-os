@@ -29,6 +29,8 @@ use crate::queries;
 const EXTRACT_SKILL: &str = "knowledge/knowledge-extract";
 const CONFLICT_SKILL: &str = "knowledge/knowledge-conflict";
 const RELEVANCE_SKILL: &str = "knowledge/knowledge-relevance";
+const REWRITE_SKILL: &str = "knowledge/knowledge-rewrite";
+const RETELL_SKILL: &str = "knowledge/knowledge-retell";
 const PER_CHANNEL: usize = 30;
 const SEMANTIC_HINTS: usize = 10;
 const SEMANTIC_HINT_MIN: f32 = 0.5;
@@ -50,13 +52,13 @@ fn skill_system(ctx: &Ctx, id: &str) -> AppResult<String> {
     Ok(ctx.skills.get().require_section(id, "system")?.to_string())
 }
 
-pub(crate) fn extract_system(ctx: &Ctx, tb: &TBox) -> AppResult<String> {
+fn extract_system(ctx: &Ctx, tb: &TBox) -> AppResult<String> {
     let skills = ctx.skills.get();
     let schema = tb.schema_prompt(&skills, EXTRACT_SKILL)?;
     skills.render(
         EXTRACT_SKILL,
         "system",
-        &tting_task_manager_skills::slots! {"schema" => schema},
+        &tting_task_manager_skills::slots! {"schema" => schema, "language" => ctx.lang_label()},
     )
 }
 
@@ -66,6 +68,22 @@ pub fn conflict_system(ctx: &Ctx) -> AppResult<String> {
 
 pub fn relevance_system(ctx: &Ctx) -> AppResult<String> {
     skill_system(ctx, RELEVANCE_SKILL)
+}
+
+pub(crate) fn retell_system(ctx: &Ctx) -> AppResult<String> {
+    ctx.skills.get().render(
+        RETELL_SKILL,
+        "system",
+        &tting_task_manager_skills::slots! {"language" => ctx.lang_label()},
+    )
+}
+
+pub fn rewrite_system(ctx: &Ctx) -> AppResult<String> {
+    ctx.skills.get().render(
+        REWRITE_SKILL,
+        "system",
+        &tting_task_manager_skills::slots! {"language" => ctx.lang_label()},
+    )
 }
 
 fn index_set_of(ctx: &Ctx) -> AppResult<Arc<IndexSet>> {
@@ -125,6 +143,8 @@ pub struct SearchReq {
     pub surface: &'static str,
     /// 재정렬 강제 (None = 설정 `knowledge.rerank.enabled`).
     pub rerank: Option<bool>,
+    /// 앱이 스스로 찾는 것: 검색 기록(0건 검색 집계)에 남기지 않는다.
+    pub quiet: bool,
 }
 
 pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
@@ -240,7 +260,9 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
             Err(e) => rinfo.fallback = Some(e.to_string()),
         }
     }
-    if let Ok(app) = ctx.app_sqlite() {
+    if let Ok(app) = ctx.app_sqlite()
+        && !r.quiet
+    {
         let top: Vec<Value> = items
             .iter()
             .take(5)
@@ -269,6 +291,8 @@ pub fn search_item(s: &Scored) -> Value {
         "bucket": s.candidate.bucket.name(),
         "truth": s.candidate.truth,
         "path": m.get("path"),
+        "fact_key": m.get("fact_key"),
+        "topic": queries::topic_of(m.get("path").and_then(Value::as_str)),
     })
 }
 
@@ -370,6 +394,19 @@ pub async fn communities(ctx: &Ctx, judge: &crate::memory::Judge) -> AppResult<V
         Some(run_kg_sync(ctx, true, false).await?)
     };
     Ok(json!({"communities": rep, "sync": sync}))
+}
+
+/// 하루 한 번 하는 일: 시간 롤업 · 커뮤니티 요약 · 관계 다시 쌓기. 하나가 실패해도 나머지는 한다.
+pub async fn daily_layers(ctx: &Ctx, judge: &Judge) {
+    if let Err(e) = rollup(ctx).await {
+        tracing::warn!(error = %e, "rollup failed");
+    }
+    if let Err(e) = communities(ctx, judge).await {
+        tracing::warn!(error = %e, "community summary failed");
+    }
+    if let Err(e) = reaccumulate(ctx).await {
+        tracing::warn!(error = %e, "relation reaccumulation failed");
+    }
 }
 
 /// 시간 롤업 (모든 vault) → 바뀌었으면 kg sync.
@@ -589,6 +626,7 @@ pub async fn review(ctx: &Ctx, id: &str, verdict: &str) -> AppResult<memory::Rev
         runtime_dir: &rt,
         verified_by: human(ctx),
         now_iso: tting_task_manager_vault::now_kst(),
+        rewriter: None,
     };
     let r = memory::review(&rc, id, verdict).await?;
     if r.file_path.is_some() {
@@ -609,6 +647,7 @@ pub async fn resolve(ctx: &Ctx, id: &str, resolution: &str) -> AppResult<Value> 
         runtime_dir: &rt,
         verified_by: human(ctx),
         now_iso: tting_task_manager_vault::now_kst(),
+        rewriter: None,
     };
     let r = memory::resolve(&rc, id, resolution).await?;
     if r["file_path"].is_string() {
@@ -622,25 +661,106 @@ pub async fn pending(ctx: &Ctx) -> AppResult<Value> {
     memory::pending(ctx.app_sqlite()?, index(ctx).ok().as_deref()).await
 }
 
-/// 충돌이 없는 업무 소식을 저장한다 (1분 루프 몫). 저장한 수.
+/// 충돌이 없는 업무 소식을 저장한다 (1분 루프 몫, Run 을 받아들인 직후에도). 저장한 수.
 pub async fn save_ready(ctx: &Ctx, max: i64) -> AppResult<usize> {
+    save_ready_with(ctx, &judge(ctx), max).await
+}
+
+/// 1분 루프와 Run 을 받아들인 직후의 저장이 같은 후보를 두 번 쓰지 않게, 저장은 한 번에 하나만 돈다.
+static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub async fn save_ready_with(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<usize> {
+    let _one_at_a_time = SAVING.lock().await;
     let root = ctx.paths.vault_root();
     let rt = ctx.paths.runtime_dir();
     let idx = index(ctx)?;
+    let (system, retell) = (rewrite_system(ctx)?, retell_system(ctx)?);
+    let app = ctx.app_sqlite()?;
+    crate::work::drop_discarded(app).await?;
     let rc = ReviewCtx {
-        app: ctx.app_sqlite()?,
+        app,
         kg: Some(&idx),
         vault_root: &root,
         runtime_dir: &rt,
         verified_by: memory::AUTO_VERIFIED_BY.into(),
         now_iso: tting_task_manager_vault::now_kst(),
+        rewriter: Some(memory::Rewriter {
+            judge,
+            system: &system,
+            retell: &retell,
+        }),
     };
     let n = memory::save_ready(&rc, &tbox(ctx)?, max).await?;
     if n > 0 {
+        // 지식이 가리키는 Run · 할 일 문서가 같은 적재에 들어가게 먼저 맞춘다
+        if let Err(e) = mirror_work(ctx).await {
+            tracing::debug!(error = %e, "work mirror skipped");
+        }
         sync_saved(ctx).await;
         ctx.events.changed("knowledge");
     }
     Ok(n)
+}
+
+pub async fn extract_sent(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<usize> {
+    let tb = tbox(ctx)?;
+    let system = extract_system(ctx, &tb)?;
+    let x = crate::facts::Extract {
+        ctx,
+        tbox: &tb,
+        judge,
+        system: &system,
+        now: Utc::now(),
+    };
+    crate::facts::extract_output_facts(&x, max).await
+}
+
+/// 끝난 작업(결과를 낸 Run · 끝낸 할 일)에서 지식 후보를 뽑는다. 뽑은 수.
+pub async fn extract_work(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<usize> {
+    let tb = tbox(ctx)?;
+    let system = extract_system(ctx, &tb)?;
+    let x = crate::facts::Extract {
+        ctx,
+        tbox: &tb,
+        judge,
+        system: &system,
+        now: Utc::now(),
+    };
+    let n = crate::work::extract_runs(&x, max).await? + crate::work::extract_tasks(&x, max).await?;
+    if n > 0 {
+        ctx.events.changed("knowledge");
+    }
+    Ok(n)
+}
+
+pub async fn of_run(ctx: &Ctx, run: &str) -> AppResult<Value> {
+    crate::work::of_run(ctx, run).await
+}
+
+/// 지식 한 건 (그래프 화면의 검사 칸). 「만든 작업」에는 지금 상태를 채운다.
+pub async fn node(ctx: &Ctx, key: &str) -> AppResult<Value> {
+    let mut v = queries::node(index(ctx)?.as_ref(), &ctx.paths.vault_root(), key)?;
+    if let (Ok(app), Some(works)) = (ctx.app_sqlite(), v["works"].as_array_mut()) {
+        crate::work::describe(app, works).await?;
+    }
+    Ok(v)
+}
+
+async fn mirror_work(ctx: &Ctx) -> AppResult<()> {
+    let cfg = ctx.config();
+    let def = cfg
+        .default_vault()
+        .ok_or_else(|| AppError::invalid("no vault is configured"))?
+        .to_string();
+    crate::mirror::work(
+        ctx.app_sqlite()?,
+        &ctx.paths.vault_root(),
+        &def,
+        cfg.me().map(|p| p.handle.as_str()),
+        Utc::now(),
+    )
+    .await
+    .map(drop)
 }
 
 #[derive(Debug, Serialize)]

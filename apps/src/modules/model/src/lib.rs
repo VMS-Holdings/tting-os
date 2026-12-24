@@ -2,6 +2,7 @@
 //! 빈 임시 폴더에서 돌려 저장소 파일을 못 보게 한다.
 
 pub mod catalog;
+pub mod retell;
 mod split;
 
 use std::path::{Path, PathBuf};

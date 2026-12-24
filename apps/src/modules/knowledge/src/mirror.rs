@@ -2,8 +2,9 @@
 //!
 //! 정본(작업 상태)은 그대로 app DB 표다. 여기서는 읽어서 파일만 쓴다:
 //! 후보 `episodic/candidate/` · 충돌 `episodic/conflict/` · Scrum `episodic/scrum/` ·
-//! 주·월·분기 노트 `episodic/notes/` · 끝난 Run `episodic/run/`.
-//! 후보 · 충돌 · Scrum 은 `kg: false` (kg 에는 넣지 않는 거울), 노트 · Run 은 일화로 kg 에 들어간다.
+//! 주·월·분기 노트 `episodic/notes/` · 끝난 Run `episodic/run/` · 그 Run 의 할 일과 끝낸 할 일 `episodic/task/`.
+//! 후보 · 충돌 · Scrum 은 `kg: false` (kg 에는 넣지 않는 거울), 노트 · Run · 할 일은 일화로 kg 에 들어간다.
+//! 지식이 「만든 작업」으로 가리키는 것이 Run · 할 일 문서다.
 
 use std::path::Path;
 
@@ -12,6 +13,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tting_task_manager_base::AppResult;
 use tting_task_manager_base::hash::urn_id;
+use tting_task_manager_base::refs::to_ref;
 use tting_task_manager_base::text::clip_line;
 use tting_task_manager_base::time::kst_date;
 use tting_task_manager_db::rusqlite::params;
@@ -52,6 +54,7 @@ pub struct MirrorReport {
     pub scrum: usize,
     pub notes: usize,
     pub runs: usize,
+    pub tasks: usize,
     pub written: usize,
 }
 
@@ -252,8 +255,33 @@ pub async fn run(
         }
     }
 
-    // 끝난 Run
-    let runs: Vec<RunRow> = app
+    w.work(app, default_vault, me, now).await?;
+    Ok(w.rep)
+}
+
+type TaskRow = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<DateTime<Utc>>,
+    Option<DateTime<Utc>>,
+);
+
+impl W<'_> {
+    /// 끝난 Run 과 그 할 일 · 끝낸 할 일. 지식을 저장한 직후에도 불러, 지식이 가리키는 작업 문서가 바로 있게 한다.
+    async fn work(
+        &mut self,
+        app: &Store,
+        default_vault: &str,
+        me: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> AppResult<()> {
+        let w = self;
+        let by = tting_task_manager_vault::generated_by();
+        let since = Ms(now - Duration::days(RUN_DAYS));
+        let runs: Vec<RunRow> = app
         .read(move |c| {
             let mut st = c
                 .prepare_cached(
@@ -278,28 +306,98 @@ pub async fn run(
             rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
         })
         .await?;
-    for (id, task, title, summary, pr, repo, fin) in runs {
-        let title = clip_line(title.as_deref().unwrap_or("Run"), 160);
-        let date = &kst_iso(fin)[..10];
-        let front = json!({
-            "type": "episode", "id": format!("run-{}", id.to_lowercase()), "urn_id": urn_id("episode", &format!("run:{id}")),
-            "title": title, "description": summary.as_deref().map(|s| clip_line(s, 200)), "status": "stable",
-            "task": task, "qualifiers": {"repo": repo},
-            "time": {"phenomenon_at": kst_iso(fin), "result_at": kst_iso(fin)},
-            "sources": pr.as_ref().map(|u| vec![json!({"resource": u, "title": "PR"})]),
-            "generated": {"by": by, "at": kst_iso(fin)},
-        });
-        let body = format!(
-            "# {title}\n\n{}\n",
-            tting_task_manager_scrub::scrub(summary.as_deref().unwrap_or("").trim())
-        );
-        w.put(
-            default_vault,
-            &format!("episodic/run/{date}/{}.md", id.to_lowercase()),
-            front,
-            &body,
-        )?;
-        w.rep.runs += 1;
+        for (id, task, title, summary, pr, repo, fin) in runs {
+            let title = clip_line(title.as_deref().unwrap_or("Run"), 160);
+            let date = &kst_iso(fin)[..10];
+            let front = json!({
+                "type": "episode", "id": format!("run-{}", id.to_lowercase()), "urn_id": crate::topics::run_urn(&id),
+                "title": title, "description": summary.as_deref().map(|s| clip_line(s, 200)), "status": "stable",
+                "run": id, "task": task, "qualifiers": {"repo": repo},
+                "relations": [{"rel": "subtask_of", "to": crate::topics::task_urn(&task)}],
+                "time": {"phenomenon_at": kst_iso(fin), "result_at": kst_iso(fin)},
+                "sources": pr.as_ref().map(|u| vec![json!({"resource": u, "title": "PR"})]),
+                "generated": {"by": by, "at": kst_iso(fin)},
+            });
+            let body = format!(
+                "# {title}\n\n{}\n",
+                tting_task_manager_scrub::scrub(summary.as_deref().unwrap_or("").trim())
+            );
+            w.put(
+                default_vault,
+                &format!("episodic/run/{date}/{}.md", id.to_lowercase()),
+                front,
+                &body,
+            )?;
+            w.rep.runs += 1;
+        }
+        let tasks: Vec<TaskRow> = app
+            .read(move |c| {
+                let mut st = c
+                    .prepare_cached(
+                        "SELECT i.id, i.title, i.body, i.status, i.project, coalesce(i.created_at, i.updated_at), i.done_at FROM items i
+                          WHERE i.kind = 'task' AND i.invalid_at IS NULL
+                            AND (i.done_at > ?1 OR i.id IN (SELECT task_id FROM runs WHERE state = 'done' AND deleted_at IS NULL AND finished_at > ?1))
+                          ORDER BY i.id LIMIT 500",
+                    )
+                    .map_err(db_err)?;
+                let rows = st
+                    .query_map(params![since], |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get::<_, Option<Ms>>(5)?.map(|m| m.0),
+                            r.get::<_, Option<Ms>>(6)?.map(|m| m.0),
+                        ))
+                    })
+                    .map_err(db_err)?;
+                rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+            })
+            .await?;
+        let owner = me
+            .map(tting_task_manager_vault::write::slugify)
+            .filter(|h| !h.is_empty())
+            .unwrap_or_else(|| "me".into());
+        for (id, title, body, status, project, created, done) in tasks {
+            let created = created.or(done).unwrap_or(now);
+            let title = clip_line(title.as_deref().unwrap_or("Task"), 160);
+            let described = body
+                .as_deref()
+                .map(|b| clip_line(&tting_task_manager_scrub::scrub(b), 200))
+                .filter(|b| !b.is_empty());
+            let front = json!({
+                "type": "work_item", "id": format!("task-{}", id.to_lowercase()), "urn_id": crate::topics::task_urn(&id),
+                "title": title, "description": described, "status": "stable",
+                "task": id, "task_ref": to_ref(&id), "state": status, "qualifiers": {"repo": project},
+                "time": {"phenomenon_at": kst_iso(created), "result_at": kst_iso(done.unwrap_or(created))},
+                "generated": {"by": by, "at": kst_iso(created)},
+            });
+            let text = format!("# {title}\n\n{}\n", described.as_deref().unwrap_or(""));
+            w.put(
+                default_vault,
+                &format!("episodic/task/{owner}/{}.md", id.to_lowercase()),
+                front,
+                &text,
+            )?;
+            w.rep.tasks += 1;
+        }
+        Ok(())
     }
+}
+
+pub async fn work(
+    app: &Store,
+    vault_root: &Path,
+    default_vault: &str,
+    me: Option<&str>,
+    now: DateTime<Utc>,
+) -> AppResult<MirrorReport> {
+    let mut w = W {
+        root: vault_root,
+        rep: MirrorReport::default(),
+    };
+    w.work(app, default_vault, me, now).await?;
     Ok(w.rep)
 }

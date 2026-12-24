@@ -19,8 +19,8 @@ const openRef = (ref: FileRef) => void openChatPath(ref.path)
 /** 보고한 단계를 기록에서 못 찾으면 상태로 짐작한다 */
 const isDraft = (run: Run, report: Report | null) => !!run.draft_body && (report?.draft ?? (run.waiting_for === 'draft' || !run.summary))
 
-/** `onReplied` 가 없으면 지난 결과다: 접힌 줄이 제목을 이미 보였고 답할 수 없다 */
-export function RunResult({ run, report, onReplied }: { run: Run; report: Report | null; onReplied?: () => void }) {
+/** `onReplied` 가 없으면 지난 결과다: 접힌 줄이 제목을 이미 보였고 답할 수 없다. `children` 은 결과와 질문 사이에 놓인다 */
+export function RunResult({ run, report, onReplied, children }: { run: Run; report: Report | null; onReplied?: () => void; children?: React.ReactNode }) {
   const t = useT()
   const draft = isDraft(run, report)
   const fileTitle = React.useCallback((path: string) => t('chat.path_open', { path }), [t])
@@ -36,6 +36,7 @@ export function RunResult({ run, report, onReplied }: { run: Run; report: Report
           </Markdown>
         </div>
       ) : null}
+      {children}
       <Questions run={run} onReplied={onReplied} />
     </div>
   )

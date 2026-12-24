@@ -1043,11 +1043,58 @@ export interface GraphCommunity {
   cluster?: string | null
 }
 export interface NodeDetail {
-  node: GraphNode & { body?: string | null; status?: string | null }
-  /** 머리말 그대로. 커뮤니티 요약 문서면 community 가 붙는다 */
-  meta: Record<string, unknown> & { community?: { size?: number; members?: unknown[] } | string }
-  sources: { title: string; url: string | null; kind?: string }[]
+  node: GraphNode & {
+    /** 지금 맞는 것 (파일 본문). 옛 한 줄 파일은 그 한 줄 */
+    now: string | null
+    /** confirmed · deprecated */
+    truth: string
+    /** 마지막으로 고친 때 */
+    updated_at: string | null
+    /** 주제(폴더) 이름 */
+    topic: string | null
+  }
+  /** 바뀐 것. 새것부터. 옛 파일은 빈 목록 */
+  changes: KnowledgeChange[]
+  /** 이 지식을 만들거나 고친 Run · 할 일 */
+  works: KnowledgeWork[]
+  sources: { title: string; url: string | null; kind: string | null }[]
+  people: { handle: string; name: string; role: 'decided' | 'requested' }[]
   neighbors: { key: string; title: string; type: string; rel: string | null }[]
+  /** 머리말 그대로 (온톨로지 메타). 커뮤니티 요약 문서면 community 가 붙는다 */
+  meta: Record<string, unknown> & { community?: { size?: number; members?: unknown[] } | string }
+}
+export interface KnowledgeChange {
+  at: string
+  /** 무엇이 어떻게 */
+  what: string
+  why: string | null
+  /** 근거 이름 (`Slack #ads-dev` · `PR #231`) */
+  source: string | null
+  /** 이 변경을 만든 작업: `works` 의 순번 */
+  work: number | null
+}
+export interface KnowledgeWork {
+  kind: 'run' | 'task'
+  /** 할 일 ref (`#T1001`) */
+  task: string | null
+  run: string | null
+  /** Run 이름표 글자 (`A`). Run 일 때만 */
+  letter: string | null
+  title: string
+  /** Run 이면 RunState, 할 일이면 TaskStatus */
+  state: string | null
+  pr: string | null
+}
+/** Run 하나가 만들거나 고치는 지식 */
+export interface RunKnowledge {
+  id: string
+  change: 'new' | 'update'
+  /** new: 새 지식 제목 · update: 고칠 지식의 제목 */
+  title: string
+  /** new: 내용 한두 줄 · update: 「바뀐 것」에 더해질 줄 */
+  text: string
+  /** 저장됐으면 그 지식의 그래프 키 */
+  key: string | null
 }
 
 export interface KnowledgeHealth {

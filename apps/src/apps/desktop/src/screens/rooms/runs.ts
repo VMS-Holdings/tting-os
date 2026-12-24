@@ -1,13 +1,9 @@
 // Run 상태 → 점 색 · 이름, Run A/B/C 이름표
-import type { Tone } from '@tting-task-manager/ui'
 import type { LiveKind, Run, RunState } from '../../api-types'
 import { t } from '../../i18n'
-import { runLive } from './run-state'
+import { runLive, runTone } from './run-state'
 
-export const runTone = (s: RunState): Tone =>
-  s === 'planning' || s === 'working' ? 'warn' : s === 'waiting' ? 'accent' : s === 'done' ? 'done' : s === 'failed' ? 'danger' : 'idle'
-
-export { runLive }
+export { runLive, runTone }
 
 /** 기다리는 Run 은 상태 이름 대신 표시(LiveBadge)가 말한다 */
 export const runStateLabel = (s: RunState) => (s === 'waiting' ? undefined : t(`chat.run_${s}`))

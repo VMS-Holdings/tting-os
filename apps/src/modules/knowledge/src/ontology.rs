@@ -538,7 +538,7 @@ mod tests {
     fn loads_repo_tbox() {
         let t = repo_tbox();
         assert_eq!(t.classes.len(), 20);
-        assert_eq!(t.relations.len(), 15);
+        assert_eq!(t.relations.len(), 17);
         assert_eq!(t.disjoint.len(), 5);
         assert!(t.is_a("issue", "episode"));
         assert!(t.is_disjoint("person", "decision"));
@@ -564,7 +564,7 @@ mod tests {
             "// tting-task-manager memory TBox v1.0\ntype StatementType = \"claim\" | "
         ));
         assert!(p.contains("\"work_item\"") && p.contains("type Relation = \""));
-        assert!(p.contains("  fact_key?: string;      // required for fact. /^[a-z0-9]"));
+        assert!(p.contains("  fact_key?: string;      // key of the target. /^[a-z0-9]"));
         assert!(p.contains("\n// decision (⊂ claim): A decision made by the team\n"));
         assert!(p.contains("(NOT_AN_ENTITY):\n- Progress notices"));
         assert!(p.contains("\n\n[PRECEDENCE]\n- If the same source"));
