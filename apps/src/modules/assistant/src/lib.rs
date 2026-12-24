@@ -143,12 +143,15 @@ async fn send(ctx: &Arc<Ctx>, a: SendArgs) -> AppResult<Value> {
 
 async fn get(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let svc = service(ctx);
+    // 파일보다 먼저 읽는다: 다 만들었다고 답할 때는 만든 캐릭터가 함께 있다
+    let making = svc.making.load(Ordering::SeqCst);
+    let error = svc.failed.lock().expect("failed lock").clone();
     let m = library::load(&svc.dir).await?;
     Ok(json!({
         "sources": m.sources,
         "character": m.character,
-        "making": svc.making.load(Ordering::SeqCst),
-        "error": *svc.failed.lock().expect("failed lock"),
+        "making": making,
+        "error": error,
     }))
 }
 
