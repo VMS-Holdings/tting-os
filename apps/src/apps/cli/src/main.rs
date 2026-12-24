@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 use tting_task_manager_server_kit::AgentClient;
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
+/// `eval build` · `eval answers` 는 문제마다 모델을 부른다. 문제 100개에 몇 분이 걸린다.
+const EVAL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Parser)]
 #[command(name = "tting-task-manager", version = tting_task_manager_base::VERSION, about = "tting-task-manager command line")]
@@ -137,6 +139,13 @@ async fn main() -> anyhow::Result<()> {
         ),
         Cmd::Backup => print(&server.call("doctor.backup", json!({})).await?),
         Cmd::Eval { action } => {
+            let server = match action.as_str() {
+                "build" | "answers" => Server {
+                    client: AgentClient::new(&app, EVAL_TIMEOUT),
+                    lang: &lang,
+                },
+                _ => server,
+            };
             let v = server.call(&format!("eval.{action}"), json!({})).await?;
             print(&v);
             if v["comparison"]["regressed"] == true {
