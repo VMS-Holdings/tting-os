@@ -10,7 +10,7 @@ import { go, outputRoute, replace, taskRoute } from '../../shell/nav'
 import { usePaneLabels } from './pane-labels'
 import { RunBench } from './RunBench'
 import { RunList } from './RunList'
-import { runLetters } from './runs'
+import { runNames } from './runs'
 import { ClosePane, type SplitChoice, SplitMenu } from './SplitMenu'
 import { arrange, idOf, isOutPane, isRunPane, LIST, openBeside, outPane, runPane, useTaskPanes } from './task-panes'
 import { NO_OUTPUTS, NO_RUNS, TaskChat, useTaskRoom } from './TaskChat'
@@ -94,12 +94,12 @@ export function TaskBench({ taskRef, live, waits, runId, out, seq, active, onPan
   /** 왼쪽 대화의 결과물 카드: 열린 결과물 칸에서, 없으면 고른 칸에서 */
   const openOutput = (id: string) => openIn(all.find(isOutPane) ?? selected, outPane(id))
 
-  const letters = React.useMemo(() => runLetters(list), [list])
+  const names = React.useMemo(() => runNames(list), [list])
   const choicesFor = (from: string): SplitChoice[] => {
     const closed = [...list].sort((a, b) => a.started_at.localeCompare(b.started_at)).filter((r) => !hasPane(tree, runPane(r.id)))
     const result = items.find((p) => !hasPane(tree, outPane(p.id)))
     return [
-      ...closed.map((r) => ({ key: r.id, label: t('chat.run_label', { n: letters.get(r.id) ?? '' }), icon: <Play />, onSelect: (side: PaneSide) => beside(from, runPane(r.id), side) })),
+      ...closed.map((r) => ({ key: r.id, label: names.get(r.id) ?? '', icon: <Play />, onSelect: (side: PaneSide) => beside(from, runPane(r.id), side) })),
       ...(result ? [{ key: 'out', label: t('chat.outputs_n', { n: items.length }), icon: <FileStack />, onSelect: (side: PaneSide) => beside(from, outPane(result.id), side) }] : []),
       ...(hasPane(tree, LIST) ? [] : [{ key: LIST, label: t('chat.runs'), icon: <List />, onSelect: (side: PaneSide) => beside(from, LIST, side) }]),
     ]

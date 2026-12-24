@@ -185,6 +185,7 @@ fn prompt_skills_render() {
             waiting_for: None,
             prev_status: None,
             note: None,
+            name: None,
             model: None,
             role: Some(role.into()),
             kind: None,

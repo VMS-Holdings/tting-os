@@ -15,7 +15,7 @@ import { DeleteRunDialog } from './DeleteRun'
 import { PrBadge } from './PrBadge'
 import { runPrs, sortRuns } from './prs'
 import { contextPercent } from './token-usage'
-import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone, stopError, waitingKind } from './runs'
+import { groupKey, type RunGroup, runGroup, runLive, runNames, runStateLabel, runTitle, runTone, stopError, waitingKind } from './runs'
 
 const GROUPS: RunGroup[] = ['live', 'check', 'done', 'stopped']
 
@@ -49,7 +49,7 @@ export function RunList({
   const t = useT()
   const [adding, setAdding] = React.useState(false)
   const [deleting, setDeleting] = React.useState<Run | null>(null)
-  const letters = React.useMemo(() => runLetters(runs ?? []), [runs])
+  const names = React.useMemo(() => runNames(runs ?? []), [runs])
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneHead
@@ -83,14 +83,14 @@ export function RunList({
                     <RunCard
                       key={r.id}
                       data-testid="run-card"
-                      label={t('chat.run_label', { n: letters.get(r.id) ?? '' })}
+                      label={names.get(r.id) ?? ''}
                       title={runTitle(r)}
                       tone={runTone(r.state)}
                       pulse={runLive(r.state)}
                       stateLabel={runStateLabel(r.state)}
                       selected={selected === r.id}
                       onClick={() => go(taskRoute(taskRef, r.id))}
-                      drag={dragOf?.(r, t('chat.run_label', { n: letters.get(r.id) ?? '' }))}
+                      drag={dragOf?.(r, names.get(r.id) ?? '')}
                       badges={
                         <>
                           <LiveBadge kind={waitingKind(r)} n={waitingKind(r) === 'question' ? r.questions.length : 1} />

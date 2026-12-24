@@ -1060,6 +1060,38 @@ pub async fn set_carry_over(db: &Store, id: &str, on: bool) -> AppResult<()> {
     Ok(())
 }
 
+/// 다음 메시지 앞에 한 번 붙일 글을 적는다. 다시 적으면 앞의 것을 바꾼다.
+pub async fn set_tell_next(db: &Store, id: &str, text: Option<&str>) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET tell_next = ?2 WHERE id = ?1",
+        (id.to_owned(), text.map(str::to_owned)),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 적어 둔 글을 꺼내고 지운다.
+pub(crate) async fn take_tell_next(db: &Store, id: &str) -> AppResult<Option<String>> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        let text: Option<String> = scalar(
+            tx,
+            "SELECT (SELECT tell_next FROM chat_sessions WHERE id = ?1)",
+            [&id],
+        )?;
+        if text.is_some() {
+            exec(
+                tx,
+                "UPDATE chat_sessions SET tell_next = NULL WHERE id = ?1",
+                [&id],
+            )?;
+        }
+        Ok(text)
+    })
+    .await
+}
+
 pub async fn set_model(db: &Store, id: &str, model: &str) -> AppResult<()> {
     update(
         db,

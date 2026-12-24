@@ -22,6 +22,9 @@ pub struct Run {
     pub waiting_for: Option<String>,
     pub prev_status: Option<String>,
     pub note: Option<String>,
+    /// 하는 일을 짧게 적은 이름 (`names`). 아직 짓지 않았거나 짓지 못했으면 없다
+    #[serde(default)]
+    pub name: Option<String>,
     pub model: Option<String>,
     pub role: Option<String>,
     pub kind: Option<String>,
@@ -55,7 +58,7 @@ pub struct Run {
     pub prs: Vec<crate::prs::RunPr>,
 }
 
-pub const COLS: &str = "id, task_id, session_id, state, origin, start_after, schedule_id, waiting_for, prev_status, note, model, role, kind,
+pub const COLS: &str = "id, task_id, session_id, state, origin, start_after, schedule_id, waiting_for, prev_status, note, name, model, role, kind,
   estimate_minutes, plan, project, branch, worktree, ticket_ref, ticket_url, pr_url, draft_title, draft_body, preview, summary, questions,
   nudges, resumes, pending_result, merged_from, last_error, started_at, updated_at, finished_at, seen_at, before_reply,
   (SELECT json_group_array(json_object('url', url, 'state', state))
@@ -74,6 +77,7 @@ impl Run {
             waiting_for: r.get("waiting_for")?,
             prev_status: r.get("prev_status")?,
             note: r.get("note")?,
+            name: r.get("name")?,
             model: r.get("model")?,
             role: r.get("role")?,
             kind: r.get("kind")?,
@@ -141,8 +145,8 @@ pub fn insert_in(tx: &Transaction<'_>, n: &NewRun) -> AppResult<Run> {
     let run = first(
         tx,
         &format!(
-            "INSERT INTO runs (id, task_id, state, origin, start_after, schedule_id, note, model, role, started_at, updated_at)
-             VALUES (?1,?2,'queued',?3,?4,?5,?6,?7,?8,?9,?9) RETURNING {COLS}"
+            "INSERT INTO runs (id, task_id, state, origin, start_after, schedule_id, note, model, role, started_at, updated_at, name_due)
+             VALUES (?1,?2,'queued',?3,?4,?5,?6,?7,?8,?9,?9,1) RETURNING {COLS}"
         ),
         params![
             new_id(),
@@ -367,6 +371,21 @@ pub async fn set_state(
     );
     db.write(move |tx| set_state_in(tx, &id, &state, waiting_for.as_deref()))
         .await
+}
+
+/// 목표를 바꾼다. 이름도 다시 짓게 한다.
+pub fn set_note_in(tx: &Transaction<'_>, id: &str, note: &str) -> AppResult<Run> {
+    let run = first(
+        tx,
+        &format!(
+            "UPDATE runs SET note = ?2, name_due = 1, updated_at = ?3 WHERE id = ?1 AND deleted_at IS NULL RETURNING {COLS}"
+        ),
+        params![id, tting_task_manager_scrub::scrub(note), Ms::now()],
+        Run::from_row,
+    )?
+    .ok_or_else(|| not_found(id))?;
+    touched(tx, id)?;
+    Ok(run)
 }
 
 const PATCHABLE: [&str; 24] = [

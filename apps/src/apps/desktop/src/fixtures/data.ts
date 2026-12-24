@@ -31,6 +31,8 @@ export const WAITS = SEED === 'waiting'
 export const PRS = SEED === 'prs'
 /** `?seed=side`: 할 일 하나에 Run 이 돌고, 일반 대화 하나는 답하는 중이고 하나는 답이 와 있는 상태 (side navigation 의 수 · 도는 표시) */
 export const SIDE = SEED === 'side'
+/** `?seed=names`: 할 일의 Run 들에 하는 일을 적은 짧은 이름이 붙은 상태 */
+const NAMES = SEED === 'names'
 /** `?seed=asks`: 질문이 여럿인 Run · 질문만 남긴 Run · 결과를 낸 뒤 오래 일한 Run 이 있는 상태 (asks.ts) */
 export const ASKS = SEED === 'asks'
 
@@ -302,6 +304,7 @@ export function stopRun(r: Run): void {
 
 export const RUNS: Run[] = [
   run('R4001', 'T1001', 'S3101', 'working', {
+    name: NAMES ? 'Daily billing query' : null,
     note: 'Write the daily ad billing aggregation query and register it as a batch job. Done when: 1 PR + a capture of the run output.',
     project: 'acme/ads-billing',
     branch: 'run/daily-settlement',
@@ -309,6 +312,7 @@ export const RUNS: Run[] = [
     updated_at: iso(2),
   }),
   run('R4002', 'T1001', 'S3102', 'done', {
+    name: NAMES ? 'Slack report format' : null,
     note: 'Design the message format for posting the aggregation results to Slack #ads-report daily at 09:00.',
     model: 'claude-sonnet-5-5',
     kind: 'reply',

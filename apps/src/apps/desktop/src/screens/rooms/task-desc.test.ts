@@ -16,7 +16,7 @@ vi.mock('../../api', async (orig) => ({ ...(await orig<typeof import('../../api'
 import type { Item } from '../../api-types'
 import { t } from '../../i18n'
 import { descDrafts, taskDesc } from './task-desc'
-import { DescActions, TaskDescription } from './TaskDescription'
+import { DraftActions, TaskDescription } from './TaskDescription'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -166,7 +166,7 @@ describe('할 일 칸 안의 설명', () => {
   let host: HTMLElement
   const saved = vi.fn()
   const item = (body: string | null, ref = '#T1') => ({ ref, title: 'a', body }) as Item
-  const show = (it: Item) => act(async () => root.render(React.createElement('div', null, React.createElement(TaskDescription, { item: it, onSaved: saved }), React.createElement(DescActions, { task: it.ref, onSaved: saved }))))
+  const show = (it: Item) => act(async () => root.render(React.createElement('div', null, React.createElement(TaskDescription, { item: it, onSaved: saved }), React.createElement(DraftActions<Item>, { store: taskDesc, id: it.ref, onSaved: saved }))))
   const press = (label: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === label)!.click())
   const reader = () => host.querySelector<HTMLElement>('[data-testid="task-desc"]')
   const writer = () => host.querySelector<HTMLElement>('[data-rich-input]')

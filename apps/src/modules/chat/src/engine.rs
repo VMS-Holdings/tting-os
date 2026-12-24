@@ -766,7 +766,7 @@ impl ChatEngine {
         })
     }
 
-    /// 이월 기록 · 병합 요약을 앞에 붙인다 (한 번만).
+    /// 이월 기록 · 병합 요약 · 알릴 글(`tell_next`)을 앞에 붙인다 (한 번만).
     async fn compose_prompt(&self, session_id: &str, text: &str) -> AppResult<String> {
         let pool = self.ctx.app_sqlite()?;
         let s = store::get(pool, session_id).await?;
@@ -810,6 +810,7 @@ impl ChatEngine {
             let ids: Vec<String> = merged.into_iter().map(|m| m.0).collect();
             store::mark_merged_sent(pool, session_id, &ids).await?;
         }
+        parts.extend(store::take_tell_next(pool, session_id).await?);
         if parts.is_empty() {
             return Ok(text.to_string());
         }

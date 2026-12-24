@@ -9,6 +9,7 @@ mod jobs;
 mod live;
 mod merge;
 pub mod model;
+mod names;
 mod preview;
 mod projects;
 pub mod prs;
@@ -33,6 +34,9 @@ pub mod testing {
     }
     pub mod jobs {
         pub use crate::jobs::{delete, history, list, run_now, save, tick};
+    }
+    pub mod names {
+        pub use crate::names::{Job, LiveNamer, Namer, drain, max_chars};
     }
     pub use crate::recur::Recur;
     pub use crate::rules::MAX_RESUMES;
@@ -93,6 +97,11 @@ struct ReplyArgs {
 struct ModelArgs {
     run: String,
     model: String,
+}
+#[derive(Deserialize)]
+struct NoteArgs {
+    run: String,
+    note: String,
 }
 #[derive(Deserialize)]
 struct TaskArgs {
@@ -200,6 +209,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "runs.set_model", |c, a: ModelArgs| async move {
         Ok(service(&c).set_model(&a.run, &a.model).await?.to_json())
+    });
+    r.handle(&ctx, "runs.set_note", |c, a: NoteArgs| async move {
+        Ok(service(&c).set_note(&a.run, &a.note).await?.to_json())
     });
     r.handle(&ctx, "runs.stop", |c, a: RunArgs| async move {
         Ok(service(&c).stop(&a.run).await?.to_json())
@@ -503,6 +515,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         async move { jobs::tick(&c, chrono::Utc::now()).await.map(|_| ()) }
     });
     tidy::spawn(ctx.clone());
+    names::spawn(ctx.clone());
     // 자동 트리거 (runs.auto_triggers 가 켜졌을 때만 실제로 읽는다)
     let feed: Arc<dyn triggers::Feed> = Arc::new(triggers::HttpFeed::new(&ctx));
     tting_task_manager_runtime::every("runs.triggers", Duration::from_secs(60), move || {

@@ -30,13 +30,15 @@ import { ChatPane } from './ChatPane'
 import { DeleteRunDialog } from './DeleteRun'
 import { PrBadge } from './PrBadge'
 import { runPrs } from './prs'
-import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, stopError, waitingKind } from './runs'
+import { canRestart, canRestartSession, runLive, runNames, runStateLabel, runTone, stopError, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
 import { TokenMeter } from './TokenMeter'
 import { hasTokens } from './token-usage'
 import { RunKnowledge } from './RunKnowledge'
 import type { RunDrag } from './RunList'
 import { hasResult, PastResult, RunResult } from './RunResult'
+import { runGoal, useDraft } from './task-desc'
+import { DraftActions, InlineMarkdown } from './TaskDescription'
 import { useSession } from './useSession'
 
 /** 이보다 좁은 칸은 머리 줄을, 낮은 칸은 Run 의 정보를 줄인다 (px) */
@@ -76,7 +78,8 @@ export function RunBench({
   outputDrag?: (p: Preview) => RunDrag
 }) {
   const t = useT()
-  const letters = React.useMemo(() => runLetters(runs), [runs])
+  const names = React.useMemo(() => runNames(runs), [runs])
+  const name = names.get(run.id) ?? ''
   const view = useSession(run.session_id, active)
   const roles = useRoles(active && !!run.role)
   const mine = React.useMemo(() => outputs.filter((p) => p.run_id === run.id), [outputs, run.id])
@@ -105,6 +108,7 @@ export function RunBench({
       view.reload()
     }
   }
+  const editingGoal = !!useDraft(runGoal, run.id)
   const state = runStateLabel(run.state)
   const previewing = mode === 'preview' && mine.length > 0
   const reply = async (text: string, files: string[]) => {
@@ -138,7 +142,7 @@ export function RunBench({
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneHead
-        {...pane?.grip({ title: t('chat.run_label', { n: letters.get(run.id) ?? '' }) })}
+        {...pane?.grip({ title: name })}
         leading={
           <>
             {onBack ? (
@@ -153,7 +157,7 @@ export function RunBench({
                 value={run.id}
                 onChange={onRun}
                 tabs={sorted.map((r) => {
-                  const label = t('chat.run_label', { n: letters.get(r.id) ?? '' })
+                  const label = names.get(r.id) ?? ''
                   return {
                     value: r.id,
                     label: (
@@ -180,12 +184,11 @@ export function RunBench({
       <div className="flex shrink-0 flex-col gap-2 border-b border-line px-4 py-3">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 text-sub font-semibold text-ink">{t('chat.run_label', { n: letters.get(run.id) ?? '' })}</span>
+            <div className="flex min-h-7 items-center gap-2">
+              <span data-testid="run-name" className="min-w-0 truncate text-sub font-semibold text-ink">{name}</span>
               {state ? <Status tone={runTone(run.state)} pulse={runLive(run.state)} label={state} /> : null}
               <LiveBadge kind={view.approvals.length ? 'approval' : waitingKind(run)} />
             </div>
-            {previewing ? null : <p className="mt-1 line-clamp-2 text-sub text-ink2">{run.note}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {runLive(run.state) ? (
@@ -222,6 +225,32 @@ export function RunBench({
             </IconButton>
           </div>
         </div>
+        {previewing ? null : run.task_status === 'done' ? (
+          <p className="line-clamp-2 text-sub text-ink2">{run.note}</p>
+        ) : (
+          <div className="@container flex flex-col">
+            <InlineMarkdown
+              key={run.id}
+              store={runGoal}
+              id={run.id}
+              text={run.note ?? ''}
+              label={t('chat.run_goal')}
+              placeholder={t('chat.run_goal_empty')}
+              required
+              lines
+              onSaved={reload}
+              className="-mx-2 max-h-60 min-h-16 overflow-y-auto px-2"
+              readClassName="min-h-0 py-0.5"
+              data-testid="run-goal"
+            />
+            {editingGoal ? (
+              <div className="mt-1.5 flex items-center justify-end gap-3">
+                <span className="min-w-0 flex-1 text-meta text-ink2">{run.state === 'queued' ? null : t(run.state === 'planning' || run.state === 'working' ? 'chat.run_goal_hint_live' : 'chat.run_goal_hint')}</span>
+                <DraftActions store={runGoal} id={run.id} onSaved={reload} required />
+              </div>
+            ) : null}
+          </div>
+        )}
         {narrow && switcher ? <div className="self-start">{switcher}</div> : null}
         {/* 결과물을 볼 때와 낮은 칸에서는 자리를 아래에 준다 */}
         {previewing || short ? null : (
@@ -241,7 +270,7 @@ export function RunBench({
                 ),
               })),
               { k: t('chat.updated'), v: ago(run.updated_at) },
-              ...(view.session && hasTokens(view.session) ? [{ k: t('chat.tokens'), v: <TokenMeter session={view.session} name={t('chat.run_label', { n: letters.get(run.id) ?? '' })} detailed /> }] : []),
+              ...(view.session && hasTokens(view.session) ? [{ k: t('chat.tokens'), v: <TokenMeter session={view.session} name={name} detailed /> }] : []),
             ]}
           />
         )}

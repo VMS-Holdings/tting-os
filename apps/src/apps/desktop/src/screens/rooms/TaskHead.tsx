@@ -1,5 +1,5 @@
-// 할 일 작업대 왼쪽 위: 제목 · 지금 표시, 붙은 정보(TaskMeta 와 같은 차례, 여기서는 고칠 수 있다), 설명과 그 밖의 탭, 끝낼지 묻는 배너, 동작 줄.
-// 제목 · 배너 · 동작 줄은 늘 보이고 그 사이만 스크롤한다
+// 할 일 작업대 왼쪽 위: 제목 · 지금 표시, 붙은 정보(TaskMeta 와 같은 차례, 여기서는 고칠 수 있다), 동작 줄, 설명, 이어서 합친 할 일 · 지켜보기 · 참고 · 댓글 · 활동, 끝낼지 묻는 배너.
+// 제목 · 동작 줄 · 배너는 늘 보이고 나머지는 한 줄로 스크롤한다
 import {
   Banner,
   Button,
@@ -19,10 +19,6 @@ import {
   MenuTrigger,
   Skeleton,
   Status,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
   cn,
 } from '@tting-task-manager/ui'
 import { ArrowRightLeft, ExternalLink, FileStack, Mail, NotebookPen, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
@@ -41,10 +37,14 @@ import { LiveBadge, moveTask, PriorityName, statusLabel, StatusIcon, StatusName,
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
 import { isLocalSource, projectOf, sourceName, topicOf } from '../../parts/task-source'
 import { WorkPlaceLine } from '../../parts/work-place'
-import { useDescDraft } from './task-desc'
-import { DescActions, TaskDescription } from './TaskDescription'
+import { taskDesc, useDraft } from './task-desc'
+import { DraftActions, TaskDescription } from './TaskDescription'
+import { TaskTitle } from './TaskTitle'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
+
+/** 설명 아래에 더 있다는 것이 보이게 남기는 높이 (px) */
+const PEEK = 32
 
 export function TaskHead({
   detail,
@@ -71,35 +71,27 @@ export function TaskHead({
   fill?: boolean
   /** 설명을 저장했다: 다시 읽기 전에도 새 글을 보인다 */
   onItem: (item: Item) => void
-  /** 스크롤 없이 다 보이는 데 드는 높이 (px) */
+  /** 설명까지 스크롤 없이 보이는 데 드는 높이 (px) */
   onContent: (px: number) => void
 }) {
   const t = useT()
   const root = React.useRef<HTMLDivElement>(null)
-  const scroller = React.useRef<HTMLDivElement>(null)
-  const about = React.useRef<HTMLDivElement>(null)
-  const [tab, setTab] = React.useState('desc')
-  const writing = !!useDescDraft(detail?.item.ref ?? '') && tab === 'desc'
+  const writing = !!useDraft(taskDesc, detail?.item.ref ?? '')
   const [editing, setEditing] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
+  const parts = detail ? partsOf(detail) : []
+  const more = parts.length > 0
   const finishAsk = !!detail?.item.meta.finish_ask && detail.item.status !== 'done'
 
   const measured = React.useRef(onContent)
   measured.current = onContent
   React.useLayoutEffect(() => {
-    const [el, scroll] = [root.current, scroller.current]
-    const content = scroll?.firstElementChild
-    if (!el || !content) return
-    const parts = [content, ...[...el.children].filter((c) => c !== scroll)]
-    const ro = new ResizeObserver(() => measured.current(parts.reduce((sum, c) => sum + c.getBoundingClientRect().height, 0)))
-    parts.forEach((c) => ro.observe(c))
+    if (!root.current) return
+    const fixed = [...root.current.querySelectorAll('[data-fits]')]
+    const ro = new ResizeObserver(() => measured.current(fixed.reduce((sum, c) => sum + c.getBoundingClientRect().height, more ? PEEK : 0)))
+    fixed.forEach((c) => ro.observe(c))
     return () => ro.disconnect()
-  }, [!detail, finishAsk])
-  // 길게 내려 읽다가 다른 탭을 고르면 그 탭의 처음을 보인다
-  React.useLayoutEffect(() => {
-    const el = scroller.current
-    if (el && about.current) el.scrollTop = Math.min(el.scrollTop, about.current.offsetHeight)
-  }, [tab])
+  }, [!detail, finishAsk, more])
 
   if (error && !detail) return <ErrorLine className="p-4" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine>
   if (!detail)
@@ -120,14 +112,14 @@ export function TaskHead({
 
   return (
     <div ref={root} data-task-head className="@container flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-start gap-2 px-4 pt-3 pb-1">
-        <h1 className={cn('min-w-0 flex-1 font-semibold text-ink', compact ? 'line-clamp-2 text-sub' : 'text-body')}>{item.title}</h1>
+      <div data-fits className="flex shrink-0 items-start gap-2 px-4 pt-3 pb-1">
+        <TaskTitle item={item} compact={compact} onSaved={onItem} />
         <TidyBadge item={item} />
         <LiveBadge kind={live} />
       </div>
-      <Tabs ref={scroller} value={tab} onValueChange={setTab} data-testid="task-head-scroll" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+      <div data-testid="task-head-scroll" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         <div className={cn('flex flex-col', fill && 'min-h-full')}>
-          <div ref={about} className="px-4 pb-1">
+          <div data-fits className="px-4 pb-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink2">
               <StatusName status={shown} />
               <PriorityName priority={item.priority_level} />
@@ -148,20 +140,63 @@ export function TaskHead({
             </div>
             <WorkPlaceLine task={ref} className="mt-1" />
           </div>
-          <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-bg px-4">
-            <DetailTabs detail={detail} />
-            {writing ? <DescActions task={ref} onSaved={onItem} /> : null}
+          <div data-fits data-task-actions className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-line bg-bg px-3 py-1">
+            <Menu>
+              <MenuTrigger asChild>
+                <Button size="sm" variant="ghost">
+                  <ArrowRightLeft />
+                  {t('chat.move')}
+                </Button>
+              </MenuTrigger>
+              <MenuContent align="start">
+                <MenuLabel>{t('common.move_to')}</MenuLabel>
+                {TASK_STATUSES.map((s) => (
+                  <MenuItem key={s} disabled={s === shown} onSelect={() => move(s)}>
+                    <StatusIcon status={s} />
+                    {statusLabel(s)}
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
+            {tidyOf(item)?.state === 'failed' ? (
+              <Button size="sm" variant="ghost" onClick={() => void tidyAgain(item).then(reload)}>
+                <Sparkles />
+                {t('tasks.tidy_again')}
+              </Button>
+            ) : null}
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              <Pencil />
+              {t('common.edit')}
+            </Button>
+            {detail.watch ? (
+              <Button size="sm" variant="ghost" onClick={() => void act('watch.check_now', { id: detail.watch!.id }).then(reload)}>
+                <RefreshCw />
+                {t('chat.gather_now')}
+              </Button>
+            ) : null}
+            {outputs ? (
+              <Button size="sm" variant="ghost" onClick={outputs.open} data-testid="task-outputs">
+                <FileStack />
+                {t('chat.outputs_n', { n: outputs.n })}
+              </Button>
+            ) : null}
+            <FilesButton task={ref} />
+            <span className="flex-1" />
+            {writing ? <DraftActions store={taskDesc} id={ref} onSaved={onItem} /> : null}
+            <IconButton label={t('common.delete')} size="sm" onClick={() => setConfirmDelete(true)}>
+              <Trash2 />
+            </IconButton>
           </div>
-          <div className="flex flex-1 flex-col px-4 py-2">
-            <TabsContent value="desc" className="flex flex-1 flex-col">
-              <TaskDescription item={item} onSaved={onItem} />
-            </TabsContent>
-            <OtherTabs detail={detail} />
+          <div data-fits className="flex flex-1 flex-col px-4 py-2">
+            <TaskDescription item={item} onSaved={onItem} />
           </div>
+          {parts.map((p) => (
+            <TaskPart key={p} part={p} detail={detail} />
+          ))}
         </div>
-      </Tabs>
+      </div>
       {finishAsk ? (
-        <div className="shrink-0 px-4 py-1">
+        <div data-fits className="shrink-0 px-4 py-1">
           <Banner
             tone="accent"
             title={t('chat.finish_ask')}
@@ -175,52 +210,6 @@ export function TaskHead({
           </Banner>
         </div>
       ) : null}
-      <div data-task-actions className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-1 pb-2">
-        <Menu>
-          <MenuTrigger asChild>
-            <Button size="sm" variant="ghost">
-              <ArrowRightLeft />
-              {t('chat.move')}
-            </Button>
-          </MenuTrigger>
-          <MenuContent align="start">
-            <MenuLabel>{t('common.move_to')}</MenuLabel>
-            {TASK_STATUSES.map((s) => (
-              <MenuItem key={s} disabled={s === shown} onSelect={() => move(s)}>
-                <StatusIcon status={s} />
-                {statusLabel(s)}
-              </MenuItem>
-            ))}
-          </MenuContent>
-        </Menu>
-        {tidyOf(item)?.state === 'failed' ? (
-          <Button size="sm" variant="ghost" onClick={() => void tidyAgain(item).then(reload)}>
-            <Sparkles />
-            {t('tasks.tidy_again')}
-          </Button>
-        ) : null}
-        <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-          <Pencil />
-          {t('common.edit')}
-        </Button>
-        {detail.watch ? (
-          <Button size="sm" variant="ghost" onClick={() => void act('watch.check_now', { id: detail.watch!.id }).then(reload)}>
-            <RefreshCw />
-            {t('chat.gather_now')}
-          </Button>
-        ) : null}
-        {outputs ? (
-          <Button size="sm" variant="ghost" onClick={outputs.open} data-testid="task-outputs">
-            <FileStack />
-            {t('chat.outputs_n', { n: outputs.n })}
-          </Button>
-        ) : null}
-        <FilesButton task={ref} />
-        <span className="flex-1" />
-        <IconButton label={t('common.delete')} size="sm" onClick={() => setConfirmDelete(true)}>
-          <Trash2 />
-        </IconButton>
-      </div>
       <EditDialog open={editing} onOpenChange={setEditing} detail={detail} onSaved={reload} />
       <DeleteTaskDialog item={confirmDelete ? item : null} onClose={() => setConfirmDelete(false)} onDeleted={() => go({ screen: 'rooms' })} />
     </div>
@@ -242,84 +231,65 @@ function OriginLink({ origin }: { origin: TaskOrigin }) {
   )
 }
 
-const TABS = ['desc', 'merged', 'watch', 'refs', 'comments', 'activity'] as const
-const TAB_NAMES: Record<(typeof TABS)[number], MsgKey> = {
-  desc: 'chat.tab_description',
-  merged: 'chat.tab_merged',
-  watch: 'chat.tab_watch',
-  refs: 'chat.tab_refs',
-  comments: 'chat.tab_comments',
-  activity: 'chat.tab_activity',
+const PARTS = ['merged', 'watch', 'refs', 'comments', 'activity'] as const
+type Part = (typeof PARTS)[number]
+const PART_NAMES: Record<Part, MsgKey> = {
+  merged: 'chat.part_merged',
+  watch: 'chat.part_watch',
+  refs: 'chat.part_refs',
+  comments: 'chat.part_comments',
+  activity: 'chat.part_activity',
 }
 
-/** 좁은 칸에서는 옆으로 넘긴다. 걸친 탭을 누르면 가운데로 와서 다음 탭이 보인다 */
-function DetailTabs({ detail }: { detail: ItemDetail }) {
+const countOf = (d: ItemDetail, p: Part) => (p === 'merged' ? d.merged_from.length : p === 'watch' ? undefined : d[p].length)
+
+/** 설명 아래에 이어 붙일 것. 빈 것은 보이지 않는다 */
+const partsOf = (d: ItemDetail) => PARTS.filter((p) => (p === 'watch' ? !!d.watch : countOf(d, p)))
+
+function TaskPart({ part, detail }: { part: Part; detail: ItemDetail }) {
   const t = useT()
-  const counts: Partial<Record<(typeof TABS)[number], number>> = { merged: detail.merged_from.length, refs: detail.refs.length, comments: detail.comments.length, activity: detail.activity.length }
+  const n = countOf(detail, part)
+  const id = React.useId()
   return (
-    <TabsList className="-mb-px min-w-0 flex-1 no-scrollbar overflow-x-auto overflow-y-hidden border-b-0 pb-px">
-      {TABS.map((v) => (
-        <TabsTrigger key={v} value={v} count={counts[v]} className="shrink-0" onClick={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' })}>
-          {t(TAB_NAMES[v])}
-        </TabsTrigger>
-      ))}
-    </TabsList>
+    <section aria-labelledby={id} data-task-part={part} className="border-t border-line px-4 py-2">
+      <h2 id={id} className="flex h-6 items-center gap-1.5 text-meta font-medium text-ink2">
+        {t(PART_NAMES[part])}
+        {n === undefined ? null : <span className="tabular-nums">{n}</span>}
+      </h2>
+      <PartBody part={part} detail={detail} />
+    </section>
   )
 }
 
-/** 설명 말고 다른 탭의 내용 */
-function OtherTabs({ detail }: { detail: ItemDetail }) {
+function PartBody({ part, detail }: { part: Part; detail: ItemDetail }) {
   const t = useT()
   const plugins = useLatest('plugins.list', {}, { scopes: ['plugins'] }).data?.items ?? []
-  const pluginName = (id: string) => plugins.find((p) => p.id === id)?.name ?? id
-  return (
-    <>
-      <TabsContent value="merged">
-        {detail.merged_from.length ? (
-          detail.merged_from.map((m) => (
-            <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'done' : 'warn'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
-          ))
-        ) : (
-          <Empty />
-        )}
-      </TabsContent>
-      <TabsContent value="watch">
-        {detail.watch ? (
-          <KeyValue
-            rows={[
-              { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'ink' : 'idle'} label={WATCH_STATES[detail.watch.state] ? t(WATCH_STATES[detail.watch.state]!) : detail.watch.state} /> },
-              { k: t('chat.watch_schedule'), v: detail.watch.schedule },
-              { k: t('chat.watch_last'), v: ago(detail.watch.last_checked) || '—' },
-            ]}
-          />
-        ) : (
-          <Empty />
-        )}
-      </TabsContent>
-      <TabsContent value="refs">
-        {detail.refs.length ? (
-          detail.refs.map((r) => (
-            <ListRow key={r.url} title={r.title ?? r.url} subtitle={r.kind} onClick={() => void openUrl(r.url)} leading={<ExternalLink className="size-4 text-ink2" />} />
-          ))
-        ) : (
-          <Empty />
-        )}
-      </TabsContent>
-      <TabsContent value="comments">
-        {detail.comments.length ? (
-          detail.comments.map((c) => <ListRow key={c.id} title={c.title ?? c.body ?? ''} subtitle={ago(c.created_at)} interactive={false} />)
-        ) : (
-          <Empty />
-        )}
-      </TabsContent>
-      <TabsContent value="activity">{detail.activity.length ? <ActivityList items={detail.activity} pluginName={pluginName} /> : <Empty />}</TabsContent>
-    </>
-  )
-}
-
-function Empty() {
-  const t = useT()
-  return <div className="py-4 text-center text-meta text-ink2">{t('common.empty')}</div>
+  switch (part) {
+    case 'merged':
+      return detail.merged_from.map((m) => (
+        <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'done' : 'warn'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
+      ))
+    case 'watch': {
+      const w = detail.watch!
+      return (
+        <KeyValue
+          rows={[
+            { k: t('chat.watch_state'), v: <Status tone={w.state === 'wait' ? 'ink' : 'idle'} label={WATCH_STATES[w.state] ? t(WATCH_STATES[w.state]!) : w.state} /> },
+            { k: t('chat.watch_schedule'), v: w.schedule },
+            { k: t('chat.watch_last'), v: ago(w.last_checked) || '—' },
+          ]}
+        />
+      )
+    }
+    case 'refs':
+      return detail.refs.map((r) => (
+        <ListRow key={r.url} title={r.title ?? r.url} subtitle={r.kind} onClick={() => void openUrl(r.url)} leading={<ExternalLink className="size-4 text-ink2" />} />
+      ))
+    case 'comments':
+      return detail.comments.map((c) => <ListRow key={c.id} title={c.title ?? c.body ?? ''} subtitle={ago(c.created_at)} interactive={false} />)
+    case 'activity':
+      return <ActivityList items={detail.activity} pluginName={(id) => plugins.find((p) => p.id === id)?.name ?? id} />
+  }
 }
 
 function EditDialog({ open, onOpenChange, detail, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; detail: ItemDetail; onSaved: () => void }) {

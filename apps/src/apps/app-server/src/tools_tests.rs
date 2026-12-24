@@ -357,6 +357,7 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
         "앱 안 대화의 `work_*` 도구가 한다",
         &[
             "runs.set_model",
+            "runs.set_note",
             "work.chat_control",
             "work.engine",
             "work.handoff",

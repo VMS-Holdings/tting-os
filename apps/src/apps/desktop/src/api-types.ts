@@ -801,6 +801,8 @@ export interface Run {
   state: RunState
   origin: string
   note: string | null
+  /** 하는 일을 짧게 적은 이름. 짓기 전이거나 짓지 못했으면 없다 */
+  name?: string | null
   model: string | null
   /** developer · design · pm 또는 설정의 내 역할 이름 */
   role: string | null
@@ -1105,6 +1107,8 @@ export interface KnowledgeWork {
   run: string | null
   /** Run 이름표 글자 (`A`). Run 일 때만 */
   letter: string | null
+  /** Run 의 짧은 이름 */
+  name?: string | null
   title: string
   /** Run 이면 RunState, 할 일이면 TaskStatus */
   state: string | null

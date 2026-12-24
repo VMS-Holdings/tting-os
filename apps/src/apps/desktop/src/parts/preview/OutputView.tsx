@@ -27,7 +27,7 @@ import * as React from 'react'
 import { openPreview } from '../../api'
 import type { Preview, PreviewComment, Run } from '../../api-types'
 import { useT } from '../../i18n'
-import { runLetters } from '../../screens/rooms/runs'
+import { runNames } from '../../screens/rooms/runs'
 import { act, useLatest } from '../../shell/data'
 import { pushUndo } from '../../shell/undo'
 import { makerOf, ordered, type Pick, previewOf, quoteGone, splitByMaker, stateOf, unsentOf } from './outputs'
@@ -37,11 +37,11 @@ import { setWide, useWide } from './wide'
 
 export const kindIcon = (k: Preview['kind']) => (k === 'html' ? <FileCode /> : k === 'pdf' ? <FileType /> : k === 'image' ? <FileImage /> : k === 'code' ? <Braces /> : <FileText />)
 
-/** 「Run A」 · 「할 일 대화」 */
+/** Run 의 이름 · 「할 일 대화」 */
 export function useWho(runs: readonly Run[]): (p: Preview | undefined) => string {
   const t = useT()
-  const letters = React.useMemo(() => runLetters([...runs]), [runs])
-  return React.useCallback((p) => (p?.run_id ? t('chat.run_label', { n: letters.get(p.run_id) ?? '?' }) : t('chat.task_chat')), [t, letters])
+  const names = React.useMemo(() => runNames(runs), [runs])
+  return React.useCallback((p) => (p?.run_id ? (names.get(p.run_id) ?? t('chat.run_label', { n: '?' })) : t('chat.task_chat')), [t, names])
 }
 
 export function OutputView({

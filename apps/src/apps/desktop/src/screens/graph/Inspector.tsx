@@ -37,7 +37,7 @@ export function Inspector({
   const entity = d?.node.entity === true
   const neighbors = d ? otherNeighbors(d) : []
   const own = typeof d?.meta.community === 'object' ? d.meta.community : null
-  const workLabel = (w: KnowledgeWork) => (w.kind === 'run' ? t('chat.run_label', { n: w.letter ?? '' }).trim() : (workRef(w.task) ?? ''))
+  const workLabel = (w: KnowledgeWork) => (w.kind === 'run' ? w.name || t('chat.run_label', { n: w.letter ?? '' }).trim() : (workRef(w.task) ?? ''))
   const refs = (title: string, list: EntityRef[] | undefined) =>
     list?.length ? (
       <Section title={title} count={list.length} bodyClassName="flex flex-col">

@@ -326,6 +326,14 @@ export default {
     simulateReply(r.session_id, 'On it. I\'ll post the result again once the changes are done.')
     return { ok: true }
   },
+  'runs.set_note': ({ run, note }) => {
+    if (!note.trim()) throw new FixtureError('invalid', 'the goal is empty')
+    const r = get(run)
+    r.note = note.trim()
+    r.updated_at = new Date().toISOString()
+    emitLocal({ kind: 'changed', data: { scope: 'runs' } })
+    return r
+  },
   'runs.set_model': ({ run, model }) => {
     const r = get(run)
     r.model = model
