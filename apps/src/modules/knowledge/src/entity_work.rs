@@ -112,7 +112,7 @@ pub(crate) async fn configured(ctx: &Ctx) -> Vec<Entity> {
         p.typ = "project".into();
         out.push(p);
     }
-    // 이 앱 자신: 옛 이름 · 다른 이름으로 적힌 지식도 한 엔티티로 모이게 처음부터 사전에 둔다
+    // 이 앱 자신: 다른 이름으로 적힌 지식도 한 엔티티로 모이게 처음부터 사전에 둔다
     let mut app = person(
         urn_id("system", &entities::norm(APP)),
         APP.into(),
