@@ -288,9 +288,16 @@ async fn each_cli_is_asked_where_it_publishes_its_versions() {
     assert_eq!(b.clis.called("claude --version"), 1);
 }
 
+/// OS 의 구분자로 이은 `root` 아래의 자리.
+fn under(root: &Path, at: &str) -> PathBuf {
+    root.iter()
+        .chain(at.split('/').map(AsRef::as_ref))
+        .collect()
+}
+
 /// `root` 아래에 파일을 만든다.
 fn put(root: &Path, at: &str, text: &str) -> PathBuf {
-    let p = root.join(at);
+    let p = under(root, at);
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(&p, text).unwrap();
     p
@@ -298,7 +305,7 @@ fn put(root: &Path, at: &str, text: &str) -> PathBuf {
 
 /// `at` 에 `target` 을 가리키는 링크를 만든다. 대상은 `root` 아래의 새 파일이다.
 fn link(root: &Path, at: &str, target: &str) -> PathBuf {
-    let (target, at) = (put(root, target, ""), root.join(at));
+    let (target, at) = (put(root, target, ""), under(root, at));
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     tting_task_manager_platform::symlink_file(&target, &at).unwrap();
     at
@@ -323,7 +330,7 @@ async fn how_it_was_installed_decides_where_to_ask_and_what_to_run() {
     let dir = tempfile::tempdir().unwrap();
     let root = tting_task_manager_platform::canonicalize(dir.path()).unwrap();
     let r = root.as_path();
-    let text = |at: &str| r.join(at).to_string_lossy().to_string();
+    let text = |at: &str| under(r, at).to_string_lossy().to_string();
     let codex = "node_modules/@openai/codex";
     let manifest = r#"{"version":"0.178.0"}"#;
     put(r, &format!("pnpm/global/5/{codex}/package.json"), manifest);
