@@ -44,7 +44,7 @@ test('an entry written before changes were kept shows its one line as what holds
 
 test('the kind filter offers decisions, facts, rules, promises and preferences', async ({ page }) => {
   await page.goto(`${APP}/#/graph`)
-  for (const kind of ['Decision', 'Fact', 'Rule', 'Promise', 'Preference']) await expect(graph(page).getByRole('button', { name: kind, exact: true })).toBeVisible()
+  for (const kind of ['Decision', 'Fact', 'Rule', 'Promise', 'Preference', 'Proposal', 'Goal', 'Request']) await expect(graph(page).getByRole('button', { name: kind, exact: true })).toBeVisible()
 })
 
 test('an entity shows what it is, its other names, and the knowledge about it by kind', async ({ page }) => {

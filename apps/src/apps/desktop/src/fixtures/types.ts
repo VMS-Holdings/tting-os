@@ -8,6 +8,8 @@ export class FixtureError extends Error {
   constructor(
     public code: string,
     message: string,
+    public key?: string,
+    public vars?: Record<string, string | number>,
   ) {
     super(message)
   }

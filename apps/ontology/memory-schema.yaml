@@ -8,7 +8,9 @@ identifiers:
   # <domain>:<subject>.<attribute>
   fact_key: '^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._/-]*$'
 
-# 20 classes. No parent means top level. permanent: false means non-permanent (demoted over time).
+# 23 classes. No parent means top level. permanent: false means non-permanent (demoted over time).
+# settled: false means it states something not decided or reached yet; such a statement never replaces or contradicts a settled one.
+# A settled statement about the same target that comes later closes an earlier unsettled one (the proposal · request got its answer), unless it is standing: true.
 classes:
   claim:
     description: Top-level class of confirmed·asserted statements
@@ -31,6 +33,22 @@ classes:
   preference:
     parent: claim
     description: A per-person preference
+  proposal:
+    parent: claim
+    permanent: false
+    settled: false
+    description: Something the source itself presents as a suggestion, a draft or under review, not as adopted (an option being discussed, a design marked unconfirmed)
+  goal:
+    parent: claim
+    permanent: false
+    settled: false
+    standing: true
+    description: A target the source itself names as a goal · KPI · deadline to reach (a number, a date). Not a description of how something works or should work
+  request:
+    parent: claim
+    permanent: false
+    settled: false
+    description: Something a person asked another person or team to decide or do, where the source shows no answer yet. Not the description of a work item
   feedback:
     parent: claim
     description: Per-person feedback
@@ -153,4 +171,6 @@ exclusion_rules:
 # Precedence rules [PRECEDENCE]
 precedence:
   - If the same source contains both a request and an already decided conclusion, extract the decision first
+  - Use decision · rule · policy · fact for what the source says is decided, in effect or done. The description of a work item (an issue · task · spec saying what will be built or how it must behave) is a decision about that work, not a request or a goal
+  - Use proposal only when the source itself says it is a suggestion, a draft, under review or unconfirmed; goal only for a target it names as a goal · KPI · deadline; request only when a person asks another person or team and the source shows no answer
   - Create a work_item only when there is an action verb and a completion condition

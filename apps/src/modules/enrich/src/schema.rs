@@ -49,13 +49,17 @@ pub static DIGEST: LazyLock<Value> = LazyLock::new(|| {
 });
 
 pub const KNOWLEDGE_RELATIONS: [&str; 3] = ["decided_by", "requested_by", "about"];
-pub const KNOWLEDGE_KINDS: [&str; 6] = [
+/// 뽑는 종류. 뒤의 셋은 아직 정해지지 않은 것이다 (TBox 의 `settled: false`).
+pub const KNOWLEDGE_KINDS: [&str; 9] = [
     "decision",
+    "promise",
+    "fact",
+    "preference",
     "rule",
     "policy",
-    "fact",
-    "promise",
-    "preference",
+    "proposal",
+    "goal",
+    "request",
 ];
 /// 추출이 낼 수 있는 엔티티 종류 (TBox 의 엔티티 클래스).
 pub const ENTITY_TYPES: [&str; 8] = [

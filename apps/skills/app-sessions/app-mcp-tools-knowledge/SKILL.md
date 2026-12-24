@@ -13,7 +13,7 @@ Adds one sentence of knowledge as a candidate memory. It is saved into a vault f
 One sentence of knowledge (the first line is the title). Do not include secrets·tokens·evaluations of people.
 
 ## remember.args.kind
-Kind: decision · rule · policy · fact (confirmed state; fact_key·value recommended) · promise · claim · preference · feedback (per person, user bundle).
+Kind: decision · rule · policy · fact (confirmed state; fact_key·value recommended) · promise · claim · preference · feedback (per person, user bundle). For what is not settled yet: proposal (suggested, not confirmed as adopted) · goal (a target to reach, not how things are now) · request (asked for, no decision or result yet). These never replace or contradict settled knowledge of the same `fact_key`; they are kept beside it.
 
 ## remember.args.subject
 Person handle or topic it is about. For preference · feedback, a person handle.
@@ -92,7 +92,7 @@ topic.
 List of source URLs (Linear · GitHub · Slack).
 
 ## get_team_memory
-Fetches the team's decisions·rules·facts with their conditions (qualifiers) (CQ-2). Returns them split into confirmed · candidates · disputed, and marks those past their verification deadline with `needs_reverify`. For team · external, the personal vault is blocked on the server.
+Fetches the team's decisions·rules·facts with their conditions (qualifiers) (CQ-2). Returns them split into confirmed · candidates · disputed, and marks those past their verification deadline with `needs_reverify`. For team · external, the personal vault is blocked on the server. A confirmed item that replaced earlier statements carries `was` (what it said before, newest first): that is history, not what holds now. An item of `type` proposal · goal · request is not settled — suggested, a target, or asked for — so do not report it as decided or done. For `disputed`, tell the user both sides instead of picking one.
 
 ## get_team_memory.args.repo
 repo.
@@ -131,7 +131,7 @@ Maximum count (default 30, max 100).
 Memory health check (OQuaRE 3 axes): accuracy (validation errors·open conflicts) · completeness (fill rate of urn_id·time axis·qualifiers, orphan nodes, embedding coverage) · freshness (stale, hot/warm/cold).
 
 ## search_knowledge
-Hybrid search over 4 buckets: knowledge·tasks·episodes·chats (lexical + semantic + graph + recency). Per-bucket quotas keep chat logs from pushing out confirmed knowledge.
+Hybrid search over 4 buckets: knowledge·tasks·episodes·chats (lexical + semantic + graph + recency). Per-bucket quotas keep chat logs from pushing out confirmed knowledge. A knowledge result that replaced earlier statements carries `was` (what it said before, newest first): history, not what holds now. A result of `type` proposal · goal · request is not settled, so do not report it as decided or done. When nothing found answers the question, say it is not in memory rather than guessing.
 
 ## search_knowledge.args.query
 Search terms.

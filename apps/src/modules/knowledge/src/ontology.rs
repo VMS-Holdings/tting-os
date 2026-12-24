@@ -19,6 +19,10 @@ const INVERSION_SLACK_MINUTES: i64 = 5;
 pub struct ClassDef {
     pub parent: Option<String>,
     pub permanent: bool,
+    /// 거짓이면 아직 정해지지 않은 것을 말한다 (제안 · 목표 · 요청).
+    pub settled: bool,
+    /// 참이면 정해진 말이 나와도 닫히지 않는다 (목표는 바뀔 때까지 남는다).
+    pub standing: bool,
     pub description: String,
 }
 
@@ -95,6 +99,8 @@ impl TBox {
                 ClassDef {
                     parent: c.get("parent").and_then(Value::as_str).map(str::to_string),
                     permanent: c.get("permanent").and_then(Value::as_bool).unwrap_or(true),
+                    settled: c.get("settled").and_then(Value::as_bool).unwrap_or(true),
+                    standing: c.get("standing").and_then(Value::as_bool).unwrap_or(false),
                     description: yaml_str(c.get("description")),
                 },
             );
@@ -207,6 +213,31 @@ impl TBox {
 
     pub fn is_claim(&self, c: &str) -> bool {
         self.is_a(c, "claim")
+    }
+
+    /// 아직 정해지지 않은 것을 말하는 종류인가 (제안 · 목표 · 요청).
+    pub fn is_unsettled(&self, c: &str) -> bool {
+        self.classes.get(c).is_some_and(|d| !d.settled)
+    }
+
+    /// 두 진술을 서로 견줄 수 있는가: 정해진 것끼리, 또는 같은 종류의 정해지지 않은 것끼리.
+    /// 제안이 결정을 대체하거나, 목표가 지금 값과 충돌하는 일이 없게 한다.
+    pub fn comparable(&self, a: &str, b: &str) -> bool {
+        match (self.is_unsettled(a), self.is_unsettled(b)) {
+            (false, false) => true,
+            (true, true) => a == b,
+            _ => false,
+        }
+    }
+
+    /// 정해진 말 `new` 가 나오면 같은 대상의 앞선 `old` 가 닫히는가: 제안 · 요청은 답을 얻은 것이라 닫히고, 목표는 남는다.
+    pub fn answers(&self, new: &str, old: &str) -> bool {
+        self.is_claim(new)
+            && !self.is_unsettled(new)
+            && self
+                .classes
+                .get(old)
+                .is_some_and(|d| !d.settled && !d.standing)
     }
 
     pub fn is_episode(&self, c: &str) -> bool {
@@ -537,13 +568,27 @@ mod tests {
     #[test]
     fn loads_repo_tbox() {
         let t = repo_tbox();
-        assert_eq!(t.classes.len(), 20);
+        assert_eq!(t.classes.len(), 23);
         assert_eq!(t.relations.len(), 17);
         assert_eq!(t.disjoint.len(), 5);
         assert!(t.is_a("issue", "episode"));
         assert!(t.is_disjoint("person", "decision"));
         assert!(!t.is_disjoint("decision", "fact"));
         assert!(!t.classes["issue"].permanent && t.classes["fact"].permanent);
+        // 제안 · 목표 · 요청은 진술이지만 정해진 것이 아니다
+        for c in ["proposal", "goal", "request"] {
+            assert!(
+                t.is_claim(c) && t.is_unsettled(c) && !t.classes[c].permanent,
+                "{c}"
+            );
+        }
+        assert!(!t.is_unsettled("decision") && !t.is_unsettled("promise"));
+        assert!(t.comparable("decision", "fact") && t.comparable("goal", "goal"));
+        assert!(!t.comparable("proposal", "decision") && !t.comparable("goal", "proposal"));
+        // 결정은 앞선 제안 · 요청을 닫고, 목표는 남긴다. 제안은 아무것도 닫지 않는다
+        assert!(t.answers("decision", "proposal") && t.answers("fact", "request"));
+        assert!(!t.answers("decision", "goal") && !t.answers("proposal", "request"));
+        assert!(!t.answers("decision", "fact") && !t.answers("person", "proposal"));
         assert!(t.relations["same_work_as"].symmetric && t.relations["same_work_as"].transitive);
         assert_eq!(
             t.relations["supersedes"].inverse.as_deref(),

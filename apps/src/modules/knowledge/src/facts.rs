@@ -4,7 +4,7 @@
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_base::text::{clip, clip_line, quoted_in, strings_of};
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_db::db_err;
 use tting_task_manager_db::rusqlite::params;
@@ -51,7 +51,8 @@ pub(crate) struct From {
 }
 
 /// 모델 출력 → remember 인자 (≤ 20, 잘못된 fact_key 는 버린다).
-fn to_remember(tbox: &TBox, out: &Value, from: &From) -> Vec<RememberArgs> {
+/// `said` 는 모델에게 보여 준 원문이다. 거기에 없는 인용을 단 것은 지어낸 것으로 보고 버린다.
+fn to_remember(tbox: &TBox, out: &Value, from: &From, said: &str) -> Vec<RememberArgs> {
     let text = |s: &Value, k: &str| {
         s.get(k)
             .and_then(Value::as_str)
@@ -70,6 +71,14 @@ fn to_remember(tbox: &TBox, out: &Value, from: &From) -> Vec<RememberArgs> {
                 return None;
             }
             let title = text(s, "title")?;
+            if !quoted_in(&text(s, "quote").unwrap_or_default(), said) {
+                tracing::debug!(
+                    source = from.origin_ref,
+                    title,
+                    "statement without a quote from the source dropped"
+                );
+                return None;
+            }
             let fk = text(s, "fact_key").filter(|f| tbox.fact_key_re.is_match(f));
             let repeated = from.already.iter().any(|(t, k)| {
                 (fk.is_some() && &fk == k) || trgm::similarity(t, &title) > REPEAT_SIMILARITY
@@ -112,6 +121,7 @@ fn to_remember(tbox: &TBox, out: &Value, from: &From) -> Vec<RememberArgs> {
                 relations: Some(Value::Array(relations)),
                 same_as,
                 sources: Some(from.sources.clone()),
+                near: None,
             })
         })
         .collect()
@@ -234,6 +244,7 @@ impl Extract<'_> {
             .or_else(|| cfg.default_vault().map(str::to_string))
             .unwrap_or_default();
         // 결과 언어는 지침에도 있지만, 입력 끝에 한 번 더 적어야 원문의 언어를 따라가지 않는다
+        let said = tting_task_manager_scrub::scrub(&strings_of(&source));
         let input = json!({"context": self.context(&vault, query).await, "source": source, "write_in": self.ctx.lang_label()});
         let input = clip(
             &tting_task_manager_scrub::scrub(&input.to_string()),
@@ -253,7 +264,8 @@ impl Extract<'_> {
         let app = self.ctx.app_sqlite()?;
         let idx = service::index(self.ctx).ok();
         let mut ids = Vec::new();
-        for a in to_remember(self.tbox, &out, from) {
+        for a in to_remember(self.tbox, &out, from, &said) {
+            let a = service::with_vector(self.ctx, &a).await;
             match crate::memory::remember(app, idx.as_deref(), &cfg, self.tbox, &a, self.now).await
             {
                 Ok(r) => ids.push(r.id),
@@ -347,7 +359,9 @@ mod tests {
             {"quote": "q", "reasoning": "r", "type": "nonsense", "title": "x"},
             {"quote": "q", "reasoning": "r", "type": "decision", "title": "  "},
             {"quote": "q", "reasoning": "r", "type": "decision", "title": "이미 뽑은 결정"},
-            {"quote": "q", "reasoning": "r", "type": "fact", "title": "다른 말", "fact_key": "ads:batch.close", "value": "D+2"}
+            {"quote": "q", "reasoning": "r", "type": "fact", "title": "다른 말", "fact_key": "ads:batch.close", "value": "D+2"},
+            {"quote": "원문에 없는 말", "reasoning": "r", "type": "rule", "title": "지어낸 규칙"},
+            {"quote": "", "reasoning": "r", "type": "rule", "title": "인용 없는 규칙"}
         ]});
         let from = From {
             origin: "run",
@@ -361,8 +375,12 @@ mod tests {
             ],
             ..Default::default()
         };
-        let v = to_remember(&tb, &out, &from);
-        assert_eq!(v.len(), 2, "겹치는 것 둘은 뺀다");
+        let v = to_remember(&tb, &out, &from, "q 라고 적힌 원문");
+        assert_eq!(
+            v.len(),
+            2,
+            "겹치는 것 둘, 원문에 없는 인용을 단 것과 인용이 없는 것은 뺀다"
+        );
         assert_eq!(v[0].text, "검색 모드\n검색은 hybrid 로 한다");
         assert_eq!(v[0].fact_key.as_deref(), Some("ai-tting:search.mode"));
         assert_eq!(v[0].same_as.as_deref(), Some("unv:fact:0123456789ab"));

@@ -1592,6 +1592,26 @@ export interface PluginRequires {
   mcp: { provider: string; scopes?: string[] }[]
 }
 export type McpClient = 'claude' | 'codex' | 'gemini' | 'generic'
+/** 서버 오류. 화면은 key 로 번역하고, 없으면 서버가 요청 언어로 만든 message 를 쓴다 */
+export interface RpcError {
+  code: string
+  key?: string
+  vars?: Record<string, string | number>
+  message: string
+}
+/** 버전 하나의 변경 사항 (`notes` 는 저장소 CHANGELOG 의 마크다운) */
+export interface PluginChange {
+  version: string
+  released_at?: string | null
+  notes?: string | null
+  /** GitHub 릴리스 */
+  url: string
+  installed: boolean
+  /** 지금 업데이트하면 들어온다 */
+  new: boolean
+  /** 먼저 올려야 하는 앱 버전 */
+  needs_app?: string | null
+}
 export interface PluginItem {
   id: string
   name: string
@@ -1604,11 +1624,12 @@ export interface PluginItem {
   dev?: boolean
   active?: boolean
   enabled?: boolean
-  auto_update?: boolean
-  latest?: string | null
+  /** 지금 받을 수 있는 새 버전 */
+  update?: string | null
+  /** 마지막 업데이트가 실패한 까닭 */
+  update_error?: RpcError | null
   error?: string | null
   delisted?: string | null
-  needs_consent?: string | null
   menu?: { section: string; label: string } | null
   slots?: string[]
   ui?: string | null
@@ -1669,7 +1690,7 @@ export interface PluginCatalog {
     fetched_at?: string | null
     platform?: string
     /** 검증된 목록이 하나도 없을 때 */
-    error?: { code: string; key?: string; vars?: Record<string, string | number>; message: string } | null
+    error?: RpcError | null
     /** 새로 받지 못해 지난 검증본을 보여 줄 때 그 이유 */
     stale?: string | null
   }
@@ -1838,7 +1859,7 @@ export interface SettingsView {
   tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
   autostart: boolean
   ports: { app: number }
-  plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
+  plugins?: { repo: string; channel: 'stable' | 'beta' }
   notifications: NotificationSettings
   /** 지식을 뽑지 않을 이슈의 낱말 · 이미 저장된 지식도 엔티티에 잇기 */
   knowledge: { skip_issues: string[]; link_existing: boolean }

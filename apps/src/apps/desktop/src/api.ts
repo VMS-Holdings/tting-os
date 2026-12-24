@@ -286,7 +286,7 @@ interface Methods {
   'plugins.install': [{ id: string; version?: string; consent?: string }, T.PluginInstallResult]
   'plugins.update': [{ id: string; consent?: string }, T.PluginInstallResult]
   'plugins.toggle': [{ id: string; enabled: boolean }, Ok]
-  'plugins.auto_update': [{ id: string; on: boolean }, Ok]
+  'plugins.changes': [{ id: string }, { items: T.PluginChange[] }]
   'plugins.remove': [{ id: string }, Ok]
   'plugins.configure': [{ id: string; key: string; value: unknown; revision?: string }, { id: string; values: Record<string, unknown>; revision: string }]
   'plugins.set_secret': [{ id: string; key: string; value: string }, Ok]
@@ -325,14 +325,8 @@ export type Method = keyof Methods
 export type ArgsOf<M extends Method> = Methods[M][0]
 export type ResultOf<M extends Method> = Methods[M][1]
 
-export interface RpcError {
-  code: string
-  key?: string
-  vars?: Record<string, string | number>
-  message: string
-}
+export type RpcError = T.RpcError
 
-/** 서버 오류. 화면은 key 로 번역하고, 없으면 서버가 요청 언어로 만든 message 를 쓴다 */
 export class CallError extends Error {
   constructor(public readonly error: RpcError) {
     super(error.message)
@@ -360,8 +354,13 @@ const CODE_KEYS: Record<string, string> = {
 }
 
 export function errorText(e: unknown): string {
-  if (e instanceof CallError && translator) {
-    const { key, vars, code, message } = e.error
+  if (e instanceof CallError) return rpcErrorText(e.error)
+  return e instanceof Error ? e.message : String(e)
+}
+
+/** 서버가 자료에 담아 준 오류도 같은 말로 보인다 */
+export function rpcErrorText({ key, vars, code, message }: RpcError): string {
+  if (translator) {
     if (key) {
       const s = translator(key, vars)
       if (s !== key) return s
@@ -373,7 +372,7 @@ export function errorText(e: unknown): string {
       return code === 'invalid' && message ? `${translator(k)} (${message})` : translator(k)
     }
   }
-  return e instanceof Error ? e.message : String(e)
+  return message
 }
 
 /** 플러그인이 낸 오류는 그 화면이 번역하는 문구 키라 그대로 넘긴다 */
