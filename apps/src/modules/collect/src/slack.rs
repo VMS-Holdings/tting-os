@@ -1,6 +1,7 @@
 //! Slack: 나를 부른 글 + 명부 사람 글 + 소식 채널 + 감시 스레드. 1:1·그룹 DM 은 저장 전에 버린다.
 
-use std::sync::LazyLock;
+use std::collections::HashSet;
+use std::sync::{LazyLock, Mutex};
 
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
@@ -13,7 +14,7 @@ use tting_task_manager_store::items::{self, Item, NewItem};
 use tting_task_manager_store::ops;
 
 use crate::Collector;
-use crate::common::{mention_person, record_link_refs, save};
+use crate::common::{mention_person, record_link_refs, save, seen_person};
 use crate::env::{Account, CollectEnv, Report};
 
 static USER_RE: LazyLock<Regex> =
@@ -72,6 +73,7 @@ impl Collector for Slack {
             acc,
             api: &api,
             me_slack: me_slack.as_deref(),
+            unnamed: Mutex::default(),
         };
 
         // 1) 나를 부른 글
@@ -228,9 +230,57 @@ struct Run<'a> {
     acc: &'a Account,
     api: &'a Api<'a>,
     me_slack: Option<&'a str>,
+    unnamed: Mutex<HashSet<String>>,
 }
 
 impl Run<'_> {
+    /// 글쓴이. 명부에 없으면 프로필에서 이름을 얻어 사람 노드를 둔다(봇은 빼고). 이름을 못 얻은 계정은 이번 회차에 다시 묻지 않는다.
+    async fn sender(&self, user: &str, msg: &Value) -> AppResult<Option<String>> {
+        let store = &self.env.store;
+        if let Some(p) = seen_person(store, self.acc, "slack", user, None, None, None).await? {
+            return Ok(Some(p));
+        }
+        if self.unnamed.lock().expect("unnamed lock").contains(user) {
+            return Ok(None);
+        }
+        let profile = match msg.get("user_profile").filter(|p| p.is_object()) {
+            Some(p) => json!({"profile": p, "name": p.get("name"), "is_bot": p.get("is_bot")}),
+            None => match self
+                .api
+                .call("users.info", &[("user", user.to_string())])
+                .await
+            {
+                Ok(v) => v["user"].clone(),
+                Err(e) => {
+                    tracing::debug!(error = %e, "slack sender profile");
+                    Value::Null
+                }
+            },
+        };
+        let text = |p: &str| {
+            profile
+                .pointer(p)
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+        };
+        let name = text("/profile/display_name")
+            .or_else(|| text("/profile/real_name"))
+            .or_else(|| text("/real_name"));
+        let (handle, email) = (text("/name"), text("/profile/email"));
+        let person = if profile["is_bot"] == true {
+            None
+        } else {
+            seen_person(store, self.acc, "slack", user, handle, name, email).await?
+        };
+        if person.is_none() {
+            self.unnamed
+                .lock()
+                .expect("unnamed lock")
+                .insert(user.to_string());
+        }
+        Ok(person)
+    }
+
     /// 지난번 뒤에 찾은 글을 쌓는다.
     async fn found(&self, kind: &str, scope: &str, q: &str, rep: &mut Report) -> AppResult<()> {
         let store = &self.env.store;
@@ -424,7 +474,7 @@ impl Run<'_> {
                 )
             });
         let actor = match user {
-            Some(u) => items::person_for(store, "slack", u).await?,
+            Some(u) => self.sender(u, v).await?,
             None => None,
         };
         let thread_key = format!("slack:{}:{thread_ts}", m.channel_id);

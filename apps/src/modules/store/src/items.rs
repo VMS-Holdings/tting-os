@@ -686,13 +686,14 @@ pub(crate) fn upsert_identity_in(tx: &Transaction<'_>, n: &NewIdentity) -> AppRe
     Ok(())
 }
 
-/// 소스 계정 id(또는 handle·email) → 사람 items.id.
+/// 소스 계정 id(또는 handle·email) → 명부 사람 items.id. 수집 자료에서만 본 사람은 [`crate::people::person_seen`] 이 찾는다.
 pub async fn person_for(store: &Store, source: &str, key: &str) -> AppResult<Option<String>> {
     let (source, key) = (source.to_string(), key.to_string());
     store
         .read(move |c| {
             c.query_row(
-                "SELECT person_id FROM identities WHERE source = ?1 AND (account_id = ?2 OR lower(handle) = lower(?2) OR lower(email) = lower(?2))
+                "SELECT person_id FROM identities WHERE source = ?1 AND origin <> 'collect'
+                    AND (account_id = ?2 OR lower(handle) = lower(?2) OR lower(email) = lower(?2))
                  ORDER BY confirmed DESC LIMIT 1",
                 (&source, &key),
                 |r| r.get(0),

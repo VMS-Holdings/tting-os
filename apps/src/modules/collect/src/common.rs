@@ -8,6 +8,7 @@ use tting_task_manager_base::AppResult;
 use tting_task_manager_db::Store;
 use tting_task_manager_store::items::{self, Item, NewActivity, NewItem};
 use tting_task_manager_store::ops;
+use tting_task_manager_store::people::{self, SeenAccount};
 
 use crate::env::{Account, CollectEnv, Report};
 
@@ -83,6 +84,30 @@ pub(crate) async fn taken(
         items::retire(&env.store, &i.id, "duplicate").await?;
     }
     Ok(mine.is_none() && others.iter().any(|i| !feed(&i.source)))
+}
+
+/// 수집 자료에 나온 계정의 사람. 명부에 없어도 이름 · 핸들 · 메일 가운데 하나를 알면 사람 노드가 생긴다.
+pub async fn seen_person(
+    store: &Store,
+    acc: &Account,
+    source: &str,
+    id: &str,
+    handle: Option<&str>,
+    name: Option<&str>,
+    email: Option<&str>,
+) -> AppResult<Option<String>> {
+    people::person_seen(
+        store,
+        SeenAccount {
+            source: source.into(),
+            account: Some(acc.name.clone()),
+            account_id: id.into(),
+            handle: handle.map(str::to_string),
+            name: name.map(str::to_string),
+            email: email.map(str::to_string),
+        },
+    )
+    .await
 }
 
 pub async fn save(

@@ -349,3 +349,30 @@ async fn saved_knowledge_gets_its_entities_and_people() {
     );
     assert_eq!(settle(&ctx, &judge(), 10).await.unwrap().statements, 0);
 }
+
+#[tokio::test]
+async fn accounts_of_the_same_person_are_merged_into_one_node() {
+    use tting_task_manager_knowledge::entity_work::merge_people;
+    use tting_task_manager_store::items;
+    use tting_task_manager_store::people::{SeenAccount, person_seen};
+    let (t, _job) = common::fixture(CONFIG).await;
+    let ctx = t.ctx.clone();
+    let mem = ctx.memory_sqlite().unwrap();
+    items::seed_roster(mem, &ctx.config().people).await.unwrap();
+    let github = || SeenAccount {
+        source: "github".into(),
+        account_id: "dana-k".into(),
+        handle: Some("dana-k".into()),
+        ..Default::default()
+    };
+    let seen = person_seen(mem, github()).await.unwrap().unwrap();
+    let dana = items::person_by_handle(mem, "dana").await.unwrap().unwrap();
+    assert_ne!(seen, dana);
+    assert_eq!(merge_people(&ctx, &judge(), 10).await.unwrap(), 1);
+    assert_eq!(
+        person_seen(mem, github()).await.unwrap(),
+        Some(dana),
+        "계정이 명부 사람으로 옮겨 간다"
+    );
+    assert_eq!(merge_people(&ctx, &judge(), 10).await.unwrap(), 0);
+}

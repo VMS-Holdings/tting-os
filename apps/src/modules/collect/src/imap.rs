@@ -10,7 +10,7 @@ use tting_task_manager_store::items::{self, NewItem};
 use tting_task_manager_store::ops;
 
 use crate::Collector;
-use crate::common::{save, taken};
+use crate::common::{save, seen_person, taken};
 use crate::env::{Account, CollectEnv, Report};
 
 pub(crate) const SOURCE: &str = "imap";
@@ -72,8 +72,13 @@ pub(crate) async fn save_mail(
     extra: serde_json::Value,
     rep: &mut Report,
 ) -> AppResult<()> {
+    // 자동 메일의 보낸 주소는 사람이 아니다: 명부에 있을 때만 잇는다
     let from = match &m.from {
-        Some(a) => items::person_for(&env.store, "email", &a.email).await?,
+        Some(a) if m.automated => items::person_for(&env.store, "email", &a.email).await?,
+        Some(a) => {
+            let (mail, name) = (Some(a.email.as_str()), a.name.as_deref());
+            seen_person(&env.store, acc, "email", &a.email, None, name, mail).await?
+        }
         None => None,
     };
     let at = m.date.unwrap_or_else(chrono::Utc::now);

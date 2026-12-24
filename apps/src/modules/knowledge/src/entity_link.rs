@@ -7,8 +7,8 @@ use std::path::Path;
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_task_manager_base::AppResult;
 use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::entities::{self, Dictionary, Known, LINKS, MENTIONS, norm};
 use crate::memory::Judge;
@@ -84,6 +84,13 @@ pub(crate) struct Verdict {
     pub verdict: String,
     pub candidate: Option<usize>,
     pub confidence: f64,
+}
+
+impl Verdict {
+    /// 고른 후보가 있고 확신이 충분한가. 애매한 답은 「다르다」로 친다.
+    pub(crate) fn sure(&self) -> bool {
+        self.candidate.is_some() && self.confidence >= SURE
+    }
 }
 
 type Key = (String, String);
@@ -449,6 +456,38 @@ impl Linker<'_> {
 }
 
 impl Linker<'_> {
+    /// 사전에 있는 쌍(urn)마다 앞의 것이 뒤의 것과 같은지 묻는다. 답은 쌍과 같은 차례다.
+    pub(crate) async fn compare(
+        &self,
+        dict: &Dictionary,
+        pairs: &[(String, String)],
+    ) -> AppResult<Vec<Verdict>> {
+        let mut out = Vec::new();
+        for chunk in pairs.chunks(RESOLVE_BATCH) {
+            let asked: Vec<Asked> = chunk
+                .iter()
+                .filter_map(|(a, b)| Some((&dict.entities[dict.at(a)?], b)))
+                .map(|(e, b)| Asked {
+                    mention: Mention {
+                        typ: e.typ.clone(),
+                        name: e.title.clone(),
+                        what: e.description.clone(),
+                    },
+                    vault: e.vault.clone(),
+                    seen_in: e.aliases.join(", "),
+                    candidates: vec![b.clone()],
+                })
+                .collect();
+            if asked.len() != chunk.len() {
+                return Err(AppError::invalid(
+                    "compared entity is not in the dictionary",
+                ));
+            }
+            out.extend(self.ask(dict, &asked).await?);
+        }
+        Ok(out)
+    }
+
     /// 이미 있는 엔티티 쌍(urn)을 견줘 같은 것은 합치고, 포함 관계는 적고, 다른 것은 다시 묻지 않게 적어 둔다. 합친 수.
     pub(crate) async fn merge_pairs(
         &self,
@@ -457,49 +496,29 @@ impl Linker<'_> {
         pairs: &[(String, String)],
     ) -> AppResult<usize> {
         let mut merged = 0;
-        for chunk in pairs.chunks(RESOLVE_BATCH) {
-            let asked: Vec<Asked> = chunk
-                .iter()
-                .filter_map(|(a, b)| Some((dict.at(a)?, b)))
-                .map(|(a, b)| {
-                    let e = &dict.entities[a];
-                    Asked {
-                        mention: Mention {
-                            typ: e.typ.clone(),
-                            name: e.title.clone(),
-                            what: e.description.clone(),
-                        },
-                        vault: e.vault.clone(),
-                        seen_in: e.aliases.join(", "),
-                        candidates: vec![b.clone()],
+        let verdicts = self.compare(dict, pairs).await?;
+        for ((a, b), v) in pairs.iter().zip(&verdicts) {
+            let (Some(ia), Some(ib)) = (dict.at(a), dict.at(b)) else {
+                continue;
+            };
+            match (v.verdict.as_str(), v.sure()) {
+                ("same", true) => {
+                    let used = |i| dict.refs(self.vault_root, vaults, i);
+                    let (winner, loser) = if used(ib) > used(ia) {
+                        (ib, ia)
+                    } else {
+                        (ia, ib)
+                    };
+                    dict.merge(self.vault_root, vaults, winner, loser)?;
+                    merged += 1;
+                }
+                (verdict, sure) => {
+                    if sure && verdict == "part_of" {
+                        dict.set_part_of(self.vault_root, ia, ib)?;
+                    } else if sure && verdict == "contains" {
+                        dict.set_part_of(self.vault_root, ib, ia)?;
                     }
-                })
-                .collect();
-            let vs = self.ask(dict, &asked).await?;
-            for ((a, b), v) in chunk.iter().zip(&vs) {
-                let (Some(ia), Some(ib)) = (dict.at(a), dict.at(b)) else {
-                    continue;
-                };
-                let sure = v.candidate == Some(0) && v.confidence >= SURE;
-                match (v.verdict.as_str(), sure) {
-                    ("same", true) => {
-                        let used = |i| dict.refs(self.vault_root, vaults, i);
-                        let (winner, loser) = if used(ib) > used(ia) {
-                            (ib, ia)
-                        } else {
-                            (ia, ib)
-                        };
-                        dict.merge(self.vault_root, vaults, winner, loser)?;
-                        merged += 1;
-                    }
-                    (verdict, _) => {
-                        if sure && verdict == "part_of" {
-                            dict.set_part_of(self.vault_root, ia, ib)?;
-                        } else if sure && verdict == "contains" {
-                            dict.set_part_of(self.vault_root, ib, ia)?;
-                        }
-                        dict.set_distinct(self.vault_root, ia, ib)?;
-                    }
+                    dict.set_distinct(self.vault_root, ia, ib)?;
                 }
             }
         }

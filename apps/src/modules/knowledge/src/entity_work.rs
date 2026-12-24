@@ -14,6 +14,7 @@ use tting_task_manager_db::db_err;
 use tting_task_manager_db::rusqlite::params;
 use tting_task_manager_index::Indexes;
 use tting_task_manager_runtime::Ctx;
+use tting_task_manager_store::people;
 
 use crate::entities::{self, Dictionary, Entity, MENTIONS, PENDING};
 use crate::entity_link::{LinkReport, Linker, Mention, Near, Statement, is_linked};
@@ -532,6 +533,66 @@ pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppRes
     let merged = linker.merge_pairs(&mut dict, &all, &pairs).await?;
     if merged > 0 {
         reindex(ctx);
+    }
+    Ok(merged)
+}
+
+/// 수집 자료에서 본 사람 가운데 이름이 포함 관계인 쌍을 견줘, 같은 사람이면 한 노드로 합친다. 합친 수.
+pub async fn merge_people(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppResult<usize> {
+    let mem = ctx.memory_sqlite()?;
+    let cards = people::people(mem).await?;
+    let mut dict = Dictionary::default();
+    for c in &cards {
+        dict.entities.push(Entity {
+            urn: c.id.clone(),
+            typ: "person".into(),
+            title: c.name.clone(),
+            aliases: Vec::new(),
+            description: Some(c.accounts.join("; ")),
+            vault: String::new(),
+            path: None,
+            home: None,
+            part_of: Vec::new(),
+            distinct_from: c.distinct_from.clone(),
+        });
+    }
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for (i, a) in cards.iter().enumerate().filter(|(_, a)| !a.roster) {
+        for (j, b) in cards.iter().enumerate() {
+            let fresh = i != j && (b.roster || i < j) && !dict.judged_distinct(i, j);
+            if fresh && entities::name_contains(&a.name, &b.name) && pairs.len() < max_pairs {
+                pairs.push((a.id.clone(), b.id.clone()));
+            }
+        }
+    }
+    if pairs.is_empty() {
+        return Ok(0);
+    }
+    let tbox = service::tbox(ctx)?;
+    let sys = Systems::load(ctx)?;
+    let root = ctx.paths.vault_root();
+    let linker = Linker {
+        vault_root: &root,
+        tbox: &tbox,
+        judge,
+        resolve_system: &sys.resolve,
+        link_system: &sys.link,
+        near: None,
+    };
+    let verdicts = linker.compare(&dict, &pairs).await?;
+    let mut gone: BTreeSet<&str> = BTreeSet::new();
+    let mut merged = 0;
+    for ((a, b), v) in pairs.iter().zip(&verdicts) {
+        if gone.contains(a.as_str()) || gone.contains(b.as_str()) {
+            continue;
+        }
+        if v.verdict == "same" && v.sure() {
+            people::merge_person(mem, b, a).await?;
+            gone.insert(a);
+            merged += 1;
+        } else {
+            people::mark_distinct(mem, a, b).await?;
+        }
     }
     Ok(merged)
 }

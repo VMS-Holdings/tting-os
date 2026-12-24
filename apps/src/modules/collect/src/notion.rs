@@ -13,7 +13,7 @@ use tting_task_manager_store::items::NewItem;
 use tting_task_manager_store::{items, ops};
 
 use crate::Collector;
-use crate::common::{parse_time, ptr_str, record_link_refs, save};
+use crate::common::{parse_time, ptr_str, record_link_refs, save, seen_person};
 use crate::env::{Account, Body, CollectEnv, Report};
 
 pub const API: &str = "https://api.notion.com/v1/";
@@ -168,8 +168,9 @@ impl Collector for Notion {
                 } else {
                     None
                 };
+                let editor = ptr_str(&page, "/last_edited_by/name");
                 let actor = match ptr_str(&page, "/last_edited_by/id") {
-                    Some(u) => items::person_for(store, "notion", u).await?,
+                    Some(u) => seen_person(store, acc, "notion", u, None, editor, None).await?,
                     None => None,
                 };
                 let item = save(

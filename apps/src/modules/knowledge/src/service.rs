@@ -726,10 +726,13 @@ pub async fn link_existing(ctx: &Ctx, judge: &Judge, max: usize) -> AppResult<Li
     Ok(rep)
 }
 
-/// 비슷한 엔티티를 견줘 같은 것은 합친다 (하루 한 번).
+/// 비슷한 엔티티와, 수집 자료에서 본 같은 사람의 여러 계정을 견줘 같은 것은 합친다 (하루 한 번).
 pub async fn merge_entities(ctx: &Ctx, judge: &Judge) -> AppResult<usize> {
     let _one_at_a_time = SAVING.lock().await;
     let n = crate::entity_work::merge_similar(ctx, judge, ENTITY_PAIRS_PER_DAY).await?;
+    if let Err(e) = crate::entity_work::merge_people(ctx, judge, ENTITY_PAIRS_PER_DAY).await {
+        tracing::warn!(error = %e, "people merge failed");
+    }
     if n > 0 {
         sync_saved(ctx).await;
         ctx.events.changed("knowledge");

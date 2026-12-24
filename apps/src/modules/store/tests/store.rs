@@ -697,3 +697,157 @@ async fn links_wait_for_the_original_then_go_missing() {
     assert_eq!(status(reply).await.as_deref(), Some("resolved"));
     assert_eq!(status(elsewhere).await.as_deref(), Some("missing"));
 }
+
+/// 명부에 없는 계정도 사람마다 노드가 생기고, 같은 사람의 여러 계정은 한 노드에 모인다.
+#[tokio::test]
+async fn seen_accounts_become_people_and_merge() {
+    use tting_task_manager_store::people::{self, SeenAccount};
+    let t = TestCtx::sqlite("people:\n  - {handle: alex, name: Alex Morgan, me: true, slack: U1, email: alex@acme.test}\n").await;
+    let store = t.ctx.memory_sqlite().unwrap();
+    items::seed_roster(store, &t.ctx.config().people)
+        .await
+        .unwrap();
+    let seen =
+        |source: &str, id: &str, handle: Option<&str>, name: Option<&str>, email: Option<&str>| {
+            SeenAccount {
+                source: source.into(),
+                account_id: id.into(),
+                handle: handle.map(str::to_string),
+                name: name.map(str::to_string),
+                email: email.map(str::to_string),
+                ..Default::default()
+            }
+        };
+    let alex = items::person_for(store, "slack", "U1")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        people::person_seen(store, seen("slack", "U1", None, None, None))
+            .await
+            .unwrap(),
+        Some(alex.clone())
+    );
+    assert_eq!(
+        people::person_seen(
+            store,
+            seen(
+                "github",
+                "alex-m",
+                Some("alex-m"),
+                None,
+                Some("ALEX@acme.test")
+            )
+        )
+        .await
+        .unwrap(),
+        Some(alex.clone()),
+        "명부 사람과 메일이 같으면 그 사람이다"
+    );
+    assert_eq!(
+        people::person_seen(store, seen("slack", "U9", None, None, None))
+            .await
+            .unwrap(),
+        None,
+        "이름으로 쓸 것이 없으면 만들지 않는다"
+    );
+
+    let gh = people::person_seen(store, seen("github", "dana-k", Some("dana-k"), None, None))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        people::person_seen(store, seen("github", "dana-k", Some("dana-k"), None, None))
+            .await
+            .unwrap(),
+        Some(gh.clone())
+    );
+    let linear = people::person_seen(
+        store,
+        seen(
+            "linear",
+            "dana@acme.test",
+            None,
+            Some("Dana Kim"),
+            Some("dana@acme.test"),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_ne!(gh, linear);
+    assert_eq!(
+        people::person_seen(
+            store,
+            seen("slack", "U7", None, Some("Dana"), Some("dana@acme.test"))
+        )
+        .await
+        .unwrap(),
+        Some(linear.clone()),
+        "메일이 같은 계정은 한 사람에 모인다"
+    );
+    assert_eq!(
+        items::get_item(store, &linear)
+            .await
+            .unwrap()
+            .title
+            .as_deref(),
+        Some("Dana Kim")
+    );
+
+    let issue = items::upsert_item(
+        store,
+        NewItem {
+            kind: "issue".into(),
+            title: Some("Report export".into()),
+            source: "github".into(),
+            source_id: "acme/ads#1".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .item;
+    items::add_link(store, &issue.id, &gh, "from", "collect", None)
+        .await
+        .unwrap();
+    people::mark_distinct(store, &gh, &alex).await.unwrap();
+    let cards = people::people(store).await.unwrap();
+    let card = |id: &str| cards.iter().find(|c| c.id == id).unwrap();
+    assert_eq!(card(&gh).distinct_from, vec![alex.clone()]);
+    assert_eq!(
+        card(&linear).accounts,
+        vec!["linear: Dana Kim (acme.test)", "slack: Dana (acme.test)"]
+    );
+    assert!(card(&alex).roster && !card(&gh).roster);
+
+    people::merge_person(store, &linear, &gh).await.unwrap();
+    let links = items::links_of(store, &issue.id).await.unwrap();
+    assert_eq!(
+        links
+            .iter()
+            .map(|l| l.other_id.as_str())
+            .collect::<Vec<_>>(),
+        vec![linear.as_str()]
+    );
+    assert_eq!(
+        people::person_seen(store, seen("github", "dana-k", None, None, None))
+            .await
+            .unwrap(),
+        Some(linear.clone())
+    );
+    assert_eq!(
+        items::person_for(store, "github", "dana-k").await.unwrap(),
+        None,
+        "명부 사람만 찾는다"
+    );
+    assert_eq!(
+        people::people(store).await.unwrap().len(),
+        2,
+        "거둔 노드는 사람 목록에서 빠진다"
+    );
+    assert!(
+        people::merge_person(store, &linear, &alex).await.is_err(),
+        "명부 사람은 거두지 않는다"
+    );
+}
