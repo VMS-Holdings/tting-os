@@ -86,7 +86,12 @@ struct Asked {
     vault: String,
     seen_in: String,
     candidates: Vec<String>,
+    /// 이 이름에 이어진 지식의 제목 (이미 있는 엔티티끼리 견줄 때만 안다)
+    knowledge: Vec<String>,
 }
+
+/// 엔티티(urn)마다 이어진 지식의 제목.
+pub(crate) type KnownFor = HashMap<String, Vec<String>>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Verdict {
@@ -230,6 +235,7 @@ impl Linker<'_> {
         dict: &Dictionary,
         asked: &[Asked],
         done: &Resolved,
+        known_for: &KnownFor,
         (from, to): (usize, usize),
     ) -> AppResult<Vec<Verdict>> {
         let items: Vec<Value> = asked[from..to]
@@ -243,14 +249,15 @@ impl Linker<'_> {
                     .filter_map(|(c, id)| {
                         if let Some(at) = self.candidate_at(dict, asked, done, id) {
                             let e = &dict.entities[at];
-                            return Some(json!({"c": c, "name": e.title, "aliases": e.aliases, "description": e.description}));
+                            return Some(json!({"c": c, "name": e.title, "aliases": e.aliases, "description": e.description,
+                                               "knowledge": known_for.get(&e.urn)}));
                         }
                         let peer = asked.get(id.strip_prefix(PEER)?.parse::<usize>().ok()?)?;
                         Some(json!({"c": c, "name": peer.mention.name, "aliases": [], "description": peer.mention.what}))
                     })
                     .collect();
                 json!({"i": i, "type": a.mention.typ, "name": a.mention.name, "what": a.mention.what,
-                       "seen_in": clip(&a.seen_in, SEEN_CLIP), "candidates": cands})
+                       "seen_in": clip(&a.seen_in, SEEN_CLIP), "knowledge": a.knowledge, "candidates": cands})
             })
             .collect();
         let input = tting_task_manager_scrub::scrub(&json!({"items": items}).to_string());
@@ -308,12 +315,6 @@ impl Linker<'_> {
             done.insert(key, dict.entities[h].urn.clone());
             return Ok(());
         }
-        let others: Vec<String> = a
-            .candidates
-            .iter()
-            .filter_map(|c| self.candidate_at(dict, asked, done, c))
-            .map(|i| dict.entities[i].urn.clone())
-            .collect();
         let new = self.make(dict, &a.vault, &a.mention);
         done.insert(key, dict.entities[new].urn.clone());
         let part = match (picked, v.verdict.as_str()) {
@@ -322,13 +323,7 @@ impl Linker<'_> {
             _ => false,
         };
         rep.parts += usize::from(part);
-        // 「같아 보이지만 확신이 낮다」는 다르다고 적지 않는다: 하루 한 번 합칠 때 다시 견준다
-        let undecided = v.verdict == "same" && v.candidate.is_some();
-        for u in others.iter().filter(|_| !undecided) {
-            if let Some(i) = dict.at(u).filter(|&i| i != new) {
-                dict.set_distinct(self.vault_root, new, i)?;
-            }
-        }
+        // 글 하나만 보고 가른 것이라 「다르다」고 적어 두지 않는다: 하루 한 번 합칠 때 이어진 지식까지 보고 다시 견준다
         Ok(())
     }
 
@@ -361,6 +356,7 @@ impl Linker<'_> {
                             vault: st.vault.clone(),
                             seen_in: format!("{} — {}", st.title, st.text),
                             candidates: picked.into_iter().collect(),
+                            knowledge: Vec::new(),
                         });
                     }
                     Known::Is(i) => {
@@ -380,6 +376,7 @@ impl Linker<'_> {
                                 vault: st.vault.clone(),
                                 seen_in: format!("{} — {}", st.title, st.text),
                                 candidates,
+                                knowledge: Vec::new(),
                             });
                         }
                     }
@@ -388,7 +385,9 @@ impl Linker<'_> {
         }
         for from in (0..asked.len()).step_by(RESOLVE_BATCH) {
             let to = (from + RESOLVE_BATCH).min(asked.len());
-            let vs = self.ask(dict, &asked, &done, (from, to)).await?;
+            let vs = self
+                .ask(dict, &asked, &done, &HashMap::new(), (from, to))
+                .await?;
             rep.model_calls += 1;
             for (at, v) in (from..to).zip(&vs) {
                 self.apply(dict, &asked, at, v, &mut done, rep)?;
@@ -599,6 +598,7 @@ impl Linker<'_> {
         &self,
         dict: &Dictionary,
         pairs: &[(String, String)],
+        known_for: &KnownFor,
     ) -> AppResult<Vec<Verdict>> {
         let mut out = Vec::new();
         for chunk in pairs.chunks(RESOLVE_BATCH) {
@@ -615,6 +615,7 @@ impl Linker<'_> {
                     vault: e.vault.clone(),
                     seen_in: e.aliases.join(", "),
                     candidates: vec![b.clone()],
+                    knowledge: known_for.get(&e.urn).cloned().unwrap_or_default(),
                 })
                 .collect();
             if asked.len() != chunk.len() {
@@ -623,7 +624,7 @@ impl Linker<'_> {
                 ));
             }
             out.extend(
-                self.ask(dict, &asked, &HashMap::new(), (0, asked.len()))
+                self.ask(dict, &asked, &HashMap::new(), known_for, (0, asked.len()))
                     .await?,
             );
         }
@@ -636,9 +637,10 @@ impl Linker<'_> {
         dict: &mut Dictionary,
         vaults: &[String],
         pairs: &[(String, String)],
+        known_for: &KnownFor,
     ) -> AppResult<usize> {
         let mut merged = 0;
-        let verdicts = self.compare(dict, pairs).await?;
+        let verdicts = self.compare(dict, pairs, known_for).await?;
         for ((a, b), v) in pairs.iter().zip(&verdicts) {
             let (Some(ia), Some(ib)) = (dict.at(a), dict.at(b)) else {
                 continue;
@@ -660,7 +662,7 @@ impl Linker<'_> {
                     } else if sure && verdict == "contains" {
                         dict.set_part_of(self.vault_root, ib, ia)?;
                     }
-                    // 두 번째로 견준 것이다: 확신이 낮은 「같다」도 이제 다른 것으로 적어 더 묻지 않는다
+                    // 이어진 지식까지 보고 견준 것이다: 확신이 낮은 「같다」도 다른 것으로 적어 더 묻지 않는다
                     dict.set_distinct(self.vault_root, ia, ib)?;
                 }
             }
@@ -936,10 +938,9 @@ mod tests {
         let at = |u: &str| &dict.entities[dict.at(u).unwrap()];
         assert_eq!(at(&exporter.urn).aliases, vec!["리포트 내보내기"]);
         assert_eq!(at(&queue).part_of, vec![exporter.urn.clone()]);
-        assert_eq!(at(&queue).distinct_from, vec![exporter.urn.clone()]);
         assert!(
-            at(&v2).distinct_from.is_empty(),
-            "확신이 낮은 「같다」는 다르다고 적어 두지 않는다"
+            at(&queue).distinct_from.is_empty() && at(&v2).distinct_from.is_empty(),
+            "글 하나만 보고 가른 것은 다르다고 적어 두지 않는다"
         );
         assert_eq!(
             at(dana).path.as_deref(),

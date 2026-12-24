@@ -17,7 +17,7 @@ use tting_task_manager_runtime::Ctx;
 use tting_task_manager_store::people;
 
 use crate::entities::{self, Dictionary, Entity, MENTIONS, PENDING, Shown};
-use crate::entity_link::{LinkReport, Linker, Mention, Near, Statement, is_linked};
+use crate::entity_link::{KnownFor, LinkReport, Linker, Mention, Near, Statement, is_linked};
 use crate::facts::APP;
 use crate::memory::{Candidate, Judge};
 use crate::nodes::{self, KgNode};
@@ -32,10 +32,14 @@ const PENDING_MARK: &str = "\"to\":\"?";
 const NEAR_TOP: usize = 3;
 /// 이름끼리의 코사인이 이보다 낮으면 후보로도 올리지 않는다. 같은 것인지는 모델이 가른다: 이 값은 후보를 추리기만 한다.
 const NEAR_MIN: f64 = 0.6;
+/// 이미 있는 엔티티끼리 견줄 때의 문턱. 쌍마다 판정 모델에 물으므로 더 가까운 것만 올린다.
+const MERGE_NEAR_MIN: f64 = 0.74;
 const NEAR_BATCH: usize = 64;
 const NEAR_TIMEOUT: Duration = Duration::from_secs(20);
 const SHOWN: usize = 60;
 const TEXT_CLIP: usize = 600;
+const KNOWLEDGE_SHOWN: usize = 6;
+const TITLE_CLIP: usize = 120;
 const TRIED_FILE: &str = "entity-linked.json";
 
 fn system(ctx: &Ctx, skill: &str) -> AppResult<String> {
@@ -186,6 +190,8 @@ pub async fn dictionary(ctx: &Ctx, tbox: &TBox) -> Dictionary {
 
 /// 이름끼리 임베딩을 견줘 뜻이 가까운 엔티티를 찾는다. 같은 회차에 막 생긴 엔티티도 견줄 수 있게 색인을 거치지 않는다.
 struct NameNear {
+    /// 이름끼리의 코사인이 이보다 낮으면 가깝다고 보지 않는다
+    min: f64,
     cfg: EmbeddingSettings,
     models: PathBuf,
     vectors: tokio::sync::Mutex<HashMap<String, Vec<f32>>>,
@@ -223,7 +229,7 @@ impl Near for NameNear {
                     .filter_map(|n| vectors.get(n))
                     .map(|v| embed::cosine(mine, v))
                     .fold(f64::MIN, f64::max);
-                (best >= NEAR_MIN).then_some((best, urn))
+                (best >= self.min).then_some((best, urn))
             })
             .collect();
         hits.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -234,12 +240,13 @@ impl Near for NameNear {
     }
 }
 
-fn near(ctx: &Ctx) -> Option<NameNear> {
+fn near(ctx: &Ctx, min: f64) -> Option<NameNear> {
     let cfg = ctx.config().embeddings;
     let router = cfg.router_url.as_deref().is_some_and(|u| !u.is_empty());
     (cfg.local || router).then(|| NameNear {
         cfg,
         models: ctx.paths.embed_models_dir(),
+        min,
         vectors: Default::default(),
     })
 }
@@ -270,7 +277,7 @@ pub async fn link_statements(
     let sys = Systems::load(ctx)?;
     let root = ctx.paths.vault_root();
     let all_vaults = vaults(ctx);
-    let near = near(ctx);
+    let near = near(ctx, NEAR_MIN);
     let linker = Linker {
         vault_root: &root,
         tbox: &tbox,
@@ -551,14 +558,37 @@ pub fn mentions_of(tbox: &TBox, shown: &Shown, v: &Value) -> Vec<Mention> {
     out
 }
 
+/// 엔티티마다 그것에 관한 지식의 제목 (새것부터 `KNOWLEDGE_SHOWN` 개). 두 이름이 같은 것인지 가를 근거다.
+fn known_for(ctx: &Ctx) -> AppResult<KnownFor> {
+    let idx = service::index(ctx)?;
+    let mut claims: Vec<KgNode> = nodes::of_kind(&idx.graph, "concept")?
+        .into_iter()
+        .filter(|n| !n.is_deprecated() && in_knowledge(n))
+        .collect();
+    claims.sort_by(|a, b| b.ts().cmp(&a.ts()).then_with(|| a.key.cmp(&b.key)));
+    let mut out = KnownFor::new();
+    for n in &claims {
+        let Some(title) = n.title.as_deref() else {
+            continue;
+        };
+        for urn in crate::entity_keys::about_of(&n.frontmatter) {
+            let titles = out.entry(urn.to_string()).or_default();
+            if titles.len() < KNOWLEDGE_SHOWN {
+                titles.push(clip(title, TITLE_CLIP));
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// 같은 종류에서 이름이 포함 관계이거나 뜻이 가까운 엔티티 쌍을 견줘, 같은 것이면 합친다. 합친 수.
+/// 합친 것은 지식이 따라 옮겨 가므로 판정 모델(`models.judge`)에 묻는다.
 pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppResult<usize> {
-    let judge = &batch(ctx, judge);
     let tbox = service::tbox(ctx)?;
     let root = ctx.paths.vault_root();
     let all = vaults(ctx);
     let mut dict = Dictionary::load(&root, &all, &tbox);
-    let near = near(ctx);
+    let near = near(ctx, MERGE_NEAR_MIN);
     let mut pairs: Vec<(String, String)> = Vec::new();
     for (i, e) in dict.entities.iter().enumerate() {
         if e.typ == "person" {
@@ -610,7 +640,9 @@ pub async fn merge_similar(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppRes
         link_system: &sys.link,
         near: None,
     };
-    let merged = linker.merge_pairs(&mut dict, &all, &pairs).await?;
+    let merged = linker
+        .merge_pairs(&mut dict, &all, &pairs, &known_for(ctx)?)
+        .await?;
     if merged > 0 {
         reindex(ctx);
     }
@@ -662,7 +694,7 @@ pub async fn merge_people(ctx: &Ctx, judge: &Judge, max_pairs: usize) -> AppResu
         link_system: &sys.link,
         near: None,
     };
-    let verdicts = linker.compare(&dict, &pairs).await?;
+    let verdicts = linker.compare(&dict, &pairs, &KnownFor::new()).await?;
     let mut gone: BTreeSet<&str> = BTreeSet::new();
     let mut merged = 0;
     for ((a, b), v) in pairs.iter().zip(&verdicts) {
