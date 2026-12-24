@@ -89,6 +89,8 @@
   "error.agent_account_missing": "No hay una sesión guardada para esta cuenta. Añade la cuenta de nuevo.",
   "error.agent_account_in_use": "Esta cuenta está en uso. Cambia a otra cuenta y luego quítala.",
   "error.agent_switch_undone": "No se pudo confirmar la sesión de {account}, así que se restauró la cuenta anterior. Añade {account} de nuevo.",
+  "error.agent_switch_failed": "No se pudo cambiar a {account}, así que se sigue usando la cuenta anterior. Inténtalo de nuevo en un momento.",
+  "error.agent_switch_signed_out": "No se pudo cambiar a {account} y tampoco se pudo confirmar la sesión anterior. Revisa el inicio de sesión en Ajustes → Modelos.",
   "error.agent_login_busy": "Ya hay un inicio de sesión en curso.",
   "error.agent_login_unreadable": "No se pudo leer la nueva sesión. Inténtalo de nuevo.",
   "error.plugin_builtin": "{id} está integrado en la aplicación y no se puede instalar ni quitar.",

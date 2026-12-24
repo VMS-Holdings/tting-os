@@ -89,6 +89,8 @@
   "error.agent_account_missing": "没有保管该账号的登录。请重新添加账号。",
   "error.agent_account_in_use": "该账号正在使用。请先切换到其他账号再移除。",
   "error.agent_switch_undone": "无法确认 {account} 的登录，已恢复原来的账号。请重新添加 {account}。",
+  "error.agent_switch_failed": "无法切换到 {account}，将继续使用原来的账号。请稍后再试。",
+  "error.agent_switch_signed_out": "无法切换到 {account}，也无法确认原来账号的登录。请在设置 → 模型中检查登录。",
   "error.agent_login_busy": "正在登录中。",
   "error.agent_login_unreadable": "无法读取新的登录。请重试。",
   "error.plugin_builtin": "{id} 内置于应用中，无法安装或移除。",

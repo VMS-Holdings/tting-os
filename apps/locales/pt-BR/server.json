@@ -89,6 +89,8 @@
   "error.agent_account_missing": "Não há login guardado para esta conta. Adicione a conta de novo.",
   "error.agent_account_in_use": "Esta conta está em uso. Troque para outra conta e depois remova.",
   "error.agent_switch_undone": "Não foi possível confirmar o login de {account}, então a conta anterior voltou. Adicione {account} de novo.",
+  "error.agent_switch_failed": "Não foi possível mudar para {account}, então a conta anterior continua em uso. Tente de novo em instantes.",
+  "error.agent_switch_signed_out": "Não foi possível mudar para {account}, e o login anterior também não pôde ser confirmado. Verifique o login em Configurações → Modelos.",
   "error.agent_login_busy": "Já há um login em andamento.",
   "error.agent_login_unreadable": "Não foi possível ler o novo login. Tente de novo.",
   "error.plugin_builtin": "{id} é integrado ao aplicativo e não pode ser instalado nem removido.",

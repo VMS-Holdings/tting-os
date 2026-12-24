@@ -234,6 +234,7 @@ export const SESSIONS: Session[] = [
         session('S3205', 'app', 'T1011', 'Which labels go?', 'claude-sonnet-5-5', 3, 60 * 24 * 10),
         session('S3206', 'app', 'T1015', 'Segment size is off by one day', 'claude-opus-5-5', 5, 60 * 24 * 12),
         session('S3207', 'app', 'T1016', 'Weekly rollup columns', 'claude-sonnet-5-5', 2, 60 * 24 * 30),
+        session('S3208', 'app', 'T1013', 'Do the October invoices add up?', 'claude-sonnet-5-5', 2, 60 * 24 * 30),
       ]
     : []),
 ]

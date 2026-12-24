@@ -17,9 +17,9 @@ const source = (id: string) => {
 }
 
 export default {
-  'assistant.send': ({ session, text }) => {
+  'assistant.send': ({ session, text, files }) => {
     const id = session ?? Object.assign(chat['chat.create']({}), { assistant: true }).id
-    chat['chat.send']({ session: id, text, files: [] })
+    chat['chat.send']({ session: id, text, files: files ?? [] })
     return { session: id }
   },
   'assistant.screen': () => ({ ok: true }),

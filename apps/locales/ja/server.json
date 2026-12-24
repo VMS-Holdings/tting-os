@@ -89,6 +89,8 @@
   "error.agent_account_missing": "このアカウントの保管されたログインがありません。アカウントを追加し直してください。",
   "error.agent_account_in_use": "使用中のアカウントです。別のアカウントに切り替えてから削除してください。",
   "error.agent_switch_undone": "{account} のログインを確認できなかったため、元のアカウントに戻しました。{account} を追加し直してください。",
+  "error.agent_switch_failed": "{account} に切り替えられなかったため、元のアカウントで続けます。しばらくしてからもう一度お試しください。",
+  "error.agent_switch_signed_out": "{account} に切り替えられず、元のアカウントのログインも確認できませんでした。設定 → モデルでログインを確認してください。",
   "error.agent_login_busy": "すでにログイン中です。",
   "error.agent_login_unreadable": "新しいログインを読み取れませんでした。もう一度お試しください。",
   "error.plugin_builtin": "{id} はアプリに内蔵されているため、インストールや削除はできません。",

@@ -365,6 +365,14 @@ async fn checklist_restart_session_keeps_state() {
     let r = run(&e, &a.id).await;
     assert_eq!(r.state, "failed");
     assert!(r.last_error.unwrap().contains("10회"));
+    // 다시 일하면 지난 오류는 지워진다. 멈춘 채로는 남는다
+    let db = e.ctx.app_sqlite().unwrap().clone();
+    let error = async |state: &str| {
+        model::set_state(&db, &a.id, state, None).await.unwrap();
+        run(&e, &a.id).await.last_error
+    };
+    assert!(error("stopped").await.is_some());
+    assert_eq!(error("working").await, None);
 }
 
 #[tokio::test]

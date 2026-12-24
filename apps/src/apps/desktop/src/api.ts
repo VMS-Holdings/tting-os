@@ -126,7 +126,7 @@ interface Methods {
   'agents.set_area': [{ area: T.WorkArea; model?: string; effort?: T.Effort; ask?: string[]; deny?: string[] }, T.WorkDesign]
   'agents.save_role': [{ name: string; title?: string; model?: string; effort?: T.Effort; rules?: string }, T.WorkDesign]
   'agents.delete_role': [{ name: string }, T.WorkDesign]
-  'assistant.send': [{ session?: string; text: string; workspace?: string }, { session: string }]
+  'assistant.send': [{ session?: string; text: string; workspace?: string; files?: string[] }, { session: string }]
   'assistant.screen': [{ screen: { screen: string } }, Ok]
   'assistant.get': [{}, T.AssistantLibrary]
   'assistant.source_put': [{ id?: string; name?: string; mime?: string; offset: number; data: string; poster?: boolean }, T.AssistantSource]

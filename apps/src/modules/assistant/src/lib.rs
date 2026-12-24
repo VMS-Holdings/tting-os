@@ -106,8 +106,12 @@ fn rules(ctx: &Ctx, app_rules: &str) -> AppResult<String> {
 #[derive(Deserialize)]
 struct SendArgs {
     session: Option<String>,
+    #[serde(default)]
     text: String,
     workspace: Option<String>,
+    /// 함께 보내는 첨부 (`files.put` 이 돌려준 id)
+    #[serde(default)]
+    files: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -136,7 +140,7 @@ async fn send(ctx: &Arc<Ctx>, a: SendArgs) -> AppResult<Value> {
         }
     };
     engine(ctx)
-        .send(&id, &a.text, json!({"assistant": true}))
+        .send_with(&id, &a.text, json!({"assistant": true}), &a.files)
         .await?;
     Ok(json!({"session": id}))
 }

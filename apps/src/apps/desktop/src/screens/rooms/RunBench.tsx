@@ -30,7 +30,7 @@ import { ChatPane } from './ChatPane'
 import { DeleteRunDialog } from './DeleteRun'
 import { PrBadge } from './PrBadge'
 import { runPrs } from './prs'
-import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
+import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, stopError, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
 import { TokenMeter } from './TokenMeter'
 import { hasTokens } from './token-usage'
@@ -228,7 +228,7 @@ export function RunBench({
           <KeyValue
             className="text-meta"
             rows={[
-              { k: t('common.model'), v: modelLabel(run.model) || '—' },
+              { k: t('common.model'), v: modelLabel(run.model ?? view.session?.model) || '—' },
               ...(run.role ? [{ k: t('chat.role'), v: roleLabel(run.role, roles) }] : []),
               { k: t('explorer.place'), v: <WorkPlaceLine task={taskRef} run={run.id} active={active} label={false} /> },
               ...runPrs(run).map((p) => ({
@@ -245,7 +245,7 @@ export function RunBench({
             ]}
           />
         )}
-        {run.last_error ? <Banner tone="danger" title={t('chat.run_stopped_title')}>{run.last_error}</Banner> : null}
+        {stopError(run) ? <Banner tone="danger" title={t('chat.run_stopped_title')}>{stopError(run)}</Banner> : null}
       </div>
 
       <div className="min-h-0 flex-1">

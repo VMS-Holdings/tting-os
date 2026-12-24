@@ -292,9 +292,9 @@ impl ChatEngine {
                 for (i, x) in p.acp.feed(&line).into_iter().enumerate() {
                     let at = pos_of(e.n, i);
                     r.pos.store(at, Ordering::Relaxed);
-                    // 턴의 끝은 글과 턴을 따로 저장한다: 둘째까지 저장해야 끝난 일이다
-                    let two = matches!(x, AcpIn::Response { .. })
-                        && !r.st.lock().expect("st lock").turn_text.trim().is_empty();
+                    // 도구와 턴의 끝은 그 앞의 글을 따로 저장한다: 둘째까지 저장해야 끝난 일이다
+                    let two = matches!(x, AcpIn::Tool { .. } | AcpIn::Response { .. })
+                        && !r.st.lock().expect("st lock").draft.trim().is_empty();
                     done = if at + i64::from(two) <= past.saved || past.is_answered_acp(&x) {
                         self.fold_acp(r, x);
                         Ok(())
@@ -350,7 +350,10 @@ impl ChatEngine {
     fn fold_acp(&self, r: &Arc<Running>, x: AcpIn) {
         match x {
             AcpIn::Text { text } => r.note_text(&text),
-            AcpIn::Tool { id, name, input } => self.fold_tool(r, &id, &name, &input),
+            AcpIn::Tool { id, name, input } => {
+                self.fold_written(r);
+                self.fold_tool(r, &id, &name, &input);
+            }
             AcpIn::ToolDone {
                 id,
                 name,
@@ -361,9 +364,8 @@ impl ChatEngine {
                 let mut st = r.st.lock().expect("st lock");
                 if st.prompt_id.is_some() && st.prompt_id == id.as_u64() {
                     st.prompt_id = None;
-                    let text = st.turn_text.clone();
                     drop(st);
-                    self.fold_answer(r, &text);
+                    self.fold_written(r);
                     r.note_turn_end();
                 }
             }
@@ -371,6 +373,13 @@ impl ChatEngine {
                 r.st.lock().expect("st lock").context = Some((used, size));
             }
             AcpIn::Permission { .. } | AcpIn::OtherRequest { .. } => {}
+        }
+    }
+
+    fn fold_written(&self, r: &Arc<Running>) {
+        let text = r.st.lock().expect("st lock").draft.clone();
+        if !text.trim().is_empty() {
+            self.fold_answer(r, &text);
         }
     }
 

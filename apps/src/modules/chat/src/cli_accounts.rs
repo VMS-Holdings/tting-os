@@ -532,14 +532,56 @@ impl Accounts {
         };
         if let Err(e) = put.await {
             tracing::warn!(provider, error = %e, "account switch failed; rolling back");
-            self.state().switched_to = from.map(|w| w.id);
-            self.put_live(provider, &before).await?;
-            return Err(e);
+            self.state().switched_to = from.as_ref().map(|w| w.id.clone());
+            let name = target.who.name();
+            return Err(
+                match self.put_back(provider, &before, from.as_ref()).await {
+                    Ok(()) if e.key().is_some() => e,
+                    Ok(()) => e.keyed("server.error.agent_switch_failed", "account", name),
+                    Err(b) => {
+                        tracing::error!(provider, error = %b, "previous login not restored");
+                        b.keyed("server.error.agent_switch_signed_out", "account", name)
+                    }
+                },
+            );
         }
         if provider == "antigravity" {
             self.state().agy = Some(target.who.clone());
         }
         Ok(())
+    }
+}
+
+/// 되돌리기를 다시 해 보기까지 쉬는 시간.
+const BACK_AGAIN: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(2)];
+
+impl Accounts {
+    /// 원래 로그인으로 되돌리고, CLI 가 그 계정으로 로그인돼 있다고 할 때까지 본다.
+    /// 끊은 대화는 그 뒤에 이어 간다: 로그인이 없는 채로 이으면 그 자리에서 멈춘다.
+    async fn put_back(
+        &self,
+        provider: &'static str,
+        before: &live::Live,
+        from: Option<&Who>,
+    ) -> AppResult<()> {
+        let mut waits = BACK_AGAIN.into_iter();
+        loop {
+            let back = async {
+                self.put_live(provider, before).await?;
+                match from {
+                    Some(who) => self.check(provider, who).await,
+                    None => Ok(()),
+                }
+            };
+            let Err(e) = back.await else {
+                return Ok(());
+            };
+            let Some(wait) = waits.next() else {
+                return Err(e);
+            };
+            tracing::warn!(provider, error = %e, "previous login not confirmed; trying again");
+            tokio::time::sleep(wait).await;
+        }
     }
 }
 

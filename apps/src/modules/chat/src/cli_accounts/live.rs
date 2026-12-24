@@ -12,6 +12,9 @@ const CLAUDE_KEYS: [&str; 3] = ["claudeAiOauth", "organizationUuid", "trustedDev
 const SEC_TIMEOUT: Duration = Duration::from_secs(15);
 /// `security -i` 가 한 줄로 받는 길이.
 const SEC_LINE: usize = 4000;
+/// 키체인에 다시 쓰기까지 쉬는 시간. 끊은 CLI 가 막 새 토큰을 적은 때와 겹칠 수 있다.
+const SEC_AGAIN: Duration = Duration::from_millis(250);
+const SEC_TRIES: usize = 3;
 
 /// 로그인 한 벌. `raw` 는 CLI 가 둔 항목 전체, `profile` 은 `~/.claude.json` 의 `oauthAccount`.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -72,6 +75,29 @@ impl Keychain<'_> {
             .or_else(|| acct.map(String::from))
             .or_else(|| std::env::var("USER").ok())
             .unwrap_or_else(|| "tting-task-manager".into());
+        let mut tried = 0;
+        loop {
+            tried += 1;
+            let Some(why) = self.write_once(service, &acct, secret).await? else {
+                return Ok(());
+            };
+            if tried == SEC_TRIES {
+                return Err(AppError::unavailable(format!(
+                    "keychain write failed ({service}): {why}"
+                )));
+            }
+            tracing::warn!(service, why, tried, "keychain write failed; trying again");
+            tokio::time::sleep(SEC_AGAIN).await;
+        }
+    }
+
+    /// 쓰고 다시 읽어 맞는지 본다. 쓰지 못했으면 그 까닭. `security` 는 까닭 없이 실패하기도 한다.
+    async fn write_once(
+        &self,
+        service: &str,
+        acct: &str,
+        secret: &str,
+    ) -> AppResult<Option<String>> {
         let hex: String = secret.bytes().map(|b| format!("{b:02x}")).collect();
         let line = format!("add-generic-password -U -a \"{acct}\" -s \"{service}\" -X \"{hex}\"\n");
         let o = if line.len() <= SEC_LINE {
@@ -83,7 +109,7 @@ impl Keychain<'_> {
                 "add-generic-password",
                 "-U",
                 "-a",
-                &acct,
+                acct,
                 "-s",
                 service,
                 "-X",
@@ -94,14 +120,22 @@ impl Keychain<'_> {
                 .await?
         };
         let now = self.read(service).await?;
-        let same = now.as_deref() == Some(secret) || plain(now).as_deref() == Some(secret);
-        if !o.ok || !same {
-            return Err(AppError::unavailable(format!(
-                "keychain write failed ({service}): {}",
-                tting_task_manager_scrub::scrubbed_line(&o.stderr, 200)
-            )));
+        let read = match &now {
+            None => "the item is missing",
+            Some(v) if v == secret => "the item is as written",
+            Some(_) if plain(now.clone()).as_deref() == Some(secret) => "the item is as written",
+            Some(_) => "the item holds something else",
+        };
+        if o.ok && read == "the item is as written" {
+            return Ok(None);
         }
-        Ok(())
+        let said = tting_task_manager_scrub::scrubbed_line(&o.stderr, 200);
+        let said = match (o.ok, said.is_empty()) {
+            (_, false) => said,
+            (true, true) => "security reported no error".into(),
+            (false, true) => "security failed without a message".into(),
+        };
+        Ok(Some(format!("{said}; {read}")))
     }
 
     pub(super) async fn delete(&self, service: &str) -> AppResult<()> {

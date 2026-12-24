@@ -119,15 +119,17 @@ const STATUS_GROUPS: [GroupStatus, (TaskStatus | null)[]][] = [
 export const RECENT_DAYS = 7
 
 /**
- * 할 일 방 묶음: 최근 7일(오늘 포함)은 상태별, 그 밖의 최근 방은 날짜별, 더 오래된 방은 주(월~일)별. 모두 새것부터.
- * 내 승인 · 결과 확인을 기다리는 방(`waits`)은 오래됐어도 접힌 주가 아니라 In Review 에 둔다.
+ * 할 일 방 묶음: 안 끝난 방은 언제 것이든 상태별로 맨 위에 둔다. 최근 7일(오늘 포함)에 끝난 방은 Done,
+ * 취소된 최근 방은 날짜별, 그보다 오래된 끝난 방은 주(월~일)별. 모두 새것부터.
+ * 상태를 아직 못 읽은 오래된 방은 끝났는지 알 수 없어 주별에 둔다.
  */
 export function roomGroups(rooms: Room[], now = new Date(), waits: Waits = NO_WAITS): RoomGroup[] {
   const since = ymd(shift(now, 1 - RECENT_DAYS))
   const sorted = [...rooms].sort((a, b) => b.last_at.localeCompare(a.last_at))
   const waiting = (r: Room) => !!r.task_ref && waits.has(r.task_ref)
   const shown = (r: Room) => shownStatus(r.task_status ?? null, waiting(r))
-  const isRecent = (r: Room) => day(r.last_at) >= since || (waiting(r) && shown(r) === 'in_review')
+  const isOpen = (r: Room) => !['done', 'canceled', null].includes(shown(r))
+  const isRecent = (r: Room) => day(r.last_at) >= since || isOpen(r)
   const recent = sorted.filter(isRecent)
   const out: RoomGroup[] = []
   for (const [status, has] of STATUS_GROUPS) {

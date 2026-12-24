@@ -115,6 +115,45 @@ test('what I tell the assistant is a general chat', async ({ page }) => {
   await expect(page.locator('[data-screen="chats"]').getByRole('heading', { name: 'Make a task to draft the weekly report' })).toBeVisible()
 })
 
+test('a picture pasted into the assistant goes with what I tell it, and can go alone', async ({ page }) => {
+  await open(page, 'today')
+  await expect(float(page)).toBeVisible()
+  await summon(page)
+  const input = assistant(page).locator('[data-rich-input]')
+  // 보낸 말에 붙은 것은 세지 않는다
+  const chips = assistant(page).locator('[data-file-chip]:not([data-testid="assistant-talk"] *)')
+  const paste = () =>
+    input.evaluate((el) => {
+      const d = new DataTransfer()
+      d.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' }))
+      const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: d })
+      if (!e.clipboardData?.files.length) Object.defineProperty(e, 'clipboardData', { value: d })
+      el.dispatchEvent(e)
+      return e.defaultPrevented
+    })
+  expect(await paste()).toBe(true)
+  await expect(chips).toHaveCount(1)
+  await expect(chips).toContainText('Pasted image.png')
+  // 닫았다 불러도 남고, 뺄 수 있다
+  await page.keyboard.press('Escape')
+  await expect(assistant(page)).toHaveCount(0)
+  await summon(page)
+  await expect(chips).toHaveCount(1)
+  await input.fill('What is wrong in this screen?')
+  await input.press('Enter')
+  const talk = page.getByTestId('assistant-talk')
+  await expect(talk.getByText('What is wrong in this screen?')).toBeVisible()
+  await expect(talk.locator('[data-file-chip]')).toHaveCount(1)
+  await expect(chips).toHaveCount(0)
+  await expect(assistant(page).getByRole('button', { name: 'Stop' })).toHaveCount(0)
+
+  await paste()
+  await expect(chips).toHaveCount(1)
+  await input.press('Enter')
+  await expect(talk.locator('[data-file-chip]')).toHaveCount(2)
+  await expect(chips).toHaveCount(0)
+})
+
 test('the assistant answers under its own name, and other chats keep the app name', async ({ page }) => {
   const chats = page.locator('[data-screen="chats"]')
   await open(page, 'today')
