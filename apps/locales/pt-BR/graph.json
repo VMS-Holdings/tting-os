@@ -43,6 +43,8 @@
   "type_rule": "Regra",
   "type_promise": "Compromisso",
   "type_preference": "Preferência",
+  "type_feature": "Recurso",
+  "type_external_service": "Serviço externo",
   "type_project": "Projeto",
   "type_dataset": "Conjunto de dados",
   "type_guide": "Guia",

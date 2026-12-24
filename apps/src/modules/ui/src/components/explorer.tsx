@@ -16,6 +16,8 @@ const KIND_ALIAS: Record<string, GraphKind> = {
   proposal: 'analysis',
   goal: 'analysis',
   request: 'issue',
+  feature: 'analysis',
+  external_service: 'other',
   project: 'issue',
   dataset: 'system',
   guide: 'spec',

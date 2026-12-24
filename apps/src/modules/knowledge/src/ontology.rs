@@ -568,9 +568,9 @@ mod tests {
     #[test]
     fn loads_repo_tbox() {
         let t = repo_tbox();
-        assert_eq!(t.classes.len(), 23);
+        assert_eq!(t.classes.len(), 25);
         assert_eq!(t.relations.len(), 18);
-        assert_eq!(t.disjoint.len(), 5);
+        assert_eq!(t.disjoint.len(), 7);
         assert!(t.is_a("issue", "episode"));
         assert!(t.is_disjoint("person", "decision"));
         assert!(!t.is_disjoint("decision", "fact"));

@@ -105,7 +105,7 @@ test('a person shows what they decided and asked for, a part names what it belon
 
 test('the filter offers the entity kinds on their own, and picking one leaves only those', async ({ page }) => {
   await page.goto(`${APP}/#/graph`)
-  for (const kind of ['system', 'project', 'dataset', 'spec', 'guide', 'glossary', 'person', 'analysis']) await expect(graph(page).getByTestId(`entity-type-${kind}`)).toBeVisible()
+  for (const kind of ['system', 'feature', 'external_service', 'project', 'dataset', 'spec', 'guide', 'glossary', 'person', 'analysis']) await expect(graph(page).getByTestId(`entity-type-${kind}`)).toBeVisible()
   await expect(graph(page).getByTestId('entity-type-glossary')).toHaveText('Term')
   expect((await graph(page).locator('aside section h2').allInnerTexts()).slice(0, 3)).toEqual(['Tier', 'Entities', 'Types'])
   await expect(graph(page).getByText(/^7 · unlinked \d+$/)).toBeVisible()

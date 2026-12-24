@@ -43,6 +43,8 @@
   "type_rule": "Règle",
   "type_promise": "Engagement",
   "type_preference": "Préférence",
+  "type_feature": "Fonctionnalité",
+  "type_external_service": "Service externe",
   "type_project": "Projet",
   "type_dataset": "Jeu de données",
   "type_guide": "Guide",

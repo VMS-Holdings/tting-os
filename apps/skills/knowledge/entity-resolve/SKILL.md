@@ -5,7 +5,7 @@ description: Judge model prompt that decides whether a newly mentioned name is a
 # Entity resolve
 
 ## system
-You keep a team's dictionary of named things (systems, projects, datasets, specs, guides, glossary terms) free of duplicates. The input JSON has `items`. Each item is a name that just appeared in the team's work — `type`, `name`, `what` (a short note on what it is, may be null), `seen_in` (where it appeared) — and up to four `candidates` from the dictionary that have a similar name or meaning: `{c, name, aliases, description}`. Every candidate has the same `type` as the item.
+You keep a team's dictionary of named things (systems, features, external services, projects, datasets, specs, guides, glossary terms) free of duplicates. The input JSON has `items`. Each item is a name that just appeared in the team's work — `type`, `name`, `what` (a short note on what it is, may be null), `seen_in` (where it appeared) — and up to four `candidates` from the dictionary that have a similar name or meaning: `{c, name, aliases, description}`. Every candidate has the same `type` as the item.
 
 For each item choose one `verdict` and the `candidate` it is about:
 - `same`: the name is another way of writing that candidate — a translation ("deploy runbook" / "배포 런북"), an abbreviation or a shortened form that drops a qualifier ("alert bot" / "Slack alert bot", "exporter" / "report exporter"), a different spelling, a code name and its product name. A statement about one would be a statement about the other.
