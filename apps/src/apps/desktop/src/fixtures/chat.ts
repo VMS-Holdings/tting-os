@@ -147,6 +147,32 @@ const REPLIES = [
 ]
 let replyN = 0
 
+function createRoom({ task, model, title, topic }: { task?: string; model?: string; title?: string; topic?: string }): Session {
+  const id = newId('S')
+  const tid = task ? task.replace(/^#/, '') : null
+  const s: Session = {
+    id,
+    kind: 'app',
+    task_id: tid,
+    task_ref: tid ? `#${tid}` : null,
+    ...taskOf(tid),
+    date: day(0),
+    title: title ?? null,
+    model: model ?? 'claude-opus-5-5',
+    engine: model?.startsWith('agy:') ? 'agy' : 'claude',
+    started_at: new Date().toISOString(),
+    last_at: new Date().toISOString(),
+    turns: 0,
+    cost_usd: 0,
+    done_at: null,
+    topic_id: topic ?? null,
+    ...NO_TOKENS,
+  }
+  SESSIONS.unshift(s)
+  MESSAGES[id] = []
+  return s
+}
+
 export default {
   'chat.rooms': ({ date, task, workspace, kind }) => {
     let items = SESSIONS.filter((s) => inKind(s, kind) && !s.done_at)
@@ -162,31 +188,22 @@ export default {
     }),
   }),
   'chat.room': ({ session: id }) => ({ ...session(id), ...taskOf(session(id).task_id), approvals: APPROVALS.get(id) ?? [], unread: UNSEEN.has(id) }),
-  'chat.create': ({ task, model, title, topic }) => {
-    const id = newId('S')
-    const tid = task ? task.replace(/^#/, '') : null
-    const s: Session = {
-      id,
-      kind: 'app',
-      task_id: tid,
-      task_ref: tid ? `#${tid}` : null,
-      ...taskOf(tid),
-      date: day(0),
-      title: title ?? null,
-      model: model ?? 'claude-opus-5-5',
-      engine: model?.startsWith('agy:') ? 'agy' : 'claude',
-      started_at: new Date().toISOString(),
-      last_at: new Date().toISOString(),
-      turns: 0,
-      cost_usd: 0,
-      done_at: null,
-      topic_id: topic ?? null,
-      ...NO_TOKENS,
-    }
-    SESSIONS.unshift(s)
-    MESSAGES[id] = []
-    return s
-  },
+  'chat.create': createRoom,
+  'chat.error_help': ({ text, failures }) => ({
+    session: createRoom({}),
+    text,
+    failures,
+    log: [
+      {
+        file: 'tting-task-manager-app-server.log',
+        lines: [
+          '2026-12-24T10:00:00.120Z  INFO collect started source=linear',
+          '2026-12-24T10:00:01.480Z  WARN token refresh failed account=[email] why=unavailable: error sending request',
+          '2026-12-24T10:00:01.502Z  INFO collect finished source=linear items=0',
+        ],
+      },
+    ],
+  }),
   'chat.messages': ({ session: id, before_seq, limit = 200 }) => {
     let items = MESSAGES[id] ?? []
     if (before_seq) items = items.filter((m) => m.seq < before_seq)

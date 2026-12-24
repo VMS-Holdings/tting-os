@@ -1,6 +1,6 @@
 // CLI 의 MCP 서버가 붙는지와, 그 CLI 의 명령으로 하는 로그인 · 다시 연결 · 상태 확인.
 import * as React from 'react'
-import { Badge, Button, Dot, Spinner, toast, type Tone } from '@tting-task-manager/ui'
+import { Badge, Button, Dot, ErrorHelpLink, Spinner, toast, type Tone } from '@tting-task-manager/ui'
 import { RefreshCw } from 'lucide-react'
 import { openUrl } from '../../api'
 import type { HubMcp, HubMcpCheck } from '../../api-types'
@@ -116,8 +116,11 @@ export function McpCheckButton({ check }: { check: HubMcpCheck }) {
   return (
     <span className="flex shrink-0 items-center gap-1.5" data-mcp-check={check.provider}>
       {check.error ? (
-        <span className="max-w-60 truncate text-meta text-danger" title={check.error}>
-          {t('skillhub.mcp_check_failed', { message: check.error })}
+        <span data-error-box className="flex items-center gap-1.5">
+          <span data-error-text className="max-w-60 truncate text-meta text-danger" title={check.error}>
+            {t('skillhub.mcp_check_failed', { message: check.error })}
+          </span>
+          <ErrorHelpLink />
         </span>
       ) : when ? (
         <span className="text-meta whitespace-nowrap text-ink2">{when}</span>

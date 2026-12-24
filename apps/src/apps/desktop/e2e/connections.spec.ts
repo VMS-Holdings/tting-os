@@ -323,11 +323,11 @@ test('a sign-in that failed says why on its row and offers to try again, until t
   await page.goto(`${APP}/?seed=loginfail#/settings?tab=connections`)
   // 새 계정을 더하다 실패한 서비스 줄
   const notion = service(page, 'notion')
-  await expect(notion.getByRole('alert')).toHaveText('Could not tell who signed in to Notion.')
+  await expect(notion.getByRole('alert')).toContainText('Could not tell who signed in to Notion.')
   await expect(notion.getByRole('button', { name: 'Add account' })).toHaveCount(0)
   // 다시 잇다 실패한 연결 줄
   const linear = page.locator('[data-connection="linear_browser"]')
-  await expect(linear.getByRole('alert')).toHaveText('Sign-in was not finished in the browser, so the app stopped waiting.')
+  await expect(linear.getByRole('alert')).toContainText('Sign-in was not finished in the browser, so the app stopped waiting.')
   // 실패가 없는 줄은 그대로다
   await expect(service(page, 'trello').getByRole('alert')).toHaveCount(0)
   await expect(service(page, 'linear').getByRole('alert')).toHaveCount(0)
@@ -350,7 +350,7 @@ test('the task guide shows a failed sign-in on that service row', async ({ page 
   const guide = page.getByTestId('tasks-guide')
   await expect(guide).toBeVisible()
   const notion = guide.locator('[data-service="notion"]')
-  await expect(notion.getByRole('alert')).toHaveText('Could not tell who signed in to Notion.')
+  await expect(notion.getByRole('alert')).toContainText('Could not tell who signed in to Notion.')
   await expect(notion.getByRole('button', { name: 'Retry' })).toBeVisible()
   await expect(guide.locator('[data-service="trello"]').getByRole('alert')).toHaveCount(0)
 })

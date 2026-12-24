@@ -1,6 +1,6 @@
 // 브라우저 로그인을 누른 뒤: 주소가 준비될 때까지 단추의 진행 상태, 브라우저에서 마치기를 기다리는 동안 그 자리에 보이는 상태와 「브라우저 다시 열기」 · 「취소」, 실패로 끝났을 때 그 줄에 남는 이유.
 import * as React from 'react'
-import { Button, type ButtonProps, cn, Spinner, toast } from '@tting-task-manager/ui'
+import { Button, type ButtonProps, cn, ErrorHelpLink, Spinner, toast } from '@tting-task-manager/ui'
 import { errorText, fixtureMode, openUrl } from '../api'
 import type { LoginFailure, PendingLogin } from '../api-types'
 import { useT } from '../i18n'
@@ -20,8 +20,11 @@ export const failureOf = (failures: readonly LoginFailure[] | null | undefined, 
 /** 실패한 로그인의 이유. 줄의 설명 자리에 놓는다. 다시 시도는 그 줄의 단추가 한다 */
 export function LoginFailed({ failure }: { failure: LoginFailure }) {
   return (
-    <span role="alert" className="text-danger" data-login-failed={failure.connection ?? failure.provider}>
-      {failure.reason}
+    <span role="alert" data-error-box data-login-failed={failure.connection ?? failure.provider}>
+      <span data-error-text className="text-danger">
+        {failure.reason}
+      </span>{' '}
+      <ErrorHelpLink />
     </span>
   )
 }

@@ -3,6 +3,9 @@ import * as React from 'react'
 
 const drafts = new Map<string, string>()
 
+/** 아직 열지 않은 방의 입력을 채워 둔다. 그 방을 열기 전에 부른다 */
+export const fillDraft = (key: string, text: string): void => void drafts.set(key, text)
+
 export function useDraft(key: string): [string, (text: string) => void] {
   const [[text = ''], put] = useDrafts([key])
   return [text, React.useCallback((next: string) => put(key, next), [put, key])]

@@ -5,6 +5,7 @@ import * as React from 'react'
 import { Group, Panel, Separator as PanelSeparator, type GroupProps, type PanelImperativeHandle, type PanelProps } from 'react-resizable-panels'
 import { cn } from '../lib/cn'
 import { Dot, Spinner, type Tone } from './basics'
+import { ErrorHelpLink } from './error-help'
 import { Tooltip } from './overlay'
 
 /** 높이를 `h-*` · `flex-1` 로 정하든 `max-h-*` 로 막든, 넘친 만큼 스크롤된다 */
@@ -367,6 +368,7 @@ export function Banner({
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
+      data-error-box={tone === 'danger' ? '' : undefined}
       className={cn(
         'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sub',
         tone === 'info' && 'border-line bg-panel',
@@ -389,8 +391,17 @@ export function Banner({
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        {title ? <div className="font-medium text-ink">{title}</div> : null}
-        {children ? <div className={cn('text-ink2', title && 'mt-0.5')}>{children}</div> : null}
+        {title ? (
+          <div data-error-text className="font-medium text-ink">
+            {title}
+          </div>
+        ) : null}
+        {children ? (
+          <div data-error-text className={cn('text-ink2', title && 'mt-0.5')}>
+            {children}
+          </div>
+        ) : null}
+        {tone === 'danger' ? <ErrorHelpLink className="mt-1" /> : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
       {onDismiss ? (
@@ -435,9 +446,11 @@ export function ErrorLine({
   className?: string
 } & ({ onRetry?: undefined; retryLabel?: undefined } | { onRetry: () => void; retryLabel: string })) {
   return (
-    <div role="alert" className={cn('flex items-center gap-2 text-sub text-ink2', className)}>
+    <div role="alert" data-error-box className={cn('flex items-center gap-2 text-sub text-ink2', className)}>
       <Dot tone="danger" />
-      <span className="min-w-0 flex-1">{children}</span>
+      <span className="min-w-0 flex-1">
+        <span data-error-text>{children}</span> <ErrorHelpLink />
+      </span>
       {onRetry ? (
         <button
           type="button"

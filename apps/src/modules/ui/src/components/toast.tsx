@@ -2,6 +2,7 @@
 import * as React from 'react'
 import { Toaster as Sonner, toast as sonnerToast } from 'sonner'
 import { cn } from '../lib/cn'
+import { ErrorHelpLink } from './error-help'
 
 /** `--float-top`(떠 있는 입력의 윗변까지의 높이)이 있으면 그 위에 띄운다: 토스트가 입력을 가리지 않는다 */
 export function Toaster({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
@@ -70,17 +71,31 @@ export function toast(text: React.ReactNode, opts: ToastOptions = {}): string | 
     return ''
   }
   // 누르면 이동하는 알림은 글 자체를 버튼으로
-  const body = opts.onClick ? (
+  const said = opts.onClick ? (
     <button type="button" onClick={opts.onClick} className="cursor-default text-left text-ink underline-offset-4 hover:underline">
       {text}
     </button>
   ) : (
     text
   )
+  const failed = level === 'error'
+  const body = failed ? (
+    <span data-error-box>
+      <span data-error-text>{said}</span>
+      {opts.description ? (
+        <span data-error-text className="block text-meta text-ink2">
+          {opts.description}
+        </span>
+      ) : null}{' '}
+      <ErrorHelpLink />
+    </span>
+  ) : (
+    said
+  )
   return sonnerToast(body, {
     icon: <LevelDot level={level} />,
-    description: opts.description,
-    duration: opts.duration ?? (level === 'error' ? 8000 : 4000),
+    description: failed ? undefined : opts.description,
+    duration: opts.duration ?? (failed ? 8000 : 4000),
     action: opts.action ? { label: opts.action.label, onClick: opts.action.onClick } : undefined,
   })
 }

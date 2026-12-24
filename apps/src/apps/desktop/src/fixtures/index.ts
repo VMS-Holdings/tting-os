@@ -32,12 +32,16 @@ import { FixtureError, type Handlers } from './types'
 const handlers = { ...app, ...assistant, ...files, ...find, ...folders, ...projects, ...chat, ...topics, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...messenger, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo } satisfies Required<Handlers>
 const table = handlers as Record<string, ((a: unknown) => unknown) | undefined>
 
+/** `?fail=note.tree,app.capture`: 적은 RPC 가 실패한 상태 (오류 화면을 보는 데 쓴다) */
+const failing = new Set(new URLSearchParams(globalThis.location?.search ?? '').get('fail')?.split(',') ?? [])
+
 async function one(method: string, args: unknown): Promise<Envelope> {
   const h = table[method]
   if (!h) {
     console.warn(`[fixture] unregistered RPC: ${method}`)
     return { ok: false, error: { code: 'not_found', key: 'server.error.unknown_method', vars: { method }, message: `RPC ${method}` } }
   }
+  if (failing.has(method)) return { ok: false, error: { code: 'unavailable', message: 'error sending request' } }
   try {
     // 화면이 자료를 고쳐도 고정 자료가 오염되지 않게 복사
     return { ok: true, value: structuredClone(await h(args ?? {})) }

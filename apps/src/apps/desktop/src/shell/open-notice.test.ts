@@ -4,6 +4,7 @@ const act = vi.hoisted(() => vi.fn(async () => ({ read: 1 })))
 vi.mock('./data', () => ({ act }))
 const openUrl = vi.hoisted(() => vi.fn())
 vi.mock('../api', () => ({ openUrl }))
+vi.mock('../i18n', () => ({ t: (k: string) => k, useT: () => (k: string) => k }))
 
 import { go, peekRoute } from './nav'
 import { canOpen, openNotice } from './open-notice'
@@ -33,6 +34,13 @@ describe('알림 열기 (종의 줄 · 토스트 · OS 알림)', () => {
     expect(peekRoute()).toEqual({ screen: 'today' })
     expect(act).toHaveBeenCalledWith('notices.read', { id: 'tting:n1' })
     expect([canOpen(route), canOpen('#/mail'), canOpen(null)]).toEqual([true, true, false])
+  })
+  it('바탕화면 창에서 넘어온 「해결 시도하기」는 화면을 옮기기 전에 서버에 묻는다', () => {
+    act.mockResolvedValueOnce(null as never)
+    const failures = [{ method: 'tasks.list', at: 1, message: 'boom' }]
+    openNotice({ route: { error_help: { text: 'boom', failures, desk: true } } })
+    expect(act).toHaveBeenCalledWith('chat.error_help', { text: 'boom', failures })
+    expect(peekRoute()).toEqual({ screen: 'today' })
   })
   it('갈 곳이 없으면 보던 화면에 남는다', () => {
     openNotice({ id: 'N9', route: null })

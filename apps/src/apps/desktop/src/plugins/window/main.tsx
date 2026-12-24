@@ -8,6 +8,7 @@ import { changesLive } from '../../parts/live'
 import { ScreenLoading } from '../../parts/screen'
 import { SlotViewsContext } from '../../parts/slot-views'
 import { isScreenCommand, queueCommand } from '../../shell/actions'
+import { ErrorHelp } from '../../shell/error-help'
 import { followRoute, type Route } from '../../shell/nav'
 import { pinTheme, useTheme } from '../../shell/theme'
 import { followWorkspace } from '../../shell/workspace'
@@ -39,16 +40,18 @@ function Frame({ s }: { s: State }) {
   const slot = React.useMemo(() => (views ? { views, pick: bridge.pickView, choose: bridge.chooseView } : null), [views])
   return (
     <TooltipProvider>
-      {Screen ? (
-        <SlotViewsContext value={slot}>
-          <React.Suspense fallback={<ScreenLoading />}>
-            <Screen route={s.route} active={s.active} />
-          </React.Suspense>
-        </SlotViewsContext>
-      ) : (
-        <WindowView view={s.init.view} context={s.context} tick={s.tick} />
-      )}
-      <Toaster theme={theme} />
+      <ErrorHelp onHelp={(ask) => bridge.errorHelp(ask.text)}>
+        {Screen ? (
+          <SlotViewsContext value={slot}>
+            <React.Suspense fallback={<ScreenLoading />}>
+              <Screen route={s.route} active={s.active} />
+            </React.Suspense>
+          </SlotViewsContext>
+        ) : (
+          <WindowView view={s.init.view} context={s.context} tick={s.tick} />
+        )}
+        <Toaster theme={theme} />
+      </ErrorHelp>
     </TooltipProvider>
   )
 }

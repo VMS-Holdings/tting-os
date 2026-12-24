@@ -9,6 +9,7 @@ import { Assistant, assistantName } from './Assistant'
 import { dismiss, peekMode, summon, useAssistantMode, useAssistantMood, useAssistantSession } from './assistant-state'
 import { AssistantLook } from './AssistantLook'
 import { collectHits, deskFocus, deskHits, deskLog, deskOpenApp, deskShown, deskStretch, type HitRect, type HoldOn, onDesk, sameHits } from './desk'
+import { ErrorHelp } from './error-help'
 import { doubleTap } from './hold'
 import { useTheme } from './theme'
 
@@ -27,10 +28,12 @@ export function DeskPanel() {
   const { theme } = useTheme()
   return (
     <TooltipProvider>
-      <SettingsProvider>
-        <Desk />
-      </SettingsProvider>
-      <Toaster theme={theme} />
+      <ErrorHelp onHelp={(ask) => void deskOpenApp({ error_help: { ...ask, desk: true } })}>
+        <SettingsProvider>
+          <Desk />
+        </SettingsProvider>
+        <Toaster theme={theme} />
+      </ErrorHelp>
     </TooltipProvider>
   )
 }

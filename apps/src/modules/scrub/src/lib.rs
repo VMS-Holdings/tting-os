@@ -70,6 +70,23 @@ pub fn has_secret(text: &str) -> bool {
     scrub(text) != text
 }
 
+/// 메일 주소를 가린 자리.
+pub const EMAIL_MASK: &str = "[email]";
+
+static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+        .expect("email pattern")
+});
+
+/// [`scrub`] 에 더해 메일 주소와 홈 폴더 경로(사용자 이름이 들어 있다)도 가린다. 로그를 다른 곳에 옮겨 적을 때 쓴다.
+pub fn scrub_personal(text: &str, home: &str) -> String {
+    let mut out = EMAIL.replace_all(&scrub(text), EMAIL_MASK).into_owned();
+    if home.len() > 1 {
+        out = out.replace(home, "~");
+    }
+    out
+}
+
 /// 한 줄 요약 (Run 단계 로그 저장용). 비밀을 가린 뒤 자른다.
 pub fn scrubbed_line(text: &str, max: usize) -> String {
     tting_task_manager_base::text::clip_line(&scrub(text), max)
@@ -155,6 +172,22 @@ mod tests {
         ] {
             assert_eq!(hide_codes(same), same);
         }
+    }
+
+    #[test]
+    fn hides_mail_addresses_and_the_home_folder() {
+        // 가짜 토큰은 레포 비밀 검사에 걸리지 않게 실행 중에 조립한다.
+        let token = "abcdef".repeat(2);
+        assert_eq!(
+            scrub_personal(
+                &format!(
+                    "account=mina@brightmart.example path=/Users/mina/.tting/logs token={token}"
+                ),
+                "/Users/mina"
+            ),
+            "account=[email] path=~/.tting/logs token=[REDACTED]"
+        );
+        assert_eq!(scrub_personal("/var/log 1/2", "/"), "/var/log 1/2");
     }
 
     #[test]

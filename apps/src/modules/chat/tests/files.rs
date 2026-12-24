@@ -211,6 +211,44 @@ async fn pictures_go_as_they_are_and_the_rest_as_paths() {
     let said = call(&t, "chat.messages", json!({"session": sid})).await;
     assert!(!said.to_string().contains("목표가 바뀌었다"), "{said}");
 
+    // 「해결 시도하기」: 로그를 가려 담은 새 일반 대화를 만들고, 보낼 때까지 시작하지 않는다
+    let logs = t.ctx.paths.logs_dir();
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(
+        logs.join("server.log"),
+        "2026-12-24T10:00:00Z  INFO tick\n2026-12-24T10:00:01Z  WARN sync failed account=mina@brightmart.example error=unavailable: mail box is locked\n",
+    )
+    .unwrap();
+    let help = call(
+        &t,
+        "chat.error_help",
+        json!({"text": "연결할 수 없어요", "failures": [
+            {"method": "mail.sync", "message": "mail box is locked", "at": "2026-12-24T10:00:01Z"},
+        ]}),
+    )
+    .await;
+    assert_eq!(help["session"]["task_id"], Value::Null);
+    assert_eq!(help["log"][0]["file"], "server.log");
+    assert_eq!(
+        help["log"][0]["lines"][1],
+        "2026-12-24T10:00:01Z  WARN sync failed account=[email] error=unavailable: mail box is locked"
+    );
+    let room = help["session"]["id"].as_str().unwrap();
+    let before = call(&t, "chat.messages", json!({"session": room})).await;
+    assert_eq!(before["items"], json!([]));
+    let room = room.to_string();
+    let rules: Option<String> = db
+        .read(move |c| {
+            tting_task_manager_db::scalar(
+                c,
+                "SELECT tell_next FROM chat_sessions WHERE id = ?1",
+                [room],
+            )
+        })
+        .await
+        .unwrap();
+    assert!(rules.unwrap().starts_with("[Error help]"));
+
     // 글 없이 파일만 보낼 수 있고, 빈 말은 보내지 않는다
     let only = put(&t, "memo.m4a", "audio/mp4", &[b"sound"]).await;
     let free = call(&t, "chat.create", json!({"model": "claude-haiku-5-5"})).await["id"].clone();
