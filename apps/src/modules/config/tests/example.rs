@@ -66,3 +66,13 @@ fn notices_written_before_tting_keep_the_defaults() {
     let off = "notifications:\n  result: { app: true, os: true, tting: false }\n";
     assert_eq!(sends(off), NOTICE_KINDS.map(|_| false));
 }
+
+#[test]
+fn plugin_keys_it_does_not_know_are_kept_and_ignored() {
+    let c = tting_task_manager_config::parse(
+        "plugins:\n  channel: beta\n  auto_update: false\n  hello: {greeting: Hi}\n",
+    )
+    .unwrap();
+    assert_eq!(c.plugins.channel, "beta");
+    assert_eq!(c.plugins.sections["hello"]["greeting"], "Hi");
+}

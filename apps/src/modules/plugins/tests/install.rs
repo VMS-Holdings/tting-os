@@ -16,6 +16,8 @@ use tting_task_manager_secrets::SecretString;
 
 const REPO: &str = "VMS-Holdings/tting-task-manager-plugin";
 const ID: &str = "fixture";
+/// 이 버전만 지금 앱보다 높은 앱을 요구한다.
+const NEEDS_NEWER_APP: &str = "0.9.0";
 
 type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 
@@ -204,8 +206,14 @@ impl Fixture {
             let sha = sha
                 .map(str::to_string)
                 .unwrap_or_else(|| tting_task_manager_base::hash::sha256_hex(body));
+            let min_app = if *v == NEEDS_NEWER_APP {
+                "9.0.0"
+            } else {
+                "0.1.0"
+            };
             vs.push(
-                json!({"version": v, "manifestVersion": 1, "minAppVersion": "0.1.0",
+                json!({"version": v, "manifestVersion": 1, "minAppVersion": min_app,
+                "releasedAt": "2026-12-20T00:00:00Z", "notes": format!("- What {v} changes."),
                 "assets": {p: {"url": url, "sha256": sha, "size": body.len()}}}),
             );
         }
@@ -486,7 +494,6 @@ async fn update_asks_again_when_permissions_grow_and_security_delist_disables() 
     assert_eq!(u["permissions"]["network"][0], "api.example.com");
     let st = tting_task_manager_plugins::state::read(&f.paths);
     assert_eq!(st[ID].version.as_deref(), Some("0.1.0"));
-    assert_eq!(st[ID].needs_consent.as_deref(), Some("0.2.0"));
     let u = f.svc.update(ID, u["consent"].as_str()).await.unwrap();
     assert_eq!(u["version"], "0.2.0");
     assert_eq!(
@@ -999,4 +1006,212 @@ async fn about_falls_back_to_english_and_refuses_a_wrong_hash() {
     let e = f.svc.about(ID).await.unwrap_err();
     assert_eq!(e.key(), Some("server.error.plugin_hash_mismatch"));
     assert!(!f.paths.plugins_dir().join(".about").join(ID).exists());
+}
+
+/// 지금까지 나온 알림: (key, vars, route).
+fn told(
+    rx: &mut tokio::sync::broadcast::Receiver<tting_task_manager_server_kit::ServerEvent>,
+) -> Vec<Value> {
+    std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|e| e.kind == "notice")
+        .map(|e| e.data)
+        .collect()
+}
+
+fn item(list: &Value) -> Value {
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == ID)
+        .cloned()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_new_version_is_told_once_and_waits_for_the_person() {
+    let f = installed(&[]).await;
+    let mut rx = f.ctx.events.subscribe();
+    let all: Vec<_> = ["0.1.0", "0.2.0", "0.3.0"]
+        .iter()
+        .map(|v| (*v, bundle(v, &[]), None))
+        .collect();
+    f.publish(2, &all, json!([]), None);
+
+    f.svc.check_updates().await.unwrap();
+    let news = told(&mut rx);
+    assert_eq!(news.len(), 1, "{news:?}");
+    assert_eq!(news[0]["key"], "plugins.notice_update");
+    assert_eq!(news[0]["vars"]["version"], "0.3.0");
+    assert_eq!(
+        news[0]["route"],
+        json!({"screen": "plugins", "key": ID, "tab": "changes"})
+    );
+    f.svc.check_updates().await.unwrap();
+    f.svc.catalog(true).await.unwrap();
+    assert!(told(&mut rx).is_empty(), "같은 버전은 한 번만 알린다");
+    let it = item(&f.svc.list().await.unwrap());
+    assert_eq!(
+        (&it["version"], &it["update"]),
+        (&json!("0.1.0"), &json!("0.3.0"))
+    );
+
+    let c = f.svc.changes(ID).await.unwrap();
+    let rows: Vec<_> = c["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["version"].as_str().unwrap(),
+                v["new"].as_bool().unwrap(),
+                v["installed"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("0.3.0", true, false),
+            ("0.2.0", true, false),
+            ("0.1.0", false, true)
+        ],
+        "건너뛴 버전도 함께 보인다"
+    );
+    assert_eq!(c["items"][1]["notes"], "- What 0.2.0 changes.");
+    assert!(
+        c["items"][0]["url"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("/{REPO}/releases/tag/{ID}-v0.3.0"))
+    );
+
+    f.svc.update(ID, None).await.unwrap();
+    let it = item(&f.svc.list().await.unwrap());
+    assert_eq!(
+        (&it["version"], &it["update"]),
+        (&json!("0.3.0"), &Value::Null)
+    );
+    let c = f.svc.changes(ID).await.unwrap();
+    assert_eq!(c["items"][0]["installed"], true);
+    assert!(
+        c["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v["new"] == false)
+    );
+    f.svc.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn a_switched_off_plugin_is_not_told_and_stays_off_after_an_update() {
+    let f = installed(&[]).await;
+    f.svc.toggle(ID, false).await.unwrap();
+    let mut rx = f.ctx.events.subscribe();
+    f.publish(2, &[("0.2.0", bundle("0.2.0", &[]), None)], json!([]), None);
+    f.svc.check_updates().await.unwrap();
+    assert!(told(&mut rx).is_empty());
+    assert_eq!(item(&f.svc.list().await.unwrap())["update"], "0.2.0");
+    f.svc.update(ID, None).await.unwrap();
+    let it = item(&f.svc.list().await.unwrap());
+    assert_eq!(
+        (&it["version"], &it["enabled"], &it["active"]),
+        (&json!("0.2.0"), &json!(false), &json!(false))
+    );
+
+    f.svc.toggle(ID, true).await.unwrap();
+    f.publish(3, &[], json!([{"id": ID, "reason": "i18n"}]), None);
+    f.svc.check_updates().await.unwrap();
+    assert!(told(&mut rx).is_empty(), "배포가 끝난 것은 알리지 않는다");
+    assert_eq!(item(&f.svc.list().await.unwrap())["update"], Value::Null);
+    assert_eq!(f.svc.changes(ID).await.unwrap(), json!({"items": []}));
+    f.svc.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn a_failed_update_keeps_the_old_version_running_and_says_why() {
+    let f = installed(&[]).await;
+    let wrong = "0".repeat(64);
+    f.publish(
+        2,
+        &[("0.2.0", bundle("0.2.0", &[]), Some(wrong.as_str()))],
+        json!([]),
+        None,
+    );
+    f.svc.update(ID, None).await.unwrap_err();
+    let it = item(&f.svc.list().await.unwrap());
+    assert_eq!(it["version"], "0.1.0");
+    assert_eq!(it["active"], true);
+    assert_eq!(it["update"], "0.2.0");
+    assert_eq!(
+        it["update_error"]["key"],
+        "server.error.plugin_hash_mismatch"
+    );
+
+    let exe = std::fs::read(env!("CARGO_BIN_EXE_tting-task-manager-plugin-fixture")).unwrap();
+    let bin = format!("bin/fixture{}", std::env::consts::EXE_SUFFIX);
+    let body = tgz(&[
+        (
+            "plugin.json",
+            manifest("0.3.0", &[]).to_string().into_bytes(),
+            0o644,
+        ),
+        (&bin, exe, 0o755),
+        ("ui/index.html", b"<!doctype html>".to_vec(), 0o644),
+        (
+            "migrations/0001_init.sql",
+            b"CREATE TABLE notes (body TEXT NOT NULL) STRICT;".to_vec(),
+            0o644,
+        ),
+        ("migrations/0002_bad.sql", b"NOT SQL;".to_vec(), 0o644),
+    ]);
+    f.publish(3, &[("0.3.0", body, None)], json!([]), None);
+    f.svc.update(ID, None).await.unwrap_err();
+    let it = item(&f.svc.list().await.unwrap());
+    assert_eq!(
+        (&it["version"], &it["active"]),
+        (&json!("0.1.0"), &json!(true))
+    );
+    assert!(it["update_error"].is_object());
+    assert_eq!(it["error"], Value::Null, "돌아온 버전은 멀쩡하다");
+
+    f.publish(4, &[("0.4.0", bundle("0.4.0", &[]), None)], json!([]), None);
+    f.svc.update(ID, None).await.unwrap();
+    let it = item(&f.svc.list().await.unwrap());
+    assert_eq!(
+        (&it["version"], &it["update_error"]),
+        (&json!("0.4.0"), &Value::Null)
+    );
+    f.svc.shutdown_all().await;
+}
+
+/// 앱을 먼저 올려야 하는 버전은 알리지 않고, 변경 사항에 필요한 앱 버전과 함께 보인다.
+#[tokio::test]
+async fn a_version_for_a_newer_app_is_listed_but_not_offered() {
+    let f = installed(&[]).await;
+    let svc = PluginService::with_app_version(
+        f.ctx.clone(),
+        Remote::new(&format!("{}/api", f.base), &format!("{}/dl", f.base)),
+        vec![f.keys.pk.to_base64()],
+        Some("0.2.0".into()),
+    );
+    f.publish(
+        2,
+        &[
+            ("0.1.0", bundle("0.1.0", &[]), None),
+            (NEEDS_NEWER_APP, bundle(NEEDS_NEWER_APP, &[]), None),
+        ],
+        json!([]),
+        None,
+    );
+    let mut rx = f.ctx.events.subscribe();
+    svc.check_updates().await.unwrap();
+    assert!(told(&mut rx).is_empty());
+    let c = svc.changes(ID).await.unwrap();
+    assert_eq!(c["items"][0]["version"], NEEDS_NEWER_APP);
+    assert_eq!(c["items"][0]["needs_app"], "9.0.0");
+    assert_eq!(c["items"][0]["new"], false);
+    assert_eq!(c["items"][1]["needs_app"], Value::Null);
+    f.svc.shutdown_all().await;
 }

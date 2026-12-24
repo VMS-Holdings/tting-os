@@ -42,7 +42,7 @@ async function one(method: string, args: unknown): Promise<Envelope> {
     // 화면이 자료를 고쳐도 고정 자료가 오염되지 않게 복사
     return { ok: true, value: structuredClone(await h(args ?? {})) }
   } catch (e) {
-    if (e instanceof FixtureError) return { ok: false, error: { code: e.code, message: e.message } }
+    if (e instanceof FixtureError) return { ok: false, error: { code: e.code, key: e.key, vars: e.vars, message: e.message } }
     return { ok: false, error: { code: 'internal', message: String(e) } }
   }
 }

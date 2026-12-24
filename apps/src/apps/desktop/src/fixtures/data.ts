@@ -14,6 +14,8 @@ export const MANY = SEED === 'many'
 export const LOGIN_FAILED = SEED === 'loginfail' || GUIDE_FAILED
 export const NO_MODEL = SEED === 'nomodel'
 export const PLUGIN_VIEWS = SEED === 'views'
+/** Daily Article 을 옛 버전으로 깔아 둔다. 첫 업데이트는 실패하고, 다시 하면 권한을 묻는다 */
+export const PLUGIN_UPDATE = SEED === 'plugin-update'
 export const ALL_AGENTS = SEED === 'agents'
 export const KAKAOTALK = SEED === 'kakaotalk'
 export const TEAMS = SEED === 'teams'

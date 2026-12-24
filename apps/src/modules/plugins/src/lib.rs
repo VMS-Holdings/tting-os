@@ -34,6 +34,7 @@ pub const BUILTIN_ID: &str = "window";
 /// 앱의 기본 기능이 된 옛 플러그인 (`folders` → Explorer 폴더 화면). 목록에 내지 않고 설치본은 기동 때 지운다.
 pub const SUPERSEDED: [&str; 1] = ["folders"];
 const TICK_EVERY: Duration = Duration::from_secs(60);
+const UPDATES_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const BUILTIN_MANIFEST: &str = include_str!("../../../plugins/window/plugin.json");
 
 pub(crate) fn superseded(id: &str) -> bool {
@@ -138,11 +139,6 @@ struct ToggleArgs {
     enabled: bool,
 }
 #[derive(Deserialize)]
-struct AutoArgs {
-    id: String,
-    on: bool,
-}
-#[derive(Deserialize)]
 struct ConfigureArgs {
     id: String,
     key: String,
@@ -227,8 +223,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&s, "plugins.toggle", |c, a: ToggleArgs| async move {
         c.toggle(&a.id, a.enabled).await
     });
-    r.handle(&s, "plugins.auto_update", |c, a: AutoArgs| async move {
-        c.set_auto_update(&a.id, a.on)
+    r.handle(&s, "plugins.changes", |c, a: IdArgs| async move {
+        c.changes(&a.id).await
     });
     r.handle(&s, "plugins.remove", |c, a: IdArgs| async move {
         c.remove(&a.id).await
@@ -280,15 +276,15 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
-/// 기동 시 활성화 + 1분 tick + 자동 업데이트 + 언어 변경 전달.
+/// 기동 시 활성화 + 1분 tick + 새 버전 확인 + 언어 변경 전달.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let s = service(&ctx);
     let boot = s.clone();
-    tokio::spawn(async move {
-        boot.load_all().await;
-        if let Err(e) = boot.registry(false).await {
-            tracing::warn!(error = %e, "plugin registry not loaded");
-        }
+    tokio::spawn(async move { boot.load_all().await });
+    let updates = s.clone();
+    tting_task_manager_runtime::every("plugins.updates", UPDATES_EVERY, move || {
+        let s = updates.clone();
+        async move { s.check_updates().await }
     });
     let on_change = s.clone();
     let mut rx = ctx.events.subscribe();
@@ -310,7 +306,6 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         let s = s.clone();
         async move {
             s.tick_all().await;
-            s.auto_update_due().await;
             Ok(())
         }
     });

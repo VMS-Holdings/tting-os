@@ -23,6 +23,7 @@ impl PluginService {
             .into_iter()
             .map(|k| k.as_str().to_string())
             .collect();
+        let reg = self.registry.read().await.as_ref().map(|c| c.reg.clone());
         let mut items = Vec::new();
         for id in ids {
             if crate::superseded(&id) && state::dev_dir(&id).is_none() {
@@ -70,11 +71,10 @@ impl PluginService {
                 "dev": dev,
                 "active": inst.as_ref().is_some_and(|i| i.proc.as_ref().is_none_or(|p| p.is_alive())),
                 "enabled": dev || s.enabled,
-                "auto_update": s.auto_update,
-                "latest": s.latest,
+                "update": reg.as_ref().and_then(|r| self.newer_version(r, &id, &s)),
+                "update_error": s.update_error,
                 "error": s.error,
                 "delisted": s.delisted,
-                "needs_consent": s.needs_consent,
                 "menu": m.menu.as_ref().map(|x| json!({"section": x.section, "label": msgs.text(&x.label)})),
                 "slots": m.slots,
                 "ui": m.ui,
