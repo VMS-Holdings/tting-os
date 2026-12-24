@@ -1,4 +1,4 @@
-// Run 상태 → 점 색 · 이름, Run A/B/C 이름표
+// Run 상태 → 점 색 · 이름, Run 의 이름표
 import type { LiveKind, Run, RunState } from '../../api-types'
 import { t } from '../../i18n'
 import { runLive, runTone } from './run-state'
@@ -8,15 +8,10 @@ export { runLive, runTone }
 /** 기다리는 Run 은 상태 이름 대신 표시(LiveBadge)가 말한다 */
 export const runStateLabel = (s: RunState) => (s === 'waiting' ? undefined : t(`chat.run_${s}`))
 
-/** 할 일 안 순번으로 Run A, B, C … */
-export function runLetters(runs: Run[]): Map<string, string> {
+/** 하는 일을 적은 이름(「원인 조사」). 아직 없으면 할 일 안 순번으로 Run A, B, C … */
+export function runNames(runs: readonly Run[]): Map<string, string> {
   const sorted = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at))
-  const m = new Map<string, string>()
-  sorted.forEach((r, i) => {
-    const n = i < 26 ? String.fromCharCode(65 + i) : String(i + 1)
-    m.set(r.id, n)
-  })
-  return m
+  return new Map(sorted.map((r, i) => [r.id, r.name || t('chat.run_label', { n: i < 26 ? String.fromCharCode(65 + i) : String(i + 1) })]))
 }
 
 export const runTitle = (r: Run) => (r.note ?? r.draft_title ?? r.id).split('\n')[0]!

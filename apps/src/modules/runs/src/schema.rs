@@ -15,6 +15,14 @@ pub(crate) static JOB_RESULT: LazyLock<Value> = LazyLock::new(
 );
 
 /// 정리한 새 할 일. 항목의 머리말과 원문은 앱이 붙인다.
+pub(crate) static RUN_NAME: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {"name": {"type": "string"}},
+        "required": ["name"],
+    })
+});
+
 pub(crate) static TIDY: LazyLock<Value> = LazyLock::new(|| {
     let list = json!({"type": "array", "items": {"type": "string"}});
     json!({

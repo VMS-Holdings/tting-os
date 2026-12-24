@@ -41,7 +41,7 @@ pub fn page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Pag
 fn record(r: Run) -> Value {
     json!({
         "id": r.id, "task": r.task_id, "chat": r.session_id, "state": r.state, "origin": r.origin,
-        "note": r.note, "plan": r.plan, "summary": r.summary, "kind": r.kind, "role": r.role,
+        "note": r.note, "name": r.name, "plan": r.plan, "summary": r.summary, "kind": r.kind, "role": r.role,
         "model": r.model, "project": r.project, "branch": r.branch, "pr_url": r.pr_url,
         "prs": r.prs.iter().map(|p| p.url.as_str()).collect::<Vec<_>>(),
         "ticket_ref": r.ticket_ref, "ticket_url": r.ticket_url, "draft_title": r.draft_title,
@@ -59,6 +59,7 @@ struct In {
     state: String,
     origin: Option<String>,
     note: Option<String>,
+    name: Option<String>,
     plan: Option<String>,
     summary: Option<String>,
     kind: Option<String>,
@@ -141,9 +142,9 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
     exec(
         tx,
         "INSERT INTO runs (id, task_id, session_id, state, origin, note, model, role, kind, estimate_minutes, plan, project, branch,
-           ticket_ref, ticket_url, pr_url, draft_title, draft_body, summary, questions, merged_from, last_error, started_at, updated_at, finished_at, seen_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?24)
-         ON CONFLICT (id) DO UPDATE SET state = excluded.state, note = excluded.note, model = excluded.model, role = excluded.role,
+           ticket_ref, ticket_url, pr_url, draft_title, draft_body, summary, questions, merged_from, last_error, started_at, updated_at, finished_at, seen_at, name)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?24,?26)
+         ON CONFLICT (id) DO UPDATE SET state = excluded.state, note = excluded.note, name = COALESCE(excluded.name, runs.name), model = excluded.model, role = excluded.role,
            kind = excluded.kind, plan = excluded.plan, branch = excluded.branch, ticket_ref = excluded.ticket_ref, ticket_url = excluded.ticket_url,
            pr_url = excluded.pr_url, draft_title = excluded.draft_title, draft_body = excluded.draft_body, summary = excluded.summary,
            questions = excluded.questions, last_error = excluded.last_error, updated_at = excluded.updated_at, finished_at = excluded.finished_at, deleted_at = NULL",
@@ -151,7 +152,7 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
             id, task, chat, state, r.origin.as_deref().unwrap_or("import"), r.note, r.model, r.role, r.kind,
             r.estimate_minutes, r.plan, r.project, r.branch, r.ticket_ref, r.ticket_url, r.pr_url, r.draft_title,
             r.draft_body, r.summary, Json(if r.questions.is_array() { r.questions } else { json!([]) }), r.merged_from,
-            last_error, Ms(r.started_at.unwrap_or(at)), Ms(at), Ms(r.finished_at.unwrap_or(at)),
+            last_error, Ms(r.started_at.unwrap_or(at)), Ms(at), Ms(r.finished_at.unwrap_or(at)), r.name,
         ],
     )?;
     // 옛 내보내기에는 `prs` 가 없다. 마지막 PR 하나는 `pr_url` 에 있다

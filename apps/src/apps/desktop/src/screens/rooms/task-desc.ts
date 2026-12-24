@@ -1,8 +1,8 @@
-// 할 일 설명을 그 자리에서 고치는 동안의 글. 저장하거나 취소할 때까지 남는다: 칸을 벗어나거나 방을 옮겨도 저장하지 않고 들고 있고, 다시 읽은 할 일이 덮지 않는다.
+// 할 일의 설명 · 제목과 Run 의 목표를 그 자리에서 고치는 동안의 글. 저장하거나 취소할 때까지 남는다: 칸을 벗어나거나 방을 옮겨도 저장하지 않고 들고 있고, 다시 읽은 할 일이 덮지 않는다.
 import { toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { call, errorText } from '../../api'
-import type { Item } from '../../api-types'
+import type { Item, Run } from '../../api-types'
 import { t } from '../../i18n'
 
 export interface DescDraft {
@@ -70,14 +70,17 @@ export function descDrafts<T>(write: (ref: string, body: string) => Promise<T>, 
   }
 }
 
-export const taskDesc = descDrafts<Item>(
-  (ref, body) => call('app.update', { ref, body }),
-  (e) => {
-    const message = errorText(e)
-    // 저장을 누르고 방을 옮긴 뒤에 실패할 수도 있다
-    toast(t('common.error', { message }), { level: 'error' })
-    return message
-  },
-)
+export type DraftStore<T> = ReturnType<typeof descDrafts<T>>
 
-export const useDescDraft = (ref: string): DescDraft | undefined => React.useSyncExternalStore(taskDesc.subscribe, () => taskDesc.get(ref))
+const failed = (e: unknown) => {
+  const message = errorText(e)
+  // 저장을 누르고 방을 옮긴 뒤에 실패할 수도 있다
+  toast(t('common.error', { message }), { level: 'error' })
+  return message
+}
+
+export const taskDesc = descDrafts<Item>((ref, body) => call('app.update', { ref, body }), failed)
+export const taskTitle = descDrafts<Item>((ref, title) => call('app.update', { ref, title: title.trim() }), failed)
+export const runGoal = descDrafts<Run>((run, note) => call('runs.set_note', { run, note: note.trim() }), failed)
+
+export const useDraft = <T,>(store: DraftStore<T>, id: string): DescDraft | undefined => React.useSyncExternalStore(store.subscribe, () => store.get(id))

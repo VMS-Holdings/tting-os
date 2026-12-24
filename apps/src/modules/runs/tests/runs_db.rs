@@ -543,6 +543,70 @@ async fn a_run_model_changes_and_work_carries_over() {
 }
 
 #[tokio::test]
+async fn an_edited_goal_reaches_the_ai_now_or_with_the_next_message() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "목표").await;
+    let (a, _) = two_runs(&e, &t).await;
+    let sid = a.session_id.clone().unwrap();
+    let pool = e.ctx.app_sqlite().unwrap();
+    let rpc = tting_task_manager_runs::rpc(e.ctx.clone());
+    let to = |note: &str| json!({"run": a.id, "note": note});
+    let sent = || e.fake.sends.lock().unwrap().len();
+    let waiting = || async {
+        let sid = sid.clone();
+        pool.read(move |c| {
+            tting_task_manager_db::scalar::<Option<String>, _>(
+                c,
+                "SELECT tell_next FROM chat_sessions WHERE id = ?1",
+                [sid],
+            )
+        })
+        .await
+        .unwrap()
+    };
+
+    // 일하는 중: 바로 알린다
+    model::set_state(pool, &a.id, "working", None)
+        .await
+        .unwrap();
+    let r = rpc
+        .call("runs.set_note", to("  표로 정리한다\n"))
+        .await
+        .unwrap();
+    assert_eq!(r["note"], "표로 정리한다");
+    let last = e.fake.sends.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(last.0, sid);
+    assert!(last.1.contains("표로 정리한다"), "{last:?}");
+    assert_eq!(waiting().await, None);
+
+    // 멈춘 뒤: 말을 걸지 않고 다음 메시지에 붙일 글로 적어 둔다
+    model::set_state(pool, &a.id, "stopped", None)
+        .await
+        .unwrap();
+    let before = sent();
+    rpc.call("runs.set_note", to("그림으로 정리한다"))
+        .await
+        .unwrap();
+    assert_eq!(sent(), before);
+    assert!(waiting().await.unwrap().contains("그림으로 정리한다"));
+    assert_eq!(run(&e, &a.id).await.state, "stopped");
+
+    // 빈 목표와 끝난 할 일은 막고, 같은 목표는 아무것도 하지 않는다
+    assert!(rpc.call("runs.set_note", to(" \n")).await.is_err());
+    rpc.call("runs.set_note", to("그림으로 정리한다"))
+        .await
+        .unwrap();
+    tting_task_manager_app::finish::move_to(pool, &t, "done")
+        .await
+        .unwrap();
+    assert!(rpc.call("runs.set_note", to("또 다른 목표")).await.is_err());
+    assert_eq!(
+        run(&e, &a.id).await.note.as_deref(),
+        Some("그림으로 정리한다")
+    );
+}
+
+#[tokio::test]
 async fn nudges_then_waiting_and_unfinished_restores() {
     let Some(e) = env().await else { return };
     let t = task(&e.ctx, "넛지").await;

@@ -184,6 +184,33 @@ async fn pictures_go_as_they_are_and_the_rest_as_paths() {
     );
     assert_eq!(names(&t, json!({"session": sid})).await.len(), 2);
 
+    // 알릴 글은 다음 메시지 앞에 한 번만 붙고, 대화에는 내가 쓴 말만 남는다
+    let db = t.ctx.app_sqlite().unwrap();
+    tting_task_manager_chat::store::set_tell_next(db, &sid, Some("목표가 바뀌었다"))
+        .await
+        .unwrap();
+    for (n, text, want) in [
+        (2, "이어서 해 줘", "목표가 바뀌었다\n\n---\n\n이어서 해 줘"),
+        (3, "하나 더", "하나 더"),
+    ] {
+        call(&t, "chat.send", json!({"session": sid, "text": text})).await;
+        let mut lines = vec![];
+        for _ in 0..200 {
+            let log = std::fs::read_to_string(&stdin).unwrap_or_default();
+            lines = log.lines().map(str::to_owned).collect();
+            if lines.len() >= n {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let sent: Value = serde_json::from_str(&lines[n - 1]).unwrap();
+        let content = &sent["message"]["content"];
+        let said = content.as_str().or(content[0]["text"].as_str());
+        assert_eq!(said, Some(want));
+    }
+    let said = call(&t, "chat.messages", json!({"session": sid})).await;
+    assert!(!said.to_string().contains("목표가 바뀌었다"), "{said}");
+
     // 글 없이 파일만 보낼 수 있고, 빈 말은 보내지 않는다
     let only = put(&t, "memo.m4a", "audio/mp4", &[b"sound"]).await;
     let free = call(&t, "chat.create", json!({"model": "claude-haiku-5-5"})).await["id"].clone();

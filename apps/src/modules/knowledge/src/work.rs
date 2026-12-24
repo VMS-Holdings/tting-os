@@ -373,6 +373,15 @@ pub(crate) async fn of_run(ctx: &Ctx, run: &str) -> AppResult<Value> {
     Ok(json!({"held": !accepted, "items": items}))
 }
 
+/// 상태 · PR · 할 일 · Run 이름 · 할 일 안 순번.
+type Found = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
+);
+
 /// 지식 한 건의 「만든 작업」에 지금 상태를 채운다: Run 은 상태 · PR · 이름표 글자, 할 일은 상태.
 pub(crate) async fn describe(app: &Store, works: &mut [Value]) -> AppResult<()> {
     for w in works.iter_mut() {
@@ -381,35 +390,36 @@ pub(crate) async fn describe(app: &Store, works: &mut [Value]) -> AppResult<()> 
             .get("task")
             .and_then(Value::as_str)
             .map(|t| t.trim_start_matches('#').to_string());
-        let found: Option<(Option<String>, Option<String>, Option<String>, Option<i64>)> = app
+        let found: Option<Found> = app
             .read(move |c| match (run, task) {
                 (Some(run), _) => c
                     .query_row(
-                        "SELECT r.state, r.pr_url, r.task_id,
+                        "SELECT r.state, r.pr_url, r.task_id, r.name,
                                 (SELECT count(*) FROM runs o WHERE o.task_id = r.task_id AND o.deleted_at IS NULL AND o.started_at < r.started_at)
                            FROM runs r WHERE r.id = ?1 AND r.deleted_at IS NULL",
                         [run],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                     )
                     .optional()
                     .map_err(db_err),
                 (None, Some(task)) => c
                     .query_row(
-                        "SELECT status, NULL, id, NULL FROM items WHERE id = ?1 AND invalid_at IS NULL",
+                        "SELECT status, NULL, id, NULL, NULL FROM items WHERE id = ?1 AND invalid_at IS NULL",
                         [task],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                     )
                     .optional()
                     .map_err(db_err),
                 _ => Ok(None),
             })
             .await?;
-        let Some((state, pr, task_id, order)) = found else {
+        let Some((state, pr, task_id, name, order)) = found else {
             continue;
         };
         w["state"] = json!(state);
         w["pr"] = json!(pr);
         w["task"] = json!(task_id.as_deref().map(to_ref));
+        w["name"] = json!(name);
         w["letter"] = json!(order.map(letter));
     }
     Ok(())

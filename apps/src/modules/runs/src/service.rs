@@ -915,6 +915,42 @@ impl RunService {
         Ok(r)
     }
 
+    /// 목표를 고친다. 일하는 중이면 바로 알리고, 쉬는 중이면 다음 메시지 앞에 붙여 알린다. 시작 전이면 시작할 때 새 목표로 시작한다.
+    pub async fn set_note(&self, run_id: &str, note: &str) -> AppResult<Run> {
+        let note = note.trim();
+        if note.is_empty() {
+            return Err(AppError::invalid("the goal is empty"));
+        }
+        let pool = self.ctx.app_sqlite()?;
+        let run = model::get(pool, run_id).await?;
+        if run.note.as_deref() == Some(note) {
+            return Ok(run);
+        }
+        if !tasks::get(pool, &run.task_id).await?.is_open() {
+            return Err(AppError::forbidden("runs of a finished task are read-only"));
+        }
+        let (id, text) = (run.id.clone(), note.to_owned());
+        let r = pool
+            .write(move |tx| model::set_note_in(tx, &id, &text))
+            .await?;
+        // 고치는 사이 시작했을 수 있어 고친 뒤의 상태를 본다
+        if let Some(sid) = &r.session_id {
+            let msg = self.ctx.skills.get().render(
+                "delegated-runs/run-goal-message",
+                "message",
+                &slots! {"run" => r.id.as_str(), "note" => r.note.as_deref().map(|n| clip(n, rules::START_NOTE_CHARS))},
+            )?;
+            let working = matches!(r.state.as_str(), "planning" | "working");
+            let meta = json!({"auto": "goal", "run": r.id});
+            // 바로 전하지 못했으면 다음 메시지에 붙인다
+            if !working || self.driver.send(sid, &msg, meta).await.is_err() {
+                tting_task_manager_chat::store::set_tell_next(pool, sid, Some(&msg)).await?;
+            }
+        }
+        self.emit(&r);
+        Ok(r)
+    }
+
     /// 사용자 답·후속 지시.
     pub async fn reply(&self, run_id: &str, text: &str) -> AppResult<Run> {
         self.reply_with(run_id, text, &[]).await

@@ -165,6 +165,7 @@ interface Methods {
   ]
   'runs.reply': [{ run: string; text: string; files?: string[] }, Ok]
   'runs.set_model': [{ run: string; model: string }, T.Run]
+  'runs.set_note': [{ run: string; note: string }, T.Run]
   'runs.stop': [{ run: string }, Ok]
   'runs.restart': [{ run: string }, Ok]
   'runs.restart_session': [{ run: string }, Ok]

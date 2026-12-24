@@ -623,6 +623,10 @@
           "type": "string",
           "description": "Ticket link."
         },
+        "name": {
+          "type": "string",
+          "description": "Short name that says what the run does."
+        },
         "draft_title": {
           "type": "string",
           "description": "Draft title."

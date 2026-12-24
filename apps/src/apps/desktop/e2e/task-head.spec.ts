@@ -1,4 +1,4 @@
-// 할 일 방의 할 일 칸: 설명을 그 자리에서 읽고 쓰고, 할 일 대화를 숨긴다
+// 할 일 방의 할 일 칸: 제목과 설명을 그 자리에서 읽고 쓰고, 나머지는 아래에 이어지고, 할 일 대화를 숨긴다
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
@@ -8,14 +8,16 @@ const desc = (page: Page) => head(page).getByTestId('task-desc')
 const editor = (page: Page) => head(page).getByRole('textbox', { name: 'Description' })
 const composer = (page: Page) => room(page).getByTestId('task-composer')
 const actions = (page: Page) => room(page).locator('[data-task-actions]')
-const tab = (page: Page, name: RegExp) => head(page).getByRole('tab', { name })
+const part = (page: Page, name: RegExp) => head(page).getByRole('region', { name })
+const title = (page: Page) => head(page).getByTestId('task-title')
+const titleBox = (page: Page) => head(page).getByRole('textbox', { name: 'Title' })
 const open = (page: Page, ref: string, more = '', search = '') => page.goto(`${APP}/${search}#/rooms?task=%23${ref}${more}`)
 /** 앱을 다시 읽지 않고 옮긴다 (고정 자료는 페이지 안에 산다) */
 const visit = (page: Page, hash: string) => page.evaluate((h) => void (location.hash = `#/${h}`), hash)
 const box = async (l: Locator) => (await l.boundingBox())!
 const save = (page: Page) => head(page).getByRole('button', { name: 'Save' })
 const cancel = (page: Page) => head(page).getByRole('button', { name: 'Cancel' })
-const count = async (page: Page) => Number(/\d+/.exec(await tab(page, /^Activity/).innerText())![0])
+const count = async (page: Page) => Number(/\d+/.exec(await part(page, /^Activity/).getByRole('heading').innerText())![0])
 const bottom = async (l: Locator) => ((b) => b.y + b.height)(await box(l))
 const LONG = Array.from({ length: 60 }, (_, n) => `Line ${n + 1} of the plan`).join('\n\n')
 
@@ -77,17 +79,13 @@ test.describe('the description', () => {
     expect(await count(page)).toBe(before)
   })
 
-  test('leaving the box never saves: the text waits for Save, through other tabs and rooms', async ({ page }) => {
+  test('leaving the box never saves: the text waits for Save, through other rooms', async ({ page }) => {
     await open(page, 'T1001')
     const before = await count(page)
     await write(page, 'half written')
-    await head(page).getByRole('heading', { name: /Automate ad billing/ }).click()
+    await part(page, /^Activity/).getByRole('heading').click()
     await composer(page).locator('[data-rich-input]').click()
     await page.waitForTimeout(400)
-    await expect(editor(page)).toHaveText('half written')
-    await tab(page, /^Activity/).click()
-    await expect(save(page)).toHaveCount(0)
-    await tab(page, /^Description/).click()
     await expect(editor(page)).toHaveText('half written')
     await visit(page, 'rooms?task=%23T1002')
     await expect(desc(page)).toHaveText('Write a description')
@@ -188,10 +186,9 @@ test.describe('size', () => {
     await expect(editor(page)).toHaveCount(0)
     await check()
     await scroller.evaluate((e) => e.scrollTo(0, e.scrollHeight))
-    await expect(desc(page).getByText('Line 60 of the plan')).toBeInViewport()
+    await expect(part(page, /^Activity/)).toBeInViewport()
+    // 동작 줄은 스크롤해도 남아 있다
     await check()
-    // 탭은 스크롤해도 남아 있다
-    await expect(tab(page, /^Activity/)).toBeInViewport({ ratio: 1 })
   })
 
   test('the boundary still drags, and the size I chose is back after a reload', async ({ page }) => {
@@ -212,7 +209,7 @@ test.describe('size', () => {
     await expect.poll(async () => (await box(head(page))).height).toBeLessThan(want - 50)
   })
 
-  test('next to an open Run, in the narrowest pane, every tab and action can be reached', async ({ page }) => {
+  test('next to an open Run, in the narrowest pane, every part and action can be reached', async ({ page }) => {
     await open(page, 'T1001', '&run=R4002')
     const line = room(page).locator('[data-separator][aria-orientation="vertical"]').nth(1)
     const at = await box(line)
@@ -222,15 +219,15 @@ test.describe('size', () => {
     await page.mouse.up()
     await expect.poll(async () => Math.round((await box(head(page))).width)).toBeLessThanOrEqual(281)
     const pane = await box(head(page))
-    for (const name of [/^Combined from/, /^Watch/, /^References/, /^Comments/, /^Activity/, /^Description/]) {
-      await tab(page, name).click()
-      await expect(tab(page, name)).toHaveAttribute('data-state', 'active')
-      const b = await box(tab(page, name))
-      expect(b.x).toBeGreaterThanOrEqual(pane.x - 1)
-      expect(b.x + b.width).toBeLessThanOrEqual(pane.x + pane.width + 1)
-    }
     for (const b of await actions(page).getByRole('button').all()) await expect(b).toBeInViewport({ ratio: 1 })
     expect(await head(page).evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+    for (const name of [/^Activity/, /^Comments/, /^References/]) {
+      await part(page, name).getByRole('heading').scrollIntoViewIfNeeded()
+      await expect(part(page, name).getByRole('heading')).toBeInViewport()
+      const b = await box(part(page, name))
+      expect(b.x + b.width).toBeLessThanOrEqual(pane.x + pane.width + 1)
+    }
+    await desc(page).scrollIntoViewIfNeeded()
     await expect(composer(page)).toBeInViewport({ ratio: 1 })
     await desc(page).click()
     await expect(editor(page)).toBeFocused()
@@ -265,20 +262,68 @@ for (const lang of ['en', 'fr'])
     await expect(composer(page)).toBeVisible()
   })
 
-test('the other parts of a task are tabs next to the description', async ({ page }) => {
+test('the other parts follow the description in one scroll, and empty ones are left out', async ({ page }) => {
   await open(page, 'T1001')
-  await tab(page, /^Activity/).click()
-  await expect(head(page).getByRole('tabpanel')).toContainText('Folders')
-  await tab(page, /^References/).click()
-  await expect(head(page).getByRole('tabpanel')).toContainText('linear')
-  await tab(page, /^Comments/).click()
-  await expect(head(page).getByRole('tabpanel')).toContainText('Confirm with finance')
-  for (const name of [/^Combined from/, /^Watch/]) {
-    await tab(page, name).click()
-    await expect(head(page).getByRole('tabpanel')).toContainText('Nothing here')
-  }
-  await tab(page, /^Description/).click()
-  await expect(desc(page)).toContainText('Run the daily ad billing aggregation')
+  await expect(head(page).getByRole('tab')).toHaveCount(0)
+  await expect(head(page).getByRole('region')).toHaveCount(3)
+  await expect(part(page, /^References/)).toContainText('linear')
+  await expect(part(page, /^Comments/)).toContainText('Confirm with finance')
+  await expect(part(page, /^Activity/)).toContainText('Folders')
+  // 동작 줄은 「일할 곳」 아래, 설명 위에 있다
+  expect(await bottom(actions(page))).toBeLessThanOrEqual((await box(desc(page))).y)
+  expect((await box(actions(page))).y).toBeGreaterThan((await box(head(page).locator('[data-task-fields]'))).y)
+  // 아래에 더 있다는 것이 스크롤하기 전에도 보인다
+  await expect(part(page, /^References/).getByRole('heading')).toBeInViewport({ ratio: 1 })
+  await part(page, /^Activity/).scrollIntoViewIfNeeded()
+  await expect(actions(page)).toBeInViewport({ ratio: 1 })
+})
+
+test.describe('the title', () => {
+  const list = (page: Page) => room(page).locator('[data-tour="rooms-list"]')
+
+  test('is written in place with Enter, and the list shows the new one too', async ({ page }) => {
+    await open(page, 'T1002')
+    await title(page).click()
+    await expect(titleBox(page)).toBeFocused()
+    await page.keyboard.type('Dashboard cards')
+    await page.keyboard.press('Enter')
+    await expect(titleBox(page)).toHaveCount(0)
+    await expect(head(page).getByRole('heading', { name: 'Dashboard cards' })).toBeVisible()
+    await expect(list(page).getByRole('button', { name: /Dashboard cards/ })).toBeVisible()
+    await expect(title(page)).toBeFocused()
+  })
+
+  test('Esc and Cancel put it back, an empty one is not saved, and leaving keeps what I wrote', async ({ page }) => {
+    await open(page, 'T1002')
+    for (const end of [() => page.keyboard.press('Escape'), () => cancel(page).click()]) {
+      await title(page).click()
+      await titleBox(page).fill('thrown away')
+      await end()
+      await expect(title(page)).toHaveText(/Campaign dashboard mockup/)
+    }
+    await title(page).click()
+    await titleBox(page).fill('  ')
+    await expect(save(page)).toBeDisabled()
+    await page.keyboard.press('Enter')
+    await expect(titleBox(page)).toBeVisible()
+    await titleBox(page).fill('half written')
+    await composer(page).locator('[data-rich-input]').click()
+    await visit(page, 'rooms?task=%23T1001')
+    await expect(title(page)).toHaveText(/Automate ad billing/)
+    await visit(page, 'rooms?task=%23T1002')
+    await expect(titleBox(page)).toHaveValue('half written')
+    await save(page).click()
+    await expect(title(page)).toHaveText('half written')
+  })
+
+  test('with nothing changed, leaving closes it, and the button I pressed still works', async ({ page }) => {
+    await open(page, 'T1002')
+    await title(page).click()
+    await actions(page).getByRole('button', { name: 'Edit' }).click({ delay: 200 })
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(titleBox(page)).toHaveCount(0)
+  })
 })
 
 test.describe('hiding the task chat', () => {
