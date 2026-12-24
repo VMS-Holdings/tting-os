@@ -384,6 +384,30 @@ export type FoundSection = (typeof FOUND_SECTIONS)[number]
 
 export type RoomKind = 'task' | 'free' | 'app' | 'run' | 'all'
 
+/** 쓴 토큰. `input` 은 캐시 밖에서 새로 읽힌 입력 */
+export interface SessionTokens {
+  input: number
+  output: number
+  cache_write: number
+  cache_read: number
+}
+
+/** 문맥이 무엇으로 찼는가 (Claude 만 알려 준다). `used` 의 `id` 는 CLI 의 항목 이름(`messages` · `mcp_tools` · …), `buffer` 는 자동 요약에 남겨 두는 자리, `tools` 는 많이 쓴 도구부터 */
+export interface ContextParts {
+  used: { id: string; name: string; tokens: number }[]
+  buffer: number
+  free: number
+  messages: { user: number; assistant: number; tool_calls: number; tool_results: number }
+  tools: { name: string; tokens: number }[]
+}
+
+/** 마지막으로 잰 문맥. 기록 파일로만 센 세션은 `max` 가 없다 */
+export interface SessionContext {
+  tokens: number
+  max: number | null
+  parts: ContextParts | null
+}
+
 export interface Session {
   id: string
   kind: 'app' | 'run' | 'terminal' | string
@@ -419,6 +443,8 @@ export interface Session {
   interrupted_at?: string | null
   /** 안 읽은 답이 있다 */
   unread?: boolean
+  tokens: SessionTokens
+  context: SessionContext | null
 }
 
 /** 일반 대화를 묶는 주제. `layout` 은 화면이 저장한 패인 배치 */
@@ -794,6 +820,8 @@ export interface Run {
   updated_at: string
   finished_at: string | null
   seen_at: string | null
+  /** 세션에서 마지막으로 잰 문맥의 크기와 한도 (`runs.list`) */
+  context?: { tokens: number; max: number } | null
 }
 
 /** 급한 순서가 뒤로 갈수록 크다. `answered`: 할 일 대화에 안 읽은 답이 있다 (`runs.live` 에만 나오고, 방을 열면 `chat.seen` 으로 사라진다) */

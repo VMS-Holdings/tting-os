@@ -1,5 +1,6 @@
 // 고정 자료 모드의 공용 씨앗 자료. 여러 묶음(app · chat · runs · trigger …)이 같은 할 일을 가리키도록 여기 둔다.
 import type { Connection, Item, Person, Run, Session, TaskStatus } from '../api-types'
+import { NO_TOKENS, TOKEN_SEEDS } from './tokens'
 
 /** 고정 자료의 모양: `?seed=empty` 는 처음 켠 상태(할 일도 연결도 없음), `?seed=many` 는 지운 할 일과 대화 방이 더 있는 상태, `?seed=nomodel` 은 AI CLI 를 설치만 하고 로그인하지 않은 상태, `?seed=nocli` 는 할 일도 연결도 AI CLI 도 없는 상태, `?seed=desktop` 은 거기에 Claude 데스크탑 앱만 깔린 상태, `?seed=views` 는 플러그인이 화면마다 보기를 더한 상태, `?seed=kakaotalk` · `?seed=teams` · `?seed=slack` · `?seed=figma` 는 그 서비스를 연결하고 보낼 글이 기다리는 상태, `?seed=agents` 는 Codex · Grok · Gemini CLI · Cursor 까지 깔린 상태 */
 const SEED = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('seed')
@@ -192,10 +193,12 @@ export const session = (id: string, kind: string, task_id: string | null, title:
   claude_session_id: `0f3c${id.slice(1)}-7a1e-4c2b-9d55-${id.toLowerCase()}a1b2c3`,
   cwd: kind === 'terminal' ? '/Users/alex/Projects/acme-web' : '/Users/alex/.tting/workspace',
   from_free: false,
+  ...NO_TOKENS,
+  ...TOKEN_SEEDS[id],
 })
 
 export const SESSIONS: Session[] = [
-  session('S3001', 'app', 'T1001', 'Where are we on the billing report automation?', 'claude-opus-5-5', 6, 12),
+  session('S3001', 'app', 'T1001', 'Where are we on the billing report automation?', 'claude-opus-5-5', 1, 12),
   session('S3002', 'app', 'T1002', 'Which direction is the conversion rate card mockup going?', 'claude-sonnet-5-5', 3, 75),
   session('S3003', 'app', null, 'Billing SQL question', 'agy:gemini-4-neon-high', 2, 180),
   session('S3004', 'app', 'T1006', 'Figure out why the pixel fires twice', 'claude-opus-5-5', 4, 40),
@@ -203,7 +206,7 @@ export const SESSIONS: Session[] = [
   { ...session('S3006', 'app', null, 'Neo4j index question', 'claude-sonnet-5-5', 2, 60 * 26), date: day(-1) },
   // 답이 왔고 아직 방을 열지 않았다 (chat-data.ts 의 UNSEEN)
   session('S3008', 'app', 'T1004', 'Is keeping impression logs for 180 days worth the cost?', 'claude-sonnet-5-5', 0, 8),
-  session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 9, 3),
+  session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 2, 3),
   session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
   session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),
   ...(PRS ? ['A', 'B', 'C', 'D', 'E'].map((n, i) => session(`S340${i + 1}`, 'run', 'T1004', `Run ${n} — retention`, 'claude-opus-5-5', 3, 10)) : []),

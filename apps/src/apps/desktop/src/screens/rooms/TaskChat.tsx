@@ -18,6 +18,7 @@ import { TaskHead } from './TaskHead'
 import { useSeen } from './seen'
 import { chatNews, hideChat, useChatHidden } from './task-chat-hidden'
 import { CHAT_MIN, HEAD_MIN, headHeight } from './task-head-size'
+import { TokenMeter } from './TokenMeter'
 import { useSession } from './useSession'
 
 /** 할 일을 읽기 전의 높이 (px) */
@@ -173,6 +174,7 @@ export function TaskChat({
               title={t('chat.task_chat')}
               actions={
                 <>
+                  {room ? <TokenMeter session={view.session ?? room} name={t('chat.task_chat')} /> : null}
                   {room ? <RoomHeadActions session={room} /> : null}
                   {shown ? tools : null}
                   <IconButton size="sm" label={t('chat.chat_hide')} onClick={() => hide(true)} data-testid="chat-hide">

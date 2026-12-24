@@ -32,6 +32,8 @@ import { PrBadge } from './PrBadge'
 import { runPrs } from './prs'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
+import { TokenMeter } from './TokenMeter'
+import { hasTokens } from './token-usage'
 import type { RunDrag } from './RunList'
 import { hasResult, PastResult, RunResult } from './RunResult'
 import { useSession } from './useSession'
@@ -238,6 +240,7 @@ export function RunBench({
                 ),
               })),
               { k: t('chat.updated'), v: ago(run.updated_at) },
+              ...(view.session && hasTokens(view.session) ? [{ k: t('chat.tokens'), v: <TokenMeter session={view.session} name={t('chat.run_label', { n: letters.get(run.id) ?? '' })} detailed /> }] : []),
             ]}
           />
         )}

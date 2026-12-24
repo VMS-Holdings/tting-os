@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { USAGE_DANGER, USAGE_WARN, UsageRing, ringLimits, usageLevel } from '../src/components/usage'
+import { MiniMeter, PartsBar, USAGE_DANGER, USAGE_WARN, UsageRing, ringLimits, usageLevel } from '../src/components/usage'
 
 describe('사용량 단계', () => {
   it('80% 부터 warn, 95% 부터 danger', () => {
@@ -37,5 +37,29 @@ describe('사용량 고리', () => {
     const limits = [42, 71, 93]
     ringLimits(limits)
     expect(limits).toEqual([42, 71, 93])
+  })
+})
+
+describe('문맥 막대', () => {
+  const meter = (percent: number) => renderToStaticMarkup(createElement(MiniMeter, { percent }))
+
+  it('작은 막대는 80% 부터 warn, 95% 부터 danger 색이고, 조금만 차도 보인다', () => {
+    expect(meter(29)).toContain('data-level="normal"')
+    expect(meter(80)).toMatch(/data-level="warn".*bg-warn/)
+    expect(meter(95)).toMatch(/data-level="danger".*bg-danger/)
+    expect(meter(0.4)).toContain('width:2%')
+    expect(meter(140)).toContain('width:100%')
+  })
+
+  it('구성 막대는 항목마다 한도에 대한 몫만큼 차지한다', () => {
+    const parts = [
+      { id: 'messages', percent: 21.24, tone: 'messages' as const },
+      { id: 'mcp_tools', percent: 3.13, tone: 'mcp' as const },
+    ]
+    const bar = renderToStaticMarkup(createElement(PartsBar, { parts }))
+    expect([...bar.matchAll(/data-part="(\w+)"[^>]*width:([\d.]+)%/g)].map((m) => [m[1], m[2]])).toEqual([
+      ['messages', '21.24'],
+      ['mcp_tools', '3.13'],
+    ])
   })
 })
