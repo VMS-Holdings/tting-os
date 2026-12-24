@@ -264,6 +264,29 @@ async fn existing_knowledge_is_linked_and_the_entity_shows_it_by_kind() {
     );
     assert_eq!(project["statements"][0]["items"][0]["role"], "applies_to");
 
+    // 팀 기억을 엔티티의 다른 이름으로 물어도 그 엔티티에 이어진 지식이 나온다
+    let memory = tting_task_manager_knowledge::team_memory(
+        &ctx,
+        &tting_task_manager_knowledge::queries::TeamMemoryArgs {
+            topic: Some("Report exporter service".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let titles = memory.to_string();
+    assert!(!titles.contains("내보내기 시각"), "{titles}");
+    let memory = tting_task_manager_knowledge::team_memory(
+        &ctx,
+        &tting_task_manager_knowledge::queries::TeamMemoryArgs {
+            topic: Some("리포트 내보내기".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(memory.to_string().contains("내보내기 시각"), "{memory}");
+
     let h = health(&ctx).await.unwrap();
     let e = &h["entities"];
     assert_eq!(e["by_type"]["system"], 2, "{e}");
