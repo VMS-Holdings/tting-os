@@ -342,6 +342,14 @@ impl Shown {
             .collect()
     }
 
+    /// `id` 없이 `[{type, name, aliases}]`. 받는 쪽이 제 차례대로 id 를 붙인다.
+    pub fn named(&self) -> Vec<Value> {
+        self.0
+            .iter()
+            .map(|(typ, name, aliases)| json!({"type": typ, "name": name, "aliases": aliases}))
+            .collect()
+    }
+
     /// 모델이 고른 `id` 의 (종류, 이름).
     pub fn pick(&self, id: &str) -> Option<(&str, &str)> {
         let (typ, name, _) = self

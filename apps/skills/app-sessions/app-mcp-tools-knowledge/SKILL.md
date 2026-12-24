@@ -50,6 +50,7 @@ Time it actually happened (was decided), ISO 8601 + time zone.
 
 ## remember.args.relations
 Named links `[{ rel, to }]` written into the knowledge file. `rel` is a relation of the memory schema (`decided_by` · `requested_by` · `about` · `produced_by` …); `to` is a roster handle (`person:<handle>`), a project (`project:<name>`), a Run or task (`run:<id>` · `task:<id>`) or the `urn_id` of other knowledge. Unknown relations·targets are dropped.
+To say which named things the knowledge mentions, add `{ rel: "mentions", to: "<type>:<name>", what? }` — `type` is system · project · dataset · spec · guide · glossary · analysis · person, `name` is the name as the team writes it (copy it from `search_knowledge` `entities` when it is there), `what` is one short phrase saying what the thing is. After the knowledge is saved the app resolves each name to an entity (an existing one, or a new one) and picks which of them the knowledge is `about` and which it `applies_to`; do not write `about` · `applies_to` to an entity yourself.
 
 ## remember.args.same_as
 `urn_id` (or graph key) of saved knowledge about the same target. When given, the new content supersedes that knowledge — or, if it says the same thing, only its source is added there — instead of a separate file being written.
@@ -149,6 +150,9 @@ Use semantic search (default true; turned off automatically if there is no embed
 
 ## search_knowledge.args.quiet
 true for a lookup the app makes by itself (e.g. before extracting knowledge): it is not counted in the search log of misses. Leave it out for a search a person or an agent asked for.
+
+## search_knowledge.args.entities
+true to also get `entities`: the dictionary of named things (`{ type, name, aliases }`: systems · projects · datasets · specs · guides · glossary terms) the saved knowledge is linked to, with the ones the query names first. Use those names when you mention an entity in `remember`.
 
 ## search_knowledge.args.limit
 Maximum count (default 20).

@@ -46,7 +46,8 @@ pub(crate) fn extract(tbox: &TBox, language: &str) -> Value {
                         "qualifiers": {"type": "object"},
                         "phenomenon_at": {"type": "string"},
                         "same_as": {"type": "string"},
-                        "relations": {"type": "array", "items": relation}
+                        "relations": {"type": "array", "items": relation},
+                        "entities": {"type": "array", "maxItems": MAX_MENTIONS, "items": mention(&crate::entities::types(tbox), language)}
                     },
                     "required": ["quote", "reasoning", "type", "title"]
                 }

@@ -45,6 +45,12 @@ fn system(ctx: &Ctx, skill: &str) -> AppResult<String> {
     )
 }
 
+/// 글 하나에 보여 줄 사전 `[{type, name, aliases}]`. 글에 이름이 나온 엔티티가 먼저 온다.
+pub async fn shown_for(ctx: &Ctx, text: &str) -> AppResult<Vec<Value>> {
+    let dict = dictionary(ctx, &service::tbox(ctx)?).await;
+    Ok(dict.shown(&[text], SHOWN).named())
+}
+
 /// 엔티티를 가르고 잇는 물음은 짧고 많다: 판정 모델 대신 묶음 처리용 모델(`models.batch`)로 묻는다.
 fn batch(ctx: &Ctx, judge: &Judge) -> Judge {
     Judge {
