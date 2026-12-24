@@ -354,6 +354,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "화면에 뜬 오류를 새 대화에 채워 둔다. AI 는 로그 파일을 바로 읽는다",
+        &["chat.error_help"],
+    ),
+    (
         "앱 안 대화의 `work_*` 도구가 한다",
         &[
             "runs.set_model",

@@ -2,7 +2,7 @@
 import { AlertDialog, cn, type DragPoint, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, type PaneDrag, pluginTokensCss, remoteDrag, toast } from '@tting-task-manager/ui'
 import { FileUp } from 'lucide-react'
 import * as React from 'react'
-import { call, CallError, dropFile, errorText, liveBrowser, openUrl, pluginErrorText } from '../api'
+import { call, CallError, dropFile, errorText, failuresOf, liveBrowser, openUrl, pluginErrorText } from '../api'
 import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
@@ -16,6 +16,7 @@ import { eventScope, frameSrc, isShellKey } from '../screens/plugins/model'
 import { useSettings } from '../screens/settings/useSettings'
 import { isShellAction, onCommand, retryCommand, type ScreenCommand, shellAction } from '../shell/actions'
 import { useServerEvent } from '../shell/data'
+import { openErrorHelp } from '../shell/error-help'
 import { fromTarget, go, taskRoute } from '../shell/nav'
 import { useTheme } from '../shell/theme'
 import { setFrameTourRect, tourTarget, useTourStep } from '../shell/tour'
@@ -262,6 +263,9 @@ export function PluginFrame({
           break
         case 'turn_closed':
           if (info.builtin && typeof m.key === 'string') closeTurn(m.key)
+          break
+        case 'error_help':
+          if (info.builtin && typeof m.text === 'string') void openErrorHelp({ text: m.text, failures: failuresOf(m.text) })
           break
         case 'key':
           if (isShellKey(m))

@@ -10,6 +10,7 @@ mod command_files;
 mod delegate;
 mod design;
 mod engine;
+mod error_help;
 mod events;
 pub mod files;
 mod loop_guard;
@@ -324,6 +325,11 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         }
         Ok(session_json(&c, &store::get(c.app_sqlite()?, &s.id).await?))
     });
+    r.handle(
+        &ctx,
+        "chat.error_help",
+        |c, a: error_help::Args| async move { error_help::open(&c, a).await },
+    );
     r.handle(&ctx, "chat.topics", |c, a: TopicsArgs| async move {
         let default = c.config().default_workspace().to_string();
         let ws = a

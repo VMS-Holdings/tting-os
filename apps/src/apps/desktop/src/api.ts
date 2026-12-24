@@ -84,6 +84,7 @@ interface Methods {
   'chat.topics': [Ws, { items: T.Topic[] }]
   'chat.save_topic': [Ws & { id?: string; title: string }, T.Topic]
   'chat.delete_topic': [{ id: string }, Ok]
+  'chat.error_help': [Ws & { text: string; failures: T.FailedCall[] }, { session: T.Session; text: string; failures: T.FailedCall[]; log: { file: string; lines: string[] }[] }]
   'chat.set_topic': [{ session: string; topic: string | null }, Ok]
   'chat.set_layout': [{ id: string; layout: unknown }, Ok]
   'chat.resume': [{ session: string }, Ok]
@@ -463,6 +464,7 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.my_turn',
   'chat.rooms',
   'chat.create',
+  'chat.error_help',
   'chat.topics',
   'chat.save_topic',
   'runs.live',
@@ -483,8 +485,34 @@ const withWorkspace = (method: string, args: unknown): unknown =>
 export async function call<M extends Method>(method: M, args: ArgsOf<M> = {} as ArgsOf<M>): Promise<ResultOf<M>> {
   const t = await getTransport()
   const env = await t.call(method, withWorkspace(method, args))
-  if (!env.ok) throw new CallError(env.error)
+  if (!env.ok) {
+    const e = new CallError(env.error)
+    // 보기 칸이 부른 것은 셸을 거쳐 온다. 감싼 이름 대신 부른 것을 적는다
+    noteFailure(method === 'plugins.host_call' ? (args as ArgsOf<'plugins.host_call'>).method : method, e)
+    throw e
+  }
   return env.value as ResultOf<M>
+}
+
+const FAILURES_KEPT = 30
+const FAILURES_SENT = 3
+const RECENT_MS = 5 * 60_000
+const failures: (T.FailedCall & { shown: string })[] = []
+
+/** 실패한 요청을 적어 둔다: 화면에는 번역한 글만 보이므로, 「해결 시도하기」가 무슨 요청이 왜 실패했는지 찾을 때 쓴다 */
+function noteFailure(method: string, e: CallError): void {
+  failures.unshift({ method, message: e.message, at: new Date().toISOString(), shown: errorText(e) })
+  failures.length = Math.min(failures.length, FAILURES_KEPT)
+}
+
+/** 보인 오류 글과 이어진 실패 (요청마다 나중 것 하나). 글로 찾지 못하면 최근 것 */
+export function failuresOf(text: string, now = Date.now()): T.FailedCall[] {
+  const said = failures.filter((f) => f.shown && text.includes(f.shown))
+  const from = said.length ? said : failures.filter((f) => now - Date.parse(f.at) < RECENT_MS)
+  return from
+    .filter((f, i) => from.findIndex((x) => x.method === f.method) === i)
+    .slice(0, FAILURES_SENT)
+    .map(({ method, message, at }) => ({ method, message, at }))
 }
 
 export async function batch(calls: { method: Method; args?: unknown }[]): Promise<Envelope[]> {

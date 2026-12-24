@@ -24,6 +24,7 @@ import { DESKTOP_NAMES, desktopOnly } from './clis'
 import { CliSetup } from './CliSetup'
 import { useLatest, useServerEvent } from './data'
 import { deskOpenApp, onDesk } from './desk'
+import { ErrorHelp, openErrorHelp } from './error-help'
 import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
 import { FloatInput } from './FloatInput'
@@ -76,13 +77,15 @@ export function App() {
   const { theme } = useTheme()
   return (
     <TooltipProvider>
-      <SettingsProvider>
-        <CliReadyProvider>
-          <Shell />
-        </CliReadyProvider>
-      </SettingsProvider>
-      <PluginAskDialog />
-      <Toaster theme={theme} />
+      <ErrorHelp onHelp={(ask) => void openErrorHelp(ask)}>
+        <SettingsProvider>
+          <CliReadyProvider>
+            <Shell />
+          </CliReadyProvider>
+        </SettingsProvider>
+        <PluginAskDialog />
+        <Toaster theme={theme} />
+      </ErrorHelp>
     </TooltipProvider>
   )
 }

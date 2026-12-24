@@ -2201,3 +2201,10 @@ export interface DataTally {
   warnings: DataProblem[]
   dry_run: boolean
 }
+
+/** 실패한 요청 하나. `message` 는 번역하기 전의 서버 글 */
+export interface FailedCall {
+  method: string
+  message: string
+  at: string
+}

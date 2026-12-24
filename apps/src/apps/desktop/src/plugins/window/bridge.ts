@@ -57,6 +57,8 @@ export const host = <T>(method: string, args: Record<string, unknown> = {}) => a
 export const openTask = (ref: string) => post({ kind: 'open_task', ref })
 export const toast = (text: string, level: 'info' | 'ok' | 'warn' | 'error' = 'info') => post({ kind: 'toast', text, level })
 export const undoable = (label: string, ref: string) => post({ kind: 'undo', label, ref })
+/** 칸 안의 오류에서 누른 「해결 시도하기」. 실패한 요청은 셸이 기억한다 */
+export const errorHelp = (text: string) => post({ kind: 'error_help', text })
 export const turnClosed = (key: string) => post({ kind: 'turn_closed', key })
 /** 할 일 끌기를 셸에도 알린다: 끌려 가는 카드와 칸 밖의 놓을 곳은 셸이 그린다. 자리는 칸 안의 것이다 */
 export function forwardDrag(label: (ref: string) => string): () => void {
