@@ -126,15 +126,14 @@ pub async fn related(ctx: &Ctx, title: &str) -> AppResult<Option<String>> {
         } else {
             ""
         };
-        let snip = clip(&s.candidate.snippet, NOW_CHARS);
-        lines.push(if snip.is_empty() {
-            format!("- [{typ}] {}{mark} ({})", s.candidate.title, s.candidate.id)
-        } else {
-            format!(
-                "- [{typ}] {}{mark} — {snip} ({})",
-                s.candidate.title, s.candidate.id
-            )
-        });
+        let snip = now_text(ctx, s);
+        lines.push(knowledge_line(
+            typ,
+            &s.candidate.title,
+            &snip,
+            mark,
+            &s.candidate.id,
+        ));
         if let Some(idx) = &idx {
             lines.extend(was_line(&crate::queries::earlier(idx, &s.candidate.id)?));
         }
@@ -152,6 +151,33 @@ pub async fn related(ctx: &Ctx, title: &str) -> AppResult<Option<String>> {
             &tting_task_manager_skills::slots! {"items" => items, "disputed" => disputed},
         )
         .map(Some)
+}
+
+/// 지식 한 줄: `- [종류] 제목 — 지금 하는 말 (키)`. 옛 한 줄 지식은 제목이 곧 본문이라 같은 말을 두 번 싣지 않는다.
+fn knowledge_line(typ: &str, title: &str, now: &str, mark: &str, key: &str) -> String {
+    if now.is_empty() {
+        format!("- [{typ}] {title}{mark} ({key})")
+    } else if now.starts_with(title.trim_end_matches('…')) {
+        format!("- [{typ}] {now}{mark} ({key})")
+    } else {
+        format!("- [{typ}] {title}{mark} — {now} ({key})")
+    }
+}
+
+/// 지식이 지금 하는 말. 색인의 설명은 200자에서 잘려 있어 vault 파일의 본문을 읽는다 (없으면 설명).
+fn now_text(ctx: &Ctx, s: &tting_task_manager_search::Scored) -> String {
+    let body = s
+        .candidate
+        .meta
+        .get("path")
+        .and_then(|v| v.as_str())
+        .and_then(|p| std::fs::read_to_string(ctx.paths.vault_root().join(p)).ok())
+        .map(|t| tting_task_manager_vault::fm::split(&t).1.trim().to_string())
+        .filter(|b| !b.is_empty() && !b.starts_with('#'));
+    match body {
+        Some(b) => clip_line(&b, NOW_CHARS),
+        None => clip(&s.candidate.snippet, NOW_CHARS),
+    }
 }
 
 /// 대체당한 앞의 말을 한 줄로: `    was: <말> (날짜) ← <그 앞의 말> (날짜)`.
@@ -245,5 +271,42 @@ mod tests {
             line(Some("커밋은 한국어"), Some("  짧게\n쓴다 "), true),
             "- 커밋은 한국어 (후보): 짧게 쓴다"
         );
+        assert_eq!(
+            knowledge_line(
+                "decision",
+                "보고 채널",
+                "보고는 #ads-daily 에 올린다.",
+                "",
+                "k1"
+            ),
+            "- [decision] 보고 채널 — 보고는 #ads-daily 에 올린다. (k1)"
+        );
+        // 제목이 본문의 앞부분이면(120자에서 잘린 옛 한 줄 지식) 본문만 싣는다
+        assert_eq!(
+            knowledge_line(
+                "rule",
+                "배포는 화요일에…",
+                "배포는 화요일에만 한다.",
+                " (후보)",
+                "k2"
+            ),
+            "- [rule] 배포는 화요일에만 한다. (후보) (k2)"
+        );
+        assert_eq!(
+            knowledge_line("fact", "제목", "", "", "k3"),
+            "- [fact] 제목 (k3)"
+        );
+        assert_eq!(
+            was_line(&[
+                (
+                    "2026-12-02T01:00:00Z".parse().ok(),
+                    "[proposal] 옮기자는 안".to_string()
+                ),
+                (None, "앞의 말".to_string())
+            ])
+            .as_deref(),
+            Some("    was: [proposal] 옮기자는 안 (2026-12-02) ← 앞의 말")
+        );
+        assert_eq!(was_line(&[]), None);
     }
 }
