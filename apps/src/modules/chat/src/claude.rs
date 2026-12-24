@@ -6,7 +6,7 @@
 //!   → `{"type":"control_response","response":{"subtype":"success","request_id":R,"response":{"behavior":"allow","updatedInput":{..}}}}`
 //!   (거절은 `{"behavior":"deny","message":".."}` → 도구 결과가 `is_error:true` 로 온다).
 //! - 턴 끝: `{"type":"result","subtype":"success","is_error":false,"result":"..","total_cost_usd":..}` —
-//!   `total_cost_usd` 는 프로세스 누적이다.
+//!   `total_cost_usd` 는 누적이고, `--resume` 하면 앞 프로세스의 누적에서 이어 센다.
 //! - `--include-partial-messages` 면 `stream_event` 의 `content_block_delta.text_delta` 로 글자가 흘러온다.
 
 use std::collections::{HashMap, HashSet};
@@ -233,6 +233,7 @@ pub(crate) enum Parsed {
     Result {
         text: String,
         total_cost_usd: f64,
+        turn_cost_usd: Option<f64>,
         is_error: bool,
         subtype: Option<String>,
     },
@@ -442,6 +443,10 @@ impl StreamParser {
                     .get("total_cost_usd")
                     .and_then(Value::as_f64)
                     .unwrap_or(0.0),
+                turn_cost_usd: v
+                    .get("model_usage_since_last_result")
+                    .and_then(Value::as_object)
+                    .map(|by| by.values().filter_map(|u| u.get("costUSD")?.as_f64()).sum()),
                 is_error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
                 subtype: v.get("subtype").and_then(Value::as_str).map(String::from),
             }),
@@ -529,6 +534,7 @@ mod tests {
                 total_cost_usd,
                 is_error,
                 subtype,
+                ..
             } => {
                 assert_eq!(text, "hi-tting");
                 assert!(*total_cost_usd > 0.0);
@@ -551,17 +557,23 @@ mod tests {
 
     #[test]
     fn two_turns_cost_is_cumulative() {
-        let costs: Vec<f64> = fixture("claude_two_turns.jsonl")
+        let (costs, turns): (Vec<f64>, Vec<f64>) = fixture("claude_two_turns.jsonl")
             .into_iter()
             .filter_map(|e| {
-                if let Parsed::Result { total_cost_usd, .. } = e {
-                    Some(total_cost_usd)
+                if let Parsed::Result {
+                    total_cost_usd,
+                    turn_cost_usd,
+                    ..
+                } = e
+                {
+                    Some((total_cost_usd, turn_cost_usd.unwrap()))
                 } else {
                     None
                 }
             })
-            .collect();
+            .unzip();
         assert_eq!(costs.len(), 2);
+        assert!((turns[0] + turns[1] - costs[1]).abs() < 1e-9);
         assert!(costs[1] > costs[0]);
     }
 

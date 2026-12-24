@@ -8,11 +8,26 @@ use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 
 const MAX_LINES: usize = 400;
+const COST_STATE: &str = "cost-state";
 
 pub(crate) fn projects_dir() -> PathBuf {
     tting_task_manager_platform::ClaudeHome::from_env()
         .dir
         .join("projects")
+}
+
+/// 끝난 CLI 가 마지막으로 남긴 `cost-state` 줄: 앞 CLI 들의 것까지 이은 누적 비용(`totalCostUSD`)과 토큰(`modelUsage`).
+pub(crate) fn last_cost(root: &Path, claude_session_id: &str) -> Option<Value> {
+    let path = transcript_files(root, claude_session_id)
+        .into_iter()
+        .next()?;
+    let bytes = std::fs::read(path).ok()?;
+    String::from_utf8_lossy(&bytes)
+        .lines()
+        .rev()
+        .filter(|l| l.contains(COST_STATE))
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(|v| v["type"] == COST_STATE)
 }
 
 /// 세션 JSONL 과 서브에이전트 JSONL 들.
@@ -235,6 +250,23 @@ mod tests {
         assert_eq!(m["kind"], "mcp");
         assert_eq!(m["tool"], "get_item");
         assert!(trace(dir.path(), "sess-1", "zz").is_err());
+    }
+
+    #[test]
+    fn last_cost_is_the_record_of_the_cli_that_ended_last() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(last_cost(tmp.path(), "s1"), None);
+        let dir = tmp.path().join("-Users-x");
+        std::fs::create_dir_all(&dir).unwrap();
+        let lines = [
+            json!({"type": "cost-state", "totalCostUSD": 1.5}).to_string(),
+            json!({"type": "cost-state", "totalCostUSD": 2.5}).to_string(),
+            json!({"type": "user", "message": {"content": "\"cost-state\" 줄을 찾아 줘"}})
+                .to_string(),
+            r#"{"type":"cost-state","totalCost"#.to_string(),
+        ];
+        std::fs::write(dir.join("s1.jsonl"), lines.join("\n")).unwrap();
+        assert_eq!(last_cost(tmp.path(), "s1").unwrap()["totalCostUSD"], 2.5);
     }
 
     #[test]

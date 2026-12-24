@@ -258,6 +258,7 @@ impl ChatEngine {
                 if end.why == Some(Why::Stop) {
                     r.st.lock().expect("st lock").cut = true;
                 }
+                self.settle_cost(r.engine, &r.session_id).await;
                 if end.why == Some(Why::Move) && !r.st.lock().expect("st lock").moving {
                     // 이어 가려고 끊은 앱 서버가 이어 가기 전에 죽었다
                     self.pick_up(r).await;
@@ -335,10 +336,7 @@ impl ChatEngine {
                 r.st.lock().expect("st lock").background = parser.background.len();
                 r.note_tool_result(&id);
             }
-            Parsed::Result { total_cost_usd, .. } => {
-                r.st.lock().expect("st lock").last_total = total_cost_usd;
-                r.note_turn_end();
-            }
+            Parsed::Result { .. } => r.note_turn_end(),
             Parsed::Init { .. }
             | Parsed::AssistantText { .. }
             | Parsed::Permission { .. }
@@ -560,6 +558,7 @@ impl ChatEngine {
         r.st.lock().expect("st lock").waiters.clear();
         if self.hosts.lost(&r.host).await {
             tracing::warn!(session = %r.session_id, "cli host is gone");
+            self.settle_cost(r.engine, &r.session_id).await;
             let (cut, moving) = {
                 let st = r.st.lock().expect("st lock");
                 (st.cut || st.tripped, st.moving)

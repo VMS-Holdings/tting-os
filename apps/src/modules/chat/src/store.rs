@@ -546,35 +546,64 @@ pub(crate) fn message(c: &Connection, session_id: &str, seq: i64) -> AppResult<O
     )
 }
 
-/// 턴 하나가 끝났다 (`turns + 1`, 비용 누적). `open` 이면 배경 작업이나 기다리는 말이 남아 답이 이어진다.
-pub async fn finish_turn(db: &Store, id: &str, cost_delta: f64, open: bool) -> AppResult<()> {
-    finish_turn_at(db, id, cost_delta, open, None).await
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Cost {
+    pub turn: Option<f64>,
+    /// 앞 CLI 들의 것까지 이은 누적
+    pub total: f64,
 }
 
-/// `at` 이 이미 저장한 자리면 턴을 두 번 세지 않는다.
+/// 턴 하나가 끝났다 (`turns + 1`, 비용 누적). `open` 이면 배경 작업이나 기다리는 말이 남아 답이 이어진다.
+pub async fn finish_turn(db: &Store, id: &str, cost: f64, open: bool) -> AppResult<()> {
+    let cost = Cost {
+        turn: Some(cost),
+        total: 0.0,
+    };
+    finish_turn_at(db, id, cost, open, None).await.map(drop)
+}
+
+/// 더한 비용을 돌려준다. `at` 이 이미 저장한 자리면 턴을 두 번 세지 않는다.
 pub(crate) async fn finish_turn_at(
     db: &Store,
     id: &str,
-    cost_delta: f64,
+    cost: Cost,
     open: bool,
     at: Option<At>,
-) -> AppResult<()> {
+) -> AppResult<f64> {
     let id = id.to_owned();
     db.write(move |tx| {
         if let Some(at) = &at
             && !advance(tx, &id, at)?
         {
-            return Ok(());
+            return Ok(0.0);
         }
+        let counted: Option<f64> = scalar(
+            tx,
+            "SELECT cli_cost_usd FROM chat_sessions WHERE id = ?1",
+            [&id],
+        )?;
+        let counted = counted.unwrap_or(0.0);
+        let spent = cost.turn.unwrap_or(cost.total - counted).max(0.0);
         exec(
             tx,
-            "UPDATE chat_sessions SET turns = turns + 1, cost_usd = cost_usd + ?2, last_at = ?3, engine_started = 1,
+            "UPDATE chat_sessions SET turns = turns + 1, cost_usd = cost_usd + ?2, cli_cost_usd = ?5, last_at = ?3, engine_started = 1,
                turn_started_at = CASE WHEN ?4 THEN turn_started_at END, turn_seq = NULL, draft = NULL, resumes = 0 WHERE id = ?1",
-            (&id, cost_delta.max(0.0), Ms::now(), open),
+            (&id, spent, Ms::now(), open, cost.total.max(counted)),
         )?;
-        Ok(())
+        Ok(spent)
     })
     .await
+}
+
+/// 누적 비용 `total` 가운데 아직 더하지 않은 것을 더한다. 어디까지 더했는지 모르는 대화는 지금부터 센다.
+pub(crate) async fn settle_cost(db: &Store, id: &str, total: f64) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET cost_usd = cost_usd + max(?2 - COALESCE(cli_cost_usd, ?2), 0.0), cli_cost_usd = ?2 WHERE id = ?1",
+        (id.to_owned(), total),
+    )
+    .await?;
+    Ok(())
 }
 
 /// `seq` 의 말에 답하기 시작했다. 켤 때 `turn_started_at` 이 남아 있으면 앱이 꺼져 끊긴 답이다.
@@ -1150,7 +1179,11 @@ mod tests {
                     .await
                     .unwrap();
             }
-            finish_turn_at(&db, &id, 0.5, false, Some(at("L1", 48)))
+            let cost = Cost {
+                turn: None,
+                total: 0.5,
+            };
+            finish_turn_at(&db, &id, cost, false, Some(at("L1", 48)))
                 .await
                 .unwrap();
         }
@@ -1168,6 +1201,55 @@ mod tests {
         assert_eq!(texts, ["a", "b", "c"]);
         let s = get(&db, &id).await.unwrap();
         assert_eq!((s.turns, s.cost_usd), (1, 0.5));
+    }
+
+    /// 실제 CLI 로 잰 순서: 이어 띄운 CLI 는 앞 누적에서 세고, 턴 중간에 끝나면 `result` 없이 기록 파일에만 남긴다.
+    #[tokio::test]
+    async fn cost_is_counted_once_over_every_cli_of_a_conversation() {
+        let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::App).await;
+        let s = NewSession {
+            kind: "run".into(),
+            ..Default::default()
+        };
+        let id = create(&db, s).await.unwrap().id;
+        let cost = |want: f64| {
+            let (db, id) = (db.clone(), id.clone());
+            async move {
+                let got = get(&db, &id).await.unwrap().cost_usd;
+                assert!((got - want).abs() < 1e-9, "{got} != {want}");
+            }
+        };
+        let turn = |turn, total| finish_turn_at(&db, &id, Cost { turn, total }, false, None);
+
+        settle_cost(&db, &id, 0.0).await.unwrap();
+        turn(Some(1.0), 1.0).await.unwrap();
+        settle_cost(&db, &id, 4.0).await.unwrap(); // 다음 턴 중간에 끊겼다
+        cost(4.0).await;
+        settle_cost(&db, &id, 4.0).await.unwrap(); // 다시 띄운다
+        assert_eq!(turn(Some(0.5), 4.5).await.unwrap(), 0.5);
+        assert_eq!(turn(None, 5.0).await.unwrap(), 0.5, "턴 몫을 안 싣는 CLI");
+        cost(5.0).await;
+        settle_cost(&db, &id, 4.0).await.unwrap(); // 갑자기 죽어 누적을 남기지 못했다
+        turn(Some(0.25), 4.25).await.unwrap();
+        cost(5.25).await;
+        turn(Some(0.0), 0.0).await.unwrap(); // 잇지 못한 CLI 의 오류 답
+        settle_cost(&db, &id, 4.25).await.unwrap();
+        cost(5.25).await;
+    }
+
+    /// 이 칸이 생기기 전의 대화는 지난 누적을 다시 더하지 않고 지금부터 센다.
+    #[tokio::test]
+    async fn cost_of_an_older_conversation_is_counted_from_now() {
+        let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::App).await;
+        let s = NewSession {
+            kind: "app".into(),
+            ..Default::default()
+        };
+        let id = create(&db, s).await.unwrap().id;
+        settle_cost(&db, &id, 7.0).await.unwrap();
+        assert_eq!(get(&db, &id).await.unwrap().cost_usd, 0.0);
+        settle_cost(&db, &id, 7.5).await.unwrap();
+        assert_eq!(get(&db, &id).await.unwrap().cost_usd, 0.5);
     }
 
     #[test]

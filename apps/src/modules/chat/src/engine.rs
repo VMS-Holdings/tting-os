@@ -33,7 +33,8 @@ use crate::events::ChatEvent;
 use crate::files::{self, File, Image};
 use crate::loop_guard::{LoopGuard, Trip};
 use crate::made_files;
-use crate::store::{self, At, Session};
+use crate::store::{self, At, Cost, Session};
+use crate::trace;
 use attach::{Adopted, Info, Parsers};
 
 /// 유휴 프로세스 회수 기준. 프로세스 하나가 ~300MB 라 오래 두지 않는다.
@@ -119,7 +120,6 @@ struct RunState {
     draft: String,
     #[serde(skip)]
     draft_saved: Option<Instant>,
-    last_total: f64,
     queue: VecDeque<Prompt>,
     next_id: u64,
     #[serde(skip)]
@@ -935,6 +935,7 @@ impl ChatEngine {
         headers.extend(x.headers);
         let servers = claude::servers(&self.ctx.config(), &headers);
         let engine = tting_task_manager_base::chat_models::engine_of_model(&model);
+        self.settle_cost(engine, &s.id).await;
         let launch = tting_task_manager_base::ids::new_id();
         let (args, temp) = match engine {
             Engine::Claude => {
@@ -1123,6 +1124,27 @@ impl ChatEngine {
                 Err(json!({ "message": message }))
             }
             Err(_) => Err(json!({"message": format!("{method} timed out")})),
+        }
+    }
+
+    /// 턴 중간에 끝난 CLI 는 쓴 비용을 `result` 로 알리지 못하고 기록 파일에만 남긴다. 그것을 더한다.
+    /// 띄우기 직전에도 부른다: 앱과 함께 꺼진 CLI 의 것을 더하고, 새 CLI 가 이어 셀 누적을 적어 둔다.
+    async fn settle_cost(&self, engine: Engine, session_id: &str) {
+        if engine != Engine::Claude {
+            return;
+        }
+        let settled = async {
+            let pool = self.ctx.app_sqlite()?;
+            let sid = store::get(pool, session_id).await?.claude_session_id;
+            let last =
+                tokio::task::spawn_blocking(move || trace::last_cost(&trace::projects_dir(), &sid))
+                    .await
+                    .map_err(AppError::internal)?;
+            let total = last.as_ref().and_then(|c| c["totalCostUSD"].as_f64());
+            store::settle_cost(pool, session_id, total.unwrap_or(0.0)).await
+        };
+        if let Err(e) = settled.await {
+            tracing::warn!(session = %session_id, error = %e, "cost not settled");
         }
     }
 
@@ -1480,16 +1502,15 @@ impl ChatEngine {
             Parsed::Result {
                 text,
                 total_cost_usd,
+                turn_cost_usd,
                 is_error,
                 subtype,
             } => {
-                let delta = {
-                    let mut st = r.st.lock().expect("st lock");
-                    let d = (total_cost_usd - st.last_total).max(0.0);
-                    st.last_total = total_cost_usd;
-                    d
+                let cost = Cost {
+                    turn: turn_cost_usd,
+                    total: total_cost_usd,
                 };
-                self.finish_turn(r, text, delta, is_error, subtype).await?;
+                self.finish_turn(r, text, cost, is_error, subtype).await?;
             }
         }
         Ok(())
@@ -1535,7 +1556,8 @@ impl ChatEngine {
                     } else {
                         text
                     };
-                    self.finish_turn(r, shown, 0.0, is_error, subtype).await?;
+                    self.finish_turn(r, shown, Cost::default(), is_error, subtype)
+                        .await?;
                 }
             }
             AcpIn::Text { text } => self.on_text(r, text).await?,
@@ -1616,7 +1638,7 @@ impl ChatEngine {
         &self,
         r: &Arc<Running>,
         text: String,
-        cost: f64,
+        cost: Cost,
         is_error: bool,
         subtype: Option<String>,
     ) -> AppResult<()> {
@@ -1624,7 +1646,7 @@ impl ChatEngine {
             let st = r.st.lock().expect("st lock");
             !st.cut && !st.tripped && (st.reconnect || !st.queue.is_empty() || st.background > 0)
         };
-        store::finish_turn_at(
+        let cost_usd = store::finish_turn_at(
             self.ctx.app_sqlite()?,
             &r.session_id,
             cost,
@@ -1668,7 +1690,7 @@ impl ChatEngine {
             self.emit(ChatEvent::Done {
                 session_id: r.session_id.clone(),
                 text,
-                cost_usd: cost,
+                cost_usd,
                 is_error,
                 subtype,
                 continues,
