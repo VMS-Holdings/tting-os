@@ -326,10 +326,11 @@ fn reindex(ctx: &Ctx) {
     }
 }
 
-/// 방금 저장한 지식을 엔티티에 잇는다. 추출이 적어 둔 이름을 엔티티로 가르고, 지식마다 무엇에 관한 것인지 고른다.
+/// 저장할 차례인 후보와 이미 저장한 지식을 엔티티에 잇는다: 추출이 적어 둔 이름을 엔티티로 가르고, 무엇에 관한 것인지 고른다.
+/// 저장하기 전에 이어 두어야 같은 엔티티 · 같은 속성의 앞선 지식을 견줄 수 있고, 파일이 처음부터 그 관계로 쓰인다.
 pub async fn settle(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<LinkReport> {
     let app = ctx.app_sqlite()?;
-    let rows: Vec<Candidate> = app
+    let mut rows: Vec<Candidate> = app
         .read(move |c| {
             crate::memory::candidates_where(
                 c,
@@ -339,6 +340,12 @@ pub async fn settle(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<LinkReport>
             )
         })
         .await?;
+    let waiting = crate::memory::ready(app, max).await?;
+    rows.extend(
+        waiting
+            .into_iter()
+            .filter(|c| c.relations.to_string().contains(PENDING_MARK)),
+    );
     if rows.is_empty() {
         return Ok(LinkReport::default());
     }
@@ -361,8 +368,9 @@ pub async fn settle(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<LinkReport>
         .collect();
     let (rels, rep) = link_statements(ctx, judge, &mut dict, &sts).await?;
     for (c, rels) in rows.iter().zip(&rels) {
-        let path = format!("{}/{}", c.vault, c.file_path.as_deref().unwrap_or_default());
-        add_relations(&root, &path, rels);
+        if let Some(file) = c.file_path.as_deref().filter(|_| c.status == "confirmed") {
+            add_relations(&root, &format!("{}/{file}", c.vault), rels);
+        }
         let mut kept: Vec<Value> = c
             .relations
             .as_array()

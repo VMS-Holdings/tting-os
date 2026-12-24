@@ -23,6 +23,7 @@ use tting_task_manager_index::Indexes;
 use tting_task_manager_model::{JsonModel, LiveModel, ModelCall};
 use tting_task_manager_search::trgm;
 
+use crate::entity_keys::{self, Names, Target};
 use crate::nodes::{self, KgNode};
 use crate::ontology::TBox;
 use crate::qualifiers::{QualCompat, judge_qualifier_compatibility};
@@ -201,6 +202,11 @@ pub async fn remember(
             "invalid fact_key (<domain>:<subject>.<attribute>): {f}"
         )));
     }
+    // 도메인이 엔티티의 다른 이름으로 온 키는 그 엔티티의 정본 이름으로 맞춘다: 같은 대상이 한 키로 모인다
+    let fact_key = match (kg, a.fact_key.as_deref()) {
+        (Some(kg), Some(f)) => Some(Names::load(kg, tbox)?.canonical(f)),
+        (_, f) => f.map(str::to_string),
+    };
     let vault = match a.vault.as_deref().filter(|v| !v.is_empty()) {
         Some(v) if cfg.vaults.contains_key(v) => v.to_string(),
         Some(v) => return Err(AppError::invalid(format!("unknown vault: {v}"))),
@@ -239,7 +245,7 @@ pub async fn remember(
     } else {
         format!("{title}\n{body}")
     };
-    let hash = content_hash(&typ, &said, a.fact_key.as_deref(), a.value.as_deref());
+    let hash = content_hash(&typ, &said, fact_key.as_deref(), a.value.as_deref());
     let mut sources = Vec::new();
     if a.source_url.is_some() || a.quote.is_some() || a.source_ref.is_some() {
         sources.push(json!({"resource": a.source_url.clone().or(a.source_ref.clone()), "quote": a.quote.as_deref().map(tting_task_manager_scrub::scrub), "ref": a.source_ref}));
@@ -326,9 +332,10 @@ pub async fn remember(
                 vault: &vault,
                 typ: &typ,
                 title: &title,
-                fact_key: a.fact_key.as_deref(),
+                fact_key: fact_key.as_deref(),
                 value: a.value.as_deref(),
                 qualifiers: &quals,
+                about: Vec::new(),
                 same_as: a.same_as.as_deref(),
                 near: a.near.as_ref().map(|(m, v)| (m.as_str(), v.as_slice())),
             },
@@ -352,7 +359,7 @@ pub async fn remember(
         body,
         topic,
         person,
-        fact_key: a.fact_key.clone(),
+        fact_key,
         value: a.value.clone(),
         qualifiers: quals,
         phenomenon_at: phen,
@@ -402,6 +409,8 @@ struct Probe<'a> {
     fact_key: Option<&'a str>,
     value: Option<&'a str>,
     qualifiers: &'a Value,
+    /// 이 진술이 관한 엔티티의 urn (저장 직전, 엔티티에 이어진 뒤에만 안다).
+    about: Vec<&'a str>,
     same_as: Option<&'a str>,
     /// (모델 키, 벡터)
     near: Option<(&'a str, &'a [f32])>,
@@ -431,17 +440,29 @@ fn value_of(fm: &Value) -> Option<String> {
 }
 
 /// 같은 대상의 확정 지식: `fact_key` 가 같은 것과 모델이 짚은 것(`same_as`). 새것부터.
-fn same_target(kg: &Indexes, p: &Probe<'_>) -> AppResult<Vec<(KgNode, bool)>> {
+fn same_target(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Vec<(KgNode, bool)>> {
     let mut rows: Vec<(KgNode, bool)> = Vec::new();
-    if let Some(fk) = p.fact_key {
+    if let Some((fk, (_, attribute))) = p.fact_key.and_then(|f| Some((f, entity_keys::split(f)?))) {
+        // 속성이 같은 진술 가운데 같은 엔티티의 것: 옛 키의 도메인이 다른 이름이어도, 도메인이 달라도 그 엔티티에 관한 것이면 닿는다
         let found = kg.graph.read(|c| {
             nodes::query(
                 c,
-                "kind = 'concept' AND json_extract(attrs, '$.fact_key') = ?1 AND json_extract(attrs, '$.vault') = ?2",
-                [fk, p.vault],
+                "kind = 'concept' AND json_extract(attrs, '$.vault') = ?2
+                   AND substr(json_extract(attrs, '$.fact_key'), instr(json_extract(attrs, '$.fact_key'), ':') + 1) = ?1",
+                [attribute, p.vault],
             )
         })?;
-        rows.extend(found.into_iter().map(|n| (n, false)));
+        let names = Names::load(kg, tbox)?;
+        let me = Target {
+            key: fk,
+            about: p.about.clone(),
+        };
+        rows.extend(
+            found
+                .into_iter()
+                .filter(|n| names.same_target(&me, &target_of_node(n)))
+                .map(|n| (n, false)),
+        );
     }
     if let Some(s) = p.same_as {
         let is = |n: &KgNode| n.key == s || n.urn_id.as_deref() == Some(s);
@@ -462,7 +483,7 @@ fn same_target(kg: &Indexes, p: &Probe<'_>) -> AppResult<Vec<(KgNode, bool)>> {
 
 fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
     let mut out = Screen::default();
-    for (n, named) in same_target(kg, p)? {
+    for (n, named) in same_target(kg, tbox, p)? {
         let key = n.key.clone();
         // 제안 · 목표 · 요청은 정해진 것과 견주지 않는다: 대체하지도 충돌하지도 않고 함께 둔다.
         if !tbox.comparable(p.typ, n.typ.as_deref().unwrap_or_default()) {
@@ -603,21 +624,35 @@ fn screen(kg: &Indexes, tbox: &TBox, p: &Probe<'_>) -> AppResult<Screen> {
     Ok(out)
 }
 
+fn target_of_node(n: &KgNode) -> Target<'_> {
+    Target {
+        key: n.fact_key.as_deref().unwrap_or_default(),
+        about: entity_keys::about_of(&n.frontmatter),
+    }
+}
+
 /// 정해진 말이 저장된 대상의 앞선 제안 · 요청을 닫는다: 그것을 지난 것으로 내리고, 정해진 말의 파일이 `supersedes` 로 잇는다.
-/// 같은 대상은 `fact_key` 로 본다. 정해진 말과 같은 때이거나 뒤에 나온 제안은 그대로 둔다. 닫은 수를 돌려준다 (닫았으면 kg 를 다시 맞춘다).
+/// 같은 대상은 `fact_key` 와 엔티티로 본다. 정해진 말과 같은 때이거나 뒤에 나온 제안은 그대로 둔다. 닫은 수를 돌려준다 (닫았으면 kg 를 다시 맞춘다).
 pub fn close_answered(kg: &Indexes, tbox: &TBox, vault_root: &Path) -> AppResult<usize> {
-    let mut by_target: std::collections::BTreeMap<(String, String), Vec<KgNode>> =
-        std::collections::BTreeMap::new();
+    // 같은 대상끼리 묶는다: 같은 vault · 같은 속성이고, 같은 엔티티의 것 (`entity_keys::Names::same_target`)
+    let names = Names::load(kg, tbox)?;
+    let mut groups: Vec<Vec<KgNode>> = Vec::new();
     for n in nodes::of_kind(&kg.graph, "concept")? {
-        if n.is_deprecated() || n.path.is_none() {
+        if n.is_deprecated() || n.path.is_none() || n.vault.is_none() || n.fact_key.is_none() {
             continue;
         }
-        if let (Some(vault), Some(key)) = (n.vault.clone(), n.fact_key.clone()) {
-            by_target.entry((vault, key)).or_default().push(n);
+        let same = |g: &Vec<KgNode>| {
+            g.iter().any(|o| {
+                o.vault == n.vault && names.same_target(&target_of_node(o), &target_of_node(&n))
+            })
+        };
+        match groups.iter().position(same) {
+            Some(i) => groups[i].push(n),
+            None => groups.push(vec![n]),
         }
     }
     let mut closed = 0;
-    for group in by_target.into_values() {
+    for group in groups {
         let typ = |n: &KgNode| n.typ.clone().unwrap_or_default();
         let settled: Vec<&KgNode> = group
             .iter()
@@ -1908,7 +1943,7 @@ pub async fn sort_relevance(
 }
 
 /// 저장할 수 있는 후보: 업무 소식이고 열린 판정이 없다. 오래된 것부터.
-async fn ready(app: &Store, max: i64) -> AppResult<Vec<Candidate>> {
+pub(crate) async fn ready(app: &Store, max: i64) -> AppResult<Vec<Candidate>> {
     app.read(move |c| {
         candidates_where(
             c,
@@ -1944,6 +1979,7 @@ async fn rescreen(app: &Store, kg: &Indexes, tbox: &TBox, c: &Candidate) -> AppR
             fact_key: c.fact_key.as_deref(),
             value: c.value.as_deref(),
             qualifiers: &c.qualifiers,
+            about: entity_keys::about_of(&json!({"relations": c.relations})),
             same_as: None,
             near: None,
         },

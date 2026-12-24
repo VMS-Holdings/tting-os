@@ -64,7 +64,10 @@ impl JsonModel for Fake {
     async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
         let input: Value = serde_json::from_str(c.input).unwrap();
         let schema = c.schema.to_string();
-        let value = if schema.contains("relevance") {
+        let value = if schema.contains("effect") {
+            json!({"reasoning": "값이 바뀌었다", "effect": "overturns", "now": input["evidence"]["text"],
+                   "what": "형식을 바꿈", "why": null, "title": null})
+        } else if schema.contains("relevance") {
             let n = input["items"].as_array().unwrap().len();
             json!({"items": (0..n).map(|i| json!({"i": i, "relevance": "work"})).collect::<Vec<_>>()})
         } else if schema.contains("verdict") {
@@ -483,4 +486,143 @@ async fn a_saved_candidate_is_linked_in_the_same_round() {
     assert_eq!(v["statements"][0]["kind"], "policy");
     assert_eq!(v["statements"][0]["items"][0]["title"], "내보내기 재시도");
     assert_eq!(v["unsettled"], json!([]));
+}
+
+/// 같은 대상인지를 엔티티로 가른다: 도메인이 엔티티의 다른 이름이어도, 도메인이 달라도 그 엔티티에 관한 것이면
+/// 속성이 같을 때 같은 대상이다. 속성이 다르면 엔티티가 같아도 잇지 않는다.
+#[tokio::test]
+async fn the_same_entity_and_attribute_is_one_target() {
+    use tting_task_manager_knowledge::memory::sort_relevance;
+    use tting_task_manager_knowledge::{relevance_system, save_ready_with};
+    let (t, _job) = common::fixture(CONFIG).await;
+    let ctx = t.ctx.clone();
+    let exporter = "unv:system:eeeeeeee0001";
+    put(
+        &ctx,
+        "work/knowledge/entities/system-report-exporter.md",
+        &format!(
+            "---\ntype: system\nid: system-report-exporter\nurn_id: {exporter}\ntitle: Report exporter\naliases:\n- Exporter\n- 리포트 내보내기\n---\n\n# Report exporter\n"
+        ),
+    );
+    let statement = |typ: &str,
+                     id: &str,
+                     title: &str,
+                     key: &str,
+                     day: u32,
+                     body: &str,
+                     about: bool| {
+        let relations = if about {
+            format!("relations:\n- rel: about\n  to: {exporter}\n")
+        } else {
+            String::new()
+        };
+        format!(
+            "---\ntype: {typ}\nid: {id}\nurn_id: unv:{typ}:{id:0>12}\ntitle: {title}\nfact_key: {key}\ntime:\n  phenomenon_at: \"2026-11-{day:02}T09:00:00+09:00\"\n{relations}---\n\n{body}\n"
+        )
+    };
+    let dir = "work/knowledge/ads-billing";
+    put(
+        &ctx,
+        &format!("{dir}/format.md"),
+        &statement(
+            "decision",
+            "a1",
+            "내보내기 파일 형식",
+            "exporter:file.format",
+            1,
+            "내보내기는 CSV 로 낸다.",
+            false,
+        ),
+    );
+    put(
+        &ctx,
+        &format!("{dir}/copy.md"),
+        &statement(
+            "proposal",
+            "b1",
+            "재무팀용 사본 검토",
+            "billing:csv.copy",
+            2,
+            "재무팀용 CSV 사본을 따로 둘지 검토 중이다.",
+            true,
+        ),
+    );
+    put(
+        &ctx,
+        &format!("{dir}/xlsx.md"),
+        &statement(
+            "proposal",
+            "b2",
+            "엑셀 사본 검토",
+            "billing:xlsx.copy",
+            2,
+            "엑셀 사본도 둘지 검토 중이다.",
+            true,
+        ),
+    );
+    run_kg_sync(&ctx, false, false).await.unwrap();
+
+    let decide = |text: &str, key: &str| RememberArgs {
+        text: text.into(),
+        kind: Some("decision".into()),
+        topic: Some("ads-billing".into()),
+        origin: Some("enrich".into()),
+        fact_key: Some(key.into()),
+        phenomenon_at: Some("2026-11-10T09:00:00+09:00".into()),
+        ..Default::default()
+    };
+    let r = remember(
+        &ctx,
+        &decide(
+            "출력 형식 변경\n내보내기는 Parquet 으로 낸다.",
+            "exporter:file.format",
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        r.stage1,
+        vec!["supersede:work/knowledge:ads-billing/format.md"],
+        "옛 키의 다른 이름으로도 같은 대상을 찾는다"
+    );
+    remember(
+        &ctx,
+        &decide(
+            "CSV 사본을 두지 않음\n재무팀용 CSV 사본은 따로 두지 않는다.",
+            "report-exporter:csv.copy",
+        ),
+    )
+    .await
+    .unwrap();
+    let keys = app_text(&ctx, "SELECT json_group_array(fact_key) FROM (SELECT fact_key FROM knowledge_candidates ORDER BY created_at, rowid)").await.unwrap();
+    assert_eq!(
+        keys, r#"["report-exporter:file.format","report-exporter:csv.copy"]"#,
+        "도메인은 엔티티의 정본 이름으로 맞춘다"
+    );
+
+    let j = judge();
+    let app = ctx.app_sqlite().unwrap();
+    sort_relevance(
+        app,
+        &ctx.paths.runtime_dir(),
+        &j,
+        &relevance_system(&ctx).unwrap(),
+        20,
+    )
+    .await
+    .unwrap();
+    assert_eq!(save_ready_with(&ctx, &j, 20).await.unwrap(), 2);
+    let gone = |rel: &str| file(&ctx, &format!("{dir}/{rel}")).contains("status: deprecated");
+    assert!(
+        gone("format.md"),
+        "같은 엔티티 · 같은 속성의 앞선 결정은 대체된다"
+    );
+    assert!(
+        gone("copy.md"),
+        "도메인이 달라도 그 엔티티에 관한 제안은 같은 속성의 결정이 닫는다"
+    );
+    assert!(
+        !gone("xlsx.md"),
+        "속성이 다르면 엔티티가 같아도 닫지 않는다"
+    );
 }

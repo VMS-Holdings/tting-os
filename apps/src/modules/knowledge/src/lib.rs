@@ -17,6 +17,7 @@ pub mod run_context;
 pub mod search_log;
 
 mod community;
+mod entity_keys;
 mod entity_view;
 mod feedback;
 mod index;

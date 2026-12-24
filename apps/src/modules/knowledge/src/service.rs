@@ -758,14 +758,18 @@ pub async fn save_ready_with(ctx: &Ctx, judge: &Judge, max: i64) -> AppResult<us
             retell: &retell,
         }),
     };
-    let n = memory::save_ready(&rc, &tbox(ctx)?, max).await?;
+    // 저장하기 전에 엔티티에 잇는다: 같은 엔티티 · 같은 속성의 앞선 지식과 견주려면 먼저 이어져 있어야 한다
     let linked = match crate::entity_work::settle(ctx, judge, max).await {
         Ok(r) => r.statements,
         Err(e) => {
-            tracing::warn!(error = %e, "linking saved knowledge to entities failed");
+            tracing::warn!(error = %e, "linking knowledge to entities failed");
             0
         }
     };
+    if linked > 0 {
+        sync_saved(ctx).await;
+    }
+    let n = memory::save_ready(&rc, &tbox(ctx)?, max).await?;
     if n + linked > 0 {
         // 지식이 가리키는 Run · 할 일 문서가 같은 적재에 들어가게 먼저 맞춘다
         if let Err(e) = mirror_work(ctx).await {
