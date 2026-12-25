@@ -199,19 +199,25 @@ function FileEditor({ name, file, onSaved }: { name: string; file: RoleSkillFile
     drafts.delete(id)
     setDraft(undefined)
   }
-  const type = (now: string, text: string) => {
-    if (text === now) return discard()
-    const next = { was: draft?.was ?? now, text }
+  const keep = (next: Draft) => {
     drafts.set(id, next)
     setDraft(next)
   }
+  const type = (now: string, text: string) => {
+    if (text === now) discard()
+    else keep({ was: draft?.was ?? now, text })
+  }
   const save = async ({ was, text }: Draft, done: string) => {
+    const sent = drafts.get(id)
     setBusy(true)
     const next = await act('role_skills.save', { name, path: file.path, text, was })
     setBusy(false)
     if (!next) return q.reload()
     q.set((d) => d && { ...d, text })
-    discard()
+    // 저장하는 동안 더 친 글은 저장한 글 위에 남긴다
+    const typed = drafts.get(id)
+    if (typed && typed !== sent) keep({ was: text, text: typed.text })
+    else discard()
     onSaved(next)
     toast(done, { level: 'ok' })
   }

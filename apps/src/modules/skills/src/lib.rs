@@ -213,9 +213,10 @@ fn scan(root: &Path) -> BTreeMap<String, Skill> {
         if is_role_skill(&id) && !valid_id(&id) {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(entry.path()) else {
+        let Ok(bytes) = std::fs::read(entry.path()) else {
             continue;
         };
+        let text = String::from_utf8_lossy(&bytes);
         let (_, sections) = parse_sections(&text);
         out.insert(
             id,

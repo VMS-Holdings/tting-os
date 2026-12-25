@@ -220,9 +220,10 @@ pub(crate) fn register(ctx: &Arc<Ctx>, r: &mut Rpc) {
     r.handle(ctx, "role_skills.save", |c, a: SaveArgs| async move {
         require_screen()?;
         blocking(move || {
-            c.skills
-                .write_role_skill(&a.name, &a.path, &a.text, a.was.as_deref())?;
+            let was = a.was.as_deref();
+            let done = c.skills.write_role_skill(&a.name, &a.path, &a.text, was);
             c.events.changed("skills");
+            done?;
             get(&c, &a.name)
         })
         .await?

@@ -2,10 +2,11 @@
 //! 지침을 고쳐 둔 것과 새 기본 역할과 이름이 겹친 것은 내 역할로 남긴다.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tting_task_manager_base::{AppError, AppResult};
-use tting_task_manager_config::{BUILTIN_ROLES, Config, EditOp, PAST_ROLES};
+use tting_task_manager_config::{BUILTIN_ROLES, Config, EditOp, PAST_ROLES, RoleConfig};
 use tting_task_manager_db::{exec, rusqlite::params};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_skills::role_id;
@@ -14,7 +15,11 @@ use tting_task_manager_skills::role_id;
 const ALWAYS_BUILTIN: &str = "developer";
 
 pub async fn carry_past_roles(ctx: &Arc<Ctx>) -> AppResult<()> {
-    keep_my_roles(ctx).await?;
+    for name in BUILTIN_ROLES.into_iter().filter(|n| *n != ALWAYS_BUILTIN) {
+        if let Err(e) = keep_my_role(ctx, name).await {
+            tracing::warn!(role = name, error = %e, "my role was not moved to another name");
+        }
+    }
     hand_over(ctx).await
 }
 
@@ -26,53 +31,56 @@ fn edit(ctx: &Ctx, ops: &[EditOp]) -> AppResult<()> {
     Ok(())
 }
 
-fn free_name(cfg: &Config, name: &str) -> String {
-    let more = (2..).map(|n| format!("my-{name}-{n}"));
+fn copy_of(ctx: &Ctx, role: &str) -> PathBuf {
+    ctx.paths.user_skills_dir().join(role_id(role))
+}
+
+/// 내 역할이 갈 새 이름. 지난번에 옮기다 끊겼으면(같은 설정이 두 이름에 있고 지침 폴더는 하나) 그때 고른 이름이다.
+fn new_name(ctx: &Ctx, cfg: &Config, name: &str, set: &RoleConfig) -> Option<String> {
+    let here = copy_of(ctx, name).is_dir();
+    let more = (2..100).map(|n| format!("my-{name}-{n}"));
     std::iter::once(format!("my-{name}"))
         .chain(more)
-        .find(|n| !cfg.roles.contains_key(n))
-        .unwrap_or_default()
+        .find(|own| {
+            let there = copy_of(ctx, own).exists();
+            match cfg.roles.get(own) {
+                Some(moved) => moved == set && here != there,
+                None => here && !there,
+            }
+        })
 }
 
 /// 앱은 기본 역할에 `title` 을 적지 않는다: 이름과 지침이 있으면 지난 앱에서 만든 내 역할이다.
-async fn keep_my_roles(ctx: &Arc<Ctx>) -> AppResult<()> {
-    for name in BUILTIN_ROLES {
-        let cfg = ctx.config();
-        let Some(set) = cfg.roles.get(name) else {
-            continue;
-        };
-        let mine = !set.title.is_empty() && ctx.skills.get().has_user_copy(&role_id(name));
-        if name == ALWAYS_BUILTIN || !mine {
-            continue;
-        }
-        let own = free_name(&cfg, name);
-        let to = own.clone();
-        ctx.app_sqlite()?
-            .write(move |tx| {
-                for sql in [
-                    "UPDATE runs SET role = ?2 WHERE role = ?1",
-                    "UPDATE run_schedules SET role = ?2 WHERE role = ?1",
-                    "UPDATE lab_benches SET id = 'role:' || ?2 WHERE id = 'role:' || ?1",
-                    "UPDATE lab_runs SET bench = 'role:' || ?2 WHERE bench = 'role:' || ?1",
-                ] {
-                    exec(tx, sql, params![name, to])?;
-                }
-                Ok(())
-            })
-            .await?;
-        let dir = |n: &str| ctx.paths.user_skills_dir().join(role_id(n));
-        if dir(name).is_dir() && !dir(&own).exists() {
-            std::fs::rename(dir(name), dir(&own)).map_err(AppError::internal)?;
-            ctx.skills.reload();
-        }
-        let set = serde_yaml::to_value(set).map_err(AppError::internal)?;
-        let ops = [
-            EditOp::set(&["roles", &own], set),
-            EditOp::delete(&["roles", name]),
-        ];
-        edit(ctx, &ops)?;
-        tracing::info!(from = name, to = %own, "my role kept under another name");
+async fn keep_my_role(ctx: &Arc<Ctx>, name: &'static str) -> AppResult<()> {
+    let cfg = ctx.config();
+    let Some(set) = cfg.roles.get(name).filter(|r| !r.title.is_empty()) else {
+        return Ok(());
+    };
+    let Some(own) = new_name(ctx, &cfg, name, set) else {
+        return Ok(());
+    };
+    let value = serde_yaml::to_value(set).map_err(AppError::internal)?;
+    edit(ctx, &[EditOp::set(&["roles", &own], value)])?;
+    let to = own.clone();
+    ctx.app_sqlite()?
+        .write(move |tx| {
+            for sql in [
+                "UPDATE runs SET role = ?2 WHERE role = ?1",
+                "UPDATE run_schedules SET role = ?2 WHERE role = ?1",
+                "UPDATE OR REPLACE lab_benches SET id = 'role:' || ?2 WHERE id = 'role:' || ?1",
+                "UPDATE OR REPLACE lab_runs SET bench = 'role:' || ?2 WHERE bench = 'role:' || ?1",
+            ] {
+                exec(tx, sql, params![name, to])?;
+            }
+            Ok(())
+        })
+        .await?;
+    if copy_of(ctx, name).is_dir() {
+        std::fs::rename(copy_of(ctx, name), copy_of(ctx, &own)).map_err(AppError::internal)?;
+        ctx.skills.reload();
     }
+    edit(ctx, &[EditOp::delete(&["roles", name])])?;
+    tracing::info!(from = name, to = %own, "my role kept under another name");
     Ok(())
 }
 
@@ -83,7 +91,15 @@ fn join_preview(ctx: &Ctx, id: &str) -> AppResult<()> {
         return Ok(());
     };
     let rules = ctx.skills.get().section(id, "rules").map(String::from);
-    let rules = format!("{}\n{}", rules.unwrap_or_default(), preview.trim());
+    let preview = preview.trim().lines().map(|l| match l.strip_prefix("## ") {
+        Some(title) => format!("### {title}"),
+        None => l.to_string(),
+    });
+    let rules = rules
+        .into_iter()
+        .chain(preview)
+        .collect::<Vec<_>>()
+        .join("\n");
     let sections = BTreeMap::from([("rules".to_string(), rules)]);
     ctx.skills.write_user(id, &sections, None)?;
     std::fs::remove_file(&file).map_err(AppError::internal)

@@ -6,8 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::Serialize;
 use tting_task_manager_base::{AppError, AppResult};
 
-use crate::bundle::remember;
-use crate::copy::copy_dir;
+use crate::bundle::{drop_if_same, make_copy, replace};
 use crate::head::split_head;
 use crate::{SKILL_FILE, SharedSkills, Skills, valid_id};
 
@@ -179,11 +178,30 @@ fn text_of(file: &Path) -> Option<String> {
     small.then(|| std::fs::read_to_string(file).ok()).flatten()
 }
 
-pub(crate) fn same_dirs(a: &Path, b: &Path) -> bool {
-    let (x, y) = (files_in(a), files_in(b));
-    let same =
-        |(f, _): &(String, u64)| std::fs::read(a.join(f)).ok() == std::fs::read(b.join(f)).ok();
-    x == y && x.iter().all(same)
+/// 화면에서 읽은 글(`was`) 그대로인 파일인가. `was` 가 없으면 새 파일이다.
+fn check_was(dir: &Path, path: &str, was: Option<&str>) -> AppResult<PathBuf> {
+    let file = stays_inside(dir, path)?;
+    let files = files_in(dir);
+    let Some(was) = was else {
+        let mut names = files.iter().map(|(f, _)| f.as_str());
+        let there = names.find(|f| *f == path || clashes(f, path));
+        let there = there.or(std::fs::symlink_metadata(&file).is_ok().then_some(path));
+        return match there {
+            None => Ok(file),
+            Some(f) => Err(
+                AppError::conflict(format!("{f} is already in the skill")).keyed(
+                    "server.error.role_skill_file_exists",
+                    "path",
+                    f,
+                ),
+            ),
+        };
+    };
+    if files.iter().any(|(f, _)| f == path) && text_of(&file).as_deref() == Some(was) {
+        return Ok(file);
+    }
+    let e = AppError::conflict(format!("{path} changed in the meantime; read it again"));
+    Err(e.keyed("server.error.role_skill_file_changed", "path", path))
 }
 
 /// `SKILL.md` 는 모델이 고를 때 읽는 설명이 있어야 한다.
@@ -254,7 +272,7 @@ impl SharedSkills {
         Ok((text, original))
     }
 
-    /// 앱에 든 스킬이면 사본을 만들어 그 안의 파일을 바꾼다. 사본이 원래와 같아지면 사본을 치운다.
+    /// 앱에 든 스킬이면 사본 안의 파일을 바꾼다. 사본이 원래와 같아지면 사본을 치운다.
     fn change(&self, name: &str, f: impl FnOnce(&Path) -> AppResult<()>) -> AppResult<()> {
         let copy = self.role_skill_copy(name)?;
         let original = self.bundled(name)?;
@@ -262,35 +280,14 @@ impl SharedSkills {
             let Some(o) = &original else {
                 return Err(AppError::not_found(format!("skill {name}")));
             };
-            copy_dir(o, &copy)?;
-            remember(&copy, o)?;
+            make_copy(&copy, o)?;
         }
         let done = f(&copy);
-        if original.is_some_and(|o| same_dirs(&o, &copy)) {
-            std::fs::remove_dir_all(&copy).map_err(io)?;
+        if let Some(o) = &original {
+            drop_if_same(&copy, o);
         }
         self.reload();
         done
-    }
-
-    /// 고치는 파일이 화면에서 읽은 글(`was`) 그대로인가. `was` 가 없으면 새 파일이다.
-    fn check_was(&self, name: &str, path: &str, was: Option<&str>) -> AppResult<()> {
-        let dir = self.role_skill_dir(name)?;
-        let file = stays_inside(&dir, path)?;
-        let near = files_in(&dir).into_iter().find(|(f, _)| clashes(f, path));
-        let there = near.map(|(f, _)| f).or_else(|| {
-            let new = was.is_none() && std::fs::symlink_metadata(&file).is_ok();
-            new.then(|| path.to_string())
-        });
-        if let Some(there) = there {
-            let e = AppError::conflict(format!("{there} is already in the skill"));
-            return Err(e.keyed("server.error.role_skill_file_exists", "path", there));
-        }
-        if was.is_some_and(|w| text_of(&file).as_deref() != Some(w)) {
-            let e = AppError::conflict(format!("{path} changed in the meantime; read it again"));
-            return Err(e.keyed("server.error.role_skill_file_changed", "path", path));
-        }
-        Ok(())
     }
 
     pub fn write_role_skill(
@@ -300,7 +297,7 @@ impl SharedSkills {
         text: &str,
         was: Option<&str>,
     ) -> AppResult<()> {
-        self.check_was(name, path, was)?;
+        check_path(path)?;
         if text.len() as u64 > TEXT_MAX {
             return Err(AppError::invalid(format!(
                 "a skill file is limited to {TEXT_MAX} bytes"
@@ -310,11 +307,14 @@ impl SharedSkills {
             check_skill_file(text)?;
         }
         self.change(name, |dir| {
-            let file = stays_inside(dir, path)?;
-            if let Some(parent) = file.parent() {
-                std::fs::create_dir_all(parent).map_err(io)?;
-            }
-            std::fs::write(&file, text).map_err(io)
+            let file = check_was(dir, path, was)?;
+            replace(&file, |tmp| {
+                std::fs::write(tmp, text)?;
+                match std::fs::metadata(&file) {
+                    Ok(old) => std::fs::set_permissions(tmp, old.permissions()),
+                    Err(_) => Ok(()),
+                }
+            })
         })
     }
 
@@ -322,12 +322,12 @@ impl SharedSkills {
         if path == SKILL_FILE {
             return Err(AppError::invalid("a skill needs its SKILL.md"));
         }
-        let files = files_in(&self.role_skill_dir(name)?);
-        if !files.iter().any(|(f, _)| f == path) {
-            return Err(AppError::not_found(format!("{name}/{path}")));
-        }
         self.change(name, |dir| {
-            std::fs::remove_file(stays_inside(dir, path)?).map_err(io)
+            let file = stays_inside(dir, path)?;
+            if !files_in(dir).iter().any(|(f, _)| f == path) {
+                return Err(AppError::not_found(format!("{name}/{path}")));
+            }
+            std::fs::remove_file(file).map_err(io)
         })
     }
 
@@ -558,6 +558,7 @@ mod tests {
     #[test]
     fn a_new_file_never_lands_on_one_that_is_there() {
         let (_t, s) = shared();
+        let text = "---\ndescription: x\n---\n";
         for path in [
             "SKILL.md",
             "skill.md",
@@ -566,7 +567,7 @@ mod tests {
             "SKILL.md/x",
             "scripts",
         ] {
-            let e = s.write_role_skill("notes", path, "", None).unwrap_err();
+            let e = s.write_role_skill("notes", path, text, None).unwrap_err();
             assert_eq!(
                 e.key(),
                 Some("server.error.role_skill_file_exists"),

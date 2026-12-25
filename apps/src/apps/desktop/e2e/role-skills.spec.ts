@@ -190,6 +190,28 @@ test('unsaved text is discarded by its button and by restoring the skill, and a 
   await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled()
 })
 
+test('text typed while a save is on its way stays and can be saved next', async ({ page }) => {
+  await open(page, 'key=role-skill:pr-workflow')
+  const text = editor(page).getByRole('textbox')
+  const save = editor(page).getByRole('button', { name: 'Save' })
+  await expect(text).toHaveValue(/description:/)
+  const saved = `${await text.inputValue()}\nSaved line.\n`
+  await text.fill(saved)
+  // 누르자마자 이어 치는 것을 한 번에 한다: 고정 자료는 답이 빨라 따로 하면 그 틈에 들지 않는다
+  await editor(page).evaluate((el, next) => {
+    const area = el.querySelector('textarea')!
+    ;[...el.querySelectorAll('button')].find((b) => b.textContent === 'Save')!.click()
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, next)
+    area.dispatchEvent(new Event('input', { bubbles: true }))
+  }, `${saved}Typed later.\n`)
+  await expect(page.getByText('Saved SKILL.md')).toBeVisible()
+  await expect(text).toHaveValue(`${saved}Typed later.\n`)
+  await save.click()
+  await expect(page.getByText('Saved SKILL.md')).toHaveCount(2)
+  await expect(save).toBeDisabled()
+  await expect(text).toHaveValue(`${saved}Typed later.\n`)
+})
+
 test('the roles that use a skill are turned on in its detail, and my skill is deleted from every role', async ({ page }) => {
   await open(page, 'key=role-skill:release-notes')
   const roles = page.getByTestId('role-skill-roles')
