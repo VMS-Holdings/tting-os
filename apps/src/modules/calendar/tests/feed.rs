@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde_json::json;
 use tting_task_manager_accounts::client::Tokens;
 use tting_task_manager_base::AppResult;
@@ -22,10 +22,7 @@ impl Tokens for NoTokens {
 
 #[tokio::test]
 async fn reads_a_subscribed_calendar() {
-    let start = (Utc::now() - Duration::days(30)).format("%Y%m%d");
-    let text = format!(
-        "BEGIN:VCALENDAR\r\nX-WR-CALNAME:팀 일정\r\nBEGIN:VEVENT\r\nUID:daily\r\nSUMMARY:스탠드업\r\nDTSTART;TZID=Asia/Seoul:{start}T093000\r\nDTEND;TZID=Asia/Seoul:{start}T094500\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-    );
+    let text = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:팀 일정\r\nBEGIN:VEVENT\r\nUID:daily\r\nSUMMARY:스탠드업\r\nDTSTART;TZID=Asia/Seoul:20260301T093000\r\nDTEND;TZID=Asia/Seoul:20260301T094500\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     let app =
         axum::Router::new().route("/s/a.ics", axum::routing::get(move || async move { text }));
     let base = tting_task_manager_testkit::serve(app).await;
@@ -47,15 +44,25 @@ async fn reads_a_subscribed_calendar() {
     };
     let cals = tting_task_manager_calendar::list(&env, None).await.unwrap();
     assert_eq!(cals[0].calendars[0].name.as_deref(), Some("팀 일정"));
-    let range = RangeArgs {
-        account: Some("팀".into()),
-        from: Utc::now(),
-        to: Utc::now() + Duration::days(7),
+    let week = |from: &str| {
+        let from: DateTime<Utc> = from.parse().unwrap();
+        RangeArgs {
+            account: Some("팀".into()),
+            from,
+            to: from + Duration::days(7),
+        }
     };
+    let range = week("2026-04-01T00:00:00Z");
     let events = tting_task_manager_calendar::events(&env, &range)
         .await
         .unwrap();
     assert_eq!(events.len(), 7);
+    // 09:40 KST: 09:30 에 시작해 아직 안 끝난 것도 들어간다
+    let during = week("2026-04-01T00:40:00Z");
+    let with_current = tting_task_manager_calendar::events(&env, &during)
+        .await
+        .unwrap();
+    assert_eq!(with_current.len(), 8);
     assert!(!serde_json::to_string(&events).unwrap().contains("/s/a.ics"));
     let new = |account: serde_json::Value| -> CreateArgs {
         serde_json::from_value(
