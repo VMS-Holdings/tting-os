@@ -137,10 +137,10 @@ fn prompt_skills_render() {
         s.render(
             "app-sessions/task-chat-room-rules",
             "rules",
-            &slots! {"ref" => "#T"}
+            &slots! {"ref" => "#T", "roles" => "- `developer`: code"}
         )
         .unwrap()
-        .contains("#T")
+        .contains("- `developer`: code")
     );
     assert!(
         s.render(
@@ -172,48 +172,8 @@ fn prompt_skills_render() {
         .contains("2026-12-12")
     );
     drop(s);
-    // 역할 스킬 결합 (skill_dir · preview_dir 치환)
-    for role in ["developer", "design", "pm"] {
-        let r = tting_task_manager_runs::Run {
-            id: "R1".into(),
-            task_id: "T".into(),
-            session_id: None,
-            state: "working".into(),
-            origin: "app".into(),
-            start_after: None,
-            schedule_id: None,
-            waiting_for: None,
-            prev_status: None,
-            note: None,
-            name: None,
-            model: None,
-            role: Some(role.into()),
-            kind: None,
-            estimate_minutes: None,
-            plan: None,
-            project: None,
-            branch: None,
-            worktree: None,
-            ticket_ref: None,
-            ticket_url: None,
-            pr_url: None,
-            draft_title: None,
-            draft_body: None,
-            preview: None,
-            summary: None,
-            questions: serde_json::json!([]),
-            nudges: 0,
-            resumes: 0,
-            pending_result: false,
-            merged_from: None,
-            last_error: None,
-            started_at: chrono::Utc::now(),
-            updated_at: chrono::Utc::now(),
-            finished_at: None,
-            seen_at: None,
-            before_reply: None,
-            prs: vec![],
-        };
+    for role in tting_task_manager_config::BUILTIN_ROLES {
+        let r = run_as(role);
         let rules = tting_task_manager_runs::service::run_rules(c, &r).unwrap();
         assert!(rules.contains("Run `R1`"));
         assert!(!rules.contains("{{"), "{role}");
@@ -225,17 +185,90 @@ fn prompt_skills_render() {
                 .replace('\\', "/")
                 .contains("app-sessions/visualization-html/references/page.html")
         );
-        if role == "developer" {
-            assert!(
-                rules
-                    .replace('\\', "/")
-                    .contains("roles/role-developer/scripts/pairwise.mjs")
-            );
-        }
-        if role == "design" {
-            assert!(
-                rules.contains("data-anchor") && rules.replace('\\', "/").contains("previews/R1")
-            );
+        let list = rules.find("[Skills of this role]").expect("skill list");
+        assert!(role_at < list, "{role}");
+        assert!(rules[list..].contains("/SKILL.md`") || rules[list..].contains("\\SKILL.md`"));
+    }
+}
+
+fn run_as(role: &str) -> tting_task_manager_runs::Run {
+    tting_task_manager_runs::Run {
+        id: "R1".into(),
+        task_id: "T".into(),
+        session_id: None,
+        state: "working".into(),
+        origin: "app".into(),
+        start_after: None,
+        schedule_id: None,
+        waiting_for: None,
+        prev_status: None,
+        note: None,
+        name: None,
+        model: None,
+        role: Some(role.into()),
+        kind: None,
+        estimate_minutes: None,
+        plan: None,
+        project: None,
+        branch: None,
+        worktree: None,
+        ticket_ref: None,
+        ticket_url: None,
+        pr_url: None,
+        draft_title: None,
+        draft_body: None,
+        preview: None,
+        summary: None,
+        questions: serde_json::json!([]),
+        nudges: 0,
+        resumes: 0,
+        pending_result: false,
+        merged_from: None,
+        last_error: None,
+        started_at: chrono::Utc::now(),
+        updated_at: chrono::Utc::now(),
+        finished_at: None,
+        seen_at: None,
+        before_reply: None,
+        prs: vec![],
+    }
+}
+
+/// 켠 스킬만 목록에 들고, 지난 이름의 Run 은 이어받은 역할로 돈다. 지운 역할의 Run 은 역할 지침 없이 돈다.
+#[test]
+fn a_run_reads_the_skills_turned_on_for_its_role() {
+    let t = TestCtx::new(
+        "roles:\n  developer: { skills: { paradev: true, qa-report: false, writing: true } }\n  hr: { skills: { work-records: false } }\n",
+    );
+    let rules = |role: &str| {
+        let text = tting_task_manager_runs::service::run_rules(&t.ctx, &run_as(role)).unwrap();
+        text.replace('\\', "/")
+    };
+    let dev = rules("developer");
+    for on in ["paradev", "writing", "pr-workflow"] {
+        assert!(dev.contains(&format!("role-skills/{on}/SKILL.md`")), "{on}");
+    }
+    assert!(!dev.contains("role-skills/qa-report/"));
+    assert!(!rules("hr").contains("[Skills of this role]"));
+    assert!(
+        rules("pm").contains("[Role: planner]") && rules("design").contains("[Role: designer]")
+    );
+    assert!(!rules("gone").contains("[Role:"));
+}
+
+#[test]
+fn tools_name_every_role() {
+    let t = ctx();
+    let s = t.ctx.skills.get();
+    for (id, key) in [
+        ("app-mcp-tools-runs", "run_request.args.role"),
+        ("work-mcp-tools", "work_run_control.args.role"),
+        ("connect-mcp-tools", "start_run.args.role"),
+        ("shared-mcp-tools", "edit_automation.args.role"),
+    ] {
+        let text = s.section(&format!("app-sessions/{id}"), key).unwrap();
+        for role in tting_task_manager_config::BUILTIN_ROLES {
+            assert!(text.contains(&format!("`{role}`")), "{id}: {role}");
         }
     }
 }

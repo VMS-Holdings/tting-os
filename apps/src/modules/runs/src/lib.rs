@@ -10,6 +10,7 @@ mod live;
 mod merge;
 pub mod model;
 mod names;
+mod past_roles;
 mod preview;
 mod projects;
 pub mod prs;
@@ -67,6 +68,7 @@ pub use live::{
     interrupted as live_interrupted, next_scheduled, running_jobs,
 };
 pub use model::{NewRun, Run};
+pub use past_roles::carry_past_roles;
 pub use service::{Driver, TICKET_WAIT, service, service_with};
 pub use workspaces::ensure_workspaces;
 

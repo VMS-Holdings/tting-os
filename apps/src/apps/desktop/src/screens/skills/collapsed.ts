@@ -1,10 +1,11 @@
 // 접어 둔 층 · 묶음. 앱을 켜 둔 동안(세션)만 기억한다
 import * as React from 'react'
+import { BUILTIN_ROLES } from '../../parts/roles'
 import { OWN_GROUPS } from './model'
 
 const KEY = 'skills.closed'
-/** 처음에는 CLI 에서 가져온 것과, 역할을 뺀 tting-task-manager 스킬 묶음이 접혀 있다 */
-const AT_FIRST = ['layer:cli', ...OWN_GROUPS.filter((g) => g !== 'roles').map((g) => `own:${g}`)]
+/** 처음에는 첫 역할만 펴 있고 앱 지침과 CLI 에서 가져온 것은 접혀 있다 */
+const AT_FIRST = ['layer:own', 'layer:cli', ...OWN_GROUPS.map((g) => `own:${g}`), ...BUILTIN_ROLES.slice(1).map((r) => `roles:${r}`)]
 
 export interface Folding {
   closed: ReadonlySet<string>

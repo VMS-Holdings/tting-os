@@ -233,3 +233,200 @@ async fn prompt_job_runs_with_read_tools_and_skips_missed() {
     jobs::delete(&ctx, &id).await.unwrap();
     assert!(jobs::list(&ctx).await.unwrap().is_empty());
 }
+
+fn every(role: &str) -> schedules::SaveArgs {
+    schedules::SaveArgs {
+        id: None,
+        title: format!("{role} 점검"),
+        note: format!("{role} 로 확인"),
+        enabled: true,
+        role: Some(role.into()),
+        model: None,
+        recur: Recur::Every { minutes: 30 },
+    }
+}
+
+#[tokio::test]
+async fn a_schedule_whose_role_was_turned_off_runs_without_a_role() {
+    let Some((ctx, _t)) = env("roles:\n  life: { enabled: false }\n").await else {
+        return;
+    };
+    assert!(schedules::save(&ctx, every("nobody")).await.is_err());
+    let mut last = chrono::Utc::now();
+    for role in ["life", "hr"] {
+        last = schedules::save(&ctx, every(role)).await.unwrap().created_at;
+    }
+    let due = last + chrono::Duration::minutes(31);
+    assert_eq!(schedules::tick(&ctx, due).await.unwrap(), 2);
+    let runs = model::list(ctx.app_sqlite().unwrap(), &model::ListFilter::default())
+        .await
+        .unwrap();
+    let role_of = |note: &str| {
+        let run = runs.iter().find(|r| r.note.as_deref() == Some(note));
+        run.unwrap().role.clone()
+    };
+    assert_eq!(role_of("life 로 확인"), None);
+    assert_eq!(role_of("hr 로 확인").as_deref(), Some("hr"));
+}
+
+/// 지난 기본 역할: 모델 · 노력과 일정은 이어받은 역할로 가고, 지침을 고쳐 둔 역할은 내 역할로 남는다.
+#[tokio::test]
+async fn past_roles_carry_over_once() {
+    let cfg = "roles:\n  pm: { model: claude-sonnet-5-5 }\n  design: { effort: high }\n";
+    let t = TestCtx::sqlite(cfg).await;
+    let ctx = t.ctx.clone();
+    std::fs::write(ctx.paths.config_file(), cfg).unwrap();
+    let copy = ctx.paths.user_skills_dir().join("roles/role-design");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::write(copy.join("SKILL.md"), "## rules\n내 디자인 규칙\n").unwrap();
+    std::fs::write(copy.join("preview.md"), "## 시안 규칙\n- {{preview_dir}}\n").unwrap();
+    ctx.skills.reload();
+    for role in ["pm", "design"] {
+        schedules::save(&ctx, every(role)).await.unwrap();
+    }
+    for _ in 0..2 {
+        tting_task_manager_runs::carry_past_roles(&ctx)
+            .await
+            .unwrap();
+        let cfg = ctx.config();
+        assert!(!cfg.roles.contains_key("pm"));
+        assert_eq!(cfg.roles["planner"].model, "claude-sonnet-5-5");
+        assert_eq!(
+            (
+                cfg.roles["design"].title.as_str(),
+                cfg.roles["design"].effort.as_str()
+            ),
+            ("design", "high")
+        );
+        assert!(!cfg.roles.contains_key("designer"));
+        assert_eq!(
+            ctx.skills.get().section("roles/role-design", "rules"),
+            Some("내 디자인 규칙\n### 시안 규칙\n- {{preview_dir}}")
+        );
+        let mut roles: Vec<_> = tting_task_manager_runs::schedules(&ctx)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|s| s.role.unwrap())
+            .collect();
+        roles.sort();
+        assert_eq!(roles, ["design", "planner"]);
+    }
+}
+
+/// 지난 앱에서 만든 내 역할의 이름을 새 기본 역할이 쓴다: 지침 · 설정 · 일정 · 지난 Run 이 새 이름으로 함께 간다.
+#[tokio::test]
+async fn my_role_named_like_a_new_built_in_role_stays_mine() {
+    let cfg = "roles:\n  marketing: { title: 우리 마케팅, effort: high, skills: { writing: true } }\n  my-marketing: { title: 다른 것 }\n  developer: { title: 손으로 쓴 이름 }\n  legal: { model: claude-sonnet-5-5 }\n";
+    let Some((ctx, _t)) = env(cfg).await else {
+        return;
+    };
+    std::fs::write(ctx.paths.config_file(), cfg).unwrap();
+    let rules = |text: &str| [("rules".to_string(), text.to_string())].into();
+    for (role, text) in [("marketing", "우리 규칙"), ("developer", "고친 규칙")] {
+        let id = format!("roles/role-{role}");
+        ctx.skills
+            .write_user(&id, &rules(text), Some(role))
+            .unwrap();
+    }
+    let at = schedules::save(&ctx, every("marketing"))
+        .await
+        .unwrap()
+        .created_at;
+    let due = at + chrono::Duration::minutes(31);
+    assert_eq!(schedules::tick(&ctx, due).await.unwrap(), 1);
+
+    for _ in 0..2 {
+        tting_task_manager_runs::carry_past_roles(&ctx)
+            .await
+            .unwrap();
+        let cfg = ctx.config();
+        assert!(!cfg.roles.contains_key("marketing"));
+        let mine = &cfg.roles["my-marketing-2"];
+        assert_eq!(
+            (mine.title.as_str(), mine.effort.as_str()),
+            ("우리 마케팅", "high")
+        );
+        assert_eq!(mine.skills.get("writing"), Some(&true));
+        assert_eq!(cfg.roles["my-marketing"].title, "다른 것");
+        assert_eq!(cfg.roles["legal"].model, "claude-sonnet-5-5");
+        assert!(cfg.roles.contains_key("developer") && !cfg.roles.contains_key("my-developer"));
+        {
+            let skills = ctx.skills.get();
+            assert_eq!(
+                skills.section("roles/role-my-marketing-2", "rules"),
+                Some("우리 규칙")
+            );
+            assert!(!skills.has_user_copy("roles/role-marketing"));
+            assert!(skills.has_user_copy("roles/role-developer"));
+        }
+        let runs = model::list(ctx.app_sqlite().unwrap(), &model::ListFilter::default())
+            .await
+            .unwrap();
+        assert_eq!(runs[0].role.as_deref(), Some("my-marketing-2"));
+        let plans = tting_task_manager_runs::schedules(&ctx).await.unwrap();
+        assert_eq!(plans[0].role.as_deref(), Some("my-marketing-2"));
+    }
+}
+
+/// 옮기다 끊긴 자리(설정만 · 일정까지 · 지침까지)마다 다음에 켤 때 이어서 끝낸다. 지운 역할이 남긴 폴더와 실험은 섞이지 않는다.
+#[tokio::test]
+async fn a_move_that_was_cut_off_is_finished_on_the_next_start() {
+    let role = "{ title: 우리 영업, effort: high }";
+    for step in 0..4 {
+        let mut cfg = format!("roles:\n  sales: {role}\n  pm: {{ effort: low }}\n");
+        if step > 0 {
+            cfg += &format!("  my-sales-2: {role}\n");
+        }
+        let Some((ctx, _t)) = env(&cfg).await else {
+            return;
+        };
+        std::fs::write(ctx.paths.config_file(), &cfg).unwrap();
+        let folder = if step == 3 { "my-sales-2" } else { "sales" };
+        for (role, text) in [("my-sales", "지운 역할"), (folder, "우리 규칙")] {
+            let sections = [("rules".to_string(), text.to_string())].into();
+            ctx.skills
+                .write_user(&format!("roles/role-{role}"), &sections, Some(role))
+                .unwrap();
+        }
+        let named = if step > 1 { "my-sales-2" } else { "sales" };
+        let plan = schedules::save(&ctx, every("hr")).await.unwrap().id;
+        ctx.app_sqlite()
+            .unwrap()
+            .write(move |tx| {
+                tting_task_manager_db::exec(
+                    tx,
+                    "UPDATE run_schedules SET role = ?1 WHERE id = ?2",
+                    (named, plan),
+                )?;
+                for (bench, body) in [("sales", "mine"), ("my-sales-2", "stale")] {
+                    let row = (format!("role:{bench}"), body);
+                    let sql = "INSERT INTO lab_benches (id, body) VALUES (?1, ?2)";
+                    tting_task_manager_db::exec(tx, sql, row)?;
+                }
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        for _ in 0..2 {
+            tting_task_manager_runs::carry_past_roles(&ctx)
+                .await
+                .unwrap();
+        }
+        let cfg = ctx.config();
+        let names: Vec<&str> = cfg.roles.keys().map(String::as_str).collect();
+        assert_eq!(names, ["my-sales-2", "planner"], "{step}");
+        {
+            let skills = ctx.skills.get();
+            assert_eq!(
+                skills.section("roles/role-my-sales-2", "rules"),
+                Some("우리 규칙"),
+                "{step}"
+            );
+            assert!(!skills.has_user_copy("roles/role-sales"), "{step}");
+        }
+        let plans = tting_task_manager_runs::schedules(&ctx).await.unwrap();
+        assert_eq!(plans[0].role.as_deref(), Some("my-sales-2"), "{step}");
+    }
+}

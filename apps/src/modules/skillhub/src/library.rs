@@ -102,7 +102,7 @@ fn copy_all(from: &Path, to: &Path, depth: usize) -> std::io::Result<()> {
 }
 
 /// 지우지 않고 `.removed/<bucket>/<name>-<UTC 시각>` 으로 옮긴다. 링크는 링크째 옮긴다.
-fn retire(library: &Path, bucket: &str, name: &str, path: &Path) -> AppResult<PathBuf> {
+pub(crate) fn retire(library: &Path, bucket: &str, name: &str, path: &Path) -> AppResult<PathBuf> {
     let backups = library.join(REMOVED_DIR).join(bucket);
     std::fs::create_dir_all(&backups).map_err(AppError::internal)?;
     let stamp = Utc::now().format("%Y%m%dT%H%M%SZ");

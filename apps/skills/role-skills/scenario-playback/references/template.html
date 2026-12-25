@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PLAYBACK_TITLE</title>
+<style>
+:root {
+  --bg: #f3f4f6; --surface: #ffffff; --surface-2: #f5f6f8; --ink: #171a1f; --muted: #4a5160; --faint: #646b78; --line: #d9dde3; --line-2: #e9ecf0;
+  --ok: #17694a; --ok-bg: #e0f2e9; --warn: #855700; --warn-bg: #fbeecd; --fail: #b3261e; --fail-bg: #fbe5e2;
+  --info: #1d55b8; --info-bg: #e3ecfb; --alt: #6a3fb5; --alt-bg: #eee7fa;
+  --sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --rate: 1;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111317; --surface: #1a1d23; --surface-2: #22262d; --ink: #eceef2; --muted: #b6bcc8; --faint: #949cab; --line: #343942; --line-2: #262a32;
+    --ok: #62d2a6; --ok-bg: #153126; --warn: #efbb5e; --warn-bg: #3a2c10; --fail: #ff8f85; --fail-bg: #3d1b19;
+    --info: #8ab3ff; --info-bg: #19294a; --alt: #c5adf8; --alt-bg: #2c2245;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111317; --surface: #1a1d23; --surface-2: #22262d; --ink: #eceef2; --muted: #b6bcc8; --faint: #949cab; --line: #343942; --line-2: #262a32;
+  --ok: #62d2a6; --ok-bg: #153126; --warn: #efbb5e; --warn-bg: #3a2c10; --fail: #ff8f85; --fail-bg: #3d1b19;
+  --info: #8ab3ff; --info-bg: #19294a; --alt: #c5adf8; --alt-bg: #2c2245;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 var(--sans); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+code { font-family: var(--mono); font-size: .92em; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+.blank { margin: 40px auto; max-width: 480px; padding: 0 16px; color: var(--muted); }
+
+/* 배치: 좁으면 위에서 아래로, 넓으면 목록 | 폰 | 요약과 재생기와 타임라인과 상태 */
+.app { display: flex; flex-direction: column; gap: 16px; padding: 16px; max-width: 1500px; margin: 0 auto; }
+.inspect { display: contents; }
+.side { order: 0; } .summary { order: 1; } .stage { order: 2; } .player { order: 3; } .panes { order: 4; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.eyebrow { font-size: 12px; color: var(--faint); letter-spacing: .02em; }
+h1 { font-size: 20px; line-height: 1.35; }
+.lead { color: var(--muted); font-size: 13px; }
+.assume { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.assume li { font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; }
+.group { font-size: 12px; font-weight: 600; color: var(--faint); margin: 10px 0 4px; }
+.group:first-child { margin-top: 0; }
+.tab { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 9px; color: var(--muted); font-size: 13px; }
+.tab:hover { background: var(--surface-2); color: var(--ink); }
+.tab[aria-current="true"] { background: var(--surface); border-color: var(--line); color: var(--ink); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sidefoot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 12px; color: var(--faint); }
+.ghost { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
+.ghost:hover { color: var(--ink); border-color: var(--faint); }
+
+.stage { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.phonebox { position: relative; flex: none; }
+.phone { transform-origin: top left; width: 332px; height: 664px; padding: 6px; border-radius: 34px; background: #23272e; box-shadow: 0 0 0 1px rgba(128, 134, 145, .45), 0 10px 30px rgba(0, 0, 0, .18);
+  --p-bg: #ffffff; --p-ink: #1b1e23; --p-muted: #5b6270; --p-line: #e4e7ec; --p-fill: #f1f3f6; --p-dark: #22262c;
+  --ok: #17694a; --ok-bg: #e0f2e9; --warn: #855700; --warn-bg: #fbeecd; --fail: #b3261e; --fail-bg: #fbe5e2; --info: #1d55b8; --info-bg: #e3ecfb; --alt: #6a3fb5; --alt-bg: #eee7fa; }
+.est { position: absolute; z-index: 5; top: -10px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: var(--ink); color: var(--bg); }
+.cap { font-size: 12px; color: var(--faint); text-align: center; max-width: 332px; }
+.cap b { color: var(--muted); font-weight: 600; }
+.pscreen { position: relative; height: 100%; border-radius: 28px; overflow: hidden; background: var(--p-bg); color: var(--p-ink); font-size: 14px; line-height: 1.5; display: flex; flex-direction: column; }
+.status { flex: none; height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-size: 12px; font-weight: 600; }
+.status i { width: 38px; height: 9px; border-radius: 5px; background: var(--p-ink); opacity: .75; }
+.layer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.layer.in-push { animation: in-push calc(.3s / var(--rate)) ease both; } .layer.in-pop { animation: in-pop calc(.3s / var(--rate)) ease both; } .layer.in-fade { animation: in-fade calc(.25s / var(--rate)) ease both; }
+@keyframes in-push { from { transform: translateX(60%); opacity: 0; } }
+@keyframes in-pop { from { transform: translateX(-30%); opacity: 0; } }
+@keyframes in-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .layer, .tapped { animation: none !important; } }
+.bar { flex: none; height: 46px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--p-line); }
+.bar .nav { width: 28px; height: 28px; display: grid; place-items: center; font-size: 20px; border-radius: 8px; }
+.bar b { font-size: 16px; }
+.body { flex: 1; min-height: 0; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.n-title { font-size: 20px; line-height: 1.35; }
+.n-text { color: var(--p-muted); } .n-text.small { font-size: 12px; }
+.n-list { list-style: none; border: 1px solid var(--p-line); border-radius: 12px; }
+.n-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--p-line); }
+.n-list li:first-child { border-top: 0; }
+.grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.grow b { font-weight: 600; } .grow small, .val { font-size: 12px; color: var(--p-muted); }
+.badge { flex: none; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--p-fill); color: var(--p-muted); }
+.n-notice { padding: 10px 12px; border-radius: 10px; font-size: 13px; background: var(--p-fill); color: var(--p-muted); }
+.n-notice.t-ok { color: var(--ok); background: var(--ok-bg); } .n-notice.t-warn { color: var(--warn); background: var(--warn-bg); }
+.n-notice.t-fail { color: var(--fail); background: var(--fail-bg); } .n-notice.t-info { color: var(--info); background: var(--info-bg); }
+.n-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.n-field .input { border: 1px solid var(--p-line); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.n-field .ph { color: var(--p-muted); } .n-field .err { border-color: var(--fail); } .n-field em { font-style: normal; font-size: 12px; color: var(--fail); }
+.n-choice { display: flex; flex-direction: column; gap: 8px; }
+.n-choice .lab { font-size: 13px; font-weight: 600; }
+.opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--p-line); border-radius: 10px; }
+.opt i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #aab0bb; }
+.opt.on { border-color: var(--p-dark); } .opt.on i { border: 5px solid var(--p-dark); }
+.n-box { border-radius: 10px; background: var(--p-fill); color: var(--p-muted); font-size: 12px; display: grid; place-items: center; }
+.n-loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--p-muted); font-size: 13px; }
+.n-loading i { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--p-line); border-top-color: var(--p-dark); animation: spin .9s cubic-bezier(0, 0, 1, 1) infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.actions { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 18px; }
+.btn { display: block; text-align: center; padding: 12px; border-radius: 12px; font-weight: 600; background: var(--p-dark); color: #fff; border: 1px solid var(--p-dark); }
+.btn.plain { background: var(--p-bg); color: var(--p-ink); border-color: #c9ced6; }
+.btn.off { background: var(--p-fill); color: #99a0ac; border-color: var(--p-fill); }
+.n-button .btn { display: inline-block; padding: 8px 14px; font-size: 13px; }
+.scrim { position: absolute; inset: 0; background: rgba(15, 18, 24, .45); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.scrim.on { opacity: 1; }
+.dialog, .sheet, .toast { position: absolute; display: none; background: var(--p-bg); }
+.dialog.on, .sheet.on, .toast.on { display: block; }
+.dialog { left: 28px; right: 28px; top: 50%; transform: translateY(-50%); padding: 20px 18px 14px; border-radius: 16px; }
+.dialog b, .sheet b { display: block; font-size: 16px; } .dialog p, .sheet p { color: var(--p-muted); font-size: 13px; margin-top: 6px; }
+.btns { display: flex; gap: 8px; margin-top: 16px; } .btns .btn { flex: 1; padding: 10px; } .btns.col { flex-direction: column; }
+.sheet { left: 0; right: 0; bottom: 0; padding: 10px 16px 18px; border-radius: 18px 18px 0 0; }
+.grip { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--p-line); margin: 0 auto 12px; }
+.sheet ul { list-style: none; margin-top: 10px; } .sheet li { padding: 11px 4px; border-top: 1px solid var(--p-line); }
+.toast { left: 14px; right: 14px; bottom: 16px; padding: 11px 14px; border-radius: 12px; background: var(--p-dark); color: #fff; font-size: 13px; }
+.toast.t-fail { background: var(--fail); color: #fff; }
+.tapped { outline: 3px solid var(--p-dark); outline-offset: 3px; border-radius: 10px; animation: tap calc(.4s / var(--rate)) ease-out; }
+.tapped.still { animation: none; }
+@keyframes tap { from { outline-offset: 12px; outline-color: transparent; } }
+
+.summary { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.summary h2 { font-size: 16px; line-height: 1.4; } .summary p { color: var(--muted); font-size: 13px; }
+.verdict { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.player { padding: 12px 16px 10px; display: flex; flex-direction: column; gap: 8px; }
+.prow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.play { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--ink); color: var(--surface); font-size: 13px; display: grid; place-items: center; }
+.clock { font-family: var(--mono); font-size: 13px; min-width: 84px; }
+.speeds { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.speeds button { border: 0; background: none; padding: 3px 9px; font-size: 12px; color: var(--muted); }
+.speeds button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.ruler { position: relative; height: 22px; }
+.track { position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.fill { height: 100%; width: 0; background: var(--ink); }
+.tick { position: absolute; top: 5px; width: 2px; height: 12px; margin-left: -1px; background: var(--faint); opacity: .45; }
+.tick.user { opacity: 1; background: var(--ink); top: 2px; height: 18px; }
+.head { position: absolute; top: 3px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--surface); border: 3px solid var(--ink); pointer-events: none; }
+.ruler input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.marks { display: flex; flex-wrap: wrap; gap: 6px; }
+.marks button { border: 1px solid var(--line); background: none; border-radius: 999px; padding: 0 9px; font-size: 12px; color: var(--muted); }
+.marks button:hover { color: var(--ink); border-color: var(--faint); }
+.hint { font-size: 12px; color: var(--faint); }
+.panes { display: grid; gap: 16px; min-width: 0; }
+.pane { min-width: 0; display: flex; flex-direction: column; }
+.pane h3 { font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 14px 8px; border-bottom: 1px solid var(--line-2); display: flex; justify-content: space-between; gap: 8px; }
+.pane h3 small { font-weight: 400; color: var(--faint); }
+.scroll { min-height: 0; overflow: auto; }
+.events { list-style: none; position: relative; }
+.events li { display: grid; grid-template-columns: 46px 52px minmax(0, 1fr); gap: 8px; padding: 6px 14px; font-size: 13px; border-left: 3px solid transparent; cursor: pointer; }
+.events li:hover { background: var(--surface-2); }
+.events li.future { opacity: .6; }
+.events li.now { border-left-color: var(--ink); background: var(--surface-2); }
+.et { font-family: var(--mono); font-size: 12px; color: var(--faint); padding-top: 1px; }
+.ch { font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 1px; }
+.tx[class*="t-"] { justify-self: start; padding: 0 6px; border-radius: 6px; }
+.key::before { content: "◆ "; font-size: .8em; }
+.state { width: 100%; border-collapse: collapse; font-size: 13px; }
+.state th, .state td { text-align: left; vertical-align: top; padding: 7px 14px; border-top: 1px solid var(--line-2); }
+.state tr:first-child th, .state tr:first-child td { border-top: 0; }
+.state th { width: 40%; font-weight: 400; color: var(--muted); padding-right: 4px; }
+.state tr.chg { background: var(--surface-2); } .state tr.chg th::after { content: " ●"; font-size: 9px; color: var(--ink); }
+.v { font-weight: 600; } .v[class*="t-"] { padding: 0 7px; border-radius: 6px; display: inline-block; }
+.state small { display: block; font-size: 12px; color: var(--faint); }
+
+.below { max-width: 880px; margin: 0 auto; padding: 8px 16px 48px; display: flex; flex-direction: column; gap: 24px; }
+.below h2 { font-size: 15px; margin-bottom: 8px; } .below p { color: var(--muted); font-size: 13px; }
+.below .card { padding: 4px 14px; }
+.item { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; } .item:first-child { border-top: 0; }
+.item > span { min-width: 0; font-size: 13px; color: var(--muted); } .item b { display: block; color: var(--ink); }
+.tablewrap { overflow-x: auto; }
+.ev { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ev th, .ev td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-top: 1px solid var(--line-2); font-weight: 400; }
+.ev thead th { border-top: 0; font-size: 12px; color: var(--faint); } .ev tbody th { font-weight: 600; }
+.ev td:last-child, .ev th:last-child { white-space: nowrap; padding-right: 0; }
+.foot { font-size: 12px; color: var(--faint); }
+.check { font: 12px/1.6 var(--mono); white-space: pre-wrap; padding: 10px 14px; max-width: 848px; margin: 0 auto 48px; }
+
+/* 색은 뜻 하나씩이다. 뜻은 데이터의 legend 가 정한다 */
+.t-ok { color: var(--ok); background: var(--ok-bg); } .t-warn { color: var(--warn); background: var(--warn-bg); }
+.t-fail { color: var(--fail); background: var(--fail-bg); } .t-info { color: var(--info); background: var(--info-bg); }
+.t-alt { color: var(--alt); background: var(--alt-bg); }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+.dot.t-ok { background: var(--ok); } .dot.t-warn { background: var(--warn); } .dot.t-fail { background: var(--fail); }
+.dot.t-info { background: var(--info); } .dot.t-alt { background: var(--alt); }
+
+@media (min-width: 1100px) and (min-height: 600px) {
+  .app { display: grid; grid-template-columns: 250px auto minmax(0, 1fr); gap: 20px; height: min(100vh, 1040px); padding: 20px; }
+  .side { overflow: auto; min-height: 0; }
+  .stage { order: 0; min-height: 0; justify-content: flex-start; padding-top: 10px; }
+  .inspect { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; min-height: 0; min-width: 0; }
+  .panes { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
+  .pane { min-height: 0; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <header>
+      <p class="eyebrow" id="eyebrow"></p>
+      <h1 id="title"></h1>
+    </header>
+    <p class="lead" id="lead"></p>
+    <ul class="assume" id="assume"></ul>
+    <nav id="scenarios" aria-label="시나리오"></nav>
+    <div class="legend" id="legend"></div>
+    <div class="sidefoot">
+      <button type="button" class="ghost" id="theme">테마</button>
+      <a href="#below">근거와 정할 것 ↓</a>
+    </div>
+  </aside>
+
+  <section class="stage" id="stage" aria-label="화면">
+    <div class="phonebox" id="phonebox">
+      <span class="est" id="est" hidden></span>
+      <div class="phone" id="phone">
+        <div class="pscreen" id="screen">
+          <div class="status"><span>9:41</span><i></i></div>
+          <div class="layer" id="layer"></div>
+          <div class="scrim" id="scrim"></div>
+          <div class="dialog" id="dialog"></div>
+          <div class="sheet" id="sheet"></div>
+          <div class="toast" id="toast"></div>
+        </div>
+      </div>
+    </div>
+    <p class="cap" id="cap"></p>
+  </section>
+
+  <section class="inspect">
+    <div class="summary card">
+      <h2 id="sTitle"></h2>
+      <p id="sText"></p>
+      <div class="verdict" id="verdict"></div>
+    </div>
+    <div class="player card">
+      <div class="prow">
+        <button type="button" class="play" id="play" aria-label="재생"></button>
+        <button type="button" class="ghost" id="prev">‹ 이전 단계</button>
+        <button type="button" class="ghost" id="next">다음 단계 ›</button>
+        <span class="clock" id="clock"></span>
+        <span class="speeds" id="speeds" role="group" aria-label="재생 속도"></span>
+      </div>
+      <div class="ruler">
+        <div class="track"><div class="fill" id="fill"></div></div>
+        <div id="ticks"></div>
+        <div class="head" id="head"></div>
+        <input type="range" id="scrub" step="0.05" aria-label="시나리오 시간">
+      </div>
+      <div class="marks" id="marks"></div>
+      <p class="hint" id="hint"></p>
+    </div>
+    <div class="panes">
+      <div class="pane card">
+        <h3>타임라인 <small>줄을 누르면 그 순간으로</small></h3>
+        <div class="scroll" id="evScroll"><ol class="events" id="events"></ol></div>
+      </div>
+      <div class="pane card">
+        <h3>상태 <small>● 방금 바뀐 값</small></h3>
+        <div class="scroll"><table class="state"><tbody id="state"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="below" id="below">
+  <section id="decisions" hidden></section>
+  <section id="evidence"></section>
+  <section id="sources" hidden></section>
+  <p class="foot" id="foot"></p>
+</div>
+
+<script type="application/json" id="playback-data">/*PLAYBACK_DATA*/</script>
+<script>
+/* 시나리오 재생 엔진. 데이터만 읽는다. 데이터는 scripts/build.py 가 검사하고 정리해서 넣는다. */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var D;
+  try { D = JSON.parse($('playback-data').textContent); } catch (e) {
+    document.body.innerHTML = '<p class="blank">이 파일은 틀이다. scripts/build.py 로 데이터를 넣어 결과 HTML 을 만든다.</p>';
+    return;
+  }
+  var SC = D.scenarios, TAP_S = 0.5, TOAST_S = 2.4, SPEEDS = [0.5, 1, 2];
+  var cur = 0, now = 0, playing = false, speed = 1, last = null, shown = {};
+  var query = new URLSearchParams(location.search);
+  var root = document.documentElement;
+  if (query.get('theme')) root.setAttribute('data-theme', query.get('theme'));
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  /* 글 안에서는 `코드` 와 **굵게** 만 꾸밈으로 읽는다 */
+  function rich(s) { return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
+  function tone(t) { return t ? ' t-' + t : ''; }
+  function idAttr(id) { return id ? ' data-id="' + esc(id) + '"' : ''; }
+  function fmt(t) { return (t < 0 ? '−' : '') + Math.abs(t).toFixed(1) + '초'; }
+  function btn(b) { return '<span class="btn ' + esc(b.style || 'primary') + '"' + idAttr(b.id) + '>' + rich(b.label) + '</span>'; }
+
+  /* ── 폰 화면 부품 ── */
+  var NODE = {
+    title: function (n) { return '<h3 class="n-title">' + rich(n.text) + '</h3>'; },
+    text: function (n) { return '<p class="n-text' + (n.small ? ' small' : '') + '">' + rich(n.text) + '</p>'; },
+    list: function (n) {
+      return '<ul class="n-list">' + n.items.map(function (it) {
+        return '<li' + idAttr(it.id) + '><span class="grow"><b>' + rich(it.title) + '</b>' + (it.sub ? '<small>' + rich(it.sub) + '</small>' : '') + '</span>' +
+          (it.value ? '<span class="val">' + rich(it.value) + '</span>' : '') + (it.badge ? '<span class="badge' + tone(it.tone) + '">' + rich(it.badge) + '</span>' : '') + '</li>';
+      }).join('') + '</ul>';
+    },
+    notice: function (n) { return '<div class="n-notice' + tone(n.tone) + '"' + idAttr(n.id) + '>' + rich(n.text) + '</div>'; },
+    field: function (n) {
+      return '<div class="n-field"><span>' + rich(n.label || '') + '</span><span class="input' + (n.value ? '' : ' ph') + (n.error ? ' err' : '') + '"' + idAttr(n.id) + '>' +
+        rich(n.value || n.placeholder || '') + '</span>' + (n.error ? '<em>' + rich(n.error) + '</em>' : '') + '</div>';
+    },
+    choice: function (n) {
+      return '<div class="n-choice">' + (n.label ? '<span class="lab">' + rich(n.label) + '</span>' : '') + n.items.map(function (it, k) {
+        return '<span class="opt' + (k === n.selected ? ' on' : '') + '"' + idAttr(it.id) + '><i></i>' + rich(it.label) + '</span>';
+      }).join('') + '</div>';
+    },
+    button: function (n) { return '<div class="n-button">' + btn(n) + '</div>'; },
+    box: function (n) { return '<div class="n-box" style="height:' + (+n.height || 72) + 'px">' + rich(n.text || '') + '</div>'; },
+    loading: function (n) { return '<div class="n-loading"><i></i>' + (n.text ? '<span>' + rich(n.text) + '</span>' : '') + '</div>'; },
+    html: function (n) { return n.html; }
+  };
+  function screenHtml(s) {
+    var h = '';
+    if (s.bar) h += '<div class="bar">' + (s.bar.left ? '<span class="nav"' + idAttr(s.bar.left) + '>' + (s.bar.left === 'close' ? '✕' : '‹') + '</span>' : '') + '<b>' + rich(s.bar.title) + '</b></div>';
+    h += '<div class="body">' + s.body.map(function (n) { return NODE[n.type](n); }).join('') + '</div>';
+    if (s.actions.length) h += '<div class="actions">' + s.actions.map(btn).join('') + '</div>';
+    return h;
+  }
+  function dialogHtml(d) { return '<b>' + rich(d.title) + '</b>' + (d.text ? '<p>' + rich(d.text) + '</p>' : '') + '<div class="btns">' + d.buttons.map(btn).join('') + '</div>'; }
+  function sheetHtml(s) {
+    return '<i class="grip"></i><b>' + rich(s.title) + '</b>' + (s.text ? '<p>' + rich(s.text) + '</p>' : '') +
+      (s.items.length ? '<ul>' + s.items.map(function (it) { return '<li' + idAttr(it.id) + '>' + rich(it.label) + '</li>'; }).join('') + '</ul>' : '') +
+      (s.buttons.length ? '<div class="btns col">' + s.buttons.map(btn).join('') + '</div>' : '');
+  }
+
+  /* ── t 시점의 모습: 그때까지의 단계를 차례로 덮어쓴다. tap 과 toast 는 잠깐 보이고 저절로 사라진다 ── */
+  function modelAt(s, t) {
+    var m = { idx: -1, screen: null, nav: null, dialog: null, sheet: null, toast: null, tap: null, st: {}, changed: {} };
+    var before = {}, tapAt = 0, toastAt = 0, k;
+    for (var i = 0; i < s.steps.length && s.steps[i].t <= t; i++) {
+      var p = s.steps[i];
+      if (i && p.t !== s.steps[i - 1].t) { before = {}; for (k in m.st) before[k] = m.st[k]; }
+      m.idx = i;
+      if ('screen' in p) { m.screen = p.screen; m.nav = p.nav || null; }
+      if ('dialog' in p) m.dialog = p.dialog;
+      if ('sheet' in p) m.sheet = p.sheet;
+      if ('toast' in p) { m.toast = p.toast; toastAt = p.t; }
+      if ('tap' in p) { m.tap = p.tap; tapAt = p.t; }
+      for (k in p.set || {}) m.st[k] = p.set[k];
+    }
+    D.state.forEach(function (row) {
+      if (JSON.stringify(m.st[row.key] || row.initial) !== JSON.stringify(before[row.key] || row.initial)) m.changed[row.key] = true;
+    });
+    if (m.tap && t >= tapAt + TAP_S) m.tap = null;
+    if (m.toast && t >= toastAt + (m.toast.for || TOAST_S)) m.toast = null;
+    m.sig = [m.idx, m.tap || '', m.toast ? 1 : 0].join('|');
+    return m;
+  }
+  function overlay(name, html, extra) {
+    var el = $(name);
+    el.className = name + (html ? ' on' : '') + (extra || '');
+    if (html) el.innerHTML = html;
+  }
+  function findTap(id) {
+    var boxes = ['dialog', 'sheet', 'layer'];
+    for (var i = 0; i < boxes.length; i++) {
+      var box = $(boxes[i]);
+      if (boxes[i] !== 'layer' && !box.classList.contains('on')) continue;
+      var el = box.querySelector('[data-id="' + id + '"]');
+      if (el) return el;
+    }
+    return null;
+  }
+  function sourceHtml(src) {
+    var m = /^([^#]+)(#.*)?$/.exec(src);
+    return D.sourceBase && m && !/\s/.test(src) ? '<a href="' + esc(D.sourceBase + src) + '"><code>' + esc(m[1].split('/').pop() + (m[2] || '')) + '</code></a>' : esc(src);
+  }
+  function paint(s, m, animate) {
+    var sp = D.screens[m.screen], layer = $('layer');
+    if (m.screen !== shown.screen) {
+      var same = shown.screen && D.screens[shown.screen].layer === sp.layer;
+      var nav = m.idx < shown.idx ? ({ push: 'pop', pop: 'push' })[shown.nav] : m.nav;
+      layer.innerHTML = screenHtml(sp);
+      layer.className = 'layer';
+      if (animate && !same) { void layer.offsetWidth; layer.classList.add('in-' + (nav || 'fade')); }
+      shown.screen = m.screen; shown.nav = m.nav;
+      $('est').hidden = !sp.estimated;
+      $('est').textContent = sp.estimated === true ? '추정 화면' : sp.estimated || '';
+      $('cap').innerHTML = '<b>' + esc(sp.label) + '</b>' + (sp.source.length ? ' · ' + sp.source.map(sourceHtml).join(', ') : '') + (sp.captured ? ' · 확인 ' + esc(sp.captured) : '');
+    }
+    shown.idx = m.idx;
+    overlay('dialog', m.dialog && dialogHtml(m.dialog));
+    overlay('sheet', m.sheet && sheetHtml(m.sheet));
+    overlay('toast', m.toast && rich(m.toast.text), m.toast ? tone(m.toast.tone) : '');
+    var actions = layer.querySelector('.actions');
+    $('toast').style.bottom = (actions ? actions.offsetHeight : 16) + 'px';
+    $('scrim').className = 'scrim' + (m.dialog || m.sheet ? ' on' : '');
+    var old = $('screen').querySelector('.tapped');
+    if (old) old.classList.remove('tapped', 'still');
+    var hit = m.tap && findTap(m.tap);
+    if (hit) hit.className += animate ? ' tapped' : ' tapped still';
+    $('state').innerHTML = D.state.map(function (row) {
+      var v = m.st[row.key] || row.initial;
+      return '<tr' + (m.changed[row.key] ? ' class="chg"' : '') + '><th scope="row">' + esc(row.key) + '</th><td><span class="v' + tone(v.tone) + (v.key ? ' key' : '') + '">' + rich(v.text) + '</span>' +
+        (v.note ? '<small>' + rich(v.note) + '</small>' : '') + '</td></tr>';
+    }).join('');
+    var t = m.idx < 0 ? null : s.steps[m.idx].t, current = null;
+    Array.prototype.forEach.call($('events').children, function (li) {
+      var at = +li.getAttribute('data-t');
+      li.className = (t === null || at > t ? 'future' : '') + (at === t ? ' now' : '');
+      if (at === t && !current) current = li;
+    });
+    var box = $('evScroll');
+    if (current && box.scrollHeight > box.clientHeight) {
+      var top = current.offsetTop;
+      if (top < box.scrollTop || top + current.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = Math.max(0, top - box.clientHeight / 3);
+    }
+  }
+  function render(animate) {
+    var s = SC[cur], m = modelAt(s, now);
+    if (m.sig !== shown.sig) { paint(s, m, animate); shown.sig = m.sig; }
+    var pct = Math.max(0, Math.min(100, (now - s.start) / (s.end - s.start) * 100));
+    $('fill').style.width = pct + '%';
+    $('head').style.left = pct + '%';
+    $('scrub').value = now;
+    $('clock').textContent = 't = ' + fmt(now);
+    $('play').textContent = playing ? '❚❚' : '▶';
+    $('play').setAttribute('aria-label', playing ? '일시정지' : '재생');
+  }
+
+  /* ── 재생 ── */
+  function tick(ts) {
+    if (!playing) return;
+    if (last !== null) {
+      now = Math.min(SC[cur].end, now + (ts - last) / 1000 * speed);
+      if (now >= SC[cur].end) playing = false;
+      render(true);
+    }
+    last = ts;
+    if (playing) requestAnimationFrame(tick);
+  }
+  function setPlaying(on) {
+    playing = on;
+    if (on) { if (now >= SC[cur].end) now = SC[cur].start; last = null; requestAnimationFrame(tick); }
+    render(true);
+  }
+  function seek(t, animate) {
+    playing = false;
+    now = Math.max(SC[cur].start, Math.min(SC[cur].end, t));
+    render(!!animate);
+  }
+  function stepTimes() { return SC[cur].steps.map(function (p) { return p.t; }).filter(function (t, i, a) { return a.indexOf(t) === i; }); }
+  function stepBy(dir) {
+    var times = stepTimes(), target = null;
+    if (dir > 0) times.forEach(function (t) { if (target === null && t > now + 0.001) target = t; });
+    else times.forEach(function (t) { if (t < now - 0.001) target = t; });
+    if (target !== null) seek(target, true);
+  }
+  function setSpeed(v) {
+    speed = v;
+    root.style.setProperty('--rate', v);
+    Array.prototype.forEach.call($('speeds').children, function (b, i) { b.setAttribute('aria-pressed', SPEEDS[i] === v ? 'true' : 'false'); });
+  }
+  function indexOf(id) { for (var i = 0; i < SC.length; i++) if (SC[i].id === id) return i; return -1; }
+  function select(i, t, play) {
+    cur = i;
+    var s = SC[i];
+    playing = false; shown = {};
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.setAttribute('aria-current', +b.getAttribute('data-i') === i ? 'true' : 'false'); });
+    $('sTitle').innerHTML = rich(s.title);
+    $('sText').innerHTML = rich(s.text);
+    $('verdict').innerHTML = s.verdict.map(function (v) { return '<span class="pill' + tone(v[0]) + '">' + rich(v[1]) + '</span>'; }).join('');
+    var rows = '', ticks = '', marks = '';
+    var pos = function (t) { return (t - s.start) / (s.end - s.start) * 100; };
+    stepTimes().forEach(function (t) { ticks += '<i class="tick" style="left:' + pos(t) + '%"></i>'; });
+    s.steps.forEach(function (p) {
+      p.say.forEach(function (e) {
+        rows += '<li data-t="' + p.t + '" tabindex="0"><span class="et">' + fmt(p.t) + '</span><span class="ch">' + esc(e.ch) + '</span><span class="tx' + tone(e.tone) + (e.key ? ' key' : '') + '">' + rich(e.text) + '</span></li>';
+      });
+      if (p.mark) {
+        ticks += '<i class="tick user" style="left:' + pos(p.t) + '%"></i>';
+        marks += '<button type="button" data-t="' + p.t + '">' + fmt(p.t) + ' ' + esc(p.mark) + '</button>';
+      }
+    });
+    $('events').innerHTML = rows;
+    $('ticks').innerHTML = ticks;
+    $('marks').innerHTML = marks;
+    $('scrub').min = s.start; $('scrub').max = s.end;
+    $('evScroll').scrollTop = 0;
+    now = t == null ? s.start : Math.max(s.start, Math.min(s.end, t));
+    render(false);
+    try { history.replaceState(null, '', '#' + s.id); } catch (e) { /* 일부 환경은 주소를 못 바꾼다 */ }
+    if (play) setPlaying(true);
+  }
+
+  /* ── 한 번만 그리는 부분 ── */
+  function build() {
+    document.title = D.title;
+    $('eyebrow').textContent = D.eyebrow || '';
+    $('title').textContent = D.title;
+    $('lead').innerHTML = rich(D.lead || '');
+    $('assume').innerHTML = D.assumptions.map(function (a) { return '<li>' + rich(a) + '</li>'; }).join('');
+    var nav = '';
+    D.groups.forEach(function (g) {
+      var items = SC.map(function (s, i) { return [s, i]; }).filter(function (x) { return x[0].group === g; });
+      if (!items.length) return;
+      nav += '<p class="group">' + esc(g) + '</p>' + items.map(function (x) {
+        return '<button type="button" class="tab" data-i="' + x[1] + '"><i class="dot' + tone(x[0].kind) + '"></i><span>' + esc(x[0].tab) + '</span></button>';
+      }).join('');
+    });
+    $('scenarios').innerHTML = nav;
+    $('legend').innerHTML = D.legend.map(function (l) { return '<span><i class="dot' + tone(l[0]) + '"></i>' + esc(l[1]) + '</span>'; }).join('') + (D.usesKey ? '<span>◆ 이 시나리오에서 볼 것</span>' : '');
+    $('speeds').innerHTML = SPEEDS.map(function (v) { return '<button type="button">' + v + '×</button>'; }).join('');
+    $('hint').textContent = (D.timeNote ? D.timeNote + ' · ' : '') + 'Space 재생 · ← → 단계 이동';
+
+    if (D.decisions.length) {
+      $('decisions').hidden = false;
+      $('decisions').innerHTML = '<h2>정해야 할 것</h2><div class="card">' + D.decisions.map(function (d) {
+        return '<div class="item"><span><b>' + rich(d.title) + '</b>' + rich(d.text || '') + '</span>' + (d.go ? '<button type="button" class="ghost" data-go="' + esc(d.go) + '">▶ ' + esc(SC[indexOf(d.go)].tab) + '</button>' : '') + '</div>';
+      }).join('') + '</div>';
+    }
+    var seen = {};
+    var screens = Object.keys(D.screens).map(function (k) { return D.screens[k]; }).filter(function (s) {
+      var same = [s.label, s.source.join('|'), s.captured, s.estimated].join('|');  /* 같은 화면의 변형은 한 줄로 */
+      return seen[same] ? false : (seen[same] = true);
+    });
+    var marked = screens.some(function (s) { return s.source.length || s.captured || s.estimated; });
+    var note = D.mode === 'full'
+      ? '검토용(full)으로 만들었다. 화면마다 무엇을 보고 그렸는지 적었고, 보지 못하고 그린 화면은 추정으로 표시했다.'
+      : '빠른 초안(fast)으로 만들었다. 화면은 흐름을 보여 주려고 그린 근사라서 실제 화면과 세부가 다를 수 있다.';
+    $('evidence').innerHTML = '<h2>화면 근거</h2><p>' + note + '</p>' + (D.mode === 'full' || marked ? '<div class="card tablewrap" style="margin-top:8px"><table class="ev"><thead><tr><th>화면</th><th>무엇을 보고 그렸나</th><th>확인</th></tr></thead><tbody>' +
+      screens.map(function (s) {
+        return '<tr><th scope="row">' + esc(s.label) + '</th><td>' + (s.source.length ? s.source.map(sourceHtml).join('<br>') : '없음') + '</td><td>' +
+          (s.estimated ? '<span class="pill">' + esc(s.estimated === true ? '추정' : s.estimated) + '</span>' : s.captured ? esc(s.captured) : '없음') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '');
+    if (D.sources.length) {
+      $('sources').hidden = false;
+      $('sources').innerHTML = '<h2>근거</h2><div class="card">' + D.sources.map(function (r) {
+        return '<div class="item"><span>' + (r.url ? '<a href="' + esc(r.url) + '">' + rich(r.label) + '</a>' : rich(r.label)) + (r.note ? ' · ' + rich(r.note) : '') + '</span></div>';
+      }).join('') + '</div>';
+    }
+    $('foot').innerHTML = rich(D.footnote);
+  }
+  function fit() {
+    var phone = $('phone'), box = $('phonebox'), stage = $('stage');
+    var wide = window.matchMedia('(min-width: 1100px) and (min-height: 600px)').matches;
+    var room = wide ? stage.clientHeight - $('cap').offsetHeight - 28 : Infinity;
+    var k = Math.min(1, room / phone.offsetHeight, wide ? 1 : stage.clientWidth / phone.offsetWidth);
+    phone.style.transform = k < 1 ? 'scale(' + k + ')' : '';
+    box.style.width = Math.round(phone.offsetWidth * k) + 'px';
+    box.style.height = Math.round(phone.offsetHeight * k) + 'px';
+  }
+
+  /* ── 점검: 모든 시나리오의 모든 단계에서 폰 화면과 페이지가 넘치는지 본다. 같은 문제는 처음 본 곳만 적는다 ── */
+  function check() {
+    var issues = [], found = {}, scenes = 0, keep = { i: cur, t: now };
+    var add = function (key, text) { if (!found[key]) { found[key] = true; issues.push(text); } };
+    SC.forEach(function (s, i) {
+      select(i, null, false);
+      stepTimes().forEach(function (t) {
+        seek(t, false); scenes++;
+        var label = D.screens[shown.screen].label, at = ' (' + s.id + ' t=' + t + ')';
+        var frame = $('screen').getBoundingClientRect(), body = $('layer').querySelector('.body');
+        if (body.scrollHeight > body.clientHeight + 1) add(label + '|아래', '화면 「' + label + '」: 내용이 아래로 ' + (body.scrollHeight - body.clientHeight) + 'px 넘쳐 잘린다' + at);
+        Array.prototype.forEach.call($('screen').querySelectorAll('.layer *, .dialog.on, .dialog.on *, .sheet.on, .sheet.on *, .toast.on'), function (el) {
+          var r = el.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          var what = el.tagName.toLowerCase() + ' 「' + el.textContent.trim().slice(0, 16) + '」';
+          if (r.left < frame.left - 1 || r.right > frame.right + 1) add(label + '|옆|' + what, '화면 「' + label + '」: ' + what + ' 가 옆으로 넘친다' + at);
+          if (r.top < frame.top - 1) add(label + '|위|' + what, '화면 「' + label + '」: ' + what + ' 가 위로 넘친다' + at);
+        });
+      });
+    });
+    if (root.scrollWidth > root.clientWidth + 1) issues.push('페이지가 가로로 ' + (root.scrollWidth - root.clientWidth) + 'px 넘친다');
+    select(keep.i, keep.t, false);
+    return { scenes: scenes, viewport: root.clientWidth + 'x' + window.innerHeight, issues: issues };
+  }
+
+  /* ── 입력 ── */
+  build();
+  $('scenarios').addEventListener('click', function (e) { var b = e.target.closest('.tab'); if (b) select(+b.getAttribute('data-i'), null, true); });
+  $('play').addEventListener('click', function () { setPlaying(!playing); });
+  $('prev').addEventListener('click', function () { stepBy(-1); });
+  $('next').addEventListener('click', function () { stepBy(1); });
+  $('scrub').addEventListener('input', function () { seek(parseFloat($('scrub').value), false); });
+  $('speeds').addEventListener('click', function (e) { var i = Array.prototype.indexOf.call($('speeds').children, e.target); if (i >= 0) setSpeed(SPEEDS[i]); });
+  $('marks').addEventListener('click', function (e) { if (e.target.hasAttribute('data-t')) seek(+e.target.getAttribute('data-t'), true); });
+  $('events').addEventListener('click', function (e) { var li = e.target.closest('li'); if (li) seek(+li.getAttribute('data-t'), true); });
+  $('events').addEventListener('keydown', function (e) { var li = e.target.closest('li'); if (li && e.key === 'Enter') seek(+li.getAttribute('data-t'), true); });
+  $('theme').addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.setAttribute('data-theme', dark ? 'light' : 'dark');
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-go]');
+    if (!b) return;
+    select(indexOf(b.getAttribute('data-go')), null, true);
+    window.scrollTo(0, 0);
+  });
+  document.addEventListener('keydown', function (e) {
+    var tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'A') { e.preventDefault(); setPlaying(!playing); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); stepBy(1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); stepBy(-1); }
+  });
+  window.addEventListener('resize', fit);
+
+  /* 주소 뒤에 #시나리오id 또는 #시나리오id@초 를 붙이면 그 순간에 멈춘 채로 열린다 */
+  var hash = decodeURIComponent(location.hash.slice(1)).split('@');
+  var first = Math.max(0, indexOf(hash[0]));
+  setSpeed(1);
+  fit();
+  select(first, hash[1] != null && !isNaN(parseFloat(hash[1])) ? parseFloat(hash[1]) : null, false);
+  fit();
+  window.playback = { select: function (id, t) { select(Math.max(0, indexOf(id)), t, false); }, seek: seek, check: check };
+  if (query.has('check')) {  /* 결과는 문서의 맨 끝에 붙인다. 명령줄에서 끝부분만 읽으면 되게 하려는 것이다 */
+    var result = check(), pre = document.createElement('pre');
+    pre.id = 'check'; pre.className = 'check card';
+    pre.textContent = '점검: 장면 ' + result.scenes + '개, 창 ' + result.viewport + ', 문제 ' + result.issues.length + '건' + result.issues.map(function (x) { return '\n- ' + x; }).join('');
+    document.body.appendChild(pre);
+  }
+})();
+</script>
+</body>
+</html>

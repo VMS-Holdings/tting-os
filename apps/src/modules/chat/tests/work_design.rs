@@ -85,12 +85,16 @@ async fn areas_and_roles_round_trip() {
             .await
             .is_err()
     );
-    // 기본 역할은 모델 · 강도만
     save_role(&r, json!({"name": "developer", "effort": "low"}))
         .await
         .unwrap();
     assert_eq!(ctx.config().roles["developer"].effort, "low");
     assert!(delete_role(&r, "developer").await.is_err());
+    assert!(
+        r.call("agents.reset_role", json!({"name": "reviewer"}))
+            .await
+            .is_err()
+    );
     delete_role(&r, "reviewer").await.unwrap();
     assert!(!ctx.config().role_known("reviewer"));
     assert!(
@@ -99,6 +103,68 @@ async fn areas_and_roles_round_trip() {
             .section("roles/role-reviewer", "rules")
             .is_none()
     );
+}
+
+#[tokio::test]
+async fn role_skills_are_switched_added_and_reset() {
+    let t = TestCtx::new("{}");
+    let ctx = t.ctx.clone();
+    let r = tting_task_manager_chat::rpc(ctx.clone());
+    let dev = |v: &Value| {
+        let mut roles = v["roles"].as_array().unwrap().iter();
+        roles.find(|r| r["name"] == "developer").unwrap().clone()
+    };
+    let skill = |role: &Value, name: &str| {
+        let mut all = role["skills"].as_array().unwrap().iter();
+        all.find(|s| s["name"] == name).cloned()
+    };
+    let first = dev(&r.call("agents.work", json!({})).await.unwrap());
+    assert_eq!(
+        (&first["enabled"], &first["changed"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(skill(&first, "paradev").unwrap()["on"], false);
+
+    let set = json!({"paradev": true, "qa-report": false, "writing": true, "pr-workflow": true});
+    let v = save_role(
+        &r,
+        json!({"name": "developer", "enabled": false, "skills": set}),
+    )
+    .await
+    .unwrap();
+    let role = dev(&v);
+    assert_eq!(
+        (&role["enabled"], &role["changed"]),
+        (&json!(false), &json!(true))
+    );
+    assert_eq!(
+        skill(&role, "writing").unwrap(),
+        json!({"name": "writing", "on": true, "default": false})
+    );
+    let kept = &ctx.config().roles["developer"].skills;
+    assert!(
+        !kept.contains_key("pr-workflow"),
+        "기본값과 같은 것은 적지 않는다"
+    );
+    assert_eq!(kept.len(), 3);
+
+    let v = save_role(
+        &r,
+        json!({"name": "developer", "skills": {"writing": null, "paradev": false}}),
+    )
+    .await
+    .unwrap();
+    assert!(skill(&dev(&v), "writing").is_none());
+    assert_eq!(ctx.config().roles["developer"].skills.len(), 1);
+    let gone = json!({"name": "developer", "skills": {"no-such": true}});
+    assert!(save_role(&r, gone).await.is_err());
+
+    let v = r
+        .call("agents.reset_role", json!({"name": "developer"}))
+        .await
+        .unwrap();
+    assert_eq!(dev(&v), first);
+    assert!(!ctx.config().roles.contains_key("developer"));
 }
 
 #[tokio::test]
@@ -190,6 +256,7 @@ async fn every_area_carries_the_page_rules() {
         assert!(!rules.contains("{{"), "{rules}");
         assert!(rules[at..].contains(&format!("{}/SKILL.md", dir.to_string_lossy())));
         if task_id.is_some() {
+            assert!(rules.contains("- `developer`: ") && rules.contains("- `life`: "));
             assert!(rules.find("cockpit").unwrap() < at);
         }
     }

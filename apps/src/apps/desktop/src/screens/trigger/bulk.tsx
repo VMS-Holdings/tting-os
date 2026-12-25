@@ -5,7 +5,7 @@ import type { StartManyResult } from '../../api-types'
 import { useT } from '../../i18n'
 import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
 import { joinModel, splitModel } from '../../parts/models'
-import { roleOptions, useRoles } from '../../parts/roles'
+import { firstRole, roleOptions, useRoles } from '../../parts/roles'
 import { StatusIcon, statusLabel } from '../../parts/task'
 import { refLabel } from '../../parts/task-source'
 import { act, useLatest } from '../../shell/data'
@@ -22,7 +22,8 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
   const [topic, setTopic] = React.useState('')
   const [q, setQ] = React.useState('')
   const [note, setNote] = React.useState('')
-  const [role, setRole] = React.useState('developer')
+  const [chosen, setRole] = React.useState<string>()
+  const role = chosen ?? firstRole(roles)
   const [model, setModel] = React.useState(() => splitModel(''))
   const own = roles.find((r) => r.name === role)
   const run = agents.data?.areas.run

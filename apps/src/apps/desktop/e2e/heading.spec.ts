@@ -40,6 +40,7 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await expect(drawn.last()).toHaveAttribute('data-level', 'normal')
   const card = page.getByTestId('usage-popover')
   await expect(card).toHaveCount(0)
+  const now = Date.now()
   await claude.getByRole('button').first().hover()
   await expect(card).toBeVisible()
   // 다른 아이콘 단추처럼 이름표(툴팁)도 뜬다
@@ -51,7 +52,6 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await expect(card).toContainText('Today $3.10 · Chats 7 · Runs 4')
   // 읽은 지 30분 된 자료라 펼치면서 새로 읽는다: 읽은 시각이 지금으로 바뀐다
   const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  const now = Date.now()
   await expect(card.getByTestId('usage-as-of')).toHaveText(new RegExp(`^Usage as of (${clock(new Date(now))}|${clock(new Date(now + 60_000))})$`))
   await card.getByText('Opus weekly').hover()
   await page.waitForTimeout(300)

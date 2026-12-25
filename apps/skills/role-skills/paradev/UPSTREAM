@@ -1,0 +1,10 @@
+repo=https://github.com/paradevai/skills.git
+commit=7aae4fc65f1f5be0cdb6d69f563754fb8c6c9b01
+take=LICENSE.md
+take=skills/automate/SKILL.md references/automate.md
+take=skills/setup/SKILL.md references/setup.md
+take=skills/environment/SKILL.md references/environment.md
+take=skills/environment/references references
+take=skills/page/SKILL.md references/page.md
+take=skills/page/references references
+take=skills/feedback/SKILL.md references/feedback.md

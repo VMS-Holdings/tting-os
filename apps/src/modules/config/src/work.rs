@@ -1,5 +1,6 @@
 //! 작업 설계(`work` · `roles`)와 시스템 배치 주기(`loops`) 설정.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -8,7 +9,21 @@ pub use tting_task_manager_base::chat_models::EFFORTS;
 use crate::Config;
 
 /// 번들 지침(`skills/roles/role-<이름>`)이 있는 Run 역할.
-pub const BUILTIN_ROLES: [&str; 3] = ["developer", "design", "pm"];
+pub const BUILTIN_ROLES: [&str; 11] = [
+    "developer",
+    "designer",
+    "planner",
+    "manager",
+    "ai",
+    "marketing",
+    "sales",
+    "hr",
+    "learning",
+    "legal",
+    "life",
+];
+/// 지난 기본 역할 이름과 이어받은 역할. 이 이름으로 남은 Run · 일정은 이어받은 역할로 돈다.
+pub const PAST_ROLES: [(&str, &str); 2] = [("design", "designer"), ("pm", "planner")];
 /// 역할 지침(`roles/role-<이름>` `## rules`)이 쓸 수 있는 슬롯 — Run 이 채운다.
 pub const ROLE_SLOTS: [&str; 3] = ["skill_dir", "preview_dir", "run"];
 
@@ -79,7 +94,7 @@ impl Work {
     }
 }
 
-/// Run 역할. 기본 역할(developer · design · pm)은 모델 · 강도만 덮고, 그 밖의 이름은 내 역할이다
+/// Run 역할. 기본 역할은 바꾼 칸만 덮고, 그 밖의 이름은 내 역할이다
 /// (지침은 `~/.tting/skills/roles/role-<이름>/SKILL.md`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -90,6 +105,12 @@ pub struct RoleConfig {
     pub model: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub effort: String,
+    /// 끄면 새 Run 의 역할로 고를 수 없다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// 기본과 다르게 켜고 끈 스킬, 더한 스킬 (`role-skills/<이름>`)
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub skills: BTreeMap<String, bool>,
 }
 
 /// `loops.<이름>` — 비운 칸은 기본값.
@@ -185,20 +206,63 @@ impl Config {
         }
     }
 
+    /// 지금 쓰는 역할 이름. 내 역할이 지난 기본 역할의 이름을 쓰고 있으면 내 역할이다.
+    pub fn role_name<'a>(&self, name: &'a str) -> &'a str {
+        if self.roles.contains_key(name) {
+            return name;
+        }
+        PAST_ROLES
+            .iter()
+            .find(|(past, _)| *past == name)
+            .map_or(name, |(_, now)| now)
+    }
+
     pub fn role_known(&self, name: &str) -> bool {
+        let name = self.role_name(name);
         BUILTIN_ROLES.contains(&name) || self.roles.contains_key(name)
+    }
+
+    pub fn role_enabled(&self, name: &str) -> bool {
+        let set = self.roles.get(self.role_name(name));
+        self.role_known(name) && set.and_then(|r| r.enabled).unwrap_or(true)
+    }
+
+    /// 새 Run 에 고를 수 있는 역할.
+    pub fn roles_on(&self) -> Vec<&str> {
+        let mut on = self.role_names();
+        on.retain(|r| self.role_enabled(r));
+        on
+    }
+
+    /// 새 Run 에 고를 수 있는 역할과, 내 역할이면 화면에서 붙인 이름.
+    pub fn role_offers(&self) -> Vec<(&str, Option<&str>)> {
+        let title = |name: &str| {
+            let own = self.roles.get(name).map(|r| r.title.trim());
+            own.filter(|t| !t.is_empty() && !BUILTIN_ROLES.contains(&name))
+        };
+        let on = self.roles_on().into_iter();
+        on.map(|name| (name, title(name))).collect()
+    }
+
+    /// 기본 역할, 내 역할 순서.
+    pub fn role_names(&self) -> Vec<&str> {
+        let own = self.roles.keys().map(String::as_str);
+        BUILTIN_ROLES
+            .into_iter()
+            .chain(own.filter(|n| !BUILTIN_ROLES.contains(n)))
+            .collect()
     }
 
     pub fn role_model(&self, name: &str) -> Option<&str> {
         self.roles
-            .get(name)
+            .get(self.role_name(name))
             .map(|r| r.model.trim())
             .filter(|m| !m.is_empty())
     }
 
     /// Run 강도: 역할 > Run 영역
     pub fn effort_for(&self, a: WorkArea, role: Option<&str>) -> Option<String> {
-        role.and_then(|r| self.roles.get(r))
+        role.and_then(|r| self.roles.get(self.role_name(r)))
             .map(|r| r.effort.trim())
             .filter(|e| !e.is_empty())
             .or_else(|| Some(self.work.area(a).effort.trim()).filter(|e| !e.is_empty()))
@@ -243,6 +307,8 @@ work:
 roles:
   developer: { effort: max }
   reviewer: { title: 리뷰어, model: m-review }
+  planner: { model: m-plan }
+  life: { enabled: false, skills: { tang: false } }
 loops:
   collect: { every_minutes: 1 }
   watch: { enabled: false }
@@ -254,6 +320,17 @@ loops:
         assert_eq!(cfg.area_model(WorkArea::TaskChat), "m-task");
         assert_eq!(cfg.work.area(WorkArea::TaskChat).ask, vec!["Bash"]);
         assert!(cfg.role_known("reviewer") && cfg.role_known("pm") && !cfg.role_known("x"));
+        assert_eq!(
+            (cfg.role_name("pm"), cfg.role_model("pm")),
+            ("planner", Some("m-plan"))
+        );
+        assert!(cfg.role_enabled("developer") && !cfg.role_enabled("life"));
+        assert!(!cfg.role_enabled("x"));
+        assert_eq!(cfg.role_names().last(), Some(&"reviewer"));
+        assert_eq!(cfg.role_names().len(), BUILTIN_ROLES.len() + 1);
+        let offers = cfg.role_offers();
+        assert!(offers.contains(&("reviewer", Some("리뷰어"))) && offers.contains(&("hr", None)));
+        assert!(!offers.iter().any(|(name, _)| *name == "life"));
         assert_eq!(cfg.role_model("reviewer"), Some("m-review"));
         assert_eq!(
             cfg.effort_for(WorkArea::Run, Some("developer")).as_deref(),

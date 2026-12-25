@@ -13,7 +13,7 @@ use tting_task_manager_chat::{ChatEngine, SessionExtras, engine};
 use tting_task_manager_mcp::str_arg;
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::NoticeLevel;
-use tting_task_manager_skills::slots;
+use tting_task_manager_skills::{role_id, slots};
 
 use crate::model::{self, NewRun, Run};
 use crate::rules::{self, MAX_NUDGES, MAX_RESUMES};
@@ -150,7 +150,7 @@ pub fn service_with(
     s
 }
 
-/// Run 시스템 규칙: run-rules + 사람이 볼 HTML 의 규칙 + 역할 스킬 (`{{skill_dir}}` · `{{preview_dir}}` 치환).
+/// Run 시스템 규칙: run-rules + 사람이 볼 HTML 의 규칙 + 역할 지침(`{{skill_dir}}` · `{{preview_dir}}` 치환) + 그 역할에 켜 둔 스킬.
 pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
     let skills = ctx.skills.get();
     let paths = &ctx.paths;
@@ -166,8 +166,13 @@ pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
         },
     )?];
     out.push(skills.page_rules()?);
-    if let Some(role) = &run.role {
-        let id = format!("roles/role-{role}");
+    let cfg = ctx.config();
+    let role = run.role.as_deref().map(|r| cfg.role_name(r));
+    // 그 사이 지운 역할이면 역할 지침 없이 돈다
+    if let Some(role) = role
+        && skills.section(&role_id(role), "rules").is_some()
+    {
+        let id = role_id(role);
         let dir = skills
             .dir(&id)
             .map(|d| d.to_string_lossy().to_string())
@@ -181,12 +186,11 @@ pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
             .to_string();
         let s = slots! {"skill_dir" => dir.as_str(), "preview_dir" => preview_dir.as_str(), "run" => run.id.as_str()};
         out.push(skills.render(&id, "rules", &s)?);
-        if role == "design"
-            && let Some(text) = skills
-                .dir(&id)
-                .and_then(|d| std::fs::read_to_string(d.join("preview.md")).ok())
-        {
-            out.push(tting_task_manager_skills::render_template(&text, &s)?);
+        let set = cfg.roles.get(role).map(|r| r.skills.clone());
+        let members = skills.role_members(role, &set.unwrap_or_default());
+        if let Some(list) = skills.role_skill_list(&members) {
+            let rules = "delegated-runs/run-rules";
+            out.push(skills.render(rules, "role-skills", &slots! {"skills" => list})?);
         }
     }
     Ok(out.join("\n\n"))

@@ -253,7 +253,7 @@ When it runs. `{"kind": "cron", "expr": "30 9 * * 1-5"}`: minute hour day month 
 Whether it runs (default true).
 
 ## edit_automation.args.role
-`run`: role of the Run (`developer` · `design` · `pm`, or a role from Settings).
+`run`: role of the Run (`developer` · `designer` · `planner` · `manager` · `ai` · `marketing` · `sales` · `hr` · `learning` · `legal` · `life`, or a role the user made in Settings → Skills).
 
 ## edit_automation.args.model
 Model. Empty means the default. A Claude model can end with an effort (`claude-opus-5-5-high`).

@@ -1,4 +1,4 @@
-// 스킬의 세 층이 같이 쓰는 틀: 접을 수 있는 머리와 설명, 그리고 tting-task-manager 스킬 · 내 디렉토리 층.
+// 스킬 화면의 층이 같이 쓰는 틀: 접을 수 있는 머리와 설명, 그리고 앱 지침 · 내 디렉토리 층.
 import { Badge, Button, EmptyState, ErrorLine, IconButton, Input, SkeletonList } from '@tting-task-manager/ui'
 import { Bookmark, ChevronDown, ChevronRight, FolderPlus, X } from 'lucide-react'
 import * as React from 'react'
@@ -16,7 +16,7 @@ import { filterKept, groupOwn, isOwnGroup, type ProviderMap } from './model'
 import { GroupHead, HubRow, ListBox, Pair } from './parts'
 import { DirPath } from './SkillRows'
 
-export type LayerId = 'own' | 'mine' | 'cli'
+export type LayerId = 'roles' | 'own' | 'mine' | 'cli'
 
 /** 찾는 중이면 접어 둔 것도 펼쳐 맞는 것을 보인다 */
 export interface LayerProps {
@@ -26,7 +26,7 @@ export interface LayerProps {
 }
 
 const foldId = (id: string) => `layer:${id}`
-const groupFold = (layer: LayerId, id: string) => `${layer}:${id}`
+export const groupFold = (layer: LayerId, id: string) => `${layer}:${id}`
 export const isOpen = (folding: Folding, id: string, q: string): boolean => !!q.trim() || !folding.closed.has(id)
 
 export function Layer({ id, counts, actions, q, folding, children }: { id: LayerId; counts?: React.ReactNode; actions?: React.ReactNode; q: string; folding: Folding; children: React.ReactNode }) {
@@ -57,7 +57,7 @@ export function Layer({ id, counts, actions, q, folding, children }: { id: Layer
   )
 }
 
-/** 첫째 층: tting-task-manager 가 대화 · Run · 자동화에서 쓰는 스킬. 누르면 그 자리에서 고친다 */
+/** 앱이 대화 · Run · 자동화에서 쓰는 지침. 누르면 그 자리에서 고친다 */
 export function OwnLayer({ q, folding, onSetup }: Omit<LayerProps, 'onOpen'> & { onSetup: () => void }) {
   const t = useT()
   const list = useLatest('skills.list', {}, { scopes: ['skills', 'settings'] })
@@ -123,7 +123,7 @@ function OwnRows({ items, onOpen }: { items: OwnSkill[]; onOpen: (s: OwnSkill) =
   )
 }
 
-/** 둘째 층: 보관함과 사용자가 더한 디렉토리. 스위치로 CLI 에 넣고 뺀다 */
+/** 보관함과 사용자가 더한 디렉토리. 스위치로 CLI 에 넣고 뺀다 */
 export function MineLayer({ library, dirs, providers, actions, q, folding, onOpen }: LayerProps & { library: HubLibrarySkill[]; dirs: HubDir[]; providers: ProviderMap; actions: HubActions }) {
   const t = useT()
   const { data, busy, set } = useSetter()

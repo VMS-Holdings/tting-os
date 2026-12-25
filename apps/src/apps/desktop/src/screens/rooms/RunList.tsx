@@ -6,7 +6,7 @@ import type { Preview, Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
 import { joinModel, modelLabel, splitModel } from '../../parts/models'
-import { roleOptions, useRoles } from '../../parts/roles'
+import { firstRole, roleOptions, useRoles } from '../../parts/roles'
 import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { act, useLatest } from '../../shell/data'
@@ -142,7 +142,8 @@ function NewRunForm({ taskRef, active, onClose, onStarted }: { taskRef: string; 
   const agents = useLatest('agents.overview', {}, { active })
   const roles = useRoles(active)
   const [note, setNote] = React.useState('')
-  const [role, setRole] = React.useState('developer')
+  const [chosen, setRole] = React.useState<string>()
+  const role = chosen ?? firstRole(roles)
   const [picked, setPicked] = React.useState<string>()
   const [busy, setBusy] = React.useState(false)
   const own = roles.find((r) => r.name === role)

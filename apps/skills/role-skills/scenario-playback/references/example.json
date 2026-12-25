@@ -1,0 +1,294 @@
+{
+  "mode": "fast",
+  "title": "구독 해지 정책",
+  "eyebrow": "예시 · 월 구독 서비스",
+  "lead": "해지하기를 누른 뒤 결제한 지 며칠 됐는지와 이용 기록에 따라 환불과 해지 시점이 갈린다. 시나리오마다 화면, 서버 응답, 상태가 어떤 순서로 바뀌는지 재생한다.",
+  "assumptions": ["월 9,900원", "결제일은 매달 12일", "API 이름은 (가칭)"],
+  "timeNote": "해지하기를 누른 순간이 t = 0",
+  "legend": {
+    "ok": "해지된다",
+    "warn": "구독이 이어진다",
+    "fail": "실패",
+    "alt": "비교안"
+  },
+  "channels": ["사용자", "화면", "서버", "알림"],
+  "state": [
+    {"key": "결제한 지", "initial": "—"},
+    {"key": "이용 기록", "initial": "—"},
+    {"key": "구독 상태", "initial": "이용 중"},
+    {"key": "다음 결제", "initial": "1월 12일 9,900원"},
+    {"key": "환불", "initial": "—"},
+    {"key": "해지 요청", "initial": "보내지 않음"},
+    {"key": "알림", "initial": "—"}
+  ],
+  "screens": {
+    "manage": {
+      "label": "구독 관리",
+      "source": "해지 정책 초안 1절",
+      "bar": {"title": "구독 관리", "left": "back"},
+      "body": [
+        {"type": "title", "text": "프리미엄 구독"},
+        {"type": "list", "items": [
+          {"title": "요금", "value": "월 9,900원"},
+          {"title": "다음 결제일", "value": "1월 12일"},
+          {"title": "결제 수단", "value": "카드 끝자리 12"}
+        ]},
+        {"type": "box", "text": "이용 내역", "height": 120}
+      ],
+      "actions": [{"label": "해지하기", "id": "cancel", "style": "plain"}]
+    },
+    "manage-scheduled": {
+      "extends": "manage",
+      "label": "구독 관리(해지 예약)",
+      "source": "해지 정책 초안 3절",
+      "body": [
+        {"type": "title", "text": "프리미엄 구독"},
+        {"type": "list", "items": [
+          {"title": "상태", "badge": "해지 예약"},
+          {"title": "이용 종료일", "value": "1월 12일"},
+          {"title": "다음 결제", "value": "없음"}
+        ]},
+        {"type": "notice", "text": "1월 12일까지는 그대로 쓸 수 있어요."}
+      ],
+      "actions": [{"label": "해지 취소", "id": "undo", "style": "plain"}]
+    },
+    "reason": {
+      "label": "해지 사유",
+      "source": "해지 정책 초안 2절",
+      "bar": {"title": "해지하기", "left": "back"},
+      "body": [
+        {"type": "title", "text": "해지하는 이유를 알려 주세요"},
+        {"type": "choice", "items": [
+          {"label": "잘 안 써요", "id": "r-unused"},
+          {"label": "가격이 부담돼요", "id": "r-price"},
+          {"label": "다른 서비스를 써요", "id": "r-other"}
+        ]}
+      ],
+      "actions": [{"label": "다음", "id": "next", "style": "off"}]
+    },
+    "reason-unused": {
+      "extends": "reason",
+      "body": [
+        {"type": "title", "text": "해지하는 이유를 알려 주세요"},
+        {"type": "choice", "selected": 0, "items": [
+          {"label": "잘 안 써요", "id": "r-unused"},
+          {"label": "가격이 부담돼요", "id": "r-price"},
+          {"label": "다른 서비스를 써요", "id": "r-other"}
+        ]}
+      ],
+      "actions": [{"label": "다음", "id": "next"}]
+    },
+    "reason-price": {
+      "extends": "reason",
+      "body": [
+        {"type": "title", "text": "해지하는 이유를 알려 주세요"},
+        {"type": "choice", "selected": 1, "items": [
+          {"label": "잘 안 써요", "id": "r-unused"},
+          {"label": "가격이 부담돼요", "id": "r-price"},
+          {"label": "다른 서비스를 써요", "id": "r-other"}
+        ]}
+      ],
+      "actions": [{"label": "다음", "id": "next"}]
+    },
+    "confirm-refund": {
+      "label": "해지 확인(전액 환불)",
+      "source": "해지 정책 초안 2.1절",
+      "bar": {"title": "해지 확인", "left": "back"},
+      "body": [
+        {"type": "title", "text": "지금 해지하면\n전액 환불돼요"},
+        {"type": "notice", "text": "결제한 지 7일이 지나지 않았고 이용 기록이 없어요."},
+        {"type": "list", "items": [
+          {"title": "환불 금액", "value": "9,900원"},
+          {"title": "해지 시점", "value": "지금 바로"}
+        ]}
+      ],
+      "actions": [{"label": "해지 확정", "id": "confirm"}, {"label": "계속 이용하기", "id": "stay", "style": "plain"}]
+    },
+    "confirm-scheduled": {
+      "label": "해지 확인(다음 결제일 해지)",
+      "source": "해지 정책 초안 2.2절",
+      "bar": {"title": "해지 확인", "left": "back"},
+      "body": [
+        {"type": "title", "text": "1월 12일에 해지돼요"},
+        {"type": "notice", "text": "이용 기록이 있어 환불은 없어요. 남은 기간은 그대로 쓸 수 있어요."},
+        {"type": "list", "items": [
+          {"title": "환불 금액", "value": "없음"},
+          {"title": "해지 시점", "value": "1월 12일"}
+        ]}
+      ],
+      "actions": [{"label": "해지 확정", "id": "confirm"}, {"label": "계속 이용하기", "id": "stay", "style": "plain"}]
+    },
+    "confirm-prorate": {
+      "label": "해지 확인(일할 환불안)",
+      "estimated": true,
+      "bar": {"title": "해지 확인", "left": "back"},
+      "body": [
+        {"type": "title", "text": "지금 해지하면\n3,510원이 환불돼요"},
+        {"type": "notice", "text": "쓰지 않은 11일만큼 돌려드려요."},
+        {"type": "list", "items": [
+          {"title": "환불 금액", "value": "3,510원"},
+          {"title": "해지 시점", "value": "지금 바로"}
+        ]}
+      ],
+      "actions": [{"label": "해지 확정", "id": "confirm"}, {"label": "계속 이용하기", "id": "stay", "style": "plain"}]
+    },
+    "done": {
+      "label": "해지 완료",
+      "source": "해지 정책 초안 2.1절",
+      "body": [
+        {"type": "title", "text": "해지됐어요"},
+        {"type": "text", "text": "환불 금액은 영업일 3일 안에 결제 수단으로 돌아가요."}
+      ],
+      "actions": [{"label": "확인", "id": "ok"}]
+    },
+    "done-prorate": {
+      "extends": "done",
+      "label": "해지 완료(일할 환불안)",
+      "source": [],
+      "estimated": true
+    }
+  },
+  "shared": {
+    "open": [
+      {"t": -1.2, "screen": "manage", "say": {"ch": "화면", "text": "구독 관리 화면"}},
+      {"t": 0, "tap": "cancel", "mark": "해지하기", "say": {"ch": "사용자", "text": "**해지하기** 누름"}},
+      {"t": 0.4, "screen": "reason", "nav": "push", "say": {"ch": "화면", "text": "해지 사유를 묻는다"}}
+    ],
+    "pick-unused": [
+      {"t": 1.6, "tap": "r-unused", "say": {"ch": "사용자", "text": "사유 **잘 안 써요** 고름"}},
+      {"t": 1.9, "screen": "reason-unused"},
+      {"t": 2.8, "tap": "next", "mark": "다음", "say": {"ch": "사용자", "text": "**다음** 누름"}}
+    ]
+  },
+  "groups": ["끝까지 감", "멈추거나 돌아감", "실패", "비교"],
+  "scenarios": [
+    {
+      "id": "refund-now",
+      "group": "끝까지 감",
+      "kind": "ok",
+      "tab": "7일 안, 이용 없음",
+      "title": "결제 7일 안이고 이용 기록이 없으면 전액 환불하고 바로 해지한다",
+      "text": "미리보기 응답의 `refund=FULL` 을 받아 확인 화면에 환불 금액을 보여 준다. 확정하면 구독이 그 자리에서 끝난다.",
+      "verdict": [["ok", "바로 해지"], [null, "전액 환불"]],
+      "end": 7,
+      "steps": [
+        {"use": "open"},
+        {"t": -1.2, "set": {"결제한 지": {"text": "3일", "key": true}, "이용 기록": {"text": "없음", "key": true}}},
+        {"use": "pick-unused"},
+        {"t": 3.1, "screen": "confirm-refund", "nav": "push",
+          "say": [{"ch": "서버", "text": "`GET /cancel-preview` (가칭) → `refund=FULL`"}, {"ch": "화면", "text": "전액 환불로 안내"}],
+          "set": {"환불": {"text": "9,900원 예정", "key": true}}},
+        {"t": 4.6, "tap": "confirm", "mark": "해지 확정", "say": {"ch": "사용자", "text": "**해지 확정** 누름"}},
+        {"t": 4.8, "say": {"ch": "서버", "text": "`POST /cancel` (가칭) → 200"}, "set": {"해지 요청": "200 성공"}},
+        {"t": 5.1, "screen": "done", "nav": "push", "toast": "해지됐어요",
+          "say": [{"ch": "화면", "text": "완료 화면"}, {"ch": "알림", "text": "해지와 환불 안내 메일"}],
+          "set": {"구독 상태": {"text": "해지됨", "tone": "ok"}, "다음 결제": "없음", "환불": {"text": "9,900원 전액", "key": true}, "알림": "해지, 환불 메일"}}
+      ]
+    },
+    {
+      "id": "end-of-term",
+      "group": "끝까지 감",
+      "kind": "ok",
+      "tab": "이용 기록 있음",
+      "title": "이용 기록이 있으면 환불 없이 다음 결제일에 해지한다",
+      "text": "미리보기 응답이 `refund=NONE` 이면 해지 시점을 다음 결제일로 안내한다. 확정해도 그날까지는 이용 중으로 남는다.",
+      "verdict": [["ok", "다음 결제일에 해지"], [null, "환불 없음"]],
+      "end": 7,
+      "steps": [
+        {"use": "open"},
+        {"t": -1.2, "set": {"결제한 지": {"text": "20일", "key": true}, "이용 기록": {"text": "있음", "key": true}}},
+        {"use": "pick-unused"},
+        {"t": 3.1, "screen": "confirm-scheduled", "nav": "push",
+          "say": [{"ch": "서버", "text": "`GET /cancel-preview` (가칭) → `refund=NONE`"}, {"ch": "화면", "text": "다음 결제일 해지로 안내"}],
+          "set": {"환불": {"text": "없음", "key": true}}},
+        {"t": 4.6, "tap": "confirm", "mark": "해지 확정", "say": {"ch": "사용자", "text": "**해지 확정** 누름"}},
+        {"t": 4.8, "say": {"ch": "서버", "text": "`POST /cancel` (가칭) → 200"}, "set": {"해지 요청": "200 성공"}},
+        {"t": 5.1, "screen": "manage-scheduled", "nav": "pop", "toast": "1월 12일에 해지돼요",
+          "say": [{"ch": "화면", "text": "구독 관리로 돌아가 해지 예약을 보여 준다"}, {"ch": "알림", "text": "해지 예약 안내 메일"}],
+          "set": {"구독 상태": {"text": "해지 예약", "tone": "ok", "note": "1월 12일까지 이용"}, "다음 결제": "없음", "알림": "해지 예약 메일"}}
+      ]
+    },
+    {
+      "id": "keep-offer",
+      "group": "멈추거나 돌아감",
+      "kind": "warn",
+      "tab": "할인 받고 유지",
+      "title": "사유가 가격이면 할인을 한 번 제안하고, 받으면 해지를 멈춘다",
+      "text": "가격을 고르고 다음을 누르면 확인 화면 대신 할인 제안이 뜬다. 받으면 해지 요청은 보내지 않고 구독 관리로 돌아간다.",
+      "verdict": [["warn", "구독 유지"], [null, "3개월 50% 할인"]],
+      "end": 6.8,
+      "steps": [
+        {"use": "open"},
+        {"t": -1.2, "set": {"결제한 지": "20일", "이용 기록": "있음"}},
+        {"t": 1.6, "tap": "r-price", "say": {"ch": "사용자", "text": "사유 **가격이 부담돼요** 고름", "key": true}},
+        {"t": 1.9, "screen": "reason-price"},
+        {"t": 2.8, "tap": "next", "mark": "다음", "say": {"ch": "사용자", "text": "**다음** 누름"}},
+        {"t": 3.1,
+          "sheet": {"title": "3개월 동안 50% 할인받고 계속 쓸까요?", "text": "다음 결제부터 월 4,950원이에요.",
+            "buttons": [{"label": "할인받고 유지", "id": "keep"}, {"label": "그래도 해지", "id": "go-on", "style": "plain"}]},
+          "say": [{"ch": "서버", "text": "`GET /retention-offer` (가칭) → 50%, 3개월"}, {"ch": "화면", "text": "할인 제안"}]},
+        {"t": 4.6, "tap": "keep", "mark": "유지", "say": {"ch": "사용자", "text": "**할인받고 유지** 누름"}},
+        {"t": 4.9, "sheet": null, "screen": "manage", "nav": "pop", "toast": "3개월 동안 50% 할인돼요",
+          "say": {"ch": "화면", "text": "구독 관리로 돌아간다"},
+          "set": {"구독 상태": {"text": "이용 중", "tone": "warn", "note": "해지 멈춤"}, "다음 결제": {"text": "1월 12일 4,950원", "key": true}}}
+      ]
+    },
+    {
+      "id": "cancel-fails",
+      "group": "실패",
+      "kind": "ok",
+      "tab": "해지 요청 실패",
+      "title": "해지 요청이 실패하면 상태를 그대로 두고 같은 화면에서 다시 시도하게 한다",
+      "text": "서버가 오류를 돌려주면 확인 화면에 머물러 실패를 알린다. 구독 상태는 바뀌지 않고, 다시 눌러 성공하면 해지 예약이 된다.",
+      "verdict": [["fail", "첫 요청 실패"], ["ok", "다시 시도해 해지 예약"]],
+      "end": 9.5,
+      "steps": [
+        {"use": "open"},
+        {"t": -1.2, "set": {"결제한 지": "20일", "이용 기록": "있음"}},
+        {"use": "pick-unused"},
+        {"t": 3.1, "screen": "confirm-scheduled", "nav": "push",
+          "say": {"ch": "서버", "text": "`GET /cancel-preview` (가칭) → `refund=NONE`"}, "set": {"환불": "없음"}},
+        {"t": 4.6, "tap": "confirm", "mark": "해지 확정", "say": {"ch": "사용자", "text": "**해지 확정** 누름"}},
+        {"t": 4.8, "say": {"ch": "서버", "text": "`POST /cancel` (가칭) → 500", "tone": "fail"}, "set": {"해지 요청": {"text": "500 오류", "tone": "fail"}}},
+        {"t": 5.1, "toast": {"text": "해지하지 못했어요. 잠시 뒤 다시 시도해 주세요.", "tone": "fail", "for": 1.6},
+          "say": {"ch": "화면", "text": "실패를 알리고 확인 화면에 머문다"},
+          "set": {"구독 상태": {"text": "이용 중", "key": true, "note": "바뀌지 않음"}}},
+        {"t": 7.0, "tap": "confirm", "mark": "다시 시도", "say": {"ch": "사용자", "text": "**해지 확정** 다시 누름"}},
+        {"t": 7.2, "say": {"ch": "서버", "text": "`POST /cancel` (가칭) → 200"}, "set": {"해지 요청": "200 성공"}},
+        {"t": 7.5, "screen": "manage-scheduled", "nav": "pop", "toast": "1월 12일에 해지돼요",
+          "say": [{"ch": "화면", "text": "구독 관리로 돌아가 해지 예약을 보여 준다"}, {"ch": "알림", "text": "해지 예약 안내 메일"}],
+          "set": {"구독 상태": {"text": "해지 예약", "tone": "ok", "note": "1월 12일까지 이용"}, "다음 결제": "없음", "알림": "해지 예약 메일"}}
+      ]
+    },
+    {
+      "id": "alt-prorate",
+      "group": "비교",
+      "kind": "alt",
+      "tab": "비교안: 일할 환불",
+      "title": "비교안에서는 이용 기록이 있어도 바로 해지하고 쓰지 않은 날만큼 환불한다",
+      "text": "지금 안의 「이용 기록 있음」 시나리오와 같은 조건이다. 미리보기 응답이 `refund=PRORATED` 로 바뀌고 해지 시점이 지금이 된다.",
+      "verdict": [["alt", "바로 해지"], ["alt", "일할 환불 3,510원"]],
+      "end": 7,
+      "steps": [
+        {"use": "open"},
+        {"t": -1.2, "set": {"결제한 지": {"text": "20일", "key": true}, "이용 기록": {"text": "있음", "key": true}}},
+        {"use": "pick-unused"},
+        {"t": 3.1, "screen": "confirm-prorate", "nav": "push",
+          "say": [{"ch": "서버", "text": "`GET /cancel-preview` (가칭) → `refund=PRORATED`", "tone": "alt"}, {"ch": "화면", "text": "쓰지 않은 11일만큼 환불로 안내"}],
+          "set": {"환불": {"text": "3,510원 예정", "tone": "alt"}}},
+        {"t": 4.6, "tap": "confirm", "mark": "해지 확정", "say": {"ch": "사용자", "text": "**해지 확정** 누름"}},
+        {"t": 4.8, "say": {"ch": "서버", "text": "`POST /cancel` (가칭) → 200"}, "set": {"해지 요청": "200 성공"}},
+        {"t": 5.1, "screen": "done-prorate", "nav": "push", "toast": "해지됐어요",
+          "say": [{"ch": "화면", "text": "완료 화면"}, {"ch": "알림", "text": "해지와 환불 안내 메일"}],
+          "set": {"구독 상태": {"text": "해지됨", "tone": "alt"}, "다음 결제": "없음", "환불": {"text": "3,510원", "tone": "alt"}, "알림": "해지, 환불 메일"}}
+      ]
+    }
+  ],
+  "decisions": [
+    {"title": "이용 기록이 있을 때 쓰지 않은 날만큼 환불할 것인가", "text": "지금 안은 환불 없이 다음 결제일에 해지한다. 비교안은 바로 해지하고 남은 날만큼 돌려준다.", "go": "alt-prorate"},
+    {"title": "할인 제안을 몇 번까지 보여 줄 것인가", "text": "지금 안은 사유가 가격일 때 한 번만 보여 준다.", "go": "keep-offer"}
+  ],
+  "sources": [
+    {"label": "해지 정책 초안", "url": "https://example.com/policy/cancel", "note": "환불 기준은 2절"}
+  ]
+}

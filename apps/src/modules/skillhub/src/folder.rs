@@ -106,53 +106,12 @@ pub(crate) struct Doc {
     pub body: String,
 }
 
-/// 머리말은 YAML 로 읽고, 따옴표 없는 `:` 처럼 YAML 이 아닌 글이면 줄 단위로 `name:` · `description:` 만 찾는다.
 pub(crate) fn parse(text: &str) -> Doc {
-    let text = text.trim_start_matches('\u{feff}');
-    let mut lines = text.split_inclusive('\n');
-    if lines.next().map(str::trim_end) != Some("---") {
-        return Doc {
-            body: text.to_string(),
-            ..Doc::default()
-        };
-    }
-    let mut front = String::new();
-    let mut closed = false;
-    let mut used = text.len();
-    let mut at = text.find('\n').map_or(text.len(), |i| i + 1);
-    for line in lines {
-        at += line.len();
-        if line.trim_end() == "---" {
-            closed = true;
-            used = at;
-            break;
-        }
-        front.push_str(line);
-    }
-    if !closed {
-        return Doc {
-            body: text.to_string(),
-            ..Doc::default()
-        };
-    }
-    let yaml = serde_yaml::from_str::<serde_yaml::Value>(&front).ok();
-    let field = |key: &str| {
-        let value = match yaml.as_ref().and_then(|v| v.get(key)) {
-            Some(serde_yaml::Value::String(s)) => Some(s.clone()),
-            Some(serde_yaml::Value::Null) | None => front.lines().find_map(|l| {
-                let rest = l.strip_prefix(key)?.strip_prefix(':')?;
-                Some(rest.trim().trim_matches(['"', '\'']).to_string())
-            }),
-            Some(other) => serde_yaml::to_string(other).ok(),
-        };
-        value
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-    };
+    let (head, body) = tting_task_manager_skills::split_head(text);
     Doc {
-        name: field("name"),
-        description: field("description"),
-        body: text[used..].to_string(),
+        name: head.field("name"),
+        description: head.field("description"),
+        body: body.to_string(),
     }
 }
 
@@ -174,7 +133,7 @@ pub(crate) fn rewrite(dir: &Path, was: &str, text: &str) -> AppResult<()> {
     std::fs::rename(&tmp, &file).map_err(AppError::internal)
 }
 
-fn tokens(text: &str) -> u64 {
+pub(crate) fn tokens(text: &str) -> u64 {
     text.chars().count().div_ceil(CHARS_PER_TOKEN) as u64
 }
 

@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>검수</title>
+<style>
+:root {
+  --bg: #f5f5f2; --panel: #ffffff; --ink: #1e1e1c; --dim: #6a6a64; --line: #d8d8d2;
+  --on: #1e1e1c; --on-ink: #ffffff; --soft: #ebebe6; --note: #7a5200; --note-bg: #fff3d0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171716; --panel: #212120; --ink: #eaeae6; --dim: #a2a29b; --line: #3b3b38;
+    --on: #eaeae6; --on-ink: #171716; --soft: #2d2d2b; --note: #f0c463; --note-bg: #3a3017;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
+  font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+button, input, textarea { font: inherit; color: inherit; }
+header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 20px; }
+.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 16px; margin: 0; flex: 1 1 200px; }
+.count { font-variant-numeric: tabular-nums; color: var(--dim); }
+.bar { height: 4px; background: var(--soft); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--on); }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+.btn:hover { background: var(--soft); }
+#jump { width: 76px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 8px; }
+#say { color: var(--dim); font-size: 13px; margin-top: 4px; }
+#say:empty { display: none; }
+#notice { background: var(--note-bg); color: var(--note); border-radius: 6px; padding: 6px 10px; margin-top: 8px; font-size: 13px; }
+main { flex: 1; width: 100%; max-width: 900px; margin: 0 auto; padding: 16px 20px 24px; }
+#guide { white-space: pre-wrap; color: var(--dim); font-size: 14px; border-left: 3px solid var(--line); padding-left: 12px; margin: 0 0 14px; }
+#grid { display: flex; flex-wrap: wrap; gap: 5px; max-height: 96px; overflow: auto; padding: 3px; margin: 0 -3px 12px; }
+#grid button {
+  min-width: 30px; height: 24px; padding: 0 4px; font-size: 12px; font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line); background: var(--panel); color: var(--dim); border-radius: 4px; cursor: pointer;
+}
+#grid button.done { background: var(--soft); color: var(--ink); border-color: var(--soft); }
+#grid button.cur { outline: 2px solid var(--on); outline-offset: 1px; color: var(--ink); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+.head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+#seq { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#item-id { color: var(--dim); font-size: 13px; word-break: break-all; }
+#badge { background: var(--note-bg); color: var(--note); border-radius: 4px; padding: 1px 8px; font-size: 12px; }
+#link { font-size: 13px; color: inherit; }
+.field { margin-top: 12px; }
+.field .label { font-size: 12px; color: var(--dim); margin-bottom: 2px; }
+.field .value { white-space: pre-wrap; word-break: break-word; }
+.panel { position: sticky; bottom: 0; z-index: 2; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 20px 12px; }
+.panel .in { max-width: 900px; margin: 0 auto; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.row:first-child { margin-top: 0; }
+#flags { display: flex; gap: 8px; flex-wrap: wrap; }
+.pick { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+.pick kbd, .help kbd {
+  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 6px; color: var(--dim); background: var(--bg);
+}
+.pick.on { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+.pick.on kbd { background: transparent; color: var(--on-ink); border-color: var(--on-ink); }
+.pick.small { padding: 4px 10px; font-size: 13px; }
+.text { flex: 1 1 260px; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 6px 10px; }
+.text:focus, #jump:focus, #dump:focus { outline: 2px solid var(--on); outline-offset: 1px; }
+.tag { font-size: 13px; color: var(--dim); }
+.help { font-size: 12px; color: var(--dim); margin-top: 8px; line-height: 2; }
+.help kbd { margin: 0 3px 0 8px; }
+#dump { width: 100%; height: 140px; margin-top: 8px; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+.error { margin: 20px; padding: 14px; background: var(--note-bg); color: var(--note); border-radius: 8px; white-space: pre-wrap; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1 id="title">검수</h1>
+    <span class="count" id="count"></span>
+    <input id="jump" type="number" min="1" placeholder="번호" aria-label="번호로 이동">
+    <button class="btn" id="copy" type="button">JSON 복사</button>
+    <button class="btn" id="save" type="button">JSON 내려받기</button>
+  </div>
+  <div class="bar"><i id="bar"></i></div>
+  <div id="say"></div>
+  <div id="notice" hidden>이 브라우저에서는 중간 저장이 되지 않는다. 창을 닫기 전에 JSON 을 내려받는다.</div>
+</header>
+<main>
+  <p id="guide" hidden></p>
+  <div id="grid"></div>
+  <div class="card">
+    <div class="head">
+      <span id="seq"></span>
+      <span id="item-id"></span>
+      <span id="badge" hidden></span>
+      <a id="link" target="_blank" rel="noopener noreferrer" hidden>원본 열기</a>
+    </div>
+    <div id="fields"></div>
+  </div>
+  <textarea id="dump" hidden readonly aria-label="결과 JSON"></textarea>
+</main>
+<div class="panel">
+  <div class="in">
+    <div class="row" id="verdicts"></div>
+    <div class="row" id="answer-row" hidden>
+      <span class="tag">정답</span>
+      <input class="text" id="answer" type="text" list="answers" placeholder="정답을 적고 Enter" autocomplete="off">
+      <datalist id="answers"></datalist>
+    </div>
+    <div class="row">
+      <span id="flags"></span>
+      <input class="text" id="note" type="text" placeholder="메모 (C)" autocomplete="off">
+    </div>
+    <div class="help" id="help"></div>
+  </div>
+</div>
+<script type="application/json" id="spec">__SPEC__</script>
+<script>
+(function () {
+  "use strict";
+  var FLAG_KEYS = ["KeyU", "KeyI", "KeyO", "KeyP"];
+  var spec, items, verdicts, flags;
+  var state = {}, cur = 0, storageOk = true;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  function say(text) { $("say").textContent = text; }
+  function blank() { return {verdict: null, answer: "", flags: {}, note: ""}; }
+  function peek(i) { return state[items[i].id] || blank(); }
+  function rec(i) {
+    var id = items[i].id;
+    if (!state[id]) state[id] = blank();
+    if (!state[id].flags) state[id].flags = {};
+    return state[id];
+  }
+  function verdictOf(value) {
+    for (var k = 0; k < verdicts.length; k++) if (verdicts[k].value === value) return verdicts[k];
+    return null;
+  }
+  function isDone(i) {
+    var r = peek(i), v = verdictOf(r.verdict);
+    return Boolean(v) && (!v.needs_answer || Boolean((r.answer || "").trim()));
+  }
+  function doneCount() {
+    var n = 0;
+    for (var i = 0; i < items.length; i++) if (isDone(i)) n++;
+    return n;
+  }
+
+  // 저장소를 못 쓰는 환경(샌드박스 iframe 등)에서는 localStorage 접근만으로 예외가 난다.
+  function load() {
+    var raw = null;
+    try { raw = window.localStorage.getItem("review:" + spec.storage_key); }
+    catch (err) { storageOk = false; return; }
+    try {
+      var saved = raw ? JSON.parse(raw) : null;
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) state = saved;
+    } catch (err) { state = {}; }
+  }
+  function save() {
+    if (!storageOk) return;
+    try { window.localStorage.setItem("review:" + spec.storage_key, JSON.stringify(state)); }
+    catch (err) { storageOk = false; $("notice").hidden = false; }
+  }
+
+  function buildResult() {
+    var rows = items.map(function (it, i) {
+      var r = peek(i), v = verdictOf(r.verdict), marks = {};
+      flags.forEach(function (f) { marks[f.field] = Boolean(r.flags && r.flags[f.field]); });
+      return {
+        seq: i + 1, id: it.id,
+        verdict: v ? v.value : null, verdict_label: v ? v.label : null,
+        answer: v && v.needs_answer ? (r.answer || "").trim() : "",
+        flags: marks, note: (r.note || "").trim(), done: isDone(i), export: it.export || {}
+      };
+    });
+    return {
+      title: spec.title, storage_key: spec.storage_key, exported_at: new Date().toISOString(),
+      total: items.length, done: doneCount(), results: rows
+    };
+  }
+  window.reviewResult = buildResult;
+
+  function renderItem() {
+    var it = items[cur];
+    $("seq").textContent = (cur + 1) + " / " + items.length;
+    $("item-id").textContent = it.id;
+    $("badge").hidden = !it.badge;
+    $("badge").textContent = it.badge || "";
+    var link = $("link"), safe = typeof it.link === "string" && /^https?:\/\//i.test(it.link);
+    link.hidden = !safe;
+    if (safe) link.href = it.link; else link.removeAttribute("href");
+    var box = $("fields");
+    box.textContent = "";
+    it.fields.forEach(function (f) {
+      var wrap = el("div", "field");
+      wrap.appendChild(el("div", "label", f.label));
+      wrap.appendChild(el("div", "value", f.value));
+      box.appendChild(wrap);
+    });
+    $("answer").value = peek(cur).answer || "";
+    $("note").value = peek(cur).note || "";
+    window.scrollTo(0, 0);
+  }
+  function renderState() {
+    var r = peek(cur), v = verdictOf(r.verdict), done = doneCount();
+    var picks = $("verdicts").children, k;
+    for (k = 0; k < picks.length; k++) picks[k].classList.toggle("on", verdicts[k].value === r.verdict);
+    $("answer-row").hidden = !(v && v.needs_answer);
+    var marks = $("flags").children;
+    for (k = 0; k < marks.length; k++) marks[k].classList.toggle("on", Boolean(r.flags && r.flags[flags[k].field]));
+    $("count").textContent = "완료 " + done + " / " + items.length;
+    $("bar").style.width = (100 * done / items.length) + "%";
+    var cells = $("grid").children;
+    for (k = 0; k < cells.length; k++) {
+      cells[k].classList.toggle("done", isDone(k));
+      cells[k].classList.toggle("cur", k === cur);
+    }
+    if (done === items.length) say("모두 판정했다. JSON 을 내려받거나 복사한다.");
+  }
+
+  function go(i) {
+    if (i < 0 || i >= items.length) return;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    cur = i;
+    renderItem();
+    renderState();
+    var cell = $("grid").children[cur];
+    if (cell && cell.scrollIntoView) cell.scrollIntoView({block: "nearest"});
+  }
+  function goNextOpen() {
+    for (var step = 1; step <= items.length; step++) {
+      var i = (cur + step) % items.length;
+      if (!isDone(i)) { go(i); return; }
+    }
+    say("남은 항목이 없다.");
+  }
+  function pick(k) {
+    var v = verdicts[k];
+    if (!v) return;
+    rec(cur).verdict = v.value;
+    save();
+    renderState();
+    if (v.needs_answer) { $("answer").focus(); $("answer").select(); }
+    else if (cur < items.length - 1) go(cur + 1);
+  }
+  function clearVerdict() {
+    rec(cur).verdict = null;
+    save();
+    renderState();
+  }
+  function toggleFlag(k) {
+    var f = flags[k];
+    if (!f) return;
+    var r = rec(cur);
+    r.flags[f.field] = !r.flags[f.field];
+    save();
+    renderState();
+  }
+  function commitAnswer() {
+    var text = $("answer").value.trim();
+    rec(cur).answer = text;
+    save();
+    renderState();
+    if (!text) return;
+    $("answer").blur();
+    if (cur < items.length - 1) go(cur + 1);
+  }
+  function jump() {
+    var n = parseInt($("jump").value, 10);
+    $("jump").value = "";
+    $("jump").blur();
+    if (n >= 1 && n <= items.length) go(n - 1);
+    else say("1 에서 " + items.length + " 사이의 번호를 적는다.");
+  }
+
+  function resultText() { return JSON.stringify(buildResult(), null, 2); }
+  function download() {
+    var blob = new Blob([resultText()], {type: "application/json"});
+    var a = document.createElement("a"), url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = String(spec.storage_key).replace(/[^\w.-]+/g, "_") + ".json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    say("JSON 을 내려받았다. 완료 " + doneCount() + " / " + items.length);
+  }
+  function copy() {
+    var text = resultText();
+    function byHand() {
+      var box = $("dump"), ok = false;
+      box.hidden = false;
+      box.value = text;
+      box.focus();
+      box.select();
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+      if (ok) { box.hidden = true; say("JSON 을 복사했다."); }
+      else say("복사가 막혀 아래 칸에 JSON 을 띄웠다. 직접 복사한다.");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { say("JSON 을 복사했다."); }, byHand);
+    } else byHand();
+  }
+
+  function onKey(e) {
+    var t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+    if (e.code === "Escape") { if (typing) t.blur(); return; }
+    if ((e.metaKey || e.ctrlKey) && (e.code === "Enter" || e.code === "NumpadEnter")) { e.preventDefault(); download(); return; }
+    if (typing) {
+      // 한글을 조합하는 중의 Enter 는 글자를 확정하는 입력이라 넘기지 않는다.
+      if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        if (t.id === "answer") setTimeout(commitAnswer, 0);
+        else if (t.id === "jump") jump();
+        else t.blur();
+      }
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // e.key 는 한글 입력기가 켜져 있으면 다른 글자가 되므로 자판 위치인 e.code 로 받는다.
+    var digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    if (digit) { e.preventDefault(); pick(Number(digit[1]) - 1); return; }
+    var flagAt = FLAG_KEYS.indexOf(e.code);
+    if (flagAt >= 0 && flagAt < flags.length) { e.preventDefault(); toggleFlag(flagAt); return; }
+    switch (e.code) {
+      case "KeyJ": case "ArrowRight": e.preventDefault(); go(cur + 1); break;
+      case "KeyK": case "ArrowLeft": e.preventDefault(); go(cur - 1); break;
+      case "KeyN": e.preventDefault(); goNextOpen(); break;
+      case "KeyC": e.preventDefault(); $("note").focus(); break;
+      case "KeyG": e.preventDefault(); $("jump").focus(); break;
+      case "Backspace": case "Delete": e.preventDefault(); clearVerdict(); break;
+    }
+  }
+
+  function keyName(code) { return code.replace(/^Key/, ""); }
+  function build() {
+    document.title = spec.title;
+    $("title").textContent = spec.title;
+    if (spec.guide) { $("guide").hidden = false; $("guide").textContent = spec.guide; }
+    verdicts.forEach(function (v, k) {
+      var b = el("button", "pick");
+      b.type = "button";
+      b.appendChild(el("kbd", null, k + 1));
+      b.appendChild(document.createTextNode(v.label));
+      b.addEventListener("click", function () { b.blur(); pick(k); });
+      $("verdicts").appendChild(b);
+    });
+    flags.forEach(function (f, k) {
+      var b = el("button", "pick small");
+      b.type = "button";
+      b.appendChild(el("kbd", null, keyName(FLAG_KEYS[k])));
+      b.appendChild(document.createTextNode(f.label));
+      b.addEventListener("click", function () { b.blur(); toggleFlag(k); });
+      $("flags").appendChild(b);
+    });
+    (spec.answers || []).forEach(function (a) {
+      var o = document.createElement("option");
+      o.value = String(a);
+      $("answers").appendChild(o);
+    });
+    items.forEach(function (it, i) {
+      var b = el("button", null, i + 1);
+      b.type = "button";
+      b.title = it.id;
+      b.addEventListener("click", function () { go(i); });
+      $("grid").appendChild(b);
+    });
+    var keys = [["1~" + verdicts.length, "판정"], ["J K", "다음, 이전"], ["N", "다음 미완료"], ["G", "번호로 이동"],
+                ["C", "메모"], ["Esc", "입력에서 나오기"], ["Backspace", "판정 지우기"], ["Ctrl/⌘ Enter", "JSON 내려받기"]];
+    keys.forEach(function (pair) {
+      $("help").appendChild(el("kbd", null, pair[0]));
+      $("help").appendChild(document.createTextNode(pair[1]));
+    });
+    $("answer").addEventListener("input", function () { rec(cur).answer = $("answer").value; save(); renderState(); });
+    $("note").addEventListener("input", function () { rec(cur).note = $("note").value; save(); });
+    $("save").addEventListener("click", download);
+    $("copy").addEventListener("click", copy);
+    document.addEventListener("keydown", onKey);
+  }
+  function init() {
+    var raw = $("spec").textContent;
+    if (raw.indexOf("__SPEC" + "__") === 0) throw new Error("항목이 채워지지 않은 틀이다. scripts/make_review.py 로 만든다.");
+    spec = JSON.parse(raw);
+    items = spec.items;
+    verdicts = spec.verdicts;
+    flags = spec.flags || [];
+    load();
+    $("notice").hidden = storageOk;
+    build();
+    var first = 0;
+    for (var i = 0; i < items.length; i++) if (!isDone(i)) { first = i; break; }
+    go(first);
+  }
+  try { init(); }
+  catch (err) {
+    document.body.insertBefore(el("pre", "error", "화면을 그리지 못했다: " + (err && err.message ? err.message : err)), document.body.firstChild);
+  }
+})();
+</script>
+</body>
+</html>

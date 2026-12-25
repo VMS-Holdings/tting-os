@@ -1,7 +1,8 @@
-// 고정 자료: 프롬프트/스킬 테스트. 「PM」 역할에는 끝난 테스트가, Run 영역에는 중간에 실패한 테스트가 있다. 실행하면 답이 차례로 채워진다.
+// 고정 자료: 프롬프트/스킬 테스트. 「기획」 역할에는 끝난 테스트가, Run 영역에는 중간에 실패한 테스트가 있다. 실행하면 답이 차례로 채워진다.
 import type { LabAnswer, LabBench, LabCandidate, LabCase, LabCell, LabSubject } from '../api-types'
 import { getLang, type MsgKey, t } from '../i18n'
 import { TURNS, turnScores } from '../screens/lab/model'
+import { BUILTIN_ROLES } from '../parts/roles'
 import { iso } from './data'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
@@ -13,6 +14,8 @@ const HAIKU = 'claude-haiku-5-5'
 const NEON = 'agy:gemini-4-neon-high'
 const NOW = 'now'
 
+/** 앱에 문제가 들어 있는 영역 · 역할 */
+const SAMPLED = ['chat', 'task_chat', 'run', 'developer', 'designer', 'planner']
 const sampleCases = (name: string): LabCase[] =>
   [1, 2, 3].map((n) => {
     const text = (part: string) => t(`lab.case.${name}_${n}.${part}` as MsgKey)
@@ -21,7 +24,7 @@ const sampleCases = (name: string): LabCase[] =>
 
 /** 지금 쓰는 글 */
 const prompts: Record<string, string> = {
-  'role:pm': '[Role: pm]\n1. Gather sources: app · memory · Linear · Notion · Slack · GitHub · code.\n2. Write a draft.\n3. Attach evidence (source link or `file:line`) to each claim.',
+  'role:planner': '[Role: planner]\n1. Gather sources: app · memory · Linear · Notion · Slack · GitHub · code.\n2. Write a draft.\n3. Attach evidence (source link or `file:line`) to each claim.',
 }
 const promptOf = (id: string) => (prompts[id] ??= `Instructions of ${id}.`)
 
@@ -68,7 +71,7 @@ function benches(): Saved[] {
     target: 90,
     models: [OPUS],
     candidates: [],
-    cases: kind === 'area' || kind === 'role' ? sampleCases(name) : [],
+    cases: SAMPLED.includes(name) ? sampleCases(name) : [],
     run_at: null,
     running: null,
   })
@@ -76,24 +79,22 @@ function benches(): Saved[] {
     of('area', 'chat', 'app-sessions/app-mcp-instructions'),
     of('area', 'task_chat', 'app-sessions/task-chat-room-rules'),
     of('area', 'run', 'delegated-runs/run-rules'),
-    of('role', 'developer', 'roles/role-developer'),
-    of('role', 'design', 'roles/role-design'),
-    of('role', 'pm', 'roles/role-pm'),
+    ...BUILTIN_ROLES.map((name) => of('role', name, `roles/role-${name}`)),
     of('skill', 'day-digest', 'enrich/day-digest', 'enrich/day-digest'),
     of('skill', 'knowledge-rerank', 'knowledge/knowledge-rerank', 'knowledge/knowledge-rerank'),
     of('mine', 'weekly-report', '~/work/skills', 'dir:/home/me/work/skills/weekly-report'),
   ]
-  const pm = find('role:pm')
-  const now = promptOf('role:pm')
-  Object.assign(pm, {
+  const planner = find('role:planner')
+  const now = promptOf('role:planner')
+  Object.assign(planner, {
     models: [OPUS, HAIKU, NEON],
     candidates: [
       { id: 'b', name: ko() ? '근거를 먼저' : 'Evidence first', text: `${now}\n- Open every source before you write.\n- Mark numbers you did not check as not verified.` },
-      { id: 'c', name: ko() ? '한 쪽으로 짧게' : 'One page', text: '[Role: pm] Write one page. Start with what has to be decided, then the evidence in a table with its source.' },
+      { id: 'c', name: ko() ? '한 쪽으로 짧게' : 'One page', text: '[Role: planner] Write one page. Start with what has to be decided, then the evidence in a table with its source.' },
     ],
     run_at: iso(60 * 26),
   })
-  for (const c of candidates(pm)) for (const m of pm.models) pm.cases.forEach((_, no) => SWING[0]!.forEach((_, turn) => fill(pm, c, m, no, turn)))
+  for (const c of candidates(planner)) for (const m of planner.models) planner.cases.forEach((_, no) => SWING[0]!.forEach((_, turn) => fill(planner, c, m, no, turn)))
   const run = find('area:run')
   run.run_at = iso(60 * 3)
   candidates(run).forEach((c) => SWING[0]!.forEach((_, turn) => (fill(run, c, OPUS, 0, turn), fill(run, c, OPUS, 1, turn, true))))
@@ -139,7 +140,7 @@ function view(s: Saved): LabBench {
     best: best ? { candidate: best.candidate, name: nameOf(best.candidate).name, model: best.model, score: best.score! } : null,
     run_at: cells.length ? s.run_at : null,
     judge: JUDGE,
-    effort: s.subject.id === 'area:run' || s.subject.id === 'role:pm' ? 'high' : '',
+    effort: s.subject.id === 'area:run' || s.subject.id === 'role:planner' ? 'high' : '',
     models: s.models,
     candidates: candidates(s),
     cases: s.cases,

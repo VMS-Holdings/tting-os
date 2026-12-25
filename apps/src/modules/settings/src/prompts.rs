@@ -27,7 +27,7 @@ struct Docs {
 }
 
 fn docs(ctx: &Ctx, id: &str) -> AppResult<Docs> {
-    if !valid_id(id) {
+    if !valid_id(id) || tting_task_manager_skills::is_role_skill(id) {
         return Err(AppError::invalid(format!("invalid skill id: {id}")));
     }
     let d = Docs {
@@ -59,6 +59,7 @@ pub(crate) fn list(ctx: &Ctx) -> Value {
     let ids = ctx.skills.get().all_ids();
     let items: Vec<Value> = ids
         .iter()
+        .filter(|id| !tting_task_manager_skills::is_role_skill(id))
         .filter_map(|id| {
             let d = docs(ctx, id).ok()?;
             let text = |key: &str, original: &str| -> usize {

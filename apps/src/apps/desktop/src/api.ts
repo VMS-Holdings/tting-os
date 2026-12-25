@@ -125,8 +125,26 @@ interface Methods {
   'agents.update_cli': [{ provider: string }, Ok]
   'agents.work': [{}, T.WorkDesign]
   'agents.set_area': [{ area: T.WorkArea; model?: string; effort?: T.Effort; ask?: string[]; deny?: string[] }, T.WorkDesign]
-  'agents.save_role': [{ name: string; title?: string; model?: string; effort?: T.Effort; rules?: string }, T.WorkDesign]
+  /** `skills` 의 null 은 더한 스킬을 빼거나 기본 스킬을 처음 상태로 */
+  'agents.save_role': [
+    { name: string; title?: string; model?: string; effort?: T.Effort; enabled?: boolean; skills?: Record<string, boolean | null>; rules?: string },
+    T.WorkDesign,
+  ]
   'agents.delete_role': [{ name: string }, T.WorkDesign]
+  'agents.reset_role': [{ name: string }, T.WorkDesign]
+  'role_skills.list': [{}, { items: T.RoleSkill[] }]
+  'role_skills.get': [{ name: string }, T.RoleSkillDetail]
+  /** `original` 은 앱에 든 글. 내가 만든 스킬 · 더한 파일은 null */
+  'role_skills.read': [{ name: string; path: string }, { path: string; text: string; original: string | null }]
+  /** `was` 는 읽은 글. 그사이 바뀌었으면 저장하지 않는다. 없으면 새 파일 */
+  'role_skills.save': [{ name: string; path: string; text: string; was?: string }, T.RoleSkillDetail]
+  'role_skills.delete_file': [{ name: string; path: string }, T.RoleSkillDetail]
+  'role_skills.create': [{ name: string; description: string; role?: string }, T.RoleSkillDetail]
+  /** `key` 는 보관함 · 내 디렉토리 · CLI 에 있는 스킬 */
+  'role_skills.import': [{ key: string; role?: string }, T.RoleSkillDetail]
+  'role_skills.reset': [{ name: string }, T.RoleSkillDetail]
+  'role_skills.delete': [{ name: string }, Record<string, never>]
+  'role_skills.reveal': [{ name: string }, Record<string, never>]
   'assistant.send': [{ session?: string; text: string; workspace?: string; files?: string[] }, { session: string }]
   'assistant.screen': [{ screen: { screen: string } }, Ok]
   'assistant.get': [{}, T.AssistantLibrary]

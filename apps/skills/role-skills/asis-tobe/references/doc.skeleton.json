@@ -1,0 +1,226 @@
+{
+  "lang": "ko",
+  "title": "{{one sentence on the change the user sees}}",
+  "key": "{{issue key; delete this field when there is no PR}}",
+  "lead": "{{one or two sentences on what changes and why}}",
+  "repos": ["{{repo}}"],
+  "prs": 0,
+  "date": "{{YYYY-MM-DD}}",
+  "unchanged": [
+    {"layer": "{{data|api|behavior|screen|user|compat, one entry per unchanged layer; empty list when every layer changed}}", "text": "{{evidence after 변경 없음.}}"}
+  ],
+  "summary": {
+    "phase": "{{expand|migrate|contract|swap when data or api changed, else null}}",
+    "downtime": false,
+    "verdict": "{{one-sentence verdict in the user's words, no identifiers}}",
+    "warn": "{{who experiences what, and until when; null when the compatibility rows are all no}}",
+    "warn_label": "{{badge yes only: order (배포 순서), or stored (쌓인 데이터) when yes comes from a 배포 전에 쌓인 … row; else null}}",
+    "data_warn": "{{what existing data is lost or hidden when this ships, or null}}",
+    "rollback": {"kind": "{{ok|no|unverified}}", "text": "{{what going back means, and the way back}}"},
+    "ship": "{{how it ships in one step, what runs then; null when order is set}}",
+    "order": {
+      "rows": [
+        {"step": 1, "pr": "{{[#n](PR URL) one word, or 작업 트리 커밋}}", "commit": "{{head sha, 없음, or 커밋 전}}", "after": "{{없음 / N 머지 / N 의 배포}}"},
+        {"step": 2, "pr": "{{}}", "commit": "{{}}", "after": "{{}}"}
+      ],
+      "note": "{{operational notes the table cannot hold, or null; set the whole order to null when ship is set}}"
+    }
+  },
+  "user_changes": {
+    "rows": [
+      ["{{what the user does}}", "{{one phrase, or 없음}}", "{{one phrase}}"]
+    ],
+    "note": "{{one line on existing data; when no user action changes, replace rows and note with \"none\": \"<evidence>\"}}"
+  },
+  "scope": {"rerun": null, "fixed": null},
+  "asks": {
+    "decide": {
+      "items": [
+        {"text": "{{the choice the change made, then the yes/no question}}", "ev": "{{`file:line`}}"}
+      ]
+    },
+    "read": {
+      "size": {"files": 0, "add": 0, "del": 0, "new": 0, "new_lines": null},
+      "files": [
+        {"path": "{{file or file:line}}", "why": "{{what is there, in one clause}}"}
+      ],
+      "premises": ["{{a premise the code states, with `file:line`}}"],
+      "tests": "{{`file` n→n, …. 실행 결과: 통과 n개 / 확인하지 못함}}"
+    },
+    "check": {
+      "items": ["{{what to do, then what must happen}}"],
+      "get": "{{branch, PR, or 커밋 전 작업 트리}}",
+      "run": "{{`build and run commands`}}",
+      "seed": "{{the data the captures and checks start from}}"
+    }
+  },
+  "scenarios": {
+    "lead": "{{one-line conclusion of the scenarios}}",
+    "items": [
+      {
+        "title": "{{actor and one action, e.g. 사용자가 데스크톱 웹에서 /settings 를 연다}}",
+        "new": "{{evidence that AS-IS could not do this, or null}}",
+        "default": 2,
+        "prs": [
+          {"repo": "{{repo}}", "n": 1, "title": "{{PR title}}", "time": "{{merge time, or open}}"}
+        ],
+        "commits": {"repo": "{{repo}}", "base": "{{base sha}}", "head": "{{branch sha}}"},
+        "cutover": {"text": "{{the order to keep and what this scenario experiences, or 전환 없음. <evidence>; null when nothing remains}}", "warned": true},
+        "timeline": {
+          "cols": ["{{time of step 1}}", "{{time of step 2}}"],
+          "repos": [
+            {"name": "{{repo}}", "role": "{{role}}", "cells": [1, null]},
+            {"name": "{{repo}}", "role": null, "cells": [null, 2]}
+          ],
+          "gates": [{"col": 2, "hard": true, "text": "{{why the order must be kept}}"}],
+          "label": "{{1 repo #n, 2 repo #n; set timeline to null with fewer than two repos}}"
+        },
+        "cells": [
+          {"name": null, "kind": "same", "small": null, "gist": null,
+           "blocks": [{"type": "same", "text": "{{account, device and width, data that must already exist}}"},
+                      {"type": "missing", "text": "{{optional, screen cell only: the state that cannot be captured; delete this block otherwise}}"}], "src": null},
+          {"name": null, "kind": "add", "a": "{{AS-IS chip}}", "b": "{{TO-BE chip}}", "small": "{{body of what}}", "gist": "{{one field added}}",
+           "blocks": [{"type": "include", "file": "s1-p2.diff.html"}], "src": "{{fixture path, test name}}"},
+          {"name": null, "kind": "add", "a": "{{}}", "b": "{{}}", "small": "{{response of what}}", "gist": "{{}}",
+           "blocks": [{"type": "fields", "rows": [
+             {"field": "{{field}}", "type": "{{type or null}}", "change": "{{add|del|mod|eq}}", "res": "{{which response, or what changed in meaning}}"},
+             {"field": {"old": "{{old name}}", "new": "{{new name}}"}, "type": null, "change": "mod", "res": "{{a renamed field}}"}
+           ]}], "src": "{{codegen diff, PR}}"},
+          {"name": null, "kind": "mod", "a": "{{}}", "b": "{{}}", "small": "{{which screen}}", "gist": "{{}}",
+           "blocks": [{"type": "split", "a": "{{AS-IS, one line}}", "b": "{{TO-BE, one line}}", "rich": false}], "src": "{{file}}"},
+          {"name": null, "kind": "del", "a": "{{}}", "b": "{{}}", "small": "{{이벤트 n줄}}", "gist": "{{}}",
+           "blocks": [{"type": "logs", "rows": [
+             {"branch": "{{app analytics event}}", "event": "{{event name}}", "change": "{{add|del|mod|eq}}",
+              "a": {"emit": true, "text": "{{when}}"}, "b": {"emit": false, "text": "{{why}}"}}
+           ]}], "src": "{{logger and event call `file:line`}}"},
+          {"name": null, "kind": "mod", "a": "{{}}", "b": "{{}}", "small": "{{state that remains}}", "gist": "{{}}",
+           "blocks": [
+             {"type": "cost", "label": "{{comparison sentence}}", "a": {"value": "{{}}", "ratio": 50}, "b": {"value": "{{}}", "ratio": 100}},
+             {"type": "split", "a": "{{DB row, what the user ends up holding}}", "b": "{{}}", "rich": true}
+           ], "src": "{{}}"}
+        ],
+        "stages": [
+          {
+            "title": "{{which screen}}",
+            "wide": false,
+            "a": {"src": "{{asis.png}}", "w": 390, "h": 844, "alt": "{{what is visible}}",
+                  "marks": [{"x": 10, "y": 20, "w": 30, "h": 5, "n": 1, "out": null, "left": false}]},
+            "b": {"src": "{{tobe.png}}", "w": 390, "h": 844, "alt": "{{what is visible}}",
+                  "marks": [{"x": 10, "y": 20, "w": 30, "h": 5, "n": 1, "out": null, "left": false},
+                            {"x": 10, "y": 40, "w": 30, "h": 5, "n": 2, "out": "down", "left": false}]},
+            "missing": "{{reason one side has no artifact; null when both sides exist}}",
+            "offs": "{{why the two captures look misaligned, or null}}",
+            "capnote": "{{mock 응답 / 실제 서버(mock 아님)}}",
+            "callouts": [
+              {"n": 1, "side": "both", "a": "{{before; screen text in 「」}}", "b": "{{after}}"},
+              {"n": 2, "side": "b", "a": null, "b": "{{a change on the TO-BE side only; its box is only in b.marks}}"}
+            ],
+            "same": false,
+            "labels": null,
+            "note": "{{what a reader of the screens must know, or null}}"
+          }
+        ]
+      }
+    ]
+  },
+  "base": {
+    "rows": [
+      ["asis", "{{repo}}", "{{short base sha}}", "{{one phrase, e.g. PR base}}"],
+      ["tobe", "{{repo}}", "{{short head sha, or 커밋 전}}", "{{one phrase, e.g. PR head}}"],
+      ["capture", "{{repo}}", "{{sha the screenshots were taken at}}", "{{which stages; mock or real}}"]
+    ],
+    "runs": [
+      [1, "{{sha, or text such as `abc1234` 화면, 커밋 전 서버}}", "{{what was checked}}", "{{result}}"],
+      [2, "{{}}", "{{}}", "{{two or more runs, or an empty list}}"]
+    ],
+    "note": null
+  },
+  "chain": {
+    "lead": "{{one-line conclusion of the impact chain}}",
+    "branches": [
+      {
+        "label": "{{null with one branch; with two or more, every branch has a label (갈래 n: …)}}",
+        "nodes": [
+          {"layer": "API 스펙", "claim": "{{one-sentence claim}}", "where": "{{repo, module}}", "ev": ["{{path:line}}"], "mark": "mod", "focal": false, "cross": true},
+          {"layer": "화면", "claim": "{{}}", "where": "{{repo, screen}}", "ev": ["{{path:line}}"], "mark": "add", "focal": false, "cross": false},
+          {"layer": "사용자", "claim": "{{what the user can now do, or what breaks; a focal node with no ev needs no ev and shows no marker}}", "where": null, "ev": [], "mark": null, "focal": true, "cross": false}
+        ]
+      },
+      {
+        "label": "{{second branch, or delete it}}",
+        "nodes": [
+          {"layer": "데이터", "claim": "{{}}", "where": "{{}}", "ev": ["{{path:line}}"], "mark": "add", "focal": false, "cross": false},
+          {"layer": "사용자", "claim": "{{}}", "where": null, "ev": [], "mark": null, "focal": false, "cross": false}
+        ]
+      }
+    ]
+  },
+  "sections": [
+    {
+      "layer": "api",
+      "lead": "{{one-line conclusion of this section}}",
+      "blocks": [
+        {"type": "table", "head": "api_fields", "rows": [
+          ["{{`field`}}", "{{}}", "{{}}", "{{}}"],
+          ["{{what the field is}}", {"old": "{{old_name}}", "new": "{{new_name}}"}, "{{a rename replaces the AS-IS and TO-BE cells}}"]
+        ], "cmp": true, "fold": "{{필드별 전후 표 when more than four rows, else null}}"},
+        {"type": "table", "head": "call_sites", "rows": [["{{caller}}", "{{`file:line`}}", "{{`fields` it reads}}"]], "cmp": false, "fold": null},
+        {"type": "details", "summary": "payload 전문", "blocks": [
+          {"type": "include", "file": "payload-1.diff.html"},
+          {"type": "src", "text": "{{출처: fixture path}}"}
+        ]}
+      ]
+    },
+    {
+      "layer": "data",
+      "lead": "{{one-line conclusion of this section}}",
+      "blocks": [
+        {"type": "include", "file": "erd.html"},
+        {"type": "src", "text": "{{근거: migration or schema file}}"},
+        {"type": "details", "summary": "모델 코드 전후", "blocks": [
+          {"type": "include", "file": "model-1.diff.html"},
+          {"type": "src", "text": "{{출처: file:line of each side}}"}
+        ]},
+        {"type": "details", "summary": "필드 전체 표", "blocks": [
+          {"type": "table", "head": "data_fields", "rows": [["{{`table.field`}}", "{{}}", "{{}}", "{{migration}}"]], "cmp": true, "fold": null}
+        ]},
+        {"type": "list", "items": ["{{flow}}: {{carries the value or not}}. {{`file:line`}}"]}
+      ]
+    },
+    {
+      "layer": "behavior",
+      "lead": "{{one-line conclusion of this section}}",
+      "blocks": [
+        {"type": "h3", "text": "구성 전후", "id": null},
+        {"type": "include", "file": "topology.html"},
+        {"type": "table", "head": "links", "rows": [["{{n}}", "{{}}", "{{}}", "{{`path:line`}}"]], "cmp": false, "fold": "연결별 근거"},
+        {"type": "table", "head": "inputs", "rows": [["{{}}", "{{}}", "{{}}", "{{test name}}"]], "cmp": true, "fold": "{{입력별 전후 표 when more than four rows, else null}}"}
+      ]
+    },
+    {
+      "layer": "screen",
+      "lead": "{{one-line conclusion of this section}}",
+      "blocks": [
+        {"type": "missing", "text": "{{why there is no capture on either side}}"}
+      ]
+    },
+    {
+      "layer": "user",
+      "lead": "{{one-line conclusion of this section}}",
+      "blocks": [
+        {"type": "table", "head": "user_ac", "rows": [["{{}}", "{{}}", "{{TO-BE with its evidence}}", "{{이 PR / 이미 main(#n) / 범위 밖}}"]], "cmp": true, "fold": "사용자 행동별 전후 표"},
+        {"type": "table", "head": "user_action", "head_last": "{{the shipping unit, e.g. 작업 트리 커밋; use this table instead of user_ac when there is no issue}}",
+         "rows": [["{{}}", "{{}}", "{{}}", "{{포함 / 범위 밖}}"]], "cmp": true, "fold": "사용자 행동별 전후 표"}
+      ]
+    }
+  ],
+  "compat": {
+    "lead": "{{one-line conclusion of this section}}",
+    "rows": [
+      {"consumer": "{{}}", "breaks": "{{yes|ord|upd|no|na|unverified}}", "until": "{{reload|restart|update|expire|deploy_end for upd, else null}}",
+       "counts_as": "{{yes for an outside consumer whose contract changed, else null}}", "old": "{{}}", "when": "{{}}", "safe": "{{}}"}
+    ],
+    "partial": "{{what happens when only one side has shipped, or null}}"
+  },
+  "unintended": []
+}

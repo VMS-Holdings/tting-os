@@ -1,0 +1,6 @@
+repo=https://github.com/chordpli/asis-tobe.git
+commit=dfb16b6383ec608eab332bc1e532ad8ad4f34731
+take=LICENSE
+take=SKILL.md
+take=references
+take=scripts

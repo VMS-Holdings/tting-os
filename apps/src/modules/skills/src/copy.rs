@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use tting_task_manager_base::{AppError, AppResult};
 
-use crate::{SharedSkills, parse_sections};
+use crate::{SharedSkills, parse_sections, split_head};
 
 #[derive(Debug, Clone, Default)]
 pub struct SkillDoc {
@@ -17,12 +17,7 @@ pub struct SkillDoc {
 impl SkillDoc {
     pub fn read(path: &Path) -> Option<SkillDoc> {
         let text = std::fs::read_to_string(path).ok()?;
-        let description = text
-            .strip_prefix("---\n")
-            .and_then(|rest| rest.split("\n---").next())
-            .and_then(|fm| fm.lines().find_map(|l| l.strip_prefix("description:")))
-            .map(|d| d.trim().to_string())
-            .unwrap_or_default();
+        let description = split_head(&text).0.field("description").unwrap_or_default();
         let (body, map) = parse_sections(&text);
         let title = body
             .lines()
@@ -116,7 +111,8 @@ pub fn replace_sections(text: &str, sections: &BTreeMap<String, String>) -> Stri
     s
 }
 
-fn copy_dir(from: &Path, to: &Path) -> AppResult<()> {
+/// `to` 에 이미 있는 파일은 그대로 둔다.
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> AppResult<()> {
     for e in walkdir::WalkDir::new(from).into_iter().flatten() {
         let Ok(rel) = e.path().strip_prefix(from) else {
             continue;
@@ -124,7 +120,7 @@ fn copy_dir(from: &Path, to: &Path) -> AppResult<()> {
         let dest = to.join(rel);
         if e.file_type().is_dir() {
             std::fs::create_dir_all(&dest).map_err(AppError::internal)?;
-        } else {
+        } else if std::fs::symlink_metadata(&dest).is_err() {
             std::fs::copy(e.path(), &dest).map_err(AppError::internal)?;
         }
     }

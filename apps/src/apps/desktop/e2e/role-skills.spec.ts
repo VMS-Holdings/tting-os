@@ -1,0 +1,253 @@
+// 설정 → 스킬의 「역할」 층: 켜고 끄기 · 모델 · 스킬 넣고 빼기 · 새 역할 · 되돌리기 · 지우기, 스킬 상세에서 파일 고치기
+import { expect, test, type Page } from '@playwright/test'
+
+const APP = 'http://127.0.0.1:4803'
+const screen = (page: Page) => page.locator('[data-screen="settings"]')
+const open = async (page: Page, at = '', query = '') => {
+  await page.goto(`${APP}/${query}#/settings?tab=skills${at ? `&${at}` : ''}`)
+  await expect(screen(page).locator('[data-screen-head]')).toBeVisible()
+}
+const role = (page: Page, name: string) => screen(page).locator(`[data-role="${name}"]`)
+const skill = (page: Page, of: string, name: string) => role(page, of).locator(`[data-role-skill="${name}"]`)
+const unfold = async (page: Page, name: string) => {
+  const head = role(page, name).getByRole('button').first()
+  if ((await head.getAttribute('aria-expanded')) === 'false') await head.click()
+}
+const count = (page: Page, name: string) => role(page, name).locator('[data-role-count]')
+const dialog = (page: Page) => page.getByRole('dialog')
+const editor = (page: Page) => page.getByTestId('role-skill-editor')
+const files = (page: Page) => page.getByTestId('role-skill-files')
+
+test('the roles come first with their skills, and only the first one is unfolded', async ({ page }) => {
+  await open(page)
+  const names = await screen(page).locator('[data-role]').evaluateAll((els) => els.map((e) => e.getAttribute('data-role')))
+  expect(names).toEqual(['developer', 'designer', 'planner', 'manager', 'ai', 'marketing', 'sales', 'hr', 'learning', 'legal', 'life', 'reviewer'])
+  await expect(role(page, 'developer').locator('[data-role-skill]')).toHaveCount(7)
+  await expect(count(page, 'developer')).toHaveText('6 of 7 skills on')
+  await expect(role(page, 'designer').locator('[data-role-skill]')).toHaveCount(0)
+  await expect(role(page, 'reviewer')).toContainText('My role')
+  await expect(page.locator('[data-render-error]')).toHaveCount(0)
+})
+
+test('a skill and a role are switched on and off, and Restore brings a built-in role back', async ({ page }) => {
+  await open(page)
+  await skill(page, 'developer', 'paradev').getByRole('switch').click()
+  await expect(count(page, 'developer')).toHaveText('7 of 7 skills on')
+  await skill(page, 'developer', 'qa-report').getByRole('switch').click()
+  await expect(count(page, 'developer')).toHaveText('6 of 7 skills on')
+  await expect(skill(page, 'developer', 'qa-report').getByRole('button', { name: 'Take qa-report out of Developer' })).toHaveCount(0)
+
+  await role(page, 'planner').getByRole('switch', { name: 'Offer the Planner role' }).click()
+  await expect(role(page, 'planner')).not.toHaveAttribute('data-on')
+  await expect(role(page, 'planner')).toContainText('Off')
+
+  await role(page, 'developer').getByRole('button', { name: 'Restore' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click()
+  await expect(page.getByText('Restored the Developer role')).toBeVisible()
+  await expect(skill(page, 'developer', 'qa-report').getByRole('switch')).toBeChecked()
+  await expect(skill(page, 'developer', 'paradev').getByRole('switch')).not.toBeChecked()
+  await expect(role(page, 'developer')).not.toContainText('Edited')
+})
+
+test('the model of a role is picked in its row', async ({ page }) => {
+  await open(page)
+  await role(page, 'manager').getByRole('combobox', { name: 'Manager · Model', exact: true }).click()
+  await page.getByRole('option', { name: /Sonnet 5\.5/ }).first().click()
+  await expect(role(page, 'manager').getByRole('combobox', { name: 'Manager · Model', exact: true })).toContainText('Sonnet 5.5')
+  await expect(role(page, 'manager')).toContainText('Edited')
+})
+
+test('a skill is added from another role, from my skills, and as a new one, and taken out again', async ({ page }) => {
+  await open(page)
+  await unfold(page, 'designer')
+  await role(page, 'designer').getByTestId('role-add-skill').click()
+  await expect(dialog(page)).toContainText('Add a skill to Designer')
+  await dialog(page).getByRole('textbox').fill('writing')
+  await dialog(page).locator('[data-choice="writing"]').getByRole('button', { name: 'Add' }).click()
+  await expect(page.getByText('Added writing to Designer')).toBeVisible()
+  await expect(dialog(page).locator('[data-choice="writing"]')).toHaveCount(0)
+
+  await dialog(page).getByRole('tab', { name: 'My skills' }).click()
+  const mine = dialog(page).locator('[data-choice="library:weekly-report"]')
+  await expect(mine).toContainText('Library')
+  await mine.getByRole('button', { name: 'Add' }).click()
+  await expect(page.getByText('Added weekly-report to Designer')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(count(page, 'designer')).toHaveText('3 of 3 skills on')
+  await expect(skill(page, 'designer', 'weekly-report')).toContainText('My skill')
+
+  await role(page, 'designer').getByRole('button', { name: 'Take writing out of Designer', exact: true }).click()
+  await expect(skill(page, 'designer', 'writing')).toHaveCount(0)
+  await unfold(page, 'learning')
+  await expect(skill(page, 'learning', 'writing')).toBeVisible()
+
+  await role(page, 'designer').getByTestId('role-add-skill').click()
+  await dialog(page).getByRole('tab', { name: 'Write a new one' }).click()
+  const create = dialog(page).getByRole('button', { name: 'Create and write' })
+  await dialog(page).getByLabel('Name').fill('Icon Set')
+  await expect(dialog(page)).toContainText('Doesn’t match the name rule')
+  await dialog(page).getByLabel('Name').fill('icon-set')
+  await expect(create).toBeDisabled()
+  await dialog(page).getByLabel('What it does and when to use it').fill('Draws icons on the grid of the design system.')
+  await create.click()
+  await expect(page).toHaveURL(/key=role-skill%3Aicon-set/)
+  await expect(editor(page).getByRole('textbox')).toHaveValue(/description: Draws icons on the grid of the design system\./)
+})
+
+test('my role is made, renamed, told what to do, and deleted', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('role-add').click()
+  await dialog(page).getByLabel('Name', { exact: true }).fill('developer')
+  await expect(dialog(page)).toContainText('That name is taken')
+  await dialog(page).getByLabel('Name', { exact: true }).fill('translator')
+  await dialog(page).getByLabel('Display name').fill('Translator')
+  await dialog(page).getByLabel('Instructions').fill('Translate the document and keep the terms of the glossary.')
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved the “Translator” role')).toBeVisible()
+  await unfold(page, 'translator')
+  await expect(role(page, 'translator')).toContainText('No skills in this role yet')
+
+  await role(page, 'translator').getByRole('button', { name: 'Rename' }).click()
+  await dialog(page).getByLabel('Display name').fill('Localizer')
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(role(page, 'translator')).toContainText('Localizer')
+  await role(page, 'translator').getByRole('button', { name: 'Edit instructions' }).click()
+  await expect(dialog(page).getByRole('textbox')).toHaveValue('Translate the document and keep the terms of the glossary.')
+  await page.keyboard.press('Escape')
+
+  await role(page, 'translator').getByRole('button', { name: 'Delete role' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(role(page, 'translator')).toHaveCount(0)
+})
+
+test('a skill opens in place: a file is edited, added, deleted and restored, and unsaved text stays', async ({ page }) => {
+  await open(page)
+  await skill(page, 'developer', 'pr-workflow').getByRole('button', { name: 'Edit' }).click()
+  await expect(page).toHaveURL(/key=role-skill%3Apr-workflow/)
+  await expect(files(page).getByRole('button')).toHaveCount(3)
+  await expect(files(page).getByRole('button').first()).toContainText('SKILL.md')
+  const text = editor(page).getByRole('textbox')
+  const save = editor(page).getByRole('button', { name: 'Save' })
+  await expect(save).toBeDisabled()
+
+  await files(page).getByRole('button', { name: /checklist/ }).click()
+  await text.fill('# Checklist\n\n- Name the reviewer.\n')
+  await files(page).getByRole('button', { name: /SKILL\.md/ }).click()
+  await page.getByTestId('skills-back').click()
+  await skill(page, 'developer', 'pr-workflow').getByRole('button', { name: 'Edit' }).click()
+  await files(page).getByRole('button', { name: /checklist/ }).click()
+  await expect(text).toHaveValue(/Name the reviewer/)
+  await save.click()
+  await expect(page.getByText('Saved references/checklist.md')).toBeVisible()
+  await expect(files(page).getByRole('button', { name: /checklist/ })).toContainText('Edited')
+
+  await files(page).getByRole('button', { name: /sample\.png/ }).click()
+  await expect(editor(page)).toContainText('This file isn’t text')
+  await expect(text).toHaveCount(0)
+
+  await page.getByTestId('role-skill-add-file').click()
+  await page.getByPlaceholder('For example, references/checklist.md').fill('references/tone.md')
+  await page.keyboard.press('Enter')
+  await expect(files(page).getByRole('button')).toHaveCount(4)
+  await text.fill('Write short sentences.')
+  await save.click()
+  await expect(page.getByText('Saved references/tone.md')).toBeVisible()
+  await editor(page).getByRole('button', { name: 'Delete file' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(files(page).getByRole('button')).toHaveCount(3)
+
+  await page.getByTestId('role-skill-reset').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: /original|Restore/ }).click()
+  await expect(page.getByText('Restored pr-workflow')).toBeVisible()
+  await expect(files(page)).not.toContainText('Edited')
+  await expect(page.getByTestId('role-skill-reset')).toHaveCount(0)
+})
+
+test('unsaved text is discarded by its button and by restoring the skill, and a new file needs a free path', async ({ page }) => {
+  await open(page, 'key=role-skill:pr-workflow')
+  const text = editor(page).getByRole('textbox')
+  const save = editor(page).getByRole('button', { name: 'Save' })
+  await expect(text).toHaveValue(/description:/)
+  const first = await text.inputValue()
+  await text.fill(`${first}\nMine.\n`)
+  await editor(page).getByRole('button', { name: 'Discard edits' }).click()
+  await expect(text).toHaveValue(first)
+  await expect(save).toBeDisabled()
+
+  await text.fill(`${first}\nMine.\n`)
+  await save.click()
+  await expect(page.getByText('Saved SKILL.md')).toBeVisible()
+  await text.fill(`${first}\nNot saved.\n`)
+  await page.getByTestId('role-skill-reset').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: /original|Restore/ }).click()
+  await expect(page.getByText('Restored pr-workflow')).toBeVisible()
+  await expect(text).toHaveValue(first)
+  await expect(save).toBeDisabled()
+
+  await page.getByTestId('role-skill-add-file').click()
+  await page.getByPlaceholder('For example, references/checklist.md').fill('skill.md')
+  await expect(page.getByText('That file is already there')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled()
+})
+
+test('text typed while a save is on its way stays and can be saved next', async ({ page }) => {
+  await open(page, 'key=role-skill:pr-workflow')
+  const text = editor(page).getByRole('textbox')
+  const save = editor(page).getByRole('button', { name: 'Save' })
+  await expect(text).toHaveValue(/description:/)
+  const saved = `${await text.inputValue()}\nSaved line.\n`
+  await text.fill(saved)
+  // 누르자마자 이어 치는 것을 한 번에 한다: 고정 자료는 답이 빨라 따로 하면 그 틈에 들지 않는다
+  await editor(page).evaluate((el, next) => {
+    const area = el.querySelector('textarea')!
+    ;[...el.querySelectorAll('button')].find((b) => b.textContent === 'Save')!.click()
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, next)
+    area.dispatchEvent(new Event('input', { bubbles: true }))
+  }, `${saved}Typed later.\n`)
+  await expect(page.getByText('Saved SKILL.md')).toBeVisible()
+  await expect(text).toHaveValue(`${saved}Typed later.\n`)
+  await save.click()
+  await expect(page.getByText('Saved SKILL.md')).toHaveCount(2)
+  await expect(save).toBeDisabled()
+  await expect(text).toHaveValue(`${saved}Typed later.\n`)
+})
+
+test('the roles that use a skill are turned on in its detail, and my skill is deleted from every role', async ({ page }) => {
+  await open(page, 'key=role-skill:release-notes')
+  const roles = page.getByTestId('role-skill-roles')
+  await expect(roles.locator('[aria-pressed="true"]')).toHaveText(['Code reviewer'])
+  await roles.getByRole('button', { name: 'Developer' }).click()
+  await expect(roles.locator('[aria-pressed="true"]')).toHaveText(['Developer', 'Code reviewer'])
+  await page.getByTestId('role-skill-delete').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
+  await expect(count(page, 'developer')).toHaveText('6 of 7 skills on')
+  await expect(count(page, 'reviewer')).toHaveText('1 of 1 skills on')
+})
+
+test('search finds a role by a skill in it, and shows that skill alone', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('skills-search').fill('bitcoin')
+  await expect(screen(page).locator('[data-role]')).toHaveCount(1)
+  await page.getByTestId('skills-search').fill('crypto-signal')
+  await expect(role(page, 'life').locator('[data-role-skill]')).toHaveCount(1)
+  await expect(skill(page, 'life', 'crypto-signal-rules')).toBeVisible()
+})
+
+test('the skill detail and the role windows fit a narrow window in a long language', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 700 })
+  const over = () => page.evaluate(() => [...document.querySelectorAll('[data-screen="settings"] *, [role="dialog"] *')].filter((x) => !x.closest('[hidden], [data-screen-lead]') && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > window.innerWidth + 1).length)
+  for (const lang of ['fr', 'pt-BR', 'ko'] as const) {
+    await open(page, '', `?lang=${lang}`)
+    await expect(role(page, 'developer')).toBeVisible()
+    const cut = await screen(page).locator('[data-role] h4 .truncate:first-child').evaluateAll((els) => els.filter((e) => e.classList.contains('font-medium') && e.scrollWidth > e.clientWidth + 1).length)
+    expect(cut, lang).toBe(0)
+    await page.getByTestId('role-add-skill').first().click()
+    await expect(dialog(page)).toBeVisible()
+    expect(await over(), lang).toBe(0)
+    await page.keyboard.press('Escape')
+    await open(page, 'key=role-skill:pr-workflow', `?lang=${lang}`)
+    await expect(editor(page).getByRole('textbox')).toBeVisible()
+    expect(await over(), lang).toBe(0)
+  }
+})

@@ -1,4 +1,4 @@
-// 셋째 층: CLI 에서 가져온 스킬 · MCP 서버. 처음에는 접혀 있고 머리에 수만 보인다.
+// CLI 에서 가져온 스킬 · MCP 서버. 처음에는 접혀 있고 머리에 수만 보인다.
 import { Banner, Button, EmptyState } from '@tting-task-manager/ui'
 import { RefreshCw, Server, WandSparkles } from 'lucide-react'
 import * as React from 'react'

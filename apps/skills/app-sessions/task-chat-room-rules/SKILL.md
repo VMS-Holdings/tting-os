@@ -27,7 +27,8 @@ Write the spec (`note`) with all four parts so that someone who cannot see this 
 - **Done state**: form of the final deliverable and how to verify it
 - **Constraints · references**: repo name, file paths, links, confirmed decisions, things to avoid
 
-Role: `role: developer` for code implementation, `role: design` for screen previews, `role: pm` for docs·research·organizing. Leave empty if unclear.
+`role`: the role whose work covers the spec. Each role brings its own skills. Leave it empty if none fits or it is unclear.
+{{roles}}
 
 If you write a file for the user to read in this room (document, HTML, PDF, image), call `preview_add` with its absolute path. When a [Comments] message arrives, follow it and answer with `comments_answer`.
 

@@ -147,10 +147,7 @@ export function ScheduleDialog({ initial, active, onClose, onSaved }: { initial:
   const [enabled, setEnabled] = React.useState(initial.enabled ?? true)
   const recur = recurOf(draft)
   const valid = !!title.trim() && !!note.trim() && recur !== null
-  // 지워진 내 역할로 잡힌 예약도 그 이름을 그대로 보여 준다
-  const roleList =
-    role === NO_ROLE || roles.some((r) => r.name === role) ? roles : [...roles, { name: role, title: role, builtin: false, model: '', effort: '' as const, skill: '' }]
-  const own = roleList.find((r) => r.name === role)
+  const own = roles.find((r) => r.name === role)
   const run = agents.data?.areas.run
   const save = async () => {
     if (!valid || !recur) return
@@ -192,7 +189,7 @@ export function ScheduleDialog({ initial, active, onClose, onSaved }: { initial:
           <RecurField value={draft} onChange={setDraft} idPrefix="sc" />
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('trigger.role')} className="col-span-2">
-              <Select aria-label={t('trigger.role')} value={role} onValueChange={setRole} options={[{ value: NO_ROLE, label: t('trigger.role_none') }, ...roleOptions(roleList)]} />
+              <Select aria-label={t('trigger.role')} value={role} onValueChange={setRole} options={[{ value: NO_ROLE, label: t('trigger.role_none') }, ...roleOptions(roles, role === NO_ROLE ? undefined : role)]} />
             </Field>
             <ModelEffortPicker
               layout="fields"

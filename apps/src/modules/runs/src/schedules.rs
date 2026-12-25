@@ -103,10 +103,12 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Schedule> {
         return Err(AppError::invalid("title and spec are required"));
     }
     a.recur.validate()?;
-    if let Some(r) = a.role.as_deref().filter(|r| !r.is_empty()) {
-        crate::rules::check_role(&ctx.config(), r)?;
-    }
+    let cfg = ctx.config();
     let role = a.role.filter(|r| !r.is_empty());
+    // 꺼 둔 역할은 일정에 남겨 두고, 발사할 때 역할 없이 맡긴다
+    if let Some(r) = role.as_deref().filter(|r| !cfg.role_known(r)) {
+        crate::rules::check_role(&cfg, r)?;
+    }
     let model = a.model.filter(|m| !m.is_empty());
     // 주기를 바꾸면 지금부터 센다 (지난 회차를 되돌려 쏘지 않게)
     let q = match &a.id {
@@ -229,7 +231,7 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
                     .request(NewRun {
                         task_id,
                         note: s.note.clone().unwrap_or_else(|| s.title.clone()),
-                        role: s.role.clone(),
+                        role: s.role.clone().filter(|r| ctx.config().role_enabled(r)),
                         model: s.model.clone(),
                         origin: "schedule".into(),
                         schedule_id: Some(s.id.clone()),

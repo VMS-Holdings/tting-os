@@ -10,6 +10,7 @@ mod library;
 mod lint;
 mod providers;
 mod review;
+mod role_skills;
 mod schema;
 mod setup;
 mod tools;
@@ -1068,5 +1069,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             hub(&c).cancel_login(&a.key).await
         },
     );
+    role_skills::register(&ctx, &mut r);
     r
 }

@@ -151,8 +151,8 @@ async fn lists_prompts_and_skills_that_instruct_a_model() {
         "area:task_chat",
         "area:run",
         "role:developer",
-        "role:design",
-        "role:pm",
+        "role:designer",
+        "role:planner",
     ];
     assert_eq!(ids[..6], prompts);
     assert!(ids.contains(&"skill:enrich/day-digest"));
@@ -161,7 +161,7 @@ async fn lists_prompts_and_skills_that_instruct_a_model() {
         "work-mcp-tools",
         "run-start-message",
         "prompt-test",
-        "role-pm",
+        "role-planner",
     ] {
         assert!(!ids.iter().any(|i| i.contains(out)), "{out}");
     }
@@ -180,7 +180,7 @@ async fn lists_prompts_and_skills_that_instruct_a_model() {
         json!(["claude-opus-5-5"])
     );
     assert_eq!(
-        r.get("role:pm").await["models"],
+        r.get("role:planner").await["models"],
         json!(["claude-haiku-5-5"])
     );
     assert_eq!(r.get("skill:enrich/day-digest").await["cases"], json!([]));
@@ -190,7 +190,7 @@ async fn lists_prompts_and_skills_that_instruct_a_model() {
 #[tokio::test]
 async fn a_prompt_is_tested_where_it_really_goes_and_judged_blind() {
     let r = Rig::new().await;
-    let b = r.run("role:pm").await;
+    let b = r.run("role:planner").await;
     assert_eq!(
         (&b["missing"], &b["current"]),
         (&json!(0), &json!(70)),
@@ -202,7 +202,7 @@ async fn a_prompt_is_tested_where_it_really_goes_and_judged_blind() {
     let (model, system, input) = &asked[0];
     assert_eq!(model, "claude-haiku-5-5");
     let run_rules = system.find("assigned to task #sample").unwrap();
-    let role = system.find("[Role: pm]").unwrap();
+    let role = system.find("[Role: planner]").unwrap();
     let limits = system.find("You have no tools").unwrap();
     assert!(run_rules < role && role < limits);
     assert!(!system.contains("{{"), "{system}");
@@ -210,25 +210,25 @@ async fn a_prompt_is_tested_where_it_really_goes_and_judged_blind() {
     let judged = r.fake.judged.lock().unwrap().clone();
     assert_eq!(judged.len(), 12);
     assert!(judged[0].contains("출처") && judged[0].contains("답 SCORE 70"));
-    assert!(!judged[0].contains("claude-haiku") && !judged[0].contains("[Role: pm]"));
+    assert!(!judged[0].contains("claude-haiku") && !judged[0].contains("[Role: planner]"));
 
-    let at = json!({"id": "role:pm", "candidate": "now", "model": "claude-haiku-5-5", "case": "sample-1", "turn": 3});
+    let at = json!({"id": "role:planner", "candidate": "now", "model": "claude-haiku-5-5", "case": "sample-1", "turn": 3});
     let a = r.call("answer", at).await.unwrap();
     assert_eq!(a["output"], "답 SCORE 70");
     assert_eq!(a["reason"], "기대한 것이 있다");
 
     // 모두 채점했으면 처음부터 다시 돌린다
-    r.run("role:pm").await;
+    r.run("role:planner").await;
     assert_eq!(r.asked().len(), 12);
 }
 
 #[tokio::test]
-async fn design_gets_the_preview_rules_and_task_chat_follows_the_chat_rules() {
+async fn a_role_gets_its_skill_list_and_task_chat_follows_the_chat_rules() {
     let r = Rig::new().await;
-    r.run("role:design").await;
+    r.run("role:designer").await;
     let design = r.asked().remove(0).1;
-    assert!(design.contains("[Role: design]") && design.contains("data-anchor"));
-    assert!(design.contains("previews/sample") && !design.contains("{{"));
+    assert!(design.contains("[Role: designer]") && design.contains("[Skills of this role]"));
+    assert!(design.contains("- design-checks: ") && !design.contains("{{"));
     r.run("area:task_chat").await;
     let chat = r.asked().remove(0).1;
     let base = chat
@@ -240,7 +240,7 @@ async fn design_gets_the_preview_rules_and_task_chat_follows_the_chat_rules() {
 #[tokio::test]
 async fn only_missing_answers_run_and_the_closest_average_wins() {
     let r = Rig::new().await;
-    let id = "role:pm";
+    let id = "role:planner";
     r.run(id).await;
     r.asked();
     let save = |v: Value| {
@@ -303,40 +303,40 @@ async fn stopping_keeps_the_answers_already_scored() {
         ..Default::default()
     };
     let r = Rig::with(CONFIG, gate).await;
-    let id = json!({"id": "role:pm"});
+    let id = json!({"id": "role:planner"});
     let b = r.call("run", id.clone()).await.unwrap();
     assert_eq!(b["running"]["total"], 12);
-    r.until("role:pm", |b| b["missing"] == 7).await;
+    r.until("role:planner", |b| b["missing"] == 7).await;
     let b = r.call("stop", id.clone()).await.unwrap();
     assert_eq!((&b["running"], &b["missing"]), (&Value::Null, &json!(7)));
     r.fake.gate.as_ref().unwrap().add_permits(100);
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert_eq!(r.get("role:pm").await["missing"], 7);
+    assert_eq!(r.get("role:planner").await["missing"], 7);
     r.asked();
-    r.run("role:pm").await;
+    r.run("role:planner").await;
     assert_eq!(r.asked().len(), 7);
 }
 
 #[tokio::test]
 async fn switching_changes_what_tting_task_manager_uses_and_keeps_the_old_text() {
     let r = Rig::new().await;
-    let id = "role:pm";
+    let id = "role:planner";
     let prompt = || {
         let skills = r.t.ctx.skills.get();
         skills
-            .section("roles/role-pm", "rules")
+            .section("roles/role-planner", "rules")
             .unwrap()
             .to_string()
     };
     let before = prompt();
     r.run(id).await;
-    let next = json!({"id": id, "candidates": [candidate("b", "[Role: pm] SCORE 90")]});
+    let next = json!({"id": id, "candidates": [candidate("b", "[Role: planner] SCORE 90")]});
     r.call("save", next).await.unwrap();
     let b = r
         .call("apply", json!({"id": id, "candidate": "b"}))
         .await
         .unwrap();
-    assert_eq!(prompt(), "[Role: pm] SCORE 90");
+    assert_eq!(prompt(), "[Role: planner] SCORE 90");
     let list = b["candidates"].as_array().unwrap();
     assert_eq!(list.len(), 2);
     assert!(list[0]["name"].as_str().unwrap().ends_with("까지 쓰던 것"));
@@ -400,7 +400,7 @@ async fn bad_input_and_callers_off_the_screen_are_refused() {
     let r = Rig::new().await;
     let save = |v: Value| {
         let mut v = v;
-        v["id"] = json!("role:pm");
+        v["id"] = json!("role:planner");
         r.call("save", v)
     };
     for bad in [
@@ -415,7 +415,7 @@ async fn bad_input_and_callers_off_the_screen_are_refused() {
         assert!(save(bad.clone()).await.is_err(), "{bad}");
     }
     save(json!({"cases": []})).await.unwrap();
-    assert!(r.call("run", json!({"id": "role:pm"})).await.is_err());
+    assert!(r.call("run", json!({"id": "role:planner"})).await.is_err());
     for (method, args) in [
         ("lab.run", json!({"id": "area:chat"})),
         ("lab.apply", json!({"id": "area:chat", "candidate": "now"})),
