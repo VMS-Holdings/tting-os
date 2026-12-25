@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use tting_task_manager_base::time::today_kst;
 use tting_task_manager_base::{AppError, AppResult};
-use tting_task_manager_config::{BUILTIN_ROLES, Config, ROLE_SLOTS, WorkArea};
+use tting_task_manager_config::{Config, ROLE_SLOTS, WorkArea};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_skillhub::KeptText;
-use tting_task_manager_skills::{Slots, render_template, slots, slots_in};
+use tting_task_manager_skills::{Slots, is_role_skill, render_template, slots, slots_in};
 
 const CHAT: &str = "app-sessions/app-mcp-instructions";
 const TASK_CHAT: &str = "app-sessions/task-chat-room-rules";
@@ -71,15 +71,11 @@ impl Subject {
 
     fn ours(ctx: &Ctx) -> Vec<Self> {
         let cfg = ctx.config();
-        let custom = cfg
-            .roles
-            .keys()
-            .filter(|n| !BUILTIN_ROLES.contains(&n.as_str()));
-        let roles = BUILTIN_ROLES.iter().map(|n| n.to_string());
+        let roles = cfg.role_names().into_iter().map(String::from);
         let skills = ctx.skills.get();
         let own = skills.all_ids().into_iter().filter_map(|id| {
             let prompt = [CHAT, TASK_CHAT, RUN, TEST].contains(&id.as_str());
-            if prompt || id.starts_with(ROLES) {
+            if prompt || id.starts_with(ROLES) || is_role_skill(&id) {
                 return None;
             }
             let section = SECTIONS
@@ -90,7 +86,7 @@ impl Subject {
         WorkArea::ALL
             .into_iter()
             .map(What::Area)
-            .chain(roles.chain(custom.cloned()).map(What::Role))
+            .chain(roles.map(What::Role))
             .chain(own)
             .filter_map(|w| Self::of(ctx, w))
             .collect()
@@ -225,13 +221,12 @@ impl Subject {
         if matches!(self.what, What::Area(_)) {
             after.push(skills.page_rules()?);
         }
-        if let What::Role(n) = &self.what
-            && n == "design"
-        {
-            let preview = skills
-                .dir(&format!("{ROLES}{n}"))
-                .map(|d| d.join("preview.md"));
-            after.extend(preview.and_then(|p| std::fs::read_to_string(p).ok()));
+        if let What::Role(n) = &self.what {
+            let set = ctx.config().roles.get(n).map(|r| r.skills.clone());
+            let members = skills.role_members(n, &set.unwrap_or_default());
+            if skills.role_skill_list(&members).is_some() {
+                after.push(section(RUN, "role-skills")?);
+            }
         }
         after.push(section(TEST, "answer")?);
         Ok((before, after))
@@ -279,6 +274,14 @@ impl Subject {
             "workspace" => ctx.paths.workspaces_root().to_string_lossy().to_string(),
             "projects" => cfg.project_refs().join(", "),
             "skill_dir" => dir.unwrap_or_default(),
+            "roles" => skills.role_choices(&cfg.roles_on()),
+            "skills" => match &self.what {
+                What::Role(n) => {
+                    let set = cfg.roles.get(n).map(|r| r.skills.clone());
+                    skills.role_skill_list(&skills.role_members(n, &set.unwrap_or_default()))
+                }
+                _ => None,
+            },
             "preview_dir" => ctx.paths.data_dir().join("previews/sample").to_string_lossy().to_string(),
         }
     }

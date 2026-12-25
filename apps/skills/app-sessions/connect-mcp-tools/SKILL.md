@@ -295,7 +295,7 @@ Task reference (`#<id>`).
 Full work spec: what · where · done state.
 
 ## start_run.args.role
-Role `developer` · `design` · `pm`, or my role name created in Settings → Roles & areas (optional).
+Role (optional): `developer` · `designer` · `planner` · `manager` · `ai` · `marketing` · `sales` · `hr` · `learning` · `legal` · `life`, or a role the user made in Settings → Skills. A role that is turned off is refused, and the error lists the ones you can choose.
 
 ## start_run.args.model
 Model (optional; empty means the default Run model).

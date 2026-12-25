@@ -341,6 +341,11 @@ mod tests {
             "skillhub.delete",
             "skillhub.review",
             "skillhub.reveal",
+            "role_skills.read",
+            "role_skills.save",
+            "role_skills.create",
+            "role_skills.import",
+            "role_skills.delete",
         ] {
             assert_eq!(scope_of(m), None, "{m}");
             let d = decide(&declared(), &BTreeMap::new(), m, Origin::Screen);

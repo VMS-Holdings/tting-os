@@ -1,5 +1,5 @@
 // 스킬 화면의 순수 계산: 같은 폴더 합치기 · 디렉토리 묶음 · 안 쓴 순 · 거르기 · 만듦새 등급 · 막대 높이 · 날짜 × 시간 표 (화면 · 시험이 같이 쓴다)
-import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubEventFilter, HubKind, HubLibrarySkill, HubMcp, HubSkill, HubUsage, HubUsageDay, HubUsageGrid, InstallState, McpScope, OwnSkill, SkillHubProvider, SkillSource } from '../../api-types'
+import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubEventFilter, HubKind, HubLibrarySkill, HubMcp, HubSkill, HubUsage, HubUsageDay, HubUsageGrid, InstallState, McpScope, OwnSkill, RoleMember, RoleSetting, RoleSkill, SkillHubProvider, SkillSource } from '../../api-types'
 import type { MsgKey } from '../../i18n'
 import { AGENTS, inAgentOrder, isAgent, ownsPath } from '../../parts/agents'
 import type { Route } from '../../shell/nav'
@@ -21,6 +21,10 @@ export const libraryName = LIBRARY.of
 const SERVER = prefixed('mcp:')
 export const serverKey = SERVER.key
 export const serverOf = SERVER.of
+/** 역할이 고르는 스킬 */
+const ROLE_SKILL = prefixed('role-skill:')
+export const roleSkillKey = ROLE_SKILL.key
+export const roleSkillOf = ROLE_SKILL.of
 /** CLI 의 폴더가 아니라 보관함 · 내 디렉토리에 있는 스킬 */
 export const isKept = (key: string): boolean => /^(library|dir):/.test(key)
 
@@ -280,13 +284,16 @@ export function filterKept(skills: HubLibrarySkill[], q: string): HubLibrarySkil
   return skills.filter((l) => has(q, l.name, l.description, l.origin?.id)).sort((a, b) => at(b.saved_at) - at(a.saved_at) || byName(a.name, b.name))
 }
 
-/** tting-task-manager 스킬의 묶음 순서. 모르는 묶음은 뒤에 온다 */
-export const OWN_GROUPS = ['roles', 'app-sessions', 'delegated-runs', 'batch', 'enrich', 'knowledge', 'skillhub', 'lab', 'agents'] as const
+/** 앱 지침의 묶음 순서. 모르는 묶음은 뒤에 온다 */
+export const OWN_GROUPS = ['app-sessions', 'delegated-runs', 'batch', 'enrich', 'knowledge', 'skillhub', 'lab', 'agents'] as const
 export type OwnGroup = (typeof OWN_GROUPS)[number]
 export const isOwnGroup = (s: string): s is OwnGroup => OWN_GROUPS.some((g) => g === s)
 
+/** 역할 지침은 역할 층에서 고친다 */
+const ROLES = 'roles'
+
 export function groupOwn(items: OwnSkill[], q: string): { group: string; items: OwnSkill[] }[] {
-  const kept = items.filter((s) => has(q, s.name, s.description, s.group))
+  const kept = items.filter((s) => s.group !== ROLES && has(q, s.name, s.description, s.group))
   const names = [...new Set([...OWN_GROUPS, ...kept.map((s) => s.group)])]
   return names.map((group) => ({ group, items: kept.filter((s) => s.group === group) })).filter((g) => g.items.length > 0)
 }
@@ -298,6 +305,16 @@ export function agentCounts(list: CliList, lines: SkillLine[], mcp: HubMcp[]): R
 
 /** 사용 기록이 하나라도 있는가 (없고 읽는 중이면 처음 읽는 것이다) */
 export const hasUsage = (o: { skills: HubSkill[]; mcp: HubMcp[] }): boolean => [...o.skills, ...o.mcp].some((r) => totalCalls(r.usage) > 0)
+
+/** 이 역할에 넣을 수 있는 스킬: 아직 들어 있지 않은 것 */
+export const skillsToAdd = (skills: RoleSkill[], role: RoleSetting): RoleSkill[] => skills.filter((s) => !role.skills.some((m) => m.name === s.name))
+
+/** 찾는 말이 역할에 맞으면 스킬을 다 보이고, 스킬에 맞으면 그 스킬만 보인다 */
+export function filterRole(q: string, about: string[], members: RoleMember[], skillText: (name: string) => string): RoleMember[] | null {
+  if (!q.trim() || has(q, ...about)) return members
+  const hit = members.filter((m) => has(q, m.name, skillText(m.name)))
+  return hit.length ? hit : null
+}
 
 export type PlaceLabel = { key: MsgKey; name?: string }
 

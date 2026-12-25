@@ -278,6 +278,7 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
         &[
             "eval.*",
             "lab.*",
+            "role_skills.*",
             "skillhub.delete",
             "skillhub.install",
             "skillhub.mcp",

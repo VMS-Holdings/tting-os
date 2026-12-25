@@ -67,7 +67,7 @@ Message to send (`reply`).
 Full work spec (`start`).
 
 ## work_run_control.args.role
-Role (`start`): developer · design · pm or my role name from settings.
+Role (`start`): `developer` · `designer` · `planner` · `manager` · `ai` · `marketing` · `sales` · `hr` · `learning` · `legal` · `life`, or a role the user made in Settings → Skills. A role that is turned off is refused, and the error lists the ones you can choose.
 
 ## work_run_control.args.model
 Model (`start`). A Claude model can end with an effort (`claude-opus-5-5-high`).

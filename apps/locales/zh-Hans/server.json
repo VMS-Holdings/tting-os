@@ -219,6 +219,8 @@
   "error.skillhub_exists": "已有同名技能（{name}），但内容不同。",
   "error.skillhub_source": "这是 {name} 的原始文件夹，不能在这里移除。",
   "error.skillhub_setup_failed": "无法更改该代理的设置：{reason}",
+  "error.role_skill_exists": "已有名为 {name} 的技能，请换一个名称。",
+  "error.role_skill_description": "SKILL.md 顶部的 --- 之间需要有 description（最多 1,024 个字符），Run 依据它选择技能。",
   "provider.figma": "Figma",
   "provider.trello": "Trello",
   "error.task_mcp_unsupported": "这个连接不能用作 Task MCP。如有需要，请提交 GitHub issue。",

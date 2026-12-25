@@ -27,15 +27,20 @@ pub const STATES: [&str; 7] = [
 ];
 pub const KINDS: [&str; 4] = ["doc", "code", "reply", "other"];
 
-/// Run 역할: 기본 역할(developer · design · pm) 또는 설정 → 작업 설계의 내 역할
+/// 설정 → 스킬에서 켜 둔 역할만 새 Run 에 고를 수 있다.
 pub fn check_role(cfg: &tting_task_manager_config::Config, role: &str) -> AppResult<()> {
-    if cfg.role_known(role) {
-        Ok(())
-    } else {
-        Err(AppError::invalid(format!(
-            "unknown role: {role} (developer · design · pm or a custom role)"
-        )))
+    if cfg.role_enabled(role) {
+        return Ok(());
     }
+    let why = if cfg.role_known(role) {
+        "role is turned off"
+    } else {
+        "unknown role"
+    };
+    Err(AppError::invalid(format!(
+        "{why}: {role} (choose one of: {})",
+        cfg.roles_on().join(" · ")
+    )))
 }
 
 static SAFE_BRANCH: LazyLock<Regex> =

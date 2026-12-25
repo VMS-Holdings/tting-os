@@ -35,8 +35,8 @@ export const MENUS = [
   { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder', 'settings.general.usage', 'settings.skip_issues', 'settings.link_existing'] },
   { id: 'workspace', group: 'work', icon: Boxes, desc: 'settings.menu_desc.workspace', keys: ['settings.workspace.new', 'settings.workspace.hint'] },
   { id: 'models', group: 'work', icon: Cpu, desc: 'settings.menu_desc.models', keys: ['settings.system_models'] },
-  { id: 'work', group: 'work', icon: Briefcase, desc: 'settings.menu_desc.work', keys: ['work.roles', 'work.area_run'] },
-  { id: 'skills', group: 'work', icon: WandSparkles, desc: 'settings.menu_desc.skills', keys: ['skillhub.layer_own', 'skillhub.layer_mine', 'skillhub.layer_cli', 'skillhub.tab_usage', 'skillhub.setup_open'] },
+  { id: 'work', group: 'work', icon: Briefcase, desc: 'settings.menu_desc.work', keys: ['work.area_chat', 'work.area_task_chat', 'work.area_run', 'work.ask'] },
+  { id: 'skills', group: 'work', icon: WandSparkles, desc: 'settings.menu_desc.skills', keys: ['skillhub.layer_roles', 'skillhub.layer_own', 'skillhub.layer_mine', 'skillhub.layer_cli', 'skillhub.tab_usage', 'skillhub.setup_open'] },
   { id: 'lab', group: 'lab', icon: FlaskConical, desc: 'settings.menu_desc.lab', keys: ['lab.prompts', 'lab.skills', 'lab.target_score', 'lab.cases'] },
   { id: 'status', group: 'lab', icon: Activity, desc: 'settings.menu_desc.status', keys: ['settings.account.api_url', 'settings.account.mcp_url'] },
   {

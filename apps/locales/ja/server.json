@@ -219,6 +219,8 @@
   "error.skillhub_exists": "同じ名前のスキル（{name}）がすでにあり、内容が異なります。",
   "error.skillhub_source": "{name} の元のフォルダーなので、ここからは外せません。",
   "error.skillhub_setup_failed": "エージェントの設定を変更できませんでした: {reason}",
+  "error.role_skill_exists": "{name} という名前のスキルがすでにあります。別の名前を使ってください。",
+  "error.role_skill_description": "SKILL.md の先頭の --- の間に description が必要です（1,024 文字まで）。Run はそれを読んでスキルを選びます。",
   "provider.figma": "Figma",
   "provider.trello": "Trello",
   "error.task_mcp_unsupported": "この接続は Task MCP として使えません。必要な場合は GitHub issue に書いてください。",

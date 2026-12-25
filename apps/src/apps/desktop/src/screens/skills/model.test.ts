@@ -11,7 +11,7 @@ import {
   eventFilter,
   filterKept,
   filterLines,
-  filterMcp,
+  filterMcp, filterRole,
   firstSlot,
   folderName,
   groupOwn,
@@ -279,11 +279,19 @@ describe('MCP · 보관함 · 그 밖', () => {
     expect(filterKept(library, ' C ').map((l) => l.name)).toEqual(['c'])
     expect(library.map((l) => isKept(l.key)).concat(isKept('dir:/srv/skills/x'), isKept('claude:library'))).toEqual([true, true, true, true, false])
   })
-  it('tting-task-manager 스킬은 정한 순서로 묶고, 모르는 묶음은 뒤에, 맞는 것이 없는 묶음은 뺀다', () => {
+  it('앱 지침은 정한 순서로 묶고, 모르는 묶음은 뒤에, 맞는 것이 없는 묶음과 역할 지침은 뺀다', () => {
     const own = (id: string, description = '') => ({ id, group: id.split('/')[0]!, name: id.split('/')[1]!, description, edited: false, custom: false, tokens: 1 })
-    const items = [own('new-group/x'), own('batch/prompt-job'), own('app-sessions/rules', 'Chat rules'), own('roles/role-pm'), own('roles/role-design')]
-    expect(groupOwn(items, '').map((g) => [g.group, g.items.length])).toEqual([['roles', 2], ['app-sessions', 1], ['batch', 1], ['new-group', 1]])
+    const items = [own('new-group/x'), own('batch/prompt-job'), own('app-sessions/rules', 'Chat rules'), own('roles/role-planner'), own('roles/role-designer')]
+    expect(groupOwn(items, '').map((g) => [g.group, g.items.length])).toEqual([['app-sessions', 1], ['batch', 1], ['new-group', 1]])
     expect(groupOwn(items, 'chat').map((g) => g.group)).toEqual(['app-sessions'])
+  })
+  it('역할을 찾으면 스킬을 다 보이고, 스킬을 찾으면 그것만, 맞는 것이 없으면 역할째 뺀다', () => {
+    const members = ['pr-workflow', 'qa-report'].map((name) => ({ name, on: true, default: true }))
+    const found = (q: string) => filterRole(q, ['developer', '개발'], members, (n) => (n === 'qa-report' ? '실제 화면에서 돌려 봐요' : ''))?.map((m) => m.name)
+    expect(found('')).toEqual(['pr-workflow', 'qa-report'])
+    expect(found('개발')).toEqual(['pr-workflow', 'qa-report'])
+    expect(found('실제 화면')).toEqual(['qa-report'])
+    expect(found('없는 말')).toBeUndefined()
   })
   it('거르개 칩의 숫자는 목록마다 센다', () => {
     const lines = mergeSkills([skill('agy', 's', '~/.agents/skills'), skill('codex', 's', '~/.agents/skills'), skill('claude', 't', '~/.claude/skills')], providers)

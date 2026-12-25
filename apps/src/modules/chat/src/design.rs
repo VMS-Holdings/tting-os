@@ -10,10 +10,12 @@ use serde_json::{Value, json};
 use serde_yaml::Value as Yaml;
 use tting_task_manager_base::chat_models::split_effort;
 use tting_task_manager_base::{AppError, AppResult};
-use tting_task_manager_config::{BUILTIN_ROLES, Config, EFFORTS, EditOp, ROLE_SLOTS, WorkArea};
+use tting_task_manager_config::{
+    BUILTIN_ROLES, Config, EFFORTS, EditOp, ROLE_SLOTS, RoleConfig, WorkArea,
+};
 use tting_task_manager_model::catalog;
 use tting_task_manager_runtime::Ctx;
-use tting_task_manager_skills::PAGES;
+use tting_task_manager_skills::{PAGES, role_id, role_skill_id};
 
 /// 승인 · 막기 칩으로 고르는 도구 (Claude Code 도구 이름, `mcp__<서버>` 는 그 서버 도구 전부)
 const TOOLS: [&str; 12] = [
@@ -51,6 +53,9 @@ pub(crate) struct RoleArgs {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub rules: Option<String>,
+    pub enabled: Option<bool>,
+    /// 스킬마다 켜기 · 끄기. `null` 은 더한 스킬을 역할에서 뺀다
+    pub skills: Option<BTreeMap<String, Option<bool>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,10 +73,6 @@ fn area_skills(a: WorkArea) -> &'static [&'static str] {
             PAGES,
         ],
     }
-}
-
-fn role_skill(name: &str) -> String {
-    format!("roles/role-{name}")
 }
 
 /// 영역이 지금 쓰는 (모델, 노력).
@@ -102,24 +103,24 @@ pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
             (a.as_str().to_string(), v)
         })
         .collect();
-    let role = |name: &str, builtin: bool| {
+    let skills = ctx.skills.get();
+    let role = |name: &str| {
+        let builtin = BUILTIN_ROLES.contains(&name);
         let r = cfg.roles.get(name).cloned().unwrap_or_default();
+        let id = role_id(name);
         json!({
             "name": name,
-            "title": if builtin { String::new() } else { r.title },
+            "title": if builtin { "" } else { &r.title },
             "builtin": builtin,
-            "model": if r.model.is_empty() { r.model } else { catalog::resolve(&r.model) },
+            "enabled": cfg.role_enabled(name),
+            "changed": builtin && (r != RoleConfig::default() || skills.has_user_copy(&id)),
+            "model": if r.model.is_empty() { r.model.clone() } else { catalog::resolve(&r.model) },
             "effort": r.effort,
-            "skill": role_skill(name),
+            "skill": id,
+            "skills": skills.role_members(name, &r.skills),
         })
     };
-    let mut roles: Vec<Value> = BUILTIN_ROLES.iter().map(|n| role(n, true)).collect();
-    roles.extend(
-        cfg.roles
-            .keys()
-            .filter(|n| !BUILTIN_ROLES.contains(&n.as_str()))
-            .map(|n| role(n, false)),
-    );
+    let roles: Vec<Value> = cfg.role_names().into_iter().map(role).collect();
     json!({
         "areas": areas,
         "roles": roles,
@@ -283,7 +284,29 @@ fn check_role_rules(rules: &str) -> AppResult<()> {
     }
 }
 
-/// `agents.save_role` — 기본 역할은 모델 · 강도만, 내 역할은 이름 · 지침까지
+/// 역할에 든 스킬을 켜고 끈다. 기본값과 같아지면 설정에서 지운다.
+fn skill_ops(
+    ctx: &Ctx,
+    role: &str,
+    set: &BTreeMap<String, Option<bool>>,
+) -> AppResult<Vec<EditOp>> {
+    let skills = ctx.skills.get();
+    let defaults = skills.role_members(role, &BTreeMap::new());
+    let op = |(name, on): (&String, &Option<bool>)| {
+        let path = ["roles", role, "skills", name];
+        let default = defaults.iter().find(|m| m.name == *name);
+        if on.is_some() && skills.dir(&role_skill_id(name)).is_none() {
+            return Err(AppError::not_found(format!("skill {name}")));
+        }
+        Ok(match on {
+            Some(on) if default.is_none_or(|d| d.on != *on) => EditOp::set(&path, *on),
+            _ => EditOp::delete(&path),
+        })
+    };
+    set.iter().map(op).collect()
+}
+
+/// `agents.save_role` — 준 칸만 바꾼다. 이름 · 지침은 내 역할만 (기본 역할의 지침은 `skills.save`)
 pub(crate) fn save_role(ctx: &Arc<Ctx>, a: RoleArgs) -> AppResult<Value> {
     let name = a.name.trim();
     check_role_name(name)?;
@@ -305,6 +328,12 @@ pub(crate) fn save_role(ctx: &Arc<Ctx>, a: RoleArgs) -> AppResult<Value> {
             e.into(),
             e.is_empty(),
         ));
+    }
+    if let Some(on) = a.enabled {
+        ops.push(set_or_delete(&["roles", name, "enabled"], on.into(), on));
+    }
+    if let Some(set) = &a.skills {
+        ops.extend(skill_ops(ctx, name, set)?);
     }
     if !builtin {
         let title = a
@@ -328,7 +357,7 @@ pub(crate) fn save_role(ctx: &Arc<Ctx>, a: RoleArgs) -> AppResult<Value> {
                 let mut sections = BTreeMap::new();
                 sections.insert("rules".to_string(), r.trim().to_string());
                 ctx.skills.write_user(
-                    &role_skill(name),
+                    &role_id(name),
                     &sections,
                     Some(title.as_deref().unwrap_or(name)),
                 )?;
@@ -349,7 +378,17 @@ pub(crate) fn delete_role(ctx: &Arc<Ctx>, name: &str) -> AppResult<Value> {
     if !ctx.config().roles.contains_key(name) {
         return Err(AppError::not_found(format!("role {name}")));
     }
-    ctx.skills.remove_user(&role_skill(name))?;
+    ctx.skills.remove_user(&role_id(name))?;
+    apply(ctx, &[EditOp::delete(&["roles", name])])
+}
+
+/// `agents.reset_role` — 기본 역할을 앱에 든 그대로: 모델 · 노력 · 스킬 스위치 · 고친 지침
+pub(crate) fn reset_role(ctx: &Arc<Ctx>, name: &str) -> AppResult<Value> {
+    if !BUILTIN_ROLES.contains(&name) {
+        return Err(AppError::invalid("only built-in roles can be reset"));
+    }
+    ctx.skills.remove_user(&role_id(name))?;
+    ctx.events.changed("skills");
     apply(ctx, &[EditOp::delete(&["roles", name])])
 }
 

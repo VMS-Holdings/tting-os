@@ -219,6 +219,8 @@
   "error.skillhub_exists": "Ya hay una habilidad llamada {name} con un contenido distinto.",
   "error.skillhub_source": "{name} se guarda en esta carpeta, así que no se puede quitar aquí.",
   "error.skillhub_setup_failed": "No se pudo cambiar la configuración del agente: {reason}",
+  "error.role_skill_exists": "Ya hay una habilidad llamada {name}. Usa otro nombre.",
+  "error.role_skill_description": "SKILL.md necesita una description entre las líneas --- del principio (hasta 1024 caracteres). El Run la lee para elegir la habilidad.",
   "provider.figma": "Figma",
   "provider.trello": "Trello",
   "error.task_mcp_unsupported": "Esta conexión no se puede usar como Task MCP. Abre un issue en GitHub si la necesitas.",

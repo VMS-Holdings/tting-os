@@ -1,4 +1,4 @@
-// 설정 → 스킬: 세 층(tting-task-manager 스킬 · 내 디렉토리 · CLI 에서 가져온 것) · 안 쓴 순 · 거르기 · 상세 · 보관함에 저장 · 넣기와 빼기 · 모델 평가 · 다시 읽기 · 사용 기록의 날짜 × 시간 표 · CLI 에 설치.
+// 설정 → 스킬: 네 층(역할 · 앱 지침 · 내 디렉토리 · CLI 에서 가져온 것) · 안 쓴 순 · 거르기 · 상세 · 보관함에 저장 · 넣기와 빼기 · 모델 평가 · 다시 읽기 · 사용 기록의 날짜 × 시간 표 · CLI 에 설치.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
@@ -8,9 +8,9 @@ const open = async (page: Page, at = '', query = '') => {
   await page.goto(`${APP}/${query}#/settings?tab=skills${at ? `&${at}` : ''}`)
   await expect(screen(page).locator('[data-screen-head]')).toBeVisible()
 }
-const layer = (page: Page, id: 'own' | 'mine' | 'cli') => screen(page).locator(`[data-layer="${id}"]`)
-const fold = (page: Page, id: 'own' | 'mine' | 'cli') => layer(page, id).getByRole('button').first()
-const counts = (page: Page, id: 'own' | 'mine' | 'cli') => layer(page, id).locator('[data-layer-counts]')
+const layer = (page: Page, id: 'roles' | 'own' | 'mine' | 'cli') => screen(page).locator(`[data-layer="${id}"]`)
+const fold = (page: Page, id: 'roles' | 'own' | 'mine' | 'cli') => layer(page, id).getByRole('button').first()
+const counts = (page: Page, id: 'roles' | 'own' | 'mine' | 'cli') => layer(page, id).locator('[data-layer-counts]')
 /** 접힌 층은 같은 탭에서 다시 열어도 편 채로 남는다 */
 const unfoldCli = async (page: Page) => {
   if (await layer(page, 'cli').getAttribute('data-collapsed')) await fold(page, 'cli').click()
@@ -46,7 +46,7 @@ const CLAUDE = '~/.claude/skills'
 const SHARED = '~/.agents/skills'
 const DESIGN = '~/.claude/plugins/cache/acme-marketplace/design/1.4.0/skills'
 
-test('Skills is a Settings menu with three layers: tting-task-manager first, then my directories, and the CLIs folded away', async ({ page }) => {
+test('Skills is a Settings menu with four layers: roles first, then the app instructions, my directories and the CLIs', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
   await expect(page.getByTestId('nav-plugins')).toBeVisible()
   await expect(page.getByTestId('nav-skills')).toHaveCount(0)
@@ -54,8 +54,10 @@ test('Skills is a Settings menu with three layers: tting-task-manager first, the
   await page.locator('[data-menu="skills"]').click()
   await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
   await expect(page.getByTestId('skills-scan')).toHaveText(/^Records read · /)
-  expect(await screen(page).locator('[data-layer]').evaluateAll((els) => els.map((e) => e.getAttribute('data-layer')))).toEqual(['own', 'mine', 'cli'])
-  await expect(counts(page, 'own')).toHaveText('15 skills')
+  expect(await screen(page).locator('[data-layer]').evaluateAll((els) => els.map((e) => e.getAttribute('data-layer')))).toEqual(['roles', 'own', 'mine', 'cli'])
+  await expect(counts(page, 'roles')).toHaveText('12 roles · 24 skills')
+  await expect(counts(page, 'own')).toHaveText('11 skills')
+  await expect(fold(page, 'own')).toHaveAttribute('aria-expanded', 'false')
   await expect(counts(page, 'mine')).toHaveText('5 skills')
   await expect(counts(page, 'cli')).toHaveText('19 skills · 8 MCP servers')
   await expect(fold(page, 'cli')).toHaveAttribute('aria-expanded', 'false')
@@ -68,23 +70,24 @@ test('Skills is a Settings menu with three layers: tting-task-manager first, the
   await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
 })
 
-test('the tting-task-manager layer groups the skills by use, and a click edits one in place', async ({ page }) => {
+test('the app instructions are grouped by use, and a click edits one in place', async ({ page }) => {
   await open(page)
+  await fold(page, 'own').click()
   const groups = layer(page, 'own').locator('[data-own-group]')
-  await expect(groups).toHaveCount(8)
-  expect(await groups.evaluateAll((els) => els.map((e) => e.getAttribute('data-own-group')))).toEqual(['roles', 'app-sessions', 'delegated-runs', 'batch', 'enrich', 'knowledge', 'skillhub', 'agents'])
+  expect(await groups.evaluateAll((els) => els.map((e) => e.getAttribute('data-own-group')))).toEqual(['app-sessions', 'delegated-runs', 'batch', 'enrich', 'knowledge', 'skillhub', 'agents'])
   const group = (id: string) => layer(page, 'own').locator(`[data-own-group="${id}"]`)
-  await expect(group('roles').locator('[data-own]')).toHaveCount(4)
-  await expect(group('app-sessions').locator('[data-own]')).toHaveCount(0)
-  const role = screen(page).locator('[data-own="roles/role-pm"]')
-  await expect(role).not.toContainText('Edited')
-  await role.click()
+  await expect(group('delegated-runs').locator('[data-own]')).toHaveCount(0)
+  await group('delegated-runs').getByRole('button').first().click()
+  await expect(group('delegated-runs').locator('[data-own]')).toHaveCount(2)
+  const rules = screen(page).locator('[data-own="delegated-runs/run-rules"]')
+  await expect(rules).not.toContainText('Edited')
+  await rules.click()
   const box = page.getByRole('dialog')
-  await box.getByRole('textbox').fill('[role: pm] Write the plan on one page.')
+  await box.getByRole('textbox').fill('You are Run {{run}}. Finish task {{ref}} and write the result on one page.')
   await box.getByRole('button', { name: 'Save' }).click()
   await page.keyboard.press('Escape')
-  await expect(role).toContainText('Edited')
-  await expect(group('roles').locator('[data-group-counts]')).toHaveText('4 skills · 1 edited')
+  await expect(rules).toContainText('Edited')
+  await expect(group('delegated-runs').locator('[data-group-counts]')).toHaveText('2 skills · 1 edited')
 
   await group('agents').getByRole('button').first().click()
   await screen(page).locator('[data-own="agents/tting-task-manager"]').click()
@@ -120,7 +123,7 @@ test('a directory is added by its path and taken off the list, and its skills go
   await expect(skill).toBeVisible()
 })
 
-test('one search looks through all three layers, folded ones too', async ({ page }) => {
+test('one search looks through all the layers, folded ones too', async ({ page }) => {
   await open(page)
   await search(page).fill('release')
   await expect(counts(page, 'own')).toHaveText('0 skills')
@@ -480,7 +483,7 @@ test('nothing runs off the screen in a long language, dark or light', async ({ p
     for (const hash of ['', 'doc=usage', 'key=claude%3Apr-review', 'key=mcp%3Aclaude%3Agithub', 'key=library%3Apr-review']) {
       await open(page, hash, `?lang=${lang}&theme=${theme}`)
       if (!hash) await unfoldCli(page)
-      await expect(screen(page).locator(hash.includes('key=') ? '[data-testid="skills-detail"] h2' : '[data-own], [data-slot]').filter({ visible: true }).first()).toBeVisible()
+      await expect(screen(page).locator(hash.includes('key=') ? '[data-testid="skills-detail"] h2' : '[data-role], [data-slot]').filter({ visible: true }).first()).toBeVisible()
       const over = await screen(page).evaluate((el) =>
         [...el.querySelectorAll('*')].filter((x) => !x.closest('[hidden]') && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > window.innerWidth + 1).length,
       )
@@ -726,7 +729,7 @@ test('six agents, the grid and the install window fit the narrowest window', asy
     for (const hash of ['', 'doc=usage', 'doc=setup']) {
       await open(page, hash, `?lang=${lang}&seed=agents`)
       if (!hash) await unfoldCli(page)
-      await expect(screen(page).locator('[data-own], [data-slot]').filter({ visible: true }).first()).toBeVisible()
+      await expect(screen(page).locator('[data-role], [data-slot]').filter({ visible: true }).first()).toBeVisible()
       if (hash.includes('setup')) await expect(page.locator('[data-setup="cursor"]')).toBeVisible()
       const over = await page.evaluate(() => [...document.querySelectorAll('[data-screen="settings"] *, [role="dialog"] *')].filter((x) => !x.closest('[hidden], [data-screen-lead]') && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > window.innerWidth + 1).length)
       expect(over, `${lang} ${hash}`).toBe(0)

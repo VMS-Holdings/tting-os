@@ -13,9 +13,10 @@ tting-task-manager-server-kit.workspace = true
 tting-task-manager-model.workspace = true
 tting-task-manager-mcp.workspace = true
 tting-task-manager-scrub.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-skills.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
-serde_yaml.workspace = true
 toml.workspace = true
 tokio.workspace = true
 futures.workspace = true

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{기능 이름} QA</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --fg:#1c1e21; --muted:#5a6270; --line:#d8dbe0; --accent:#2f5fd0;
+    --bad-bg:#fdecec; --bad-fg:#a8261c; --warn-bg:#fff3dc; --warn-fg:#7a4a00; --info-bg:#e9f0ff; --info-fg:#1f4aa8;
+    --ok-bg:#e6f4ea; --ok-fg:#1b6b3a; --done-bg:#eceef1; --done-fg:#4a515c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121418; --card:#1c1f25; --fg:#eef0f3; --muted:#a9b0bb; --line:#343842; --accent:#8fb0ff;
+    --bad-bg:#3a1a18; --bad-fg:#ff9d94; --warn-bg:#3a2c12; --warn-fg:#ffd08a; --info-bg:#18263f; --info-fg:#a6c1ff;
+    --ok-bg:#14301f; --ok-fg:#86d9a6; --done-bg:#262a31; --done-fg:#b3bac5; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.6 system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 16px 64px; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  h2 { font-size:18px; margin:36px 0 12px; }
+  h3 { font-size:13px; color:var(--muted); margin:14px 0 4px; }
+  p { margin:0 0 8px; }
+  a { color:var(--accent); }
+  p, li, figcaption, .v { overflow-wrap:anywhere; }
+  ul, ol { margin:0; padding-left:20px; }
+  code, pre { font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; }
+  code { padding:1px 5px; word-break:break-all; }
+  pre { margin:8px 0 0; padding:10px 12px; white-space:pre-wrap; word-break:break-all; }
+  img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:8px; }
+  .meta { color:var(--muted); font-size:13px; }
+  .box, details.case { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:12px; }
+  .box { padding:16px 18px; }
+  .box > h3:first-child { margin-top:0; font-size:15px; color:var(--fg); }
+  .note { background:var(--warn-bg); color:var(--warn-fg); border-radius:8px; padding:8px 12px; font-size:14px; margin-top:10px; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  .btn { font:inherit; font-size:14px; font-weight:600; padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); text-decoration:none; cursor:pointer; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--card); }
+  .counts { display:flex; flex-wrap:wrap; gap:8px; }
+  .counts > div { flex:1 1 84px; padding:8px 10px; text-align:center; background:var(--bg); border:1px solid var(--line); border-radius:10px; }
+  .counts b { display:block; font-size:22px; }
+  .counts span { font-size:12px; color:var(--muted); white-space:nowrap; }
+  .counts small { display:block; font-size:11.5px; color:var(--muted); line-height:1.35; }
+  .sources { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+  .sources ul { list-style:none; padding:0; }
+  .sources li { display:flex; flex-wrap:wrap; gap:2px 10px; padding:6px 0; font-size:14px; border-bottom:1px dashed var(--line); }
+  .sources .what { color:var(--muted); font-size:13px; }
+  .sources .date { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
+  .chip, .upd { display:inline-block; white-space:nowrap; font-size:12px; font-weight:700; border-radius:999px; padding:1px 9px; background:var(--done-bg); color:var(--done-fg); }
+  [data-verdict="명세와 다름"] > summary .chip, [data-verdict="명세와 다름"] > header .chip,
+  [data-verdict="문제 있음"] > summary .chip, [data-verdict="문제 있음"] > header .chip { background:var(--bad-bg); color:var(--bad-fg); }
+  [data-verdict="결정 필요"] > summary .chip, [data-verdict="결정 필요"] > header .chip { background:var(--warn-bg); color:var(--warn-fg); }
+  [data-verdict="확인 전"] > summary .chip, [data-verdict="확인 전"] > header .chip { background:var(--info-bg); color:var(--info-fg); }
+  [data-verdict="통과"] > summary .chip, [data-verdict="통과"] > header .chip { background:var(--ok-bg); color:var(--ok-fg); }
+  .upd { border-radius:6px; background:var(--accent); color:var(--card); font-size:11px; }
+  details.case > summary { list-style:none; cursor:pointer; display:flex; gap:12px; padding:14px 16px; }
+  details.case > summary::-webkit-details-marker { display:none; }
+  .num { flex:none; width:26px; height:26px; border-radius:50%; background:var(--fg); color:var(--card); font-size:13px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .head { flex:1; min-width:0; }
+  .desc { color:var(--muted); font-size:14px; }
+  .flow { display:grid; grid-template-columns:1fr 260px; gap:20px; padding:0 16px 16px 54px; }
+  .flow figure, .gallery figure { margin:0; }
+  figcaption { font-size:13px; color:var(--muted); margin-top:6px; text-align:center; }
+  .gallery { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; padding:0 16px 16px 54px; }
+  .items { margin:0 16px 16px 54px; padding-top:4px; border-top:1px solid var(--line); }
+  .item { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-top:8px; }
+  .item > header { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin-bottom:6px; }
+  .line { display:flex; gap:8px; margin:4px 0; font-size:14px; }
+  .line .k { flex:none; width:72px; color:var(--muted); font-size:12.5px; padding-top:2px; }
+  .line .v { flex:1; min-width:0; }
+  details.more { margin-top:6px; font-size:13.5px; }
+  details.more > summary { cursor:pointer; color:var(--accent); font-weight:600; }
+  @media (max-width:640px) {
+    .flow { grid-template-columns:1fr; padding-left:16px; }
+    .flow figure { max-width:300px; margin:0 auto; }
+    .gallery { grid-template-columns:repeat(2,minmax(0,1fr)); padding-left:16px; }
+    .items { margin-left:16px; }
+  }
+</style>
+</head>
+<!-- data-mode: 명세와 대조한 QA 는 spec, 명세 없이 한 QA 는 simple -->
+<body data-mode="spec">
+<main>
+  <h1 id="title">{기능 이름} QA</h1>
+  <p class="meta" id="updated">최근 갱신: {갱신한 시각 YYYY-MM-DD HH:mm}</p>
+  <p class="meta" id="basis">테스트한 버전 {빌드 번호, 미리보기 링크, 커밋 해시 가운데 있는 것} · {기기, OS, 브라우저} · {테스트 계정과 데이터} · {테스트한 날짜}</p>
+
+  <!-- 받은 사람이 가장 먼저 하는 일이 직접 열어 보기라서 맨 위에 둔다 -->
+  <h2 id="how-to">QA 하는 법</h2>
+  <section class="box" id="prerequisites">
+    <h3>준비물</h3>
+    <ul>
+      <li>{앱과 빌드}</li>
+      <li>{로그인할 계정과 데이터. 다른 계정이면 어떻게 되는지}</li>
+      <li>{같이 하면 서로 영향을 주는 것과 미리 알릴 곳}</li>
+    </ul>
+  </section>
+  <section class="box" id="open-screen">
+    <h3>화면 열기: {어느 화면}</h3>
+    <!-- QR 그림 파일이 있으면 여기에 img 로 넣는다. 케이스마다 여는 화면이 다르면 같은 묶음을 그 케이스 안에 둔다 -->
+    <div class="actions">
+      <a class="btn primary" href="{여는 링크}">열기</a>
+      <button class="btn" type="button" data-copy="open-link">링크 복사</button>
+    </div>
+    <!-- 링크 원문은 본문 문단에 늘어놓지 않고 코드 상자에 둔다. 폰에서 읽을 수 없다 -->
+    <pre id="open-link">{여는 링크}</pre>
+    <p class="note">{다른 길로 들어가면 생기는 문제. 없으면 이 줄을 지운다}</p>
+  </section>
+  <section class="box" id="reset-state">
+    <h3>처음 상태로 되돌리기</h3>
+    <!-- 할 일만 짧게 적는다. 배경 설명은 쓰지 않는다 -->
+    <ul>
+      <li><b>{되돌릴 것}</b>: {화면에서 되돌리는 법 한 줄}</li>
+      <li><b>이번 QA 의 시작과 끝</b>: 시작 {처음 상태}. 지금 {끝 상태}. 되돌리지 못한 것 {없음, 또는 무엇과 까닭}</li>
+    </ul>
+    <pre id="reset-snippet">{기록을 지우는 명령. 없으면 이 상자를 지운다}</pre>
+  </section>
+
+  <section class="box" id="summary">
+    <!-- 숫자는 아래 .item 을 판정별로 센 값이다. 요약 문장은 쓰지 않는다.
+         0 이 아닌 칸(통과 제외)에만 small 에 케이스 이름을 한두 낱말로 단다.
+         simple 이면 칸을 문제 있음, 확인 전, 통과 셋으로 바꾸고 명세 출처 묶음을 지운다 -->
+    <div class="counts" id="counts">
+      <div><b data-count="명세와 다름">0</b><span>명세와 다름</span><small></small></div>
+      <div><b data-count="결정 필요">0</b><span>결정 필요</span><small></small></div>
+      <div><b data-count="확인 전">0</b><span>확인 전</span><small></small></div>
+      <div><b data-count="통과">1</b><span>통과</span></div>
+      <div><b data-count="결정됨">0</b><span>결정됨</span></div>
+    </div>
+    <div class="sources" id="spec-sources">
+      <h3>명세 출처</h3>
+      <ul>
+        <li id="src-{출처 이름}"><a href="{링크}">{출처 이름}</a><span class="what">{무엇을 봤는지}</span><span class="date">{날짜}</span></li>
+      </ul>
+      <p class="meta">같은 항목은 더 최신이고 더 구체적인 출처를 따랐다. 명세에 없는 동작은 「명세 없음, 현재 동작 유지」로 적었다.</p>
+    </div>
+  </section>
+
+  <!-- 케이스는 판정이 무거운 것부터 놓는다. 이번 갱신에서 바뀐 케이스와 카드의 제목에만 <span class="upd">업데이트</span> 를 붙인다 -->
+  <h2 id="cases">QA 케이스</h2>
+  <details class="case" id="case-{내용으로 지은 이름}" data-verdict="통과">
+    <summary>
+      <span class="num">1</span>
+      <span class="head"><b>{케이스 이름}</b> <span class="chip">통과</span><br><span class="desc">{한 줄 설명}</span></span>
+    </summary>
+    <!-- 펼치면 화면과 흐름이 먼저 나온다 -->
+    <div class="flow">
+      <div>
+        <h3>준비</h3>
+        <p>{시작 상태}</p>
+        <h3>해 보기</h3>
+        <ol class="steps">
+          <li>{동작}</li>
+        </ol>
+        <!-- 기대 결과: spec 이면 명세가 말하는 결과, simple 이면 PR 이 바꾸겠다고 적은 동작이나 원래 되던 동작, 테스트 케이스 시트를 옮긴 문서면 시트에 적힌 기대 결과 -->
+        <h3>기대 결과</h3>
+        <p>{기대한 것 한 줄}</p>
+        <h3>실제 결과</h3>
+        <p>{본 것 한두 줄}</p>
+      </div>
+      <figure><img src="./img/{파일}" alt="{무엇이 보이는지}" loading="lazy"><figcaption>{짧은 설명}</figcaption></figure>
+    </div>
+    <!-- 사진이 여러 장이면 .flow 의 figure 를 빼고 그 아래에 <div class="gallery"> 로 figure 를 늘어놓는다 -->
+    <div class="items">
+      <h3>판정</h3>
+      <!-- spec: 명세 항목 하나가 카드 하나다(data-spec 은 문서에서 한 번만). simple: data-spec 과 접는 칸 없이 케이스마다 카드 하나.
+           판정마다 있어야 하는 줄(k)
+           명세와 다름: 실제, 명세, 근거, 담당     결정 필요: 선택지, 추천     결정됨: 결정     통과: 실제, 명세     확인 전: 이유, 확인할 사람
+           simple 의 문제 있음: 실제, 근거, 담당     simple 의 통과: 실제 -->
+      <article class="item" id="s1-{내용으로 지은 이름}" data-spec="S1" data-verdict="통과">
+        <header><b>{명세 항목}</b> <span class="chip">통과</span> <span class="meta">S1</span></header>
+        <p class="line"><span class="k">실제</span><span class="v">{한두 문장}</span></p>
+        <details class="more">
+          <summary>명세와 근거</summary>
+          <p class="line"><span class="k">명세</span><span class="v">{명세 문장} (<a href="{출처 링크}">{출처 이름}</a>, {날짜})</span></p>
+          <p class="line"><span class="k">근거</span><span class="v">{캡처, 코드 위치}</span></p>
+        </details>
+      </article>
+      <!-- 명세에 없는 동작을 봤으면: <p class="line"><span class="k">명세 없음</span><span class="v">(본 동작). 현재 동작 유지</span></p> -->
+    </div>
+  </details>
+</main>
+<script>
+  document.querySelectorAll('[data-copy]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var label = button.textContent;
+      var show = function (text) { button.textContent = text; setTimeout(function () { button.textContent = label; }, 2000); };
+      var source = document.getElementById(button.dataset.copy);
+      if (!source || !navigator.clipboard) { show('복사 실패'); return; }
+      navigator.clipboard.writeText(source.textContent.trim()).then(function () { show('복사됨'); }, function () { show('복사 실패'); });
+    });
+  });
+</script>
+</body>
+</html>

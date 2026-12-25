@@ -1,4 +1,4 @@
-// 설정 → 스킬. 위에서부터 tting-task-manager 스킬 · 내 디렉토리 · CLI 에서 가져온 것(접힘) 세 층이고, 옆 탭은 사용 기록이다.
+// 설정 → 스킬. 위에서부터 역할 · 앱 지침(접힘) · 내 디렉토리 · CLI 에서 가져온 것(접힘) 층이고, 옆 탭은 사용 기록이다.
 // 탭은 `route.doc`, 연 스킬 · 서버는 `route.key` 이고 상세는 그 자리에서 열린다. `route.doc` 이 setup 이면 「CLI 에 설치」 창을 띄운다.
 import { Button, ErrorLine, Input, ScrollArea, SkeletonList, Tabs, TabsList, TabsTrigger, cn } from '@tting-task-manager/ui'
 import { RefreshCw, Search, SquareTerminal } from 'lucide-react'
@@ -12,8 +12,11 @@ import { CliLayer } from './CliLayer'
 import { useFolding } from './collapsed'
 import { MineLayer, OwnLayer } from './layers'
 import { McpDetail } from './McpDetail'
-import { hasUsage, hubRoute, lineWith, mergeSkills, providerMap, serverOf, TABS, tabOf } from './model'
+import type { KeptSkill } from './AddSkillDialog'
+import { hasUsage, hubRoute, lineWith, mergeSkills, providerMap, roleSkillOf, serverOf, sourceLabel, TABS, tabOf } from './model'
 import { FRAME } from './parts'
+import { RolesLayer } from './RolesLayer'
+import { RoleSkillDetail } from './RoleSkillDetail'
 import { SetupDialog } from './SetupDialog'
 import { SkillDetail } from './SkillDetail'
 import { USAGE_VIEW, UsageTab } from './UsageTab'
@@ -33,6 +36,7 @@ export function SkillsPage({ route }: { route: Route }) {
   const tab = tabOf(route)
   const opened = route.key
   const server = opened ? serverOf(opened) : null
+  const roleSkill = opened ? roleSkillOf(opened) : null
   const [usage, setUsage] = React.useState(USAGE_VIEW)
   // 상세에서 돌아오면 보던 자리가 남고, 탭을 눌러 오면 맨 위부터 보이게 사용 기록 탭은 누를 때만 새로 그린다
   const [visit, setVisit] = React.useState(0)
@@ -41,6 +45,15 @@ export function SkillsPage({ route }: { route: Route }) {
   const providers = React.useMemo(() => providerMap(data?.providers), [data?.providers])
   const lines = React.useMemo(() => mergeSkills(data?.skills ?? [], providers), [data?.skills, providers])
   const kept = [...(data?.library ?? []), ...(data?.dirs ?? []).flatMap((d) => d.skills)]
+  /** 역할에 가져와 넣을 수 있는 스킬: 폴더가 있는 것 */
+  const toBring: KeptSkill[] = [
+    ...(data?.library ?? []).map((s) => ({ key: s.key, name: s.name, description: s.description, place: t('skillhub.tab_library') })),
+    ...(data?.dirs ?? []).flatMap((d) => d.skills.map((s) => ({ key: s.key, name: s.name, description: s.description, place: d.shown }))),
+    ...lines.flatMap(({ skill: s }) => {
+      const from = sourceLabel(s.source, s.origin)
+      return s.path ? [{ key: s.key, name: s.name, description: s.description, place: t(from.key, { name: from.name }) }] : []
+    }),
+  ]
   const open = (key: string) => go(hubRoute('skills', key))
   const rescan = async () => {
     const scan = await act('skillhub.rescan', {})
@@ -94,6 +107,7 @@ export function SkillsPage({ route }: { route: Route }) {
                 {overview.error}
               </ErrorLine>
             ) : null}
+            <RolesLayer q={q} folding={folding} onOpen={open} kept={toBring} />
             <OwnLayer q={q} folding={folding} onSetup={() => go(CLI_SETUP)} />
             {data ? (
               <>
@@ -109,7 +123,9 @@ export function SkillsPage({ route }: { route: Route }) {
       <div hidden={!onUsage} className="flex min-h-0 flex-1 flex-col">
         <UsageTab key={visit} view={usage} onView={setUsage} reading={!!data?.scan.running && !hasUsage(data)} active={onUsage} />
       </div>
-      {server !== null ? (
+      {roleSkill !== null ? (
+        <RoleSkillDetail key={opened} name={roleSkill} />
+      ) : server !== null ? (
         <McpDetail key={opened} mcpKey={server} tab={tab} providers={providers} active />
       ) : opened ? (
         <SkillDetail key={opened} skillKey={opened} tab={tab} line={lineWith(lines, opened)} saved={kept.find((l) => l.key === opened)} providers={providers} active actions={actions} reviews={reviews} />

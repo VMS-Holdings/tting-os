@@ -458,6 +458,11 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         "agents.delete_role",
         |c, a: design::RoleNameArgs| async move { design::delete_role(&c, &a.name) },
     );
+    r.handle(
+        &ctx,
+        "agents.reset_role",
+        |c, a: design::RoleNameArgs| async move { design::reset_role(&c, &a.name) },
+    );
     r.handle(&ctx, "agents.clis", |c, _: NoArgs| async move {
         agents::clis(&c).await
     });

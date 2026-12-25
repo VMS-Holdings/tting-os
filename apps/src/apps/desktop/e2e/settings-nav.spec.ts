@@ -6,7 +6,7 @@ const open = (page: Page, hash: string, query = '') => page.goto(`${APP}/${query
 const appNav = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' })
 const settingsNav = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 const item = (page: Page, id: string) => settingsNav(page).locator(`[data-menu="${id}"]`)
-const MENUS = ['Account', 'Remote', 'Appearance', 'Notifications', 'AI assistant', 'General', 'Workspace', 'Models', 'Roles & areas', 'Skills', 'Prompt/Skill test', 'Service status', 'Connections', 'Import & export', 'Command line', 'Diagnostics', 'Advanced']
+const MENUS = ['Account', 'Remote', 'Appearance', 'Notifications', 'AI assistant', 'General', 'Workspace', 'Models', 'Chats & Runs', 'Skills', 'Prompt/Skill test', 'Service status', 'Connections', 'Import & export', 'Command line', 'Diagnostics', 'Advanced']
 
 test('opening Settings replaces the app menu with the settings menu in the same frame', async ({ page }) => {
   await open(page, 'mail')
@@ -84,7 +84,7 @@ test('an address or ⌘K opens one settings menu, and a page starts at its top',
   await page.locator('[data-screen="settings"]').getByRole('button', { name: 'Refresh' }).last().scrollIntoViewIfNeeded()
   await expect(page.getByRole('heading', { name: 'Models', level: 1 })).not.toBeInViewport()
   await item(page, 'work').click()
-  await expect(page.getByRole('heading', { name: 'Roles & areas', level: 1 })).toBeInViewport()
+  await expect(page.getByRole('heading', { name: 'Chats & Runs', level: 1 })).toBeInViewport()
 })
 
 test('the settings menu works from the keyboard', async ({ page }) => {

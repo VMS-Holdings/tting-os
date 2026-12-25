@@ -1,12 +1,12 @@
-// 작업 설계(agents.work · set_area · save_role · delete_role) · 지침(skills.*) · 시스템 배치(settings.loops) 고정 자료
-import type { AreaSetting, LoopSetting, RoleSetting, SkillDoc, WorkArea, WorkDesign } from '../api-types'
+// 영역과 역할(agents.work · set_area · *_role) · 역할 스킬(role_skills.*) · 지침(skills.*) · 시스템 배치(settings.loops) 고정 자료
+import type { AreaSetting, LoopSetting, RoleMember, RoleSetting, RoleSkill, RoleSkillDetail, SkillDoc, WorkArea, WorkDesign } from '../api-types'
+import { BUILTIN_ROLES, isBuiltinRole } from '../parts/roles'
 import { AGENTS, followsChat, setArea } from './chat'
 import { FixtureError, type Handlers } from './types'
 import { changed } from './changed'
 
 
 const TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Read', 'Grep', 'Glob', 'Agent', 'mcp__tting-task-manager', 'mcp__tting-task-manager-memory']
-const BUILTIN = ['developer', 'design', 'pm']
 const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/
 
 const PAGES = 'app-sessions/visualization-html'
@@ -17,12 +17,95 @@ const AREAS: Record<WorkArea, AreaState> = {
   run: { ask: [], deny: ['WebFetch'], skills: ['delegated-runs/run-rules', 'delegated-runs/run-start-message', PAGES] },
 }
 
+/** 앱이 역할마다 넣어 둔 스킬. `-` 로 시작하면 꺼 둔 것 */
+const DEFAULTS: Record<(typeof BUILTIN_ROLES)[number], string[]> = {
+  developer: ['pr-workflow', 'qa-report', 'tech-spec', 'evidence-verdicts', 'asis-tobe', 'mobile-web-inspect', '-paradev'],
+  designer: ['design-checks'],
+  planner: ['research-doc-review', 'scenario-playback'],
+  manager: ['metric-analysis', 'recurring-briefing', 'knowledge-repo'],
+  ai: ['agent-contracts', 'agent-eval', 'fair-draw'],
+  marketing: ['copy-with-evidence'],
+  sales: ['customer-comms'],
+  hr: ['work-records'],
+  learning: ['writing'],
+  legal: ['personal-data-review'],
+  life: ['tang', 'crypto-signal-rules'],
+}
+const membersOf = (role: string): RoleMember[] => (isBuiltinRole(role) ? DEFAULTS[role].map((s) => ({ name: s.replace(/^-/, ''), on: !s.startsWith('-'), default: true })) : [])
+const roleOf = (name: string, o: Partial<RoleSetting> = {}): RoleSetting => ({
+  name,
+  title: '',
+  builtin: isBuiltinRole(name),
+  enabled: true,
+  changed: false,
+  model: '',
+  effort: '',
+  skill: `roles/role-${name}`,
+  skills: membersOf(name),
+  ...o,
+})
 const ROLES: RoleSetting[] = [
-  { name: 'developer', title: '', builtin: true, model: '', effort: 'high', skill: 'roles/role-developer' },
-  { name: 'design', title: '', builtin: true, model: 'claude-opus-5-5', effort: '', skill: 'roles/role-design' },
-  { name: 'pm', title: '', builtin: true, model: '', effort: '', skill: 'roles/role-pm' },
-  { name: 'reviewer', title: 'Code reviewer', builtin: false, model: 'claude-sonnet-5-5', effort: 'high', skill: 'roles/role-reviewer' },
+  ...BUILTIN_ROLES.map((name) => roleOf(name, name === 'developer' ? { effort: 'high', changed: true } : name === 'designer' ? { model: 'claude-opus-5-5', changed: true } : {})),
+  roleOf('reviewer', { title: 'Code reviewer', model: 'claude-sonnet-5-5', effort: 'high', skills: [{ name: 'pr-workflow', on: true, default: false }, { name: 'release-notes', on: true, default: false }] }),
 ]
+const roleNamed = (name: string): RoleSetting => {
+  const r = ROLES.find((x) => x.name === name)
+  if (!r) throw new FixtureError('not_found', `role ${name}`)
+  return r
+}
+
+interface RoleSkillFiles {
+  custom: boolean
+  /** 경로 → [앱에 든 글 (내 것이면 null), 지금 글 (지웠으면 null)] */
+  files: Map<string, [string | null, string | null]>
+}
+const skillFile = (name: string, about: string) => `---\nname: ${name}\ndescription: ${about}\n---\n\n# ${name}\n\n## Before you start\n\nRead the request and pick the row that fits.\n`
+const REFERENCE = '# Checklist\n\n- Say what was checked and how.\n- Mark what was not checked.\n'
+const ROLE_SKILLS = new Map<string, RoleSkillFiles>(
+  Object.values(DEFAULTS)
+    .flat()
+    .map((s) => s.replace(/^-/, ''))
+    .sort()
+    .map((name) => {
+      const main = skillFile(name, `Bundled skill ${name}.`)
+      return [name, { custom: false, files: new Map([['SKILL.md', [main, main]], ['assets/sample.png', ['\0', '\0']], ['references/checklist.md', [REFERENCE, REFERENCE]]]) }]
+    }),
+)
+ROLE_SKILLS.set('release-notes', { custom: true, files: new Map([['SKILL.md', [null, skillFile('release-notes', 'Writes release notes from merged pull requests.')]]]) })
+
+const roleSkill = (name: string): RoleSkillFiles => {
+  const s = ROLE_SKILLS.get(name)
+  if (!s) throw new FixtureError('not_found', `skill ${name}`)
+  return s
+}
+const describedIn = (text: string | null | undefined) => /^description: (.+)$/m.exec(text ?? '')?.[1] ?? ''
+
+function roleSkillRow(name: string): RoleSkill {
+  const { custom, files } = roleSkill(name)
+  const [original, now] = files.get('SKILL.md')!
+  return {
+    name,
+    description: describedIn(now),
+    own_description: custom || describedIn(now) !== describedIn(original),
+    custom,
+    edited: !custom && [...files.values()].some(([a, b]) => a !== b),
+    tokens: Math.ceil((now?.length ?? 0) / 4) * 12,
+    roles: ROLES.filter((r) => r.skills.some((m) => m.name === name)).map((r) => r.name),
+  }
+}
+function roleSkillDetail(name: string): RoleSkillDetail {
+  const { custom, files } = roleSkill(name)
+  const shown = [...files].filter(([, [, now]]) => now !== null).sort(([a], [b]) => (a < b ? -1 : 1))
+  return { ...roleSkillRow(name), files: shown.map(([path, [original, now]]) => ({ path, bytes: path.endsWith('.png') ? 18_400 : now!.length, text: now !== '\0', edited: !custom && original !== now })) }
+}
+function addRoleSkill(name: string, text: string, role?: string): RoleSkillDetail {
+  if (ROLE_SKILLS.has(name)) throw new FixtureError('conflict', `a skill named ${name} already exists`, 'server.error.role_skill_exists', { name })
+  ROLE_SKILLS.set(name, { custom: true, files: new Map([['SKILL.md', [null, text]]]) })
+  if (role) roleNamed(role).skills.push({ name, on: true, default: false })
+  changed('settings', 30)
+  changed('skills', 30)
+  return roleSkillDetail(name)
+}
 
 interface SkillState {
   title: string
@@ -79,29 +162,12 @@ const SKILLS: Record<string, SkillState> = {
     custom: false,
     sections: [sec('message', 'Task:\n{{note}}\n\nRecord a plan with run_plan first, then start.')],
   },
-  'roles/role-developer': {
-    title: 'Developer role',
-    description: 'Run role: developer',
-    custom: false,
-    sections: [
-      sec(
-        'rules',
-        '[role: developer] Do not skip any of these steps.\n1. Plan: write the feature changes down as a feature map.\n2. Write the e2e cases first.\n3. Generate unit test combinations with `node {{skill_dir}}/scripts/pairwise.mjs`.\n4. Implement, and leave lint · test · build evidence.',
-      ),
-    ],
-  },
-  'roles/role-design': {
-    title: 'Design role',
-    description: 'Run role: design',
-    custom: false,
-    sections: [sec('rules', '[role: design] Build mockups as HTML in {{preview_dir}} and show them in the Run {{run}} preview.')],
-  },
-  'roles/role-pm': {
-    title: 'PM role',
-    description: 'Run role: pm',
-    custom: false,
-    sections: [sec('rules', '[role: pm] Put the decisions needed and their rationale in a table, and ask remaining questions with run_ask.')],
-  },
+  ...Object.fromEntries(
+    BUILTIN_ROLES.map((name) => [
+      `roles/role-${name}`,
+      { title: `${name} role`, description: `Run role: ${name}`, custom: false, sections: [sec('rules', `[Role: ${name}]\n- Say what you checked and what you could not check.\n- Keep files the person will read in {{preview_dir}}.`)] },
+    ]),
+  ),
   'roles/role-reviewer': {
     title: 'Code reviewer',
     description: 'My role',
@@ -171,32 +237,88 @@ export default {
     changed('settings', 30)
     return design()
   },
-  'agents.save_role': ({ name, title, model, effort, rules }) => {
-    const prev = ROLES.find((r) => r.name === name)
-    if (!prev) {
-      if (!NAME_RE.test(name) || BUILTIN.includes(name)) throw new FixtureError('invalid', `role name ${name}`)
+  'agents.save_role': ({ name, title, model, effort, enabled, skills, rules }) => {
+    let r = ROLES.find((x) => x.name === name)
+    if (!r) {
+      if (!NAME_RE.test(name)) throw new FixtureError('invalid', `role name ${name}`)
       if (!rules?.trim()) throw new FixtureError('invalid', 'A new role needs instructions')
-      ROLES.push({ name, title: title?.trim() || name, builtin: false, model: model ?? '', effort: effort ?? '', skill: `roles/role-${name}` })
-      SKILLS[`roles/role-${name}`] = { title: title?.trim() || name, description: 'My role', custom: true, sections: [{ key: 'rules', original: null, text: rules.trim() }] }
-    } else {
-      if (title !== undefined && !prev.builtin) prev.title = title.trim() || name
-      if (model !== undefined) prev.model = model
-      if (effort !== undefined) prev.effort = effort
-      const sk = SKILLS[prev.skill]
-      if (rules !== undefined && !prev.builtin && sk) sk.sections[0]!.text = rules
+      r = roleOf(name, { title: title?.trim() || name })
+      ROLES.push(r)
+      SKILLS[r.skill] = { title: r.title, description: 'My role', custom: true, sections: [{ key: 'rules', original: null, text: rules.trim() }] }
     }
+    if (title !== undefined && !r.builtin) r.title = title.trim() || name
+    if (model !== undefined) r.model = model
+    if (effort !== undefined) r.effort = effort
+    if (enabled !== undefined) r.enabled = enabled
+    for (const [skill, on] of Object.entries(skills ?? {})) {
+      if (on !== null) roleSkill(skill)
+      const m = r.skills.find((x) => x.name === skill)
+      const first = membersOf(name).find((x) => x.name === skill)
+      if (m) m.on = on ?? first?.on ?? false
+      else if (on !== null) r.skills.push({ name: skill, on, default: false })
+      if (on === null && !first) r.skills = r.skills.filter((x) => x.name !== skill)
+    }
+    r.changed = r.builtin && (!!r.model || !!r.effort || !r.enabled || JSON.stringify(r.skills) !== JSON.stringify(membersOf(name)))
     changed('settings', 30)
     return design()
   },
   'agents.delete_role': ({ name }) => {
-    const i = ROLES.findIndex((r) => r.name === name)
-    if (i < 0) throw new FixtureError('not_found', `role ${name}`)
-    if (ROLES[i]!.builtin) throw new FixtureError('invalid', 'Built-in roles can\'t be deleted')
-    delete SKILLS[ROLES[i]!.skill]
-    ROLES.splice(i, 1)
+    const r = roleNamed(name)
+    if (r.builtin) throw new FixtureError('invalid', 'Built-in roles can\'t be deleted')
+    delete SKILLS[r.skill]
+    ROLES.splice(ROLES.indexOf(r), 1)
     changed('settings', 30)
     return design()
   },
+  'agents.reset_role': ({ name }) => {
+    ROLES[ROLES.indexOf(roleNamed(name))] = roleOf(name)
+    for (const x of SKILLS[`roles/role-${name}`]!.sections) x.text = x.original ?? x.text
+    changed('settings', 30)
+    changed('skills', 30)
+    return design()
+  },
+  'role_skills.list': () => ({ items: [...ROLE_SKILLS.keys()].sort().map(roleSkillRow) }),
+  'role_skills.get': ({ name }) => roleSkillDetail(name),
+  'role_skills.read': ({ name, path }) => {
+    const [original, text] = roleSkill(name).files.get(path) ?? [null, null]
+    if (text === null) throw new FixtureError('not_found', `${name}/${path}`)
+    return { path, text, original }
+  },
+  'role_skills.save': ({ name, path, text }) => {
+    if (path === 'SKILL.md' && !describedIn(text)) throw new FixtureError('invalid', 'SKILL.md needs a description', 'server.error.role_skill_description')
+    const { files } = roleSkill(name)
+    files.set(path, [files.get(path)?.[0] ?? null, text])
+    changed('skills', 30)
+    return roleSkillDetail(name)
+  },
+  'role_skills.delete_file': ({ name, path }) => {
+    const { files } = roleSkill(name)
+    const original = files.get(path)?.[0] ?? null
+    if (original === null) files.delete(path)
+    else files.set(path, [original, null])
+    changed('skills', 30)
+    return roleSkillDetail(name)
+  },
+  'role_skills.create': ({ name, description, role }) => addRoleSkill(name, skillFile(name, description), role),
+  'role_skills.import': ({ key, role }) => {
+    const name = key.split(/[:/]/).pop()!.toLowerCase()
+    return addRoleSkill(name, skillFile(name, `Copied from ${key}.`), role)
+  },
+  'role_skills.reset': ({ name }) => {
+    const { files } = roleSkill(name)
+    for (const [path, [original]] of [...files]) original === null ? files.delete(path) : files.set(path, [original, original])
+    changed('skills', 30)
+    return roleSkillDetail(name)
+  },
+  'role_skills.delete': ({ name }) => {
+    if (!roleSkill(name).custom) throw new FixtureError('invalid', 'a skill that comes with the app cannot be deleted')
+    ROLE_SKILLS.delete(name)
+    for (const r of ROLES) r.skills = r.skills.filter((m) => m.name !== name)
+    changed('settings', 30)
+    changed('skills', 30)
+    return {}
+  },
+  'role_skills.reveal': () => ({}),
   'skills.list': () => ({
     items: Object.entries(SKILLS).map(([id, s]) => ({
       id,

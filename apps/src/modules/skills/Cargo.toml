@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 tting-task-manager-base.workspace = true
 serde.workspace = true
+serde_yaml.workspace = true
 walkdir.workspace = true
 tracing.workspace = true
 

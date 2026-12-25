@@ -616,16 +616,50 @@ export interface AreaSetting {
   /** 이 영역의 지침 스킬 id (skills.get 으로 연다) */
   skills: string[]
 }
+/** 역할에 든 스킬. `default` 는 앱이 이 역할에 넣어 둔 것이라 빼지 못하고 끄기만 한다 */
+export interface RoleMember {
+  name: string
+  on: boolean
+  default: boolean
+}
 export interface RoleSetting {
   name: string
   /** 기본 역할은 '' (화면이 i18n 이름을 쓴다) */
   title: string
   builtin: boolean
+  /** 끈 역할은 새 Run 에 고를 수 없다 */
+  enabled: boolean
+  /** 기본 역할을 처음 상태에서 바꿨다 */
+  changed: boolean
   /** '' = Run 기본 */
   model: string
   effort: Effort
   /** 역할 지침 스킬 id (roles/role-<name>) */
   skill: string
+  skills: RoleMember[]
+}
+/** 역할이 고르는 스킬 (`role_skills.*`) */
+export interface RoleSkill {
+  name: string
+  /** SKILL.md 의 description */
+  description: string
+  /** 설명이 앱에 든 것과 다르다 (내가 만든 스킬은 늘 true) */
+  own_description: boolean
+  custom: boolean
+  edited: boolean
+  tokens: number
+  /** 이 스킬이 든 역할 */
+  roles: string[]
+}
+export interface RoleSkillFile {
+  path: string
+  bytes: number
+  /** 화면에서 고칠 수 있는 글 */
+  text: boolean
+  edited: boolean
+}
+export interface RoleSkillDetail extends RoleSkill {
+  files: RoleSkillFile[]
 }
 export interface WorkDesign {
   areas: Record<WorkArea, AreaSetting>
@@ -646,7 +680,7 @@ interface SkillSection {
 }
 // 프롬프트/스킬 테스트 (`lab.*`)
 export interface LabSubject {
-  /** `area:chat` · `role:pm` · `skill:<묶음/이름>` · `mine:<보관함 · 디렉토리 키>` */
+  /** `area:chat` · `role:planner` · `skill:<묶음/이름>` · `mine:<보관함 · 디렉토리 키>` */
   id: string
   kind: 'area' | 'role' | 'skill' | 'mine'
   name: string
@@ -804,7 +838,7 @@ export interface Run {
   /** 하는 일을 짧게 적은 이름. 짓기 전이거나 짓지 못했으면 없다 */
   name?: string | null
   model: string | null
-  /** developer · design · pm 또는 설정의 내 역할 이름 */
+  /** 앱에 든 역할이나 설정의 내 역할 이름 */
   role: string | null
   kind: 'doc' | 'code' | 'reply' | 'other' | null
   plan: string | null

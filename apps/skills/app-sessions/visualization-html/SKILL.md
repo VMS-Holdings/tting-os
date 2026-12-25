@@ -13,7 +13,7 @@ description: How the AI makes an HTML page for a person to read (report, compari
 - The output preview runs no script and loads nothing from outside the file. Do not use `<script>`, a CDN, web fonts, linked CSS or image URLs. Draw charts and diagrams as inline SVG or with CSS, and embed pictures as inline SVG or `data:` URIs.
 - The page must read in both light and dark, following the app theme. Take the color tokens of `page.html` and use no color outside them.
 - Every `.html` you write is listed among the task's outputs. One that is only a part of something else (a fragment to paste into another system) is not for people to look at: take it off with `preview_add(path, action: "remove")`.
-- When a role gives its own page conventions (the design role's previews), those come first.
+- When a role or a skill gives its own page conventions, those come first.
 
 ## guide
 Read this and `references/page.html` before you write a page. The preview section is what this app does to a page; the rest is how to make the page fit it.

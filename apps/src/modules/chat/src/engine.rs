@@ -336,6 +336,8 @@ fn cli_env() -> Vec<(String, String)> {
         .collect();
     let path = tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref());
     env.push(("PATH".into(), path.to_string_lossy().into_owned()));
+    // 스킬의 파이썬 스크립트가 앱 묶음 안에 `__pycache__` 를 남기지 않게 한다
+    env.push(("PYTHONDONTWRITEBYTECODE".into(), "1".into()));
     env
 }
 
@@ -889,11 +891,11 @@ impl ChatEngine {
             )?);
         }
         if let (Some(task), "app") = (&s.task_id, s.kind.as_str()) {
-            out.push(skills.render(
-                "app-sessions/task-chat-room-rules",
-                "rules",
-                &tting_task_manager_skills::slots! {"ref" => tting_task_manager_base::refs::to_ref(task)},
-            )?);
+            let slots = tting_task_manager_skills::slots! {
+                "ref" => tting_task_manager_base::refs::to_ref(task),
+                "roles" => skills.role_choices(&self.ctx.config().roles_on()),
+            };
+            out.push(skills.render("app-sessions/task-chat-room-rules", "rules", &slots)?);
         }
         out.push(skills.page_rules()?);
         Ok(out.join("\n\n"))

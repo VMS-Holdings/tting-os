@@ -233,3 +233,78 @@ async fn prompt_job_runs_with_read_tools_and_skips_missed() {
     jobs::delete(&ctx, &id).await.unwrap();
     assert!(jobs::list(&ctx).await.unwrap().is_empty());
 }
+
+fn every(role: &str) -> schedules::SaveArgs {
+    schedules::SaveArgs {
+        id: None,
+        title: format!("{role} 점검"),
+        note: format!("{role} 로 확인"),
+        enabled: true,
+        role: Some(role.into()),
+        model: None,
+        recur: Recur::Every { minutes: 30 },
+    }
+}
+
+#[tokio::test]
+async fn a_schedule_whose_role_was_turned_off_runs_without_a_role() {
+    let Some((ctx, _t)) = env("roles:\n  life: { enabled: false }\n").await else {
+        return;
+    };
+    assert!(schedules::save(&ctx, every("nobody")).await.is_err());
+    let mut last = chrono::Utc::now();
+    for role in ["life", "hr"] {
+        last = schedules::save(&ctx, every(role)).await.unwrap().created_at;
+    }
+    let due = last + chrono::Duration::minutes(31);
+    assert_eq!(schedules::tick(&ctx, due).await.unwrap(), 2);
+    let runs = model::list(ctx.app_sqlite().unwrap(), &model::ListFilter::default())
+        .await
+        .unwrap();
+    let role_of = |note: &str| {
+        let run = runs.iter().find(|r| r.note.as_deref() == Some(note));
+        run.unwrap().role.clone()
+    };
+    assert_eq!(role_of("life 로 확인"), None);
+    assert_eq!(role_of("hr 로 확인").as_deref(), Some("hr"));
+}
+
+/// 지난 기본 역할: 모델 · 노력과 일정은 이어받은 역할로 가고, 지침을 고쳐 둔 역할은 내 역할로 남는다.
+#[tokio::test]
+async fn past_roles_carry_over_once() {
+    let cfg = "roles:\n  pm: { model: claude-sonnet-5-5 }\n  design: { effort: high }\n";
+    let t = TestCtx::sqlite(cfg).await;
+    let ctx = t.ctx.clone();
+    std::fs::write(ctx.paths.config_file(), cfg).unwrap();
+    let copy = ctx.paths.user_skills_dir().join("roles/role-design");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::write(copy.join("SKILL.md"), "## rules\n내 디자인 규칙\n").unwrap();
+    ctx.skills.reload();
+    for role in ["pm", "design"] {
+        schedules::save(&ctx, every(role)).await.unwrap();
+    }
+    for _ in 0..2 {
+        tting_task_manager_runs::carry_past_roles(&ctx)
+            .await
+            .unwrap();
+        let cfg = ctx.config();
+        assert!(!cfg.roles.contains_key("pm"));
+        assert_eq!(cfg.roles["planner"].model, "claude-sonnet-5-5");
+        assert_eq!(
+            (
+                cfg.roles["design"].title.as_str(),
+                cfg.roles["design"].effort.as_str()
+            ),
+            ("design", "high")
+        );
+        assert!(!cfg.roles.contains_key("designer"));
+        let mut roles: Vec<_> = tting_task_manager_runs::schedules(&ctx)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|s| s.role.unwrap())
+            .collect();
+        roles.sort();
+        assert_eq!(roles, ["design", "planner"]);
+    }
+}

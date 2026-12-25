@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="%%LANG%%">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="asis-tobe (scripts/build.py, references/shell.html)">
+<title>%%TITLE%%</title>
+<style>
+  /* Design: step rail and stage. Two treatments only: AS-IS (dashed with hatching) and TO-BE (solid with fill).
+     Never distinguish by color alone. Line style and symbols (+, −, ~) always go with it.
+     Words are set in the text face (--sans); the monospace face is for identifiers, paths, numbers, and the AS-IS / TO-BE tags */
+  :root {
+    --bg: #f6f1e7; --surface: #fffcf6; --raised: #f2ebde; --sunken: #eae0cf; --fg: #213448; --muted: #3f6079; --line: #e2d7c3; --line-2: #6f95a6;
+    --a-edge: #a8987c; --a-ink: #5c5040; --a-bg: #f5efe3; --a-strong: #eae0cf; --a-mark: #efe6d6;
+    --b-edge: #547792; --b-ink: #213448; --b-bg: #e3edf1; --b-strong: #94b4c1; --b-mark: #d3e3ea; --on-b: #ffffff;
+    --code: #ece4d5; --codeblock: #fbf8f2; --device: #213448; --device-edge: #547792;
+    --shadow: 0 1px 2px rgba(33, 52, 72, .06), 0 6px 20px rgba(33, 52, 72, .07);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "Pretendard Variable", Pretendard, "SUIT Variable", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    /* Boxes on screenshots: the same two colours in both schemes, dark enough to read on a light capture; the white halo carries them on a dark one */
+    --mk-a: #8f4a12; --mk-b: #0b6b5f; --halo: rgba(255, 255, 255, .92);
+  }
+  /* There are two color schemes: the default Dusk (beige, slate blue) and Bloom via data-theme (pink, mint). Switch with the toggle in the header.
+     Do not follow the system dark-mode setting. In-line code highlights (mark) use the light --*-mark, not the dark chip colors (--*-strong) */
+  :root[data-theme="bloom"] {
+    --bg: #fff8f8; --surface: #ffffff; --raised: #fef8f8; --sunken: #fbf0f0; --fg: #2f2a2b; --muted: #6f6466; --line: #f1dcdc; --line-2: #b7868d;
+    --a-edge: #d77f92; --a-ink: #9c3f55; --a-bg: #fdf0f2; --a-strong: #f2c7c7; --a-mark: #f7dada;
+    --b-edge: #2f7a45; --b-ink: #2c6a3d; --b-bg: #ebf8ed; --b-strong: #d5f3d8; --b-mark: #d5f3d8; --on-b: #ffffff;
+    --code: #f8eced; --codeblock: #fffafa; --device: #2a2526; --device-edge: #8a7c7e;
+    --shadow: 0 1px 2px rgba(120, 60, 70, .05), 0 6px 20px rgba(120, 60, 70, .06);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
+  /* Line breaking: Korean breaks at word (eojeol) boundaries. Body text avoids leaving one or two characters on the last line; headings balance line lengths.
+     Code and paths have no eojeol, so let them break anywhere */
+  body { margin: 0; background: var(--bg); color: var(--fg); word-break: keep-all; overflow-wrap: break-word;
+    font: 15px/1.62 var(--sans); }
+  p, li, td, dd { text-wrap: pretty; }
+  h1, h2, h3, .verdict { text-wrap: balance; }
+  code { font: .86em var(--mono); background: var(--code); padding: 1px 5px; border-radius: 4px; word-break: normal; overflow-wrap: anywhere; }
+  a { color: inherit; }
+  img { max-width: 100%; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 30px 24px 96px; }
+  h1 { font-size: 27px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -.02em; }
+  h2 { font-size: 19px; margin: 56px 0 6px; letter-spacing: -.015em; scroll-margin-top: 56px; }
+  h3 { font-size: 17.5px; margin: 0; line-height: 1.4; letter-spacing: -.01em; }
+  /* An h3 that stands on its own between sections (not a card title) keeps clear of the card above it and its shadow */
+  main > h3 { margin: 44px 0 10px; scroll-margin-top: 56px; }
+  /* Section lead: one line directly under the h2. Skimming the TOC and leads alone reads the document */
+  .lead { margin: 0 0 14px; color: var(--muted); max-width: 800px; }
+  main > p, main > ul, main > ol { max-width: 880px; }
+  /* English sets about 7.5px a character at this size: uncapped, a lead runs past 100 characters a line. 680px holds about 90.
+     Only the leads and loose paragraphs are capped; capping the notes too made the page about 350px longer for little gain */
+  :lang(en) .lead, :lang(en) main > p { max-width: 680px; }
+  .meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); color: var(--fg); white-space: nowrap; }
+  .meta .head { color: inherit; text-decoration: none; white-space: nowrap; margin-left: -4px; }
+  .arr { display: inline-block; width: 18px; height: 8px; margin: 0 4px; vertical-align: middle; background: currentColor; opacity: .7;
+    clip-path: polygon(0 37%, 68% 37%, 68% 0, 100% 50%, 68% 100%, 68% 63%, 0 63%); }
+  .src { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+  .note { margin: 10px 0 0; padding: 8px 11px; border-radius: 8px; border: 1px dashed var(--line-2); background: var(--surface); font-size: 13.5px; color: var(--muted); max-width: 880px; }
+
+  /* Layer pills: changed layers are on (the script links them to the section with the same name); unchanged layers are off */
+  .layers { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .layers li { font-size: 12px; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--surface); }
+  .layers li.on { border-color: var(--fg); font-weight: 600; }
+  .layers li.off { color: var(--muted); text-decoration: line-through; background: none; border-style: dashed; }
+  .layers a { text-decoration: none; }
+
+  /* TOC: the script makes a link for each h2, pins it at the top of the screen, and highlights the section being read */
+  nav.toc { position: sticky; top: 0; z-index: 6; display: flex; gap: 4px; overflow-x: auto; padding: 8px 2px; margin: 20px -2px 0;
+    background: var(--bg); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  nav.toc a { flex: none; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; color: var(--muted); text-decoration: none; }
+  nav.toc a.on { color: var(--fg); background: var(--surface); box-shadow: 0 0 0 1px var(--line-2); font-weight: 600; }
+  /* One short link per scenario after the section's own link: the scenarios are most of the page */
+  nav.toc a.sub { padding: 3px 0; min-width: 26px; text-align: center; justify-content: center; font-variant-numeric: tabular-nums; }
+
+  /* Lane markers: AS-IS is dashed with hatching, TO-BE is solid with fill */
+  .lt { display: inline-block; font: 700 10.5px/1.75 var(--mono); letter-spacing: .07em; padding: 0 7px; border-radius: 4px; white-space: nowrap; vertical-align: 1px; font-style: normal; }
+  .lt.a { color: var(--a-ink); border: 1.5px dashed var(--a-edge); background: var(--a-bg); line-height: 1.55; }
+  .lt.b { color: var(--on-b); background: var(--b-edge); }
+  .hatch { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--a-edge) 22%, transparent) 0 2px, transparent 2px 7px); }
+
+  /* Change-kind markers: added is a filled square (+), removed is a dashed square (−), changed is a solid square (~) */
+  .kd { display: inline-block; flex: none; width: 17px; height: 17px; border-radius: 4px; font: 700 12px/15px var(--mono); text-align: center; font-style: normal; }
+  .kd.add { background: var(--b-edge); color: var(--on-b); border: 1px solid var(--b-edge); }
+  .kd.del { color: var(--a-ink); border: 1.5px dashed var(--a-edge); line-height: 13px; }
+  .kd.mod { color: var(--fg); border: 1.5px solid var(--line-2); line-height: 13px; }
+
+  /* Breaking badge (the Breaking change? column of the Stripe changelog). Only one, the worst case.
+     The decision reads first, and its weight follows how bad it is: the three that break are filled, darkest first, and the worst
+     carries a ring; 호환 is the quiet one. The symbol and the words say the same thing without the colour */
+  .brk { display: inline-block; font: 700 13px/1.9 var(--sans); padding: 0 11px; border-radius: 5px; margin-bottom: 10px; color: var(--surface); background: var(--fg); border: 1.5px solid var(--fg); }
+  .brk.yes { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--fg); } .brk.yes::before { content: "! "; }
+  .brk.ord::before { content: "↧ "; }
+  /* upd: nothing to order; the old consumer is broken only until it is refreshed (a tab reloaded, a client restarted) */
+  .brk.upd { background: var(--muted); border-color: var(--muted); } .brk.upd::before { content: "↻ "; }
+  .brk.no { color: var(--b-ink); background: var(--b-bg); border-color: var(--b-edge); } .brk.no::before { content: "✓ "; }
+  /* Change phase (expand, migrate, contract, or both at once), next to the badge. Outlined, never filled: the badge carries the verdict,
+     the phase says which step of a parallel change this is. swap, the one that skips the safe middle, gets the solid line; the others dashed */
+  .phase { display: inline-block; font: 600 12px/1.9 var(--sans); padding: 0 9px; border-radius: 5px; margin: 0 0 10px 6px; color: var(--fg); border: 1.5px dashed var(--line-2); vertical-align: top; }
+  .phase.swap { border-style: solid; border-color: var(--fg); }
+  /* Needs downtime: filled like a breaking badge, because the service stops while it ships */
+  .downtime { display: inline-block; font: 700 12px/1.9 var(--sans); padding: 0 9px; border-radius: 5px; margin: 0 0 10px 6px; color: var(--surface); background: var(--fg); vertical-align: top; }
+  .downtime::before { content: "■ "; }
+
+  /* Summary: left is the decision (badge, conclusion, warning, rollback), right is what changes for the user.
+     The rollout order, when it has two or more steps, is a third card across both (.order) */
+  .sum { margin-top: 20px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; box-shadow: var(--shadow); min-width: 0; }
+  .card h4 { font-size: 12px; color: var(--muted); margin: 16px 0 5px; letter-spacing: .04em; font-weight: 600; }
+  .card h4:first-child { margin-top: 0; }
+  .card p { margin: 0; }
+  .sum .card.order { grid-column: 1 / -1; }
+  /* Scope line: how much of the page was checked, right under the summary */
+  .scope { margin: 12px 2px 0; font-size: 13px; color: var(--muted); }
+  .scope b { font: 700 12px/1.7 var(--sans); padding: 0 7px; border-radius: 4px; border: 1px solid var(--line-2); color: var(--fg); margin-right: 8px; white-space: nowrap; }
+  .scope span { font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; }
+  /* Restore the top margin so .card p does not remove it from .note. A memo right after a table (.tw) does not stick to the table border */
+  .card .note, .card .tw + p { margin-top: 10px; }
+  .card ul, .card ol { margin: 0; padding-left: 20px; font-size: 14px; }
+  /* A memo written as a list keeps its markers inside the dashed box */
+  ul.note, ol.note, .card ul.note, .card ol.note { margin-top: 10px; padding: 8px 11px 8px 29px; font-size: 13.5px; }
+  .note li + li { margin-top: 3px; }
+  .verdict { font-size: 18.5px; line-height: 1.45; font-weight: 700; letter-spacing: -.01em; }
+  .warn { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; margin-top: 12px; padding: 10px 12px; border: 1.5px solid var(--fg); border-radius: 10px; background: var(--raised); font-size: 14px; }
+  .warn b { font: 700 12px/1.7 var(--sans); padding: 0 7px; border-radius: 4px; background: var(--fg); color: var(--surface); align-self: start; white-space: nowrap; }
+
+  .legend { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  @media (max-width: 900px) { .sum { grid-template-columns: 1fr; } }
+
+  /* Impact path: layer tags connect vertically. .cross is a link that crosses a repo or network boundary to the next node (dashed),
+     .focal is the breaking link or the result the user sees (1~2) */
+  .chain { list-style: none; margin: 0; padding: 0 !important; display: grid; font-size: 14px; max-width: 880px; }
+  .chain li { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 5px 0 11px; }
+  .chain li > b { font: 700 12px/1.75 var(--sans); text-align: center; border: 1px solid var(--line-2); border-radius: 5px; background: var(--raised); align-self: start; position: relative; z-index: 1; }
+  .chain li:not(:last-child)::before { content: ""; position: absolute; left: 31px; top: 26px; bottom: -6px; border-left: 1.5px solid var(--line-2); }
+  .chain li.cross:not(:last-child)::before { border-left-style: dashed; }
+  .chain li.focal > b { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+  .chain .claim { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+  .chain .where { font-size: 12.5px; color: var(--muted); }
+  .chain .ev { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .chain .ev code { background: none; padding: 0; }
+
+  /* Scenario picker: a 6-cell mini rail per card. The split cells are the changed cells */
+  .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .pick { display: block; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 13px 15px 12px; box-shadow: var(--shadow); transition: border-color .16s; }
+  .pick:hover { border-color: var(--fg); }
+  .pick small { display: flex; justify-content: space-between; gap: 8px; font: 700 12px var(--sans); font-variant-numeric: tabular-nums; color: var(--muted); }
+  .pick strong { display: block; font-size: 14.5px; line-height: 1.4; margin: 3px 0 11px; }
+  .mini { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .mini i { height: 14px; border-radius: 3px; border: 1px solid var(--line-2); background: var(--sunken); }
+  .mini i.d { border: 0; background:
+    linear-gradient(var(--surface), var(--surface)) center / 100% 2px no-repeat,
+    repeating-linear-gradient(135deg, var(--a-edge) 0 2px, color-mix(in srgb, var(--a-edge) 30%, var(--surface)) 2px 5px) top / 100% 50% no-repeat,
+    linear-gradient(var(--b-edge), var(--b-edge)) bottom / 100% 50% no-repeat; }
+
+  /* One scenario */
+  .scn { margin-top: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px 22px; box-shadow: var(--shadow); scroll-margin-top: 56px; }
+  .scn-head { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin-bottom: 16px; }
+  .scn-no { font: 700 12px var(--sans); color: var(--muted); width: 100%; }
+  .tally { font: 600 12.5px var(--sans); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; margin-left: auto; }
+  /* Scenario head block: evidence row (change request) and cutover row (cutover). Outside the rail; not counted as changed cells */
+  .scn-meta { display: grid; gap: 8px; margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); font-size: 13.5px; scroll-margin-top: 56px; }
+  .scn-meta .ml { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 10px; align-items: baseline; }
+  .scn-meta .ml > b { font: 700 12px/1.7 var(--sans); color: var(--muted); justify-self: start; padding: 0 6px; border-radius: 4px; white-space: nowrap; }
+  .scn-meta .ml > div { min-width: 0; }
+  .scn-meta .ml p { margin: 0; }
+  .scn-meta .cutover.warned > b { color: var(--surface); background: var(--fg); }
+  .scn-meta .new { font-weight: 600; }
+  .scn-meta .prs { margin-top: 0; }
+  .scn-meta .tl, .scn-meta .gates { margin-top: 8px; }
+
+  /* Step rail: two thin lanes. An unchanged cell is one spanning chip (.m); a changed cell is two chips (.a, .b). Skeleton name under the cell name (.sk) */
+  .railwrap { --hh: 34px; --lh: 26px; display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 10px; }
+  .lanes { display: grid; grid-template-rows: var(--hh) var(--lh) var(--lh); row-gap: 5px; align-items: center; font: 700 10.5px var(--mono); letter-spacing: .07em; }
+  .lanes .a { grid-row: 2; color: var(--a-ink); } .lanes .b { grid-row: 3; color: var(--b-ink); }
+  .rail { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 12px; }
+  .rail::before, .rail::after { content: ""; position: absolute; left: 4px; right: 4px; height: 0; border-top: 2px solid; opacity: .5; }
+  .rail::before { top: calc(var(--hh) + 5px + var(--lh) / 2 - 1px); border-top-style: dashed; border-color: var(--a-edge); }
+  .rail::after { top: calc(var(--hh) + 10px + var(--lh) * 1.5 - 1px); border-color: var(--b-edge); }
+  .step { position: relative; z-index: 1; display: grid; grid-template-rows: var(--hh) var(--lh) var(--lh); row-gap: 5px; text-decoration: none; color: var(--muted); border-radius: 8px; min-width: 0; cursor: pointer; }
+  .sh { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; white-space: nowrap; }
+  .sh b { flex: none; width: 19px; height: 19px; border-radius: 50%; border: 1.5px solid currentColor; font: 700 10.5px/16px var(--mono); text-align: center; }
+  .sh .nm { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+  .sh .sk { font-size: 10.5px; font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .sh .kd { margin-left: auto; width: 15px; height: 15px; font-size: 11px; line-height: 13px; }
+  .sh .kd.del, .sh .kd.mod { line-height: 11px; }
+  .step.diff { color: var(--fg); }
+  .step.diff .sh { font-weight: 700; }
+  .step.diff .sh b { background: var(--fg); color: var(--surface); border-color: var(--fg); }
+  .pill { display: flex; align-items: center; justify-content: center; border-radius: 6px; font: 600 12px var(--sans); min-width: 0; padding: 0 6px; }
+  .pill em { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill.m { grid-row: 2 / 4; background: var(--raised); border: 1px solid var(--line-2); color: var(--muted); }
+  .pill.a { grid-row: 2; color: var(--a-ink); background-color: var(--a-bg); border: 1.5px dashed var(--a-edge); }
+  .pill.b { grid-row: 3; color: var(--on-b); background: var(--b-edge); border: 1.5px solid var(--b-edge); }
+  .step:hover { box-shadow: 0 0 0 5px var(--sunken); background: var(--sunken); }
+  .js .step.on { box-shadow: 0 0 0 5px var(--surface), 0 0 0 7px var(--fg); background: var(--surface); color: var(--fg); }
+  .js .scn:not(.all) .step.on::after { content: ""; position: absolute; left: 50%; bottom: -19px; width: 2px; height: 12px; margin-left: -1px; background: var(--fg); }
+  .rail-foot { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 12.5px; color: var(--muted); }
+  .btn { font: 600 12.5px/1 inherit; font-family: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line-2); border-radius: 999px; padding: 7px 13px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--fg); }
+  .btn[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+  html:not(.js) .nojs-hide { display: none; }
+
+  /* Cell detail: with JavaScript, only one expands at a time. Without JavaScript, or when printed, all six show */
+  .panels { margin-top: 12px; display: grid; gap: 10px; }
+  .panel { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; min-width: 0; scroll-margin-top: 56px; }
+  .js .scn:not(.all) .panel:not(.on) { display: none; }
+  .js .scn:not(.all) .panel.on { border: 2px solid var(--fg); padding: 13px 15px 15px; animation: rise .2s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+  .p-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; margin: 0 0 11px; font-size: 14.5px; }
+  .p-head > b { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--fg); color: var(--surface); font: 700 12px/22px var(--mono); text-align: center; }
+  .p-head small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  .p-head .sk { font: 600 11px var(--mono); letter-spacing: .03em; color: var(--muted); }
+  .p-head .st { margin-left: auto; font: 700 12px var(--sans); padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+  .p-head .st.d { border-color: var(--fg); color: var(--surface); background: var(--fg); }
+  .p-nav { display: none; gap: 6px; margin-top: 12px; justify-content: flex-end; }
+  .js .scn:not(.all) .p-nav { display: flex; }
+  /* Inside a panel no two blocks touch: a comparison, a 같음 line, a log list or a diff that follows another block keeps its distance */
+  .panel > * + .split, .panel > * + .side, .panel > * + .logs, .panel > * + .dv { margin-top: 10px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+  .side { position: relative; border-radius: 10px; padding: 10px 13px 12px; min-width: 0; font-size: 14.5px; background: var(--surface); border: 1px solid var(--line); }
+  .side p { margin: 6px 0 0; }
+  .side ul { margin: 6px 0 0; padding-left: 18px; }
+  .side.a { background-color: var(--a-bg); border: 1.5px dashed var(--a-edge); }
+  .side.b { background: var(--b-bg); border: 1.5px solid var(--b-edge); }
+  .split > .side.b::before { content: ""; position: absolute; left: -24px; top: 50%; width: 19px; height: 10px; margin-top: -5px; background: var(--muted);
+    clip-path: polygon(0 38%, 64% 38%, 64% 0, 100% 50%, 64% 100%, 64% 62%, 0 62%); }
+  /* New feature (신설): only the TO-BE side exists, so one full-width column and no arrow */
+  .split.solo { grid-template-columns: minmax(0, 1fr); }
+  .split.solo > .side.b::before { display: none; }
+  /* Entity diagram of the Data layer: inline SVG printed by scripts/erd.py. The SVG carries classes only; colours follow the scheme.
+     A diagram wider than its side scrolls inside .erd-wrap, never the page */
+  .erd-pair { margin-top: 12px; align-items: start; }
+  /* One side only: the box is as wide as its diagram, not the page */
+  .erd-pair.solo { grid-template-columns: fit-content(100%); }
+  .erd-wrap { overflow-x: auto; margin-top: 8px; }
+  /* erd.py prints each side twice: .erd-w (grid) and .erd-n (one column) for narrow screens */
+  .erd-n { display: none; }
+  @media (max-width: 760px) { .erd-w { display: none; } .erd-n { display: block; } }
+  @media print { .erd-w { display: block; } .erd-n { display: none; } }
+  /* erd.py adds .wide when a diagram does not fit half the page: the pair stacks and the arrow points down */
+  .erd-pair.wide { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .erd-pair.wide > .side.b::before { left: 50%; top: -17px; margin: 0 0 0 -5px; width: 10px; height: 13px; clip-path: polygon(38% 0, 62% 0, 62% 62%, 100% 62%, 50% 100%, 0 62%, 38% 62%); }
+  /* On a narrow screen the diagram shrinks to fit, down to the min-width erd.py sets on it (three quarters of its size); below that it scrolls inside .erd-wrap */
+  svg.erd { display: block; font: 12px var(--mono); max-width: 100%; height: auto; }
+  .erd .bg { fill: var(--surface); }
+  .erd .box { fill: none; stroke: var(--line-2); stroke-width: 1; }
+  .erd .hd { fill: var(--raised); }
+  .erd .nm { font: 600 13px system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; fill: var(--fg); }
+  .erd .st { font-weight: 700; font-size: 11px; fill: var(--muted); }
+  .erd .ent.add .box { stroke: var(--b-edge); stroke-width: 2; }
+  .erd .ent.add .hd { fill: var(--b-strong); }
+  .erd .ent.add .st { fill: var(--b-ink); }
+  .erd .ent.del .box { stroke: var(--a-edge); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .erd .ent.del .hd { fill: var(--a-strong); }
+  .erd .ent.del .st { fill: var(--a-ink); }
+  .erd .row.add { fill: var(--b-mark); }
+  .erd .row.del { fill: var(--a-mark); }
+  .erd .row.mod { fill: var(--raised); }
+  .erd .sym { font-weight: 700; fill: var(--fg); }
+  .erd .sym.add { fill: var(--b-ink); }
+  .erd .sym.del { fill: var(--a-ink); }
+  .erd .key { font-size: 9.5px; font-weight: 700; fill: var(--muted); }
+  .erd .fn { fill: var(--fg); }
+  .erd .fn.gone { fill: var(--a-ink); text-decoration: line-through; }
+  .erd .ty { fill: var(--muted); }
+  .erd .rel { fill: none; stroke: var(--muted); stroke-width: 1.3; }
+  .erd .rel.add { stroke: var(--b-edge); stroke-width: 1.8; }
+  .erd .rel.del { stroke: var(--a-edge); stroke-dasharray: 5 4; }
+  .erd-key { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+  /* Topology (which running parts call which): inline SVG printed by scripts/topology.py. It reuses the pair, the wrap and the
+     wide/narrow switch of the entity diagram. Dashed is AS-IS only, as everywhere else on the page */
+  svg.topo { display: block; margin: 0 auto; max-width: 100%; height: auto; font: 13px system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  .topo .zone { fill: color-mix(in srgb, var(--surface) 55%, transparent); stroke: var(--line-2); stroke-width: 1; }
+  .topo .zone.add { stroke: var(--b-edge); stroke-width: 1.5; }
+  .topo .zone.del { stroke: var(--a-edge); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .topo .zl { font-size: 11.5px; font-weight: 700; fill: var(--muted); }
+  .topo .zl .zt { font-weight: 400; }
+  .topo .zl.over { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+  .topo .box { fill: var(--surface); stroke: var(--fg); stroke-width: 1.2; }
+  .topo .nm { font-weight: 600; fill: var(--fg); }
+  .topo .sb { font-size: 11.5px; fill: var(--muted); }
+  .topo .nd.add .box { stroke: var(--b-edge); stroke-width: 2.2; }
+  .topo .nd.del .box { stroke: var(--a-edge); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .topo .nd.del .nm, .topo .nd.del .sb { fill: var(--a-ink); }
+  .topo .mk { fill: var(--surface); stroke: var(--line-2); stroke-width: 1.5; }
+  .topo .ms { font: 700 12px var(--mono); fill: var(--fg); }
+  .topo .nd.add .mk { fill: var(--b-edge); stroke: var(--b-edge); } .topo .nd.add .ms { fill: var(--on-b); }
+  .topo .nd.del .mk { fill: var(--a-bg); stroke: var(--a-edge); stroke-dasharray: 3 2; } .topo .nd.del .ms { fill: var(--a-ink); }
+  .topo .ln { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+  .topo .ln.thin { stroke: var(--muted); stroke-width: 1; }
+  .topo .ln.add { stroke: var(--b-edge); stroke-width: 2; } .topo .ln.add.thin { stroke-width: 1.2; }
+  .topo .ln.del { stroke: var(--a-edge); stroke-dasharray: 5 4; }
+  .topo .ah { fill: var(--fg); } .topo .ah.thin { fill: var(--muted); }
+  .topo .ah.add { fill: var(--b-edge); } .topo .ah.del { fill: var(--a-edge); }
+  .topo .bd { fill: var(--fg); stroke: var(--surface); stroke-width: 2; }
+  .topo .bd.add { fill: var(--b-edge); }
+  .topo .bd.del { fill: var(--a-bg); stroke: var(--a-edge); stroke-width: 1.5; stroke-dasharray: 3 2; }
+  .topo .bt { font: 700 11px var(--sans); fill: var(--surface); font-variant-numeric: tabular-nums; }
+  .topo .bt.add { fill: var(--on-b); } .topo .bt.del { fill: var(--a-ink); }
+  .topo .bt.two { font-size: 9.5px; letter-spacing: -.4px; }
+  .topo-steps { margin: 10px 0 0; padding-left: 26px; font-size: 13.5px; }
+  .topo-steps li { margin: 2px 0; }
+  .topo-steps li::marker { font-weight: 700; font-variant-numeric: tabular-nums; }
+  ul.topo-steps { margin-top: 4px; list-style: "– "; color: var(--muted); }
+  ul.topo-steps b { color: var(--fg); }
+  .topo-steps b { font-weight: 600; margin-right: 6px; }
+  /* Long payload lines wrap instead of pushing the page sideways at 420px. Diff tables (.dl) keep their own white-space */
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* Code blocks in a side (full payload, model code): the side already has a background, so the code carries none.
+     Only changed lines are marked: removed lines struck through on AS-IS, added lines bold on TO-BE, as in the line diff */
+  pre { margin: 8px 0 0; font: 12.5px/1.75 var(--mono); }
+  pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+  pre mark { color: inherit; background: var(--raised); border-radius: 3px; padding: 1px 4px; margin: 0 -4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .side.a pre mark { background: var(--a-mark); color: var(--a-ink); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .side.b pre mark { background: var(--b-mark); font-weight: 700; }
+  .side.same { border-style: dashed; border-color: var(--line-2); color: var(--muted); }
+  .side.same b { color: var(--fg); }
+  .rich { margin-top: 12px; }
+  .rich > h5 { margin: 0 0 6px; font-size: 12px; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+
+  /* Code diff (GitHub Files changed): line-level additions and removals, unified and split views, memos attached to lines */
+  .dv { border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: var(--codeblock); }
+  .dv + .dv { margin-top: 12px; }
+  .dv-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); background: var(--surface); font: 600 12px/1.5 var(--mono); }
+  .dv-head .path { min-width: 0; overflow-wrap: anywhere; word-break: normal; flex: 1 1 200px; }
+  .dv-head .verb { padding: 0 6px; border: 1px solid var(--line-2); border-radius: 4px; }
+  .stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .stat .p { color: var(--b-ink); } .stat .m { color: var(--a-ink); }
+  .stat i { display: inline-block; width: 8px; height: 8px; margin-left: 1px; border: 1px solid var(--line-2); }
+  .stat i.p { background: var(--b-edge); border-color: var(--b-edge); }
+  .stat i.m { border: 1.5px dashed var(--a-edge); }
+  .seg { display: inline-flex; background: var(--sunken); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+  .seg button { font: 600 12px/1 inherit; font-family: inherit; color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 0 0 1px var(--line-2); }
+  .dv-body { overflow-x: auto; }
+  table.dl { border-collapse: collapse; min-width: 100%; font: 12.5px/1.75 var(--mono); }
+  .dl td { padding: 0; vertical-align: top; white-space: pre; }
+  .dl td.ln { width: 30px; min-width: 30px; text-align: right; padding: 0 6px; color: var(--muted); user-select: none; -webkit-user-select: none; font-size: 11px; line-height: 2; }
+  .dl td.sg { width: 22px; min-width: 22px; text-align: center; font-weight: 700; border-left: 3px solid transparent; user-select: none; -webkit-user-select: none; }
+  .dl td.cd { padding-right: 14px; width: 100%; }
+  .dl tr.add td { background: var(--b-bg); }
+  .dl tr.add td.sg { border-left: 3px solid var(--b-edge); color: var(--b-ink); }
+  .dl tr.del td { background: var(--a-bg); }
+  .dl tr.del td.sg { border-left: 3px dashed var(--a-edge); color: var(--a-ink); }
+  .dl mark { color: inherit; border-radius: 3px; padding: 1px 0; }
+  .dl tr.add mark { background: var(--b-mark); font-weight: 700; }
+  .dl tr.del mark { background: var(--a-mark); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .dl tr.fold td { background: var(--sunken); color: var(--muted); font-size: 12px; padding: 2px 10px; white-space: normal; }
+  .dl tr.cm td { white-space: normal; padding: 0; }
+  .cm-in { width: 0; min-width: 100%; }
+  .cm-box { position: sticky; left: 0; margin: 5px 10px 8px 62px; padding: 7px 10px; border: 1px solid var(--line-2); border-left: 3px solid var(--fg); border-radius: 6px; background: var(--surface);
+    font: 13px/1.55 var(--sans); }
+  .cm-box b { font: 700 12px/1.7 var(--sans); padding: 0 6px; border-radius: 4px; background: var(--fg); color: var(--surface); margin-right: 6px; }
+  .dl.sp td.cd { width: 50%; }
+  .dl.sp td.gap { background-image: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 6px); }
+  .dl.sp td.mid { border-left: 1px solid var(--line-2); }
+  .dl.sp td.del { background-color: var(--a-bg); } .dl.sp td.add { background-color: var(--b-bg); }
+  .dl.sp td.sg.del { border-left: 3px dashed var(--a-edge); color: var(--a-ink); }
+  .dl.sp td.sg.add { border-left: 3px solid var(--b-edge); color: var(--b-ink); }
+  .dl.sp td.del mark { background: var(--a-mark); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .dl.sp td.add mark { background: var(--b-mark); font-weight: 700; }
+  .dv .v-split { display: none; }
+  .dv[data-view="split"] .v-split { display: table; } .dv[data-view="split"] .v-uni { display: none; }
+  .dv-notes { margin: 0; padding: 4px 12px 10px 28px; border-top: 1px solid var(--line); font-size: 13px; display: none; }
+  .dv[data-view="split"] .dv-notes { display: block; }
+  .dv-notes li { margin-top: 5px; }
+
+  /* Tables: the script wraps them in .tw. On narrow screens only the table scrolls horizontally, not the page */
+  .tw { overflow-x: auto; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); margin: 8px 0; }
+  .tw > table { margin: 0; }
+  table.ft { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  .ft th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .03em; padding: 7px 12px; background: var(--raised); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .ft td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  .ft tr:first-child td { border-top: 0; }
+  .ft tr.add td { background: var(--b-bg); }
+  .ft tr.add td:first-child { box-shadow: inset 3px 0 0 var(--b-edge); }
+  .ft tr.del td { background: var(--a-bg); }
+  .ft tr.del td:first-child { box-shadow: inset 3px 0 0 var(--a-edge); }
+  .ft .chg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 600; }
+  .ft .eq { color: var(--muted); }
+  .ft td:first-child { min-width: 9em; }
+  /* Layer tables whose columns 2 and 3 are AS-IS and TO-BE. A merged 「같다」 ("same") cell spanning both has its color removed */
+  table.ft.cmp td:nth-child(2) { background-color: var(--a-bg); min-width: 10em; }
+  table.ft.cmp td:nth-child(3) { background-color: var(--b-bg); min-width: 12em; }
+  table.ft.cmp td[colspan] { background: none; color: var(--muted); }
+  table.ft.cmp td[colspan] ~ td { background: none; }
+  /* Identifiers on a tinted surface take that side's own shade, not the page's beige code chip */
+  .ft tr.add code, table.ft.cmp td:nth-child(3):not([colspan]) code, .side.b code, .logrow .lb code { background: var(--b-mark); }
+  .ft tr.del code, table.ft.cmp td:nth-child(2):not([colspan]) code, .side.a code, .logrow .la code { background: var(--a-mark); }
+  table.ft.cmp td[colspan] code, table.ft.cmp td[colspan] ~ td code { background: var(--code); }
+  .side pre code { background: none; }
+  .old { color: var(--a-ink); text-decoration: line-through; } .new { color: var(--b-ink); font-weight: 700; }
+  .yn { font-weight: 700; white-space: nowrap; } .yn.yes { color: var(--a-ink); } .yn.no { color: var(--muted); }
+  .card .tw { margin: 4px 0 0; }
+  .card .ft { font-size: 13px; }
+  .card .ft td, .card .ft th { padding: 6px 9px; }
+  /* The first cell (order number) of tables inside cards is narrow. Release the layer table's 9em minimum so other cells do not wrap */
+  .card .ft td:first-child { min-width: 0; white-space: nowrap; }
+
+  /* Log: one event per row. Left: branch (server log, app error, analytics event) and name; middle: AS-IS; right: TO-BE */
+  .logs { display: grid; gap: 8px; }
+  .logrow { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: var(--surface); font-size: 13.5px; }
+  .logrow > div { padding: 9px 12px; min-width: 0; }
+  .logrow .ev { background: var(--codeblock); border-right: 1px solid var(--line); }
+  .logrow .ch { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .logrow .ev code { background: none; padding: 0; font-size: 12.5px; font-weight: 600; }
+  .logrow .la { background-color: var(--a-bg); border-right: 1px dashed var(--a-edge); }
+  .logrow .lb { background: var(--b-bg); }
+  .emit { display: flex; align-items: center; gap: 7px; font-weight: 700; margin: 4px 0 2px; }
+  .dot { flex: none; width: 11px; height: 11px; border-radius: 50%; background: currentColor; }
+  .dot.off { background: none; border: 1.5px dashed currentColor; }
+
+  /* Result: bars only when there are comparable numbers (cost, count, time). Width is a ratio with the larger side as 100% */
+  .cost { display: grid; gap: 8px; }
+  .cbar { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; align-items: center; }
+  .cbar .track { height: 30px; border-radius: 6px; background: var(--sunken); position: relative; }
+  .cbar .fill { height: 100%; border-radius: 6px; display: flex; align-items: center; padding: 0 9px; font: 700 12.5px var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cbar .fill.a { color: var(--a-ink); background-color: var(--a-bg); border: 1.5px dashed var(--a-edge); }
+  .cbar .fill.b { color: var(--on-b); background: var(--b-edge); }
+
+  /* Cutover row: merge order over repo lanes. A bold vertical line is an order that must be kept; a thin one is an order that may be broken */
+  .tl { display: grid; grid-template-columns: 96px repeat(var(--cols, 4), minmax(0, 1fr)); border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); overflow: hidden; }
+  .tl > * { min-width: 0; padding: 8px 6px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: center; position: relative; }
+  .tl .hd { border-top: 0; background: var(--raised); flex-direction: column; font: 600 11.5px/1.4 var(--mono); color: var(--muted); }
+  .tl .hd b { color: var(--fg); font-size: 12.5px; }
+  .tl .rp { justify-content: flex-start; padding-left: 12px; font-size: 12.5px; font-weight: 700; background: var(--raised); line-height: 1.3; }
+  .tl .rp small { display: block; font-weight: 400; color: var(--muted); }
+  .tl .c::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px dashed var(--line); }
+  .tl .g1 { box-shadow: inset 3px 0 0 var(--fg); }
+  .tl .g2 { box-shadow: inset 2px 0 0 var(--surface), inset 4px 0 0 var(--line-2); }
+  .tl .hd.g2 { box-shadow: inset 2px 0 0 var(--raised), inset 4px 0 0 var(--line-2); }
+  .pr { position: relative; z-index: 1; font: 700 12.5px/1 var(--mono); padding: 7px 9px; border-radius: 999px; background: var(--fg); color: var(--surface); white-space: nowrap; }
+  .gates { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+  .gates li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; }
+  .gates i { height: 18px; margin-top: 2px; justify-self: center; width: 0; border-left: 3px solid var(--fg); }
+  .gates i.s { border-left: 2px solid var(--line-2); width: 4px; }
+  .prs { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13.5px; }
+  .prs li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .prs li > b { font: 700 12px var(--mono); color: var(--muted); }
+  .prs small { display: block; color: var(--muted); font: 600 12px var(--mono); }
+  .prs time { font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+  .commits { margin: 10px 0 0; font-size: 13.5px; }
+
+  /* Screen stage (GitHub image diff, Chromatic): side by side, swipe, onion skin, and show changes.
+     Phone captures keep the device frame; web captures use .stage.wide (no frame, wide). If only one side exists, .stage.solo */
+  .stage { margin-top: 16px; border-radius: 14px; border: 1px solid var(--line-2); padding: 14px 18px 20px; background: var(--sunken); scroll-margin-top: 56px; }
+  .stage-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 14px; }
+  .stage-bar h4 { margin: 0; font-size: 14px; }
+  .stage-bar h4 small { font-weight: 400; color: var(--muted); font-size: 12.5px; margin-left: 6px; }
+  .tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .stage-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); gap: 26px; align-items: center; }
+  .shots { --pos: 50%; --mix: .5; position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; max-width: 560px; margin: 0 auto; }
+  .frame { margin: 0; min-width: 0; }
+  .frame figcaption { height: 30px; display: flex; align-items: flex-start; gap: 6px; font-size: 12px; color: var(--muted); }
+  .frame.b figcaption { justify-content: flex-end; }
+  .bezel { background: var(--device); border-radius: 30px / 28px; padding: 7px; box-shadow: 0 0 0 1.5px var(--device-edge), 0 14px 26px rgba(0, 0, 0, .2); }
+  .shot { position: relative; line-height: 0; overflow: hidden; border-radius: 23px / 22px; }
+  .shot img { width: 100%; height: auto; display: block; background: #212121; }
+  /* Box coordinates are the % values produced by scripts/diff_boxes.py. Boxes are clipped only inside the image */
+  /* A dark stroke with a white halo on both sides: the stroke shows on a light capture, the halo on a dark one */
+  .mark { position: absolute; border: 2px solid; border-radius: 10px; pointer-events: none; transition: opacity .16s; box-shadow: 0 0 0 2px var(--halo), inset 0 0 0 2px var(--halo); }
+  .frame.a .mark { border-style: dashed; border-color: var(--mk-a);
+    background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .34) 0 2px, color-mix(in srgb, var(--mk-a) 30%, transparent) 2px 4px, transparent 4px 10px); }
+  .frame.b .mark { border-color: var(--mk-b); }
+  .nomarks .mark { opacity: 0; }
+  .n { display: inline-block; flex: none; width: 21px; height: 21px; font: 700 11.5px/21px var(--mono); text-align: center; }
+  .mark .n { position: absolute; top: 4px; right: 4px; }
+  /* Small targets (a button, a counter): the number would cover the text, so hang it outside the box. .out below, .out.up above, add .l to align left */
+  .mark .n.out { top: auto; bottom: -25px; right: 0; }
+  .mark .n.out.up { bottom: auto; top: -25px; }
+  .mark .n.out.l { right: auto; left: 0; }
+  .n.a { background: var(--mk-a); color: #fff; border-radius: 4px; } .n.b { background: var(--mk-b); color: #fff; border-radius: 50%; }
+  .mark .n { box-shadow: 0 0 0 2px var(--halo); }
+  .shots[data-mode="swipe"], .shots[data-mode="onion"] { grid-template-columns: 1fr; gap: 0; max-width: 270px; }
+  .shots[data-mode="swipe"] .frame, .shots[data-mode="onion"] .frame { grid-area: 1 / 1; }
+  .shots[data-mode="swipe"] { touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+  .shots[data-mode="swipe"] .frame.a .shot { clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
+  .shots[data-mode="swipe"] .frame.b .bezel { background: none; box-shadow: none; }
+  .shots[data-mode="swipe"] .frame.b .shot { clip-path: inset(0 0 0 var(--pos)); }
+  .shots[data-mode="onion"] .frame.b .bezel { background: none; box-shadow: none; }
+  .shots[data-mode="onion"] .frame.b .shot { opacity: var(--mix); }
+  .shots[data-mode="onion"] .frame.a .mark { display: none; }
+  .cut { display: none; position: absolute; top: 37px; bottom: 7px; left: calc(7px + (100% - 14px) * var(--p, .5)); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); pointer-events: none; }
+  .shots[data-mode="swipe"] .cut { display: block; }
+  .slide { display: none; max-width: 270px; margin: 12px auto 0; font-size: 12px; color: var(--muted); grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .stage[data-mode="swipe"] .slide, .stage[data-mode="onion"] .slide { display: grid; }
+  .slide input { width: 100%; accent-color: var(--fg); margin: 0; }
+  .capnote { margin: 14px auto 0; max-width: 560px; font-size: 12.5px; color: var(--muted); text-align: center; }
+  .capnote.offs { display: none; margin-top: 8px; } .stage[data-mode="swipe"] .offs, .stage[data-mode="onion"] .offs { display: block; }
+  /* Wide screens such as web or admin: no device frame, one wide column, numbered descriptions below */
+  .stage.wide .stage-grid { grid-template-columns: 1fr; }
+  .stage.wide .shots { max-width: none; }
+  /* Wide captures side by side would each shrink to under half their size: they stack instead (AS-IS above TO-BE), at a readable width */
+  .stage.wide .shots[data-mode="2up"] { grid-template-columns: 1fr; max-width: 860px; }
+  .stage.wide .shots[data-mode="swipe"], .stage.wide .shots[data-mode="onion"] { max-width: 860px; }
+  .stage.wide .slide { max-width: 860px; }
+  .stage.wide .capnote { max-width: none; }
+  .stage.wide .bezel { background: none; padding: 0; border-radius: 8px; box-shadow: 0 0 0 1px var(--line-2); }
+  .stage.wide .shot { border-radius: 8px; }
+  .stage.wide .cut { top: 30px; bottom: 0; left: calc(100% * var(--p, .5)); }
+  /* When only one side has a real artifact: the missing side is one line in the top band, the existing side is a single capture */
+  .missing { max-width: 880px; padding: 8px 12px; margin: 0 0 12px; border: 1.5px dashed var(--line-2); border-radius: 8px; color: var(--muted); font-size: 13px; background: var(--surface); }
+  /* After a comparison, a table or a line of text it keeps its distance; right under a stage bar the bar's own margin is enough.
+     Inside a scenario panel it is as wide as the comparison above it */
+  * + .missing { margin-top: 10px; }
+  .stage-bar + .missing { margin-top: 0; }
+  .panel > .missing { max-width: none; }
+  .stage.solo .shots { grid-template-columns: 1fr; max-width: 280px; }
+  .stage.solo.wide .shots { max-width: 860px; }
+  .notes { min-width: 0; }
+  .notes h5 { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  .callouts { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 14px; }
+  .callouts li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: start; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+  .callouts .n { margin-top: 1px; grid-row: 1 / 3; }
+  .callouts .lt { justify-self: start; }
+  /* One card per number: the AS-IS line and the TO-BE line of the same change sit together (side by side under a wide stage) */
+  .callouts .sides { display: grid; gap: 4px 18px; min-width: 0; }
+  .callouts .sides > span { min-width: 0; }
+  .callouts .sides .lt { margin-right: 6px; }
+  .stage.wide .callouts .sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .stage.wide .callouts .sides.one { grid-template-columns: minmax(0, 1fr); }
+  @media (max-width: 760px) { .stage.wide .callouts .sides { grid-template-columns: minmax(0, 1fr); } }
+  /* Wide captures stack, so the two sides of one change sit far apart. A callout that marks both sides shows that spot cut out of
+     each capture, side by side at its own size (the script draws them from the images above; nothing is added to the file) */
+  .crops { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 18px; margin-top: 8px; align-items: start; }
+  .crops canvas { display: block; max-width: 100%; max-height: 220px; width: auto; height: auto; border-radius: 6px; background: #fff; }
+  .crops .a canvas { outline: 1.5px dashed var(--a-edge); outline-offset: 1px; }
+  .crops .b canvas { outline: 1.5px solid var(--b-edge); outline-offset: 1px; }
+  @media (max-width: 760px) { .crops { grid-template-columns: minmax(0, 1fr); } }
+  /* Rollback has the weight of a warning when it is not possible or not verified (.warn.back); 되돌리기 가능 is a plain line (.ok) */
+  .warn.back { margin-top: 8px; border-style: dashed; }
+  .warn.back.ok { border: 1px solid var(--line-2); background: var(--surface); }
+  .warn.back.ok b { background: none; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--line-2); }
+  .ship { margin: 16px 0 0; font-size: 13.5px; }
+  .ship b { font: 700 12px/1.7 var(--sans); padding: 0 7px; border-radius: 4px; border: 1px solid var(--line-2); margin-right: 8px; white-space: nowrap; }
+  /* Question cards under the summary: what to decide, where to read first, how to check. Named by the question, not by a role */
+  .asks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
+  .asks .card { padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+  .asks h4 { margin: 0 0 8px; font-size: 14.5px; color: var(--fg); letter-spacing: 0; }
+  .asks ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
+  .asks li { margin-top: 5px; }
+  .asks .size { margin: 0 0 6px; font-size: 13.5px; }
+  .asks details { margin-top: 8px; }
+  .asks summary { font-size: 13px; color: var(--muted); }
+  @media (max-width: 900px) { .asks { grid-template-columns: minmax(0, 1fr); } }
+  /* Right summary card: what changes for the user, one row per action */
+  .ft.uc td:first-child { font-weight: 600; min-width: 0; }
+  .ft.uc td:nth-child(2) { color: var(--muted); }
+  /* No text under 12px. The skeleton names (.sk) are kept in the markup for other domains but not shown */
+  .lt, .lanes, .scn-meta .ml > b, .pill, .dl td.ln, .p-head .st, .kd { font-size: 12px; }
+  .sk { display: none !important; }
+  /* The breaking rows of the compatibility table stand out as rows, not only as bold text */
+  .ft tr:has(.yn.yes) td { background: var(--raised); }
+  .ft tr:has(.yn.yes) td:first-child { box-shadow: inset 3px 0 0 var(--fg); }
+  /* Captures open at full size in a dialog */
+  .shot img { cursor: zoom-in; }
+  dialog.zoom { border: 0; padding: 0; max-width: 96vw; max-height: 94vh; background: var(--surface); border-radius: 10px; }
+  dialog.zoom::backdrop { background: rgba(20, 28, 38, .7); }
+  dialog.zoom img { display: block; max-width: none; }
+  dialog.zoom .zb { overflow: auto; max-width: 96vw; max-height: 94vh; }
+  /* Phone: the rail keeps its words. Three steps per row, every chip showing its text; tap targets at least 44px high */
+  @media (max-width: 760px) {
+    nav.toc a, .btn, .seg button, .theme-tg button { min-height: 44px; display: inline-flex; align-items: center; }
+    .seg button { padding: 0 13px; }
+    summary { padding: 11px 0; }
+  }
+  @media print { dialog.zoom { display: none; } }
+
+  details { margin-top: 10px; } summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+
+  @media (max-width: 980px) {
+    .stage-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    main { padding: 22px 14px 72px; }
+    h1 { font-size: 22px; }
+    .verdict { font-size: 17px; }
+    .scn { padding: 16px 14px 16px; border-radius: 14px; }
+    .railwrap { grid-template-columns: minmax(0, 1fr); --lh: 16px; --hh: 40px; }
+    .lanes { display: none; }
+    .rail { column-gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }
+    .rail::before, .rail::after { display: none; }
+    .sh { flex-direction: column; gap: 1px; font-size: 12px; align-items: center; justify-content: flex-end; }
+    .sh .kd, .sh .sk { display: none; }
+    .scn-meta .ml { grid-template-columns: 1fr; }
+    .pill { padding: 0 4px; border-radius: 6px; }
+    .pill em { display: block; font-size: 12px; }
+    .railwrap { --lh: 22px; }
+    /* a capture shown at a third of its size: the numbers shrink with it so they do not cover their neighbours */
+    .mark .n { transform: scale(.72); transform-origin: top right; }
+    .mark .n.out.l { transform-origin: top left; }
+    .split { grid-template-columns: 1fr; gap: 22px; }
+    .split > .side.b::before { left: 50%; top: -17px; margin: 0 0 0 -5px; width: 10px; height: 13px; clip-path: polygon(38% 0, 62% 0, 62% 62%, 100% 62%, 50% 100%, 0 62%, 38% 62%); }
+    .logrow { grid-template-columns: 1fr; }
+    .logrow .ev { border-right: 0; border-bottom: 1px solid var(--line); }
+    .logrow .la { border-right: 0; border-bottom: 1px dashed var(--a-edge); }
+    .tl { grid-template-columns: 70px repeat(var(--cols, 4), minmax(0, 1fr)); }
+    .tl .rp { padding-left: 8px; font-size: 11.5px; }
+    .pr { font-size: 11px; padding: 6px 6px; }
+    .prs li { grid-template-columns: 18px minmax(0, 1fr); }
+    .prs time { grid-column: 2; }
+    .stage { padding: 12px 12px 16px; }
+    .shots { gap: 12px; }
+    .stage.wide .shots[data-mode="2up"] { grid-template-columns: 1fr; }
+    .bezel { border-radius: 20px / 19px; padding: 5px; }
+    .shot { border-radius: 15px / 14px; }
+    .cut { top: 35px; bottom: 5px; left: calc(5px + (100% - 10px) * var(--p, .5)); }
+    .tools { margin-left: 0; }
+    .cm-box { margin-left: 10px; }
+    .chain li { grid-template-columns: 64px minmax(0, 1fr); }
+  }
+  @media print {
+    .nojs-hide, nav.toc, .p-nav { display: none !important; }
+    .panel { display: block !important; }
+    .scn, .card, .stage { box-shadow: none; break-inside: avoid; }
+  }
+  /* Keep the toggle in the flow. Floating it on top overlaps long titles */
+  .theme-tg { display: flex; width: max-content; max-width: calc(100% - 32px); flex-wrap: wrap; margin: 12px 16px 0 auto; gap: 2px; padding: 2px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line); }
+  .theme-tg button { font: 600 12px/1 inherit; font-family: inherit; color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  .theme-tg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 0 0 1px var(--line-2); }
+  @media print { .theme-tg { display: none; } }
+</style>
+<script>try { if (localStorage.getItem("asis-tobe-theme") === "bloom") document.documentElement.dataset.theme = "bloom"; } catch (e) {}</script>
+</head>
+<body>
+<div class="theme-tg" role="group" aria-label="Color theme"><button type="button" data-t="dusk">Dusk</button><button type="button" data-t="bloom">Bloom</button></div>
+<script>(function () { var r = document.documentElement; var g = document.querySelector(".theme-tg"); function sync() { var t = r.dataset.theme || "dusk"; g.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.t === t)); }); } g.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; if (b.dataset.t === "bloom") r.dataset.theme = "bloom"; else delete r.dataset.theme; try { localStorage.setItem("asis-tobe-theme", b.dataset.t); } catch (x) {} sync(); }); sync(); })();</script>
+%%MAIN%%
+
+<script>
+/* Without JavaScript, or when printed, every step stays expanded and screens show side by side.
+   1. Reading aids: wrap tables in .tw, build a TOC from the h2s and pin it on top, turn layer pills into section links.
+   2. Step rail: choosing a chip expands only that step. Left/right arrow keys, previous and next buttons, expand all.
+   3. Fragments such as #s1-p2 in the change list and the address expand that step.
+   4. Unified and split views of the code diff; side by side, swipe, onion skin, and show changes on the screen stage.
+   5. In a wide stage, each change marked on both captures is also shown cut out, side by side, in its callout */
+(function () {
+  var root = document.documentElement;
+  root.classList.add('js');
+  var en = root.lang === 'en';
+  var T = en ? { prev: 'Previous', next: 'Next', toc: 'Sections' } : { prev: '이전 단계', next: '다음 단계', toc: '절' };
+  function $$(sel, el) { return Array.prototype.slice.call((el || document).querySelectorAll(sel)); }
+
+  // 1. Reading aids
+  $$('main table').forEach(function (t) {
+    if (t.closest('.tw, .dv-body, .tl')) return;
+    var w = document.createElement('div'); w.className = 'tw'; t.parentNode.insertBefore(w, t); w.appendChild(t);
+  });
+  var heads = $$('main > h2');
+  heads.forEach(function (h, i) { if (!h.id) h.id = 'h' + (i + 1); });
+  if (heads.length >= 3) {
+    var nav = document.createElement('nav'); nav.className = 'toc'; nav.setAttribute('aria-label', T.toc);
+    // One link per section, and after a section's link one short link per scenario inside it
+    var spots = [], links = [];
+    var link = function (el, text, sub, label) {
+      var a = document.createElement('a'); a.href = '#' + el.id; a.textContent = text;
+      if (sub) a.className = 'sub';
+      if (label) a.setAttribute('aria-label', label);
+      nav.appendChild(a); spots.push(el); links.push(a);
+    };
+    heads.forEach(function (h) {
+      link(h, h.textContent);
+      for (var el = h.nextElementSibling; el && el.tagName !== 'H2'; el = el.nextElementSibling) {
+        if (!el.classList.contains('scn') || !el.id) continue;
+        var no = el.querySelector('.scn-no');
+        var num = /^s(\d+)$/.exec(el.id);
+        link(el, num ? num[1] : (no ? no.textContent : el.id), true, no ? no.textContent : '');
+      }
+    });
+    // Below the question cards, so the summary, the scope line and the three cards read as one block
+    var anchor = document.querySelector('.asks') || document.querySelector('.sum');
+    if (anchor) anchor.parentNode.insertBefore(nav, anchor.nextSibling); else heads[0].parentNode.insertBefore(nav, heads[0]);
+    var tick = false;
+    var mark = function () {
+      tick = false;
+      var cur = -1; spots.forEach(function (h, i) { if (h.getBoundingClientRect().top <= 80) cur = i; });
+      links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+      if (cur >= 0) { var r = links[cur].getBoundingClientRect(), nr = nav.getBoundingClientRect();
+        if (r.left < nr.left || r.right > nr.right) nav.scrollLeft += r.left - nr.left - 16; }
+    };
+    addEventListener('scroll', function () { if (!tick) { tick = true; requestAnimationFrame(mark); } }, { passive: true });
+    mark();
+  }
+  $$('.layers li.on').forEach(function (li) {
+    var h = heads.filter(function (x) { return x.textContent.trim() === li.textContent.trim(); })[0];
+    if (!h) return;
+    var a = document.createElement('a'); a.href = '#' + h.id; a.textContent = li.textContent; li.textContent = ''; li.appendChild(a);
+  });
+
+  // 2. Step rail
+  function pick(scn, n, focus) {
+    $$('.step', scn).forEach(function (s) {
+      var on = s.getAttribute('data-step') === String(n);
+      s.classList.toggle('on', on);
+      s.setAttribute('aria-current', on ? 'step' : 'false');
+      if (on && focus) s.focus();
+    });
+    $$('.panel', scn).forEach(function (p) { p.classList.toggle('on', p.getAttribute('data-step') === String(n)); });
+    scn.setAttribute('data-on', n);
+  }
+  $$('.scn').forEach(function (scn) {
+    var count = $$('.step', scn).length;
+    $$('.step', scn).forEach(function (s) {
+      s.addEventListener('click', function (e) {
+        e.preventDefault();
+        pick(scn, s.getAttribute('data-step'));
+        if (scn.classList.contains('all')) document.getElementById(s.getAttribute('href').slice(1)).scrollIntoView({ block: 'nearest' });
+      });
+      s.addEventListener('keydown', function (e) {
+        var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        pick(scn, Math.min(count, Math.max(1, Number(scn.getAttribute('data-on')) + d)), true);
+      });
+    });
+    $$('.panel', scn).forEach(function (p) {
+      var n = Number(p.getAttribute('data-step'));
+      var nav = document.createElement('div'); nav.className = 'p-nav';
+      [[n - 1, T.prev], [n + 1, T.next]].forEach(function (t) {
+        if (t[0] < 1 || t[0] > count) return;
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = t[1];
+        b.addEventListener('click', function () { pick(scn, t[0]); });
+        nav.appendChild(b);
+      });
+      p.appendChild(nav);
+    });
+    var all = scn.querySelector('[data-all]');
+    if (all) all.addEventListener('click', function () {
+      var on = !scn.classList.contains('all');
+      scn.classList.toggle('all', on);
+      all.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    pick(scn, scn.getAttribute('data-default') || 1);
+  });
+
+  // 3. Change list and address fragments
+  function go(id) {
+    var m = /^(s\d+)-p(\d+)$/.exec(id);
+    if (!m) return false;
+    var scn = document.getElementById(m[1]);
+    if (!scn || !scn.querySelector('.step[data-step="' + m[2] + '"]')) return false;
+    pick(scn, m[2]);
+    return true;
+  }
+  $$('a[href^="#s"]').forEach(function (a) {
+    if (a.classList.contains('step')) return;
+    a.addEventListener('click', function () { go(a.getAttribute('href').slice(1)); });
+  });
+  if (location.hash) go(location.hash.slice(1));
+
+  // 4. Code diff view mode
+  $$('.dv').forEach(function (dv) {
+    // A diff that opens side by side (code_diff.py output) starts unified on a narrow screen, where two columns do not fit
+    var narrow = dv.getAttribute('data-narrow');
+    if (narrow && window.matchMedia('(max-width: 760px)').matches) {
+      dv.setAttribute('data-view', narrow);
+      $$('.seg button', dv).forEach(function (o) { o.setAttribute('aria-pressed', o.getAttribute('data-view') === narrow ? 'true' : 'false'); });
+    }
+    $$('.seg button', dv).forEach(function (b) {
+      b.addEventListener('click', function () {
+        dv.setAttribute('data-view', b.getAttribute('data-view'));
+        $$('.seg button', dv).forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+      });
+    });
+  });
+
+  // Folded blocks open for printing, so a PDF holds the evidence too
+  window.addEventListener('beforeprint', function () {
+    Array.prototype.forEach.call(document.querySelectorAll('details'), function (d) { d.open = true; });
+  });
+
+  // 4. Screen stage
+  $$('.stage').forEach(function (stage) {
+    var shots = stage.querySelector('.shots');
+    if (!shots) return;
+    var range = stage.querySelector('.slide input');
+    var cut = stage.querySelector('.cut');
+    function setPos(v) {
+      v = Math.min(100, Math.max(0, v));
+      shots.style.setProperty('--pos', v + '%');
+      shots.style.setProperty('--mix', v / 100);
+      if (cut) cut.style.setProperty('--p', v / 100);
+      if (range && Number(range.value) !== Math.round(v)) range.value = Math.round(v);
+    }
+    $$('.seg button', stage).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var mode = b.getAttribute('data-mode');
+        stage.setAttribute('data-mode', mode);
+        shots.setAttribute('data-mode', mode);
+        $$('.seg button', stage).forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+        setPos(50);
+      });
+    });
+    if (range) range.addEventListener('input', function () { setPos(Number(range.value)); });
+    var drag = false;
+    function at(e) { var r = shots.querySelector('.shot').getBoundingClientRect(); setPos(((e.clientX - r.left) / r.width) * 100); }
+    shots.addEventListener('pointerdown', function (e) {
+      if (shots.getAttribute('data-mode') !== 'swipe') return;
+      drag = true; shots.setPointerCapture(e.pointerId); at(e);
+    });
+    shots.addEventListener('pointermove', function (e) { if (drag) at(e); });
+    ['pointerup', 'pointercancel'].forEach(function (t) { shots.addEventListener(t, function () { drag = false; }); });
+    var marks = stage.querySelector('[data-marks]');
+    if (marks) marks.addEventListener('click', function () {
+      var off = !stage.classList.contains('nomarks');
+      stage.classList.toggle('nomarks', off);
+      marks.setAttribute('aria-pressed', off ? 'false' : 'true');
+    });
+  });
+
+  // 5. Wide stage: a callout whose number is marked on both captures gets that spot from each, side by side
+  $$('.stage.wide').forEach(function (stage) {
+    var frames = [stage.querySelector('.frame.a'), stage.querySelector('.frame.b')];
+    if (!frames[0] || !frames[1]) return;
+    $$('.callouts > li', stage).forEach(function (li) {
+      var n = li.querySelector('.n');
+      if (!n) return;
+      var no = n.textContent.trim();
+      var cuts = frames.map(function (f) {
+        var mk = $$('.mark', f).filter(function (m) { var x = m.querySelector('.n'); return x && x.textContent.trim() === no; })[0];
+        return mk ? { mk: mk, img: f.querySelector('.shot img') } : null;
+      });
+      if (!cuts[0] || !cuts[1] || !cuts[0].img || !cuts[1].img) return;
+      // The part of the capture under one box, with a little of its surroundings (the same number of pixels on every side)
+      var spot = function (c) {
+        var W = c.img.naturalWidth, H = c.img.naturalHeight, st = c.mk.style;
+        var l = parseFloat(st.left), t = parseFloat(st.top), bw = parseFloat(st.width), bh = parseFloat(st.height);
+        if (!W || !H || !isFinite(l + t + bw + bh)) return null;
+        var pad = 0.015 * W, x = Math.max(0, l / 100 * W - pad), y = Math.max(0, t / 100 * H - pad);
+        var w = Math.min(W - x, bw / 100 * W + 2 * pad), h = Math.min(H - y, bh / 100 * H + 2 * pad);
+        return w >= 1 && h >= 1 ? { x: x, y: y, w: w, h: h } : null;
+      };
+      // Nothing is added unless both spots can be drawn: a capture that did not load or a box without a place leaves the callout as it was
+      var paint = function () {
+        var spots = cuts.map(spot);
+        if (!spots[0] || !spots[1]) return;
+        var row = document.createElement('div'); row.className = 'crops'; row.setAttribute('aria-hidden', 'true');
+        cuts.forEach(function (c, i) {
+          var box = document.createElement('div'); box.className = i ? 'b' : 'a';
+          var cv = document.createElement('canvas'), s = spots[i];
+          cv.width = Math.round(s.w); cv.height = Math.round(s.h);
+          cv.getContext('2d').drawImage(c.img, s.x, s.y, s.w, s.h, 0, 0, cv.width, cv.height);
+          box.appendChild(cv); row.appendChild(box);
+        });
+        li.appendChild(row);
+      };
+      var waiting = cuts.filter(function (c) { return !(c.img.complete && c.img.naturalWidth); });
+      var left = waiting.length;
+      if (!left) paint();
+      waiting.forEach(function (c) { c.img.addEventListener('load', function () { if (--left === 0) paint(); }); });
+    });
+  });
+
+  // 6. A capture opens at its full size in a dialog (a wide capture is shown at two thirds of its size, a phone shows it far smaller)
+  if (window.HTMLDialogElement) {
+    var zoom = document.createElement('dialog');
+    zoom.className = 'zoom';
+    zoom.innerHTML = '<div class="zb"><img alt=""></div>';
+    document.body.appendChild(zoom);
+    zoom.addEventListener('click', function () { zoom.close(); });
+    Array.prototype.forEach.call(document.querySelectorAll('.shot img'), function (img) {
+      img.addEventListener('click', function () {
+        var shots = img.closest('.shots');
+        if (shots && shots.getAttribute('data-mode') === 'swipe') return;   // dragging the swipe bar is not a click to zoom
+        var big = zoom.querySelector('img');
+        big.src = img.src; big.alt = img.alt;
+        zoom.showModal();
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>

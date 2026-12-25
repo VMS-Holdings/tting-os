@@ -12,11 +12,18 @@ use std::sync::{Arc, RwLock};
 use tting_task_manager_base::{AppError, AppResult};
 
 mod copy;
+mod head;
+mod roles;
 pub use copy::{SkillDoc, replace_sections, slots_in, valid_id};
+pub use head::{Head, split_head};
+pub use roles::{Member, SkillFile, is_role_skill, role_id, role_skill_id};
+
+pub(crate) const SKILL_FILE: &str = "SKILL.md";
 
 #[derive(Debug, Clone, Default)]
 pub struct Skill {
     pub dir: PathBuf,
+    pub head: Head,
     pub sections: BTreeMap<String, String>,
 }
 
@@ -51,6 +58,12 @@ impl Skills {
             .get(id)
             .or_else(|| self.code.get(id))
             .map(|s| s.dir.as_path())
+    }
+
+    /// 머리말의 `description`. 사용자 사본에 없으면 원본.
+    pub fn description(&self, id: &str) -> Option<String> {
+        let of = |s: Option<&Skill>| s?.head.field("description");
+        of(self.user.get(id)).or_else(|| of(self.code.get(id)))
     }
 
     /// `## key` 섹션. 사용자 사본에 없으면 원본.
@@ -182,7 +195,7 @@ fn scan(root: &Path) -> BTreeMap<String, Skill> {
         .into_iter()
         .flatten()
     {
-        if entry.file_name() != "SKILL.md" {
+        if entry.file_name() != SKILL_FILE {
             continue;
         }
         let Some(dir) = entry.path().parent() else {
@@ -200,6 +213,7 @@ fn scan(root: &Path) -> BTreeMap<String, Skill> {
             id,
             Skill {
                 dir: dir.to_path_buf(),
+                head: split_head(&text).0,
                 sections,
             },
         );
@@ -209,7 +223,7 @@ fn scan(root: &Path) -> BTreeMap<String, Skill> {
 
 /// `## key` 로 나눈다. 머리말(`---`)을 뺀 본문과 섹션을 돌려준다.
 pub fn parse_sections(text: &str) -> (String, BTreeMap<String, String>) {
-    let text = strip_frontmatter(text);
+    let (_, text) = split_head(text);
     let mut sections = BTreeMap::new();
     let mut cur: Option<(String, String)> = None;
     for line in text.lines() {
@@ -229,16 +243,6 @@ pub fn parse_sections(text: &str) -> (String, BTreeMap<String, String>) {
         sections.insert(k, v.trim().to_string());
     }
     (text.trim().to_string(), sections)
-}
-
-fn strip_frontmatter(text: &str) -> &str {
-    if let Some(rest) = text.strip_prefix("---\n")
-        && let Some(end) = rest.find("\n---")
-    {
-        let after = &rest[end + 4..];
-        return after.strip_prefix('\n').unwrap_or(after);
-    }
-    text
 }
 
 /// 서버가 들고 다니는, 다시 읽을 수 있는 스킬 묶음.
