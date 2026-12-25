@@ -2,7 +2,8 @@
 
 mod common;
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -18,6 +19,18 @@ use tting_task_manager_runtime::Ctx;
 use tting_task_manager_testkit::repo_root;
 
 use common::{app_exec, app_text, idx};
+
+fn files_under(dir: &Path) -> BTreeMap<PathBuf, String> {
+    walkdir::WalkDir::new(dir)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .map(|e| {
+            let text = std::fs::read_to_string(e.path()).unwrap();
+            (e.into_path(), text)
+        })
+        .collect()
+}
 
 const CONFIG: &str = r#"
 people:
@@ -266,14 +279,20 @@ async fn rollup_communities_mirror_feedback() {
             .contains("*Yesterday*"),
         "vault 에 남는 스크럼 머리말은 화면 언어와 상관없이 영어"
     );
-    assert_eq!(
-        tting_task_manager_knowledge::mirror(&ctx)
-            .await
-            .unwrap()
-            .written,
-        0,
-        "멱등"
+    // 문서의 시각은 초까지 적는다. 초가 넘어간 뒤에 다시 불러도 그대로여야 한다
+    let before = files_under(&vdir);
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let again = tting_task_manager_knowledge::mirror(&ctx).await.unwrap();
+    let after = files_under(&vdir);
+    let rewritten: Vec<_> = after
+        .iter()
+        .filter(|(path, text)| before.get(*path) != Some(*text))
+        .collect();
+    assert!(
+        rewritten.is_empty(),
+        "바뀐 것이 없는데 다시 썼다: {rewritten:#?}"
     );
+    assert_eq!(again.written, 0, "멱등");
     let s = tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();

@@ -265,7 +265,7 @@ type TaskRow = (
     Option<String>,
     Option<String>,
     Option<String>,
-    Option<DateTime<Utc>>,
+    DateTime<Utc>,
     Option<DateTime<Utc>>,
 );
 
@@ -334,7 +334,7 @@ impl W<'_> {
             .read(move |c| {
                 let mut st = c
                     .prepare_cached(
-                        "SELECT i.id, i.title, i.body, i.status, i.project, coalesce(i.created_at, i.updated_at), i.done_at FROM items i
+                        "SELECT i.id, i.title, i.body, i.status, i.project, coalesce(i.created_at, i.updated_at, i.done_at, i.inserted_at), i.done_at FROM items i
                           WHERE i.kind = 'task' AND i.invalid_at IS NULL
                             AND (i.done_at > ?1 OR i.id IN (SELECT task_id FROM runs WHERE state = 'done' AND deleted_at IS NULL AND finished_at > ?1))
                           ORDER BY i.id LIMIT 500",
@@ -348,7 +348,7 @@ impl W<'_> {
                             r.get(2)?,
                             r.get(3)?,
                             r.get(4)?,
-                            r.get::<_, Option<Ms>>(5)?.map(|m| m.0),
+                            r.get::<_, Ms>(5)?.0,
                             r.get::<_, Option<Ms>>(6)?.map(|m| m.0),
                         ))
                     })
@@ -361,7 +361,6 @@ impl W<'_> {
             .filter(|h| !h.is_empty())
             .unwrap_or_else(|| "me".into());
         for (id, title, body, status, project, created, done) in tasks {
-            let created = created.or(done).unwrap_or(now);
             let title = clip_line(title.as_deref().unwrap_or("Task"), 160);
             let described = body
                 .as_deref()
