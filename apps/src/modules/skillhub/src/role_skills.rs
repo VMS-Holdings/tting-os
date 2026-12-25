@@ -33,6 +33,8 @@ struct SaveArgs {
     name: String,
     path: String,
     text: String,
+    /// 화면이 읽은 글. 없으면 새 파일이다
+    was: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -218,7 +220,8 @@ pub(crate) fn register(ctx: &Arc<Ctx>, r: &mut Rpc) {
     r.handle(ctx, "role_skills.save", |c, a: SaveArgs| async move {
         require_screen()?;
         blocking(move || {
-            c.skills.write_role_skill(&a.name, &a.path, &a.text)?;
+            c.skills
+                .write_role_skill(&a.name, &a.path, &a.text, a.was.as_deref())?;
             c.events.changed("skills");
             get(&c, &a.name)
         })

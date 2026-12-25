@@ -274,7 +274,7 @@ impl Subject {
             "workspace" => ctx.paths.workspaces_root().to_string_lossy().to_string(),
             "projects" => cfg.project_refs().join(", "),
             "skill_dir" => dir.unwrap_or_default(),
-            "roles" => skills.role_choices(&cfg.roles_on()),
+            "roles" => skills.role_choices(&cfg.role_offers()),
             "skills" => match &self.what {
                 What::Role(n) => {
                     let set = cfg.roles.get(n).map(|r| r.skills.clone());

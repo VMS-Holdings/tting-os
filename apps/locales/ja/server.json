@@ -221,6 +221,8 @@
   "error.skillhub_setup_failed": "エージェントの設定を変更できませんでした: {reason}",
   "error.role_skill_exists": "{name} という名前のスキルがすでにあります。別の名前を使ってください。",
   "error.role_skill_description": "SKILL.md の先頭の --- の間に description が必要です（1,024 文字まで）。Run はそれを読んでスキルを選びます。",
+  "error.role_skill_file_exists": "{path} はこのスキルにすでにあります。別のパスを使ってください。",
+  "error.role_skill_file_changed": "{path} がアプリの外で変更されたため、保存しませんでした。編集を破棄すると、変更後の内容が表示されます。",
   "provider.figma": "Figma",
   "provider.trello": "Trello",
   "error.task_mcp_unsupported": "この接続は Task MCP として使えません。必要な場合は GitHub issue に書いてください。",

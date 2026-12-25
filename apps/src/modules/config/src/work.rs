@@ -234,6 +234,16 @@ impl Config {
         on
     }
 
+    /// 새 Run 에 고를 수 있는 역할과, 내 역할이면 화면에서 붙인 이름.
+    pub fn role_offers(&self) -> Vec<(&str, Option<&str>)> {
+        let title = |name: &str| {
+            let own = self.roles.get(name).map(|r| r.title.trim());
+            own.filter(|t| !t.is_empty() && !BUILTIN_ROLES.contains(&name))
+        };
+        let on = self.roles_on().into_iter();
+        on.map(|name| (name, title(name))).collect()
+    }
+
     /// 기본 역할, 내 역할 순서.
     pub fn role_names(&self) -> Vec<&str> {
         let own = self.roles.keys().map(String::as_str);
@@ -318,6 +328,9 @@ loops:
         assert!(!cfg.role_enabled("x"));
         assert_eq!(cfg.role_names().last(), Some(&"reviewer"));
         assert_eq!(cfg.role_names().len(), BUILTIN_ROLES.len() + 1);
+        let offers = cfg.role_offers();
+        assert!(offers.contains(&("reviewer", Some("리뷰어"))) && offers.contains(&("hr", None)));
+        assert!(!offers.iter().any(|(name, _)| *name == "life"));
         assert_eq!(cfg.role_model("reviewer"), Some("m-review"));
         assert_eq!(
             cfg.effort_for(WorkArea::Run, Some("developer")).as_deref(),

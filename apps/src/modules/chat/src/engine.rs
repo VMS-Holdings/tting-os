@@ -893,7 +893,7 @@ impl ChatEngine {
         if let (Some(task), "app") = (&s.task_id, s.kind.as_str()) {
             let slots = tting_task_manager_skills::slots! {
                 "ref" => tting_task_manager_base::refs::to_ref(task),
-                "roles" => skills.role_choices(&self.ctx.config().roles_on()),
+                "roles" => skills.role_choices(&self.ctx.config().role_offers()),
             };
             out.push(skills.render("app-sessions/task-chat-room-rules", "rules", &slots)?);
         }

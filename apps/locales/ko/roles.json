@@ -96,6 +96,7 @@
   "file_path_hint": "예: references/checklist.md",
   "file_exists": "이미 있는 파일이에요",
   "file_restore": "이 파일 되돌리기",
+  "file_discard": "고친 것 버리기",
   "file_delete": "파일 지우기",
   "file_delete_body": "이 스킬에서 {path} 파일을 지워요.",
   "file_saved": "{path} 저장했어요",

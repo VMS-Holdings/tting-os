@@ -163,6 +163,33 @@ test('a skill opens in place: a file is edited, added, deleted and restored, and
   await expect(page.getByTestId('role-skill-reset')).toHaveCount(0)
 })
 
+test('unsaved text is discarded by its button and by restoring the skill, and a new file needs a free path', async ({ page }) => {
+  await open(page, 'key=role-skill:pr-workflow')
+  const text = editor(page).getByRole('textbox')
+  const save = editor(page).getByRole('button', { name: 'Save' })
+  await expect(text).toHaveValue(/description:/)
+  const first = await text.inputValue()
+  await text.fill(`${first}\nMine.\n`)
+  await editor(page).getByRole('button', { name: 'Discard edits' }).click()
+  await expect(text).toHaveValue(first)
+  await expect(save).toBeDisabled()
+
+  await text.fill(`${first}\nMine.\n`)
+  await save.click()
+  await expect(page.getByText('Saved SKILL.md')).toBeVisible()
+  await text.fill(`${first}\nNot saved.\n`)
+  await page.getByTestId('role-skill-reset').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: /original|Restore/ }).click()
+  await expect(page.getByText('Restored pr-workflow')).toBeVisible()
+  await expect(text).toHaveValue(first)
+  await expect(save).toBeDisabled()
+
+  await page.getByTestId('role-skill-add-file').click()
+  await page.getByPlaceholder('For example, references/checklist.md').fill('skill.md')
+  await expect(page.getByText('That file is already there')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled()
+})
+
 test('the roles that use a skill are turned on in its detail, and my skill is deleted from every role', async ({ page }) => {
   await open(page, 'key=role-skill:release-notes')
   const roles = page.getByTestId('role-skill-roles')

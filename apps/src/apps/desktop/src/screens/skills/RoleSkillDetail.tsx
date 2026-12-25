@@ -15,7 +15,10 @@ const SKILL_FILE = 'SKILL.md'
 const COPIES = '~/.tting/skills/role-skills'
 const PUT_AWAY = '~/.tting/skill-library/.removed/role-skills'
 
-const drafts = new Map<string, string>()
+/** `was` 는 고치기 시작할 때 파일에 있던 글. 그사이 밖에서 바뀌면 저장하지 않는다 */
+type Draft = { was: string; text: string }
+
+const drafts = new Map<string, Draft>()
 const draftId = (name: string, path: string) => `${name}/${path}`
 
 export function RoleSkillDetail({ name }: { name: string }) {
@@ -40,6 +43,7 @@ function Loaded({ s, onSaved }: { s: Detail; onSaved: (next: Detail) => void }) 
   const t = useT()
   const [picked, setPicked] = React.useState(SKILL_FILE)
   const [asking, setAsking] = React.useState(false)
+  const [restored, setRestored] = React.useState(0)
   const file = s.files.find((f) => f.path === picked) ?? s.files.find((f) => f.path === SKILL_FILE)
   const names = { skill: s.name, path: PUT_AWAY }
 
@@ -48,6 +52,7 @@ function Loaded({ s, onSaved }: { s: Detail; onSaved: (next: Detail) => void }) 
     const next = await act('role_skills.reset', { name: s.name })
     if (!next) return
     forget()
+    setRestored((n) => n + 1)
     onSaved(next)
     toast(t('roles.restore_done', names), { level: 'ok' })
   }
@@ -108,7 +113,7 @@ function Loaded({ s, onSaved }: { s: Detail; onSaved: (next: Detail) => void }) 
               </li>
             ))}
           </ul>
-          {file ? <FileEditor key={draftId(s.name, file.path)} name={s.name} file={file} onSaved={onSaved} /> : null}
+          {file ? <FileEditor key={`${restored}:${draftId(s.name, file.path)}`} name={s.name} file={file} onSaved={onSaved} /> : null}
         </div>
         {s.custom ? null : <p className="mt-2 text-meta text-ink2">{t('roles.kept_at', { path: `${COPIES}/${s.name}` })}</p>}
       </Section>
@@ -160,7 +165,7 @@ function NewFile({ s, onAdded }: { s: Detail; onAdded: (next: Detail, path: stri
         {t('roles.file_add')}
       </Button>
     )
-  const taken = s.files.some((f) => f.path === path)
+  const taken = s.files.some((f) => f.path.toLowerCase() === path.toLowerCase())
   const add = async (e: React.FormEvent) => {
     e.preventDefault()
     const next = await act('role_skills.save', { name: s.name, path, text: '' })
@@ -190,23 +195,23 @@ function FileEditor({ name, file, onSaved }: { name: string; file: RoleSkillFile
   const [draft, setDraft] = React.useState(() => drafts.get(id))
   const [busy, setBusy] = React.useState(false)
   const [deleting, setDeleting] = React.useState(false)
-  const type = (text: string | undefined) => {
-    if (text === undefined || text === q.data?.text) {
-      drafts.delete(id)
-      setDraft(undefined)
-    } else {
-      drafts.set(id, text)
-      setDraft(text)
-    }
-  }
-  const save = async (text: string, done: string) => {
-    setBusy(true)
-    const next = await act('role_skills.save', { name, path: file.path, text })
-    setBusy(false)
-    if (!next) return
-    q.set((d) => d && { ...d, text })
+  const discard = () => {
     drafts.delete(id)
     setDraft(undefined)
+  }
+  const type = (now: string, text: string) => {
+    if (text === now) return discard()
+    const next = { was: draft?.was ?? now, text }
+    drafts.set(id, next)
+    setDraft(next)
+  }
+  const save = async ({ was, text }: Draft, done: string) => {
+    setBusy(true)
+    const next = await act('role_skills.save', { name, path: file.path, text, was })
+    setBusy(false)
+    if (!next) return q.reload()
+    q.set((d) => d && { ...d, text })
+    discard()
     onSaved(next)
     toast(done, { level: 'ok' })
   }
@@ -224,9 +229,16 @@ function FileEditor({ name, file, onSaved }: { name: string; file: RoleSkillFile
         <span className="min-w-0 flex-1 truncate font-mono text-meta text-ink" title={file.path}>
           {file.path}
         </span>
-        {draft === undefined ? null : <span className="text-meta text-ink2">{t('work.skill_changed')}</span>}
-        {file.edited && original !== null ? (
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void save(original, t('roles.file_restored', { path: file.path }))}>
+        {draft ? (
+          <>
+            <span className="text-meta text-ink2">{t('work.skill_changed')}</span>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={discard}>
+              {t('roles.file_discard')}
+            </Button>
+          </>
+        ) : null}
+        {q.data && file.edited && original !== null ? (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => q.data && void save({ was: q.data.text, text: original }, t('roles.file_restored', { path: file.path }))}>
             <RotateCcw />
             {t('roles.file_restore')}
           </Button>
@@ -237,7 +249,7 @@ function FileEditor({ name, file, onSaved }: { name: string; file: RoleSkillFile
           </IconButton>
         )}
         {file.text ? (
-          <Button size="sm" variant="primary" disabled={busy || draft === undefined} onClick={() => draft !== undefined && void save(draft, t('roles.file_saved', { path: file.path }))}>
+          <Button size="sm" variant="primary" disabled={busy || !draft} onClick={() => draft && void save(draft, t('roles.file_saved', { path: file.path }))}>
             {t('common.save')}
           </Button>
         ) : null}
@@ -251,7 +263,7 @@ function FileEditor({ name, file, onSaved }: { name: string; file: RoleSkillFile
       ) : !q.data ? (
         <SkeletonList rows={8} />
       ) : (
-        <Textarea rows={26} className="font-mono text-meta" value={draft ?? q.data.text} onChange={(e) => type(e.target.value)} aria-label={file.path} spellCheck={false} />
+        <Textarea rows={26} className="font-mono text-meta" value={draft?.text ?? q.data.text} onChange={(e) => q.data && type(q.data.text, e.target.value)} aria-label={file.path} spellCheck={false} />
       )}
       <AlertDialog
         open={deleting}

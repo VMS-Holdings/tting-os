@@ -6,6 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::Serialize;
 use tting_task_manager_base::{AppError, AppResult};
 
+use crate::bundle::remember;
 use crate::copy::copy_dir;
 use crate::head::split_head;
 use crate::{SKILL_FILE, SharedSkills, Skills, valid_id};
@@ -80,11 +81,12 @@ impl Skills {
             .collect()
     }
 
-    /// Run 을 맡기는 쪽이 역할을 고를 때 읽는 목록.
-    pub fn role_choices(&self, roles: &[&str]) -> String {
-        let line = |r: &&str| {
-            let about = self.description(&role_id(r)).unwrap_or_default();
-            format!("- `{r}`: {about}")
+    /// Run 을 맡기는 쪽이 역할을 고를 때 읽는 목록. 내 역할은 화면에서 붙인 이름으로 알린다.
+    pub fn role_choices(&self, roles: &[(&str, Option<&str>)]) -> String {
+        let line = |(r, title): &(&str, Option<&str>)| {
+            let about = title.map(String::from);
+            let about = about.or_else(|| self.description(&role_id(r)));
+            format!("- `{r}`: {}", about.unwrap_or_default())
         };
         roles.iter().map(line).collect::<Vec<_>>().join("\n")
     }
@@ -105,14 +107,19 @@ impl Skills {
     }
 }
 
-fn io(e: std::io::Error) -> AppError {
+pub(crate) fn io(e: std::io::Error) -> AppError {
     AppError::internal(e)
 }
 
-/// 스킬 폴더 안의 상대 경로만. 밖으로 나가거나 숨은 파일인 것은 거절한다.
+/// 스킬 폴더 안의 상대 경로만. 밖으로 나가거나 숨은 파일, Windows 에서 다른 파일이 되는 이름은 거절한다.
 fn check_path(path: &str) -> AppResult<()> {
-    let plain =
-        |c: Component| matches!(c, Component::Normal(n) if !n.to_string_lossy().starts_with('.'));
+    let plain = |c: Component| match c {
+        Component::Normal(n) => {
+            let n = n.to_string_lossy();
+            !n.starts_with('.') && !n.ends_with(['.', ' '])
+        }
+        _ => false,
+    };
     let ok = !path.is_empty()
         && path.len() <= PATH_MAX
         && !path.contains(['\\', ':'])
@@ -126,8 +133,17 @@ fn check_path(path: &str) -> AppResult<()> {
     }
 }
 
+/// 한 폴더에 함께 둘 수 없는 두 경로: 대소문자만 다르거나(macOS · Windows 에서는 같은 파일) 파일 아래의 파일.
+pub(crate) fn clashes(have: &str, path: &str) -> bool {
+    let mut parts = have.split('/').zip(path.split('/'));
+    match parts.find(|(a, b)| a != b) {
+        Some((a, b)) => a.to_lowercase() == b.to_lowercase(),
+        None => have != path,
+    }
+}
+
 /// 이 경로까지 가는 길에 폴더 밖을 가리키는 링크가 없는가.
-fn stays_inside(root: &Path, path: &str) -> AppResult<PathBuf> {
+pub(crate) fn stays_inside(root: &Path, path: &str) -> AppResult<PathBuf> {
     check_path(path)?;
     let root = std::fs::canonicalize(root).map_err(io)?;
     let full = root.join(path);
@@ -141,7 +157,7 @@ fn stays_inside(root: &Path, path: &str) -> AppResult<PathBuf> {
     }
 }
 
-fn files_in(dir: &Path) -> Vec<(String, u64)> {
+pub(crate) fn files_in(dir: &Path) -> Vec<(String, u64)> {
     let walk = walkdir::WalkDir::new(dir)
         .min_depth(1)
         .sort_by_file_name()
@@ -163,7 +179,7 @@ fn text_of(file: &Path) -> Option<String> {
     small.then(|| std::fs::read_to_string(file).ok()).flatten()
 }
 
-fn same_dirs(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_dirs(a: &Path, b: &Path) -> bool {
     let (x, y) = (files_in(a), files_in(b));
     let same =
         |(f, _): &(String, u64)| std::fs::read(a.join(f)).ok() == std::fs::read(b.join(f)).ok();
@@ -247,6 +263,7 @@ impl SharedSkills {
                 return Err(AppError::not_found(format!("skill {name}")));
             };
             copy_dir(o, &copy)?;
+            remember(&copy, o)?;
         }
         let done = f(&copy);
         if original.is_some_and(|o| same_dirs(&o, &copy)) {
@@ -256,8 +273,34 @@ impl SharedSkills {
         done
     }
 
-    pub fn write_role_skill(&self, name: &str, path: &str, text: &str) -> AppResult<()> {
-        check_path(path)?;
+    /// 고치는 파일이 화면에서 읽은 글(`was`) 그대로인가. `was` 가 없으면 새 파일이다.
+    fn check_was(&self, name: &str, path: &str, was: Option<&str>) -> AppResult<()> {
+        let dir = self.role_skill_dir(name)?;
+        let file = stays_inside(&dir, path)?;
+        let near = files_in(&dir).into_iter().find(|(f, _)| clashes(f, path));
+        let there = near.map(|(f, _)| f).or_else(|| {
+            let new = was.is_none() && std::fs::symlink_metadata(&file).is_ok();
+            new.then(|| path.to_string())
+        });
+        if let Some(there) = there {
+            let e = AppError::conflict(format!("{there} is already in the skill"));
+            return Err(e.keyed("server.error.role_skill_file_exists", "path", there));
+        }
+        if was.is_some_and(|w| text_of(&file).as_deref() != Some(w)) {
+            let e = AppError::conflict(format!("{path} changed in the meantime; read it again"));
+            return Err(e.keyed("server.error.role_skill_file_changed", "path", path));
+        }
+        Ok(())
+    }
+
+    pub fn write_role_skill(
+        &self,
+        name: &str,
+        path: &str,
+        text: &str,
+        was: Option<&str>,
+    ) -> AppResult<()> {
+        self.check_was(name, path, was)?;
         if text.len() as u64 > TEXT_MAX {
             return Err(AppError::invalid(format!(
                 "a skill file is limited to {TEXT_MAX} bytes"
@@ -279,7 +322,8 @@ impl SharedSkills {
         if path == SKILL_FILE {
             return Err(AppError::invalid("a skill needs its SKILL.md"));
         }
-        if !stays_inside(&self.role_skill_dir(name)?, path)?.is_file() {
+        let files = files_in(&self.role_skill_dir(name)?);
+        if !files.iter().any(|(f, _)| f == path) {
             return Err(AppError::not_found(format!("{name}/{path}")));
         }
         self.change(name, |dir| {
@@ -418,7 +462,7 @@ mod tests {
     fn editing_makes_a_copy_and_the_original_text_drops_it() {
         let (t, s) = shared();
         let copy = t.path().join("user/role-skills/notes");
-        s.write_role_skill("notes", "scripts/a.py", "print(2)\n")
+        s.write_role_skill("notes", "scripts/a.py", "print(2)\n", Some("print(1)\n"))
             .unwrap();
         assert_eq!(s.role_skill_dir("notes").unwrap(), copy);
         assert_eq!(
@@ -438,11 +482,11 @@ mod tests {
                 ("scripts/a.py", true, true)
             ]
         );
-        s.write_role_skill("notes", "scripts/a.py", "print(1)\n")
+        s.write_role_skill("notes", "scripts/a.py", "print(1)\n", Some("print(2)\n"))
             .unwrap();
         assert!(!copy.exists());
 
-        s.write_role_skill("notes", "references/more.md", "x")
+        s.write_role_skill("notes", "references/more.md", "x", None)
             .unwrap();
         assert_eq!(
             s.role_skill_text("notes", "references/more.md").unwrap().1,
@@ -452,7 +496,12 @@ mod tests {
             .unwrap();
         assert!(s.role_skill_text("notes", "references/more.md").is_err());
         assert!(s.delete_role_skill_file("notes", "SKILL.md").is_err());
-        assert!(s.write_role_skill("notes", "SKILL.md", "no head").is_err());
+        let head = s.role_skill_text("notes", "SKILL.md").unwrap().0;
+        let bare = s.write_role_skill("notes", "SKILL.md", "no head", Some(&head));
+        assert_eq!(
+            bare.unwrap_err().key(),
+            Some("server.error.role_skill_description")
+        );
         assert!(s.role_skill_text("notes", "pic.png").is_err());
     }
 
@@ -470,8 +519,13 @@ mod tests {
             "a//b",
             "c:x",
             "a\\b",
+            "SKILL.md.",
+            "a /b",
         ] {
-            assert!(s.write_role_skill("notes", bad, "x").is_err(), "{bad}");
+            assert!(
+                s.write_role_skill("notes", bad, "x", None).is_err(),
+                "{bad}"
+            );
             assert!(s.role_skill_text("notes", bad).is_err(), "{bad}");
         }
         for bad in ["../notes", "Notes", "", "a/b"] {
@@ -485,15 +539,89 @@ mod tests {
         let (t, s) = shared();
         let secret = t.path().join("secret");
         std::fs::write(&secret, "x").unwrap();
-        s.write_role_skill("notes", "x.md", "x").unwrap();
+        s.write_role_skill("notes", "x.md", "x", None).unwrap();
         let copy = s.role_skill_copy("notes").unwrap();
         std::os::unix::fs::symlink(t.path(), copy.join("out")).unwrap();
         std::os::unix::fs::symlink(&secret, copy.join("out.md")).unwrap();
         for path in ["out/secret", "out.md"] {
-            assert!(s.write_role_skill("notes", path, "y").is_err(), "{path}");
+            for was in [None, Some("x")] {
+                assert!(
+                    s.write_role_skill("notes", path, "y", was).is_err(),
+                    "{path}"
+                );
+            }
             assert!(s.role_skill_text("notes", path).is_err(), "{path}");
         }
         assert_eq!(std::fs::read_to_string(&secret).unwrap(), "x");
+    }
+
+    #[test]
+    fn a_new_file_never_lands_on_one_that_is_there() {
+        let (_t, s) = shared();
+        for path in [
+            "SKILL.md",
+            "skill.md",
+            "Scripts/b.py",
+            "scripts/A.py",
+            "SKILL.md/x",
+            "scripts",
+        ] {
+            let e = s.write_role_skill("notes", path, "", None).unwrap_err();
+            assert_eq!(
+                e.key(),
+                Some("server.error.role_skill_file_exists"),
+                "{path}"
+            );
+        }
+        assert!(s.delete_role_skill_file("notes", "Pic.png").is_err());
+        assert!(!s.role_skill_copy("notes").unwrap().exists());
+        s.write_role_skill("notes", "scripts/b.py", "", None)
+            .unwrap();
+    }
+
+    #[test]
+    fn text_changed_outside_the_app_is_not_overwritten() {
+        let (_t, s) = shared();
+        s.create_role_skill("mine", "d").unwrap();
+        s.write_role_skill("mine", "a.md", "one", None).unwrap();
+        let file = s.role_skill_dir("mine").unwrap().join("a.md");
+        std::fs::write(&file, "outside").unwrap();
+        let e = s.write_role_skill("mine", "a.md", "two", Some("one"));
+        assert_eq!(
+            e.unwrap_err().key(),
+            Some("server.error.role_skill_file_changed")
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "outside");
+        s.write_role_skill("mine", "a.md", "two", Some("outside"))
+            .unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert!(
+            s.write_role_skill("mine", "a.md", "x", Some("two"))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_skill_file_inside_a_skill_is_only_a_file_of_it() {
+        let (_t, s) = shared();
+        s.create_role_skill("mine", "d").unwrap();
+        s.write_role_skill("mine", "examples/SKILL.md", "sample", None)
+            .unwrap();
+        assert_eq!(s.get().role_skill_names(), ["mine", "notes"]);
+        assert_eq!(s.role_skill_files("mine").unwrap().len(), 2);
+    }
+
+    #[test]
+    fn my_role_is_offered_under_the_name_i_gave_it() {
+        let (_t, s) = shared();
+        let sections = BTreeMap::from([("rules".to_string(), "do".to_string())]);
+        s.write_user("roles/role-mine", &sections, Some("First name"))
+            .unwrap();
+        let g = s.get();
+        assert_eq!(
+            g.role_choices(&[("mine", Some("New name")), ("mine", None)]),
+            "- `mine`: New name\n- `mine`: First name"
+        );
     }
 
     #[test]

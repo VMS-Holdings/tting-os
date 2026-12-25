@@ -8269,6 +8269,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "serde_yaml",
  "tempfile",
  "tokio",
  "tracing",
@@ -8439,6 +8440,7 @@ name = "tting-task-manager-skills"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "serde_yaml",
  "tempfile",
  "tracing",

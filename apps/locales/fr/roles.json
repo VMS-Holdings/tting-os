@@ -96,6 +96,7 @@
   "file_path_hint": "Par exemple, references/checklist.md",
   "file_exists": "Ce fichier existe déjà",
   "file_restore": "Restaurer ce fichier",
+  "file_discard": "Abandonner les modifications",
   "file_delete": "Supprimer le fichier",
   "file_delete_body": "Supprime {path} de cette compétence.",
   "file_saved": "{path} enregistré",

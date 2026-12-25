@@ -96,6 +96,7 @@
   "file_path_hint": "For example, references/checklist.md",
   "file_exists": "That file is already there",
   "file_restore": "Restore this file",
+  "file_discard": "Discard edits",
   "file_delete": "Delete file",
   "file_delete_body": "Deletes {path} from this skill.",
   "file_saved": "Saved {path}",

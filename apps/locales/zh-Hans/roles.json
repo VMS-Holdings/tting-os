@@ -96,6 +96,7 @@
   "file_path_hint": "例如 references/checklist.md",
   "file_exists": "该文件已存在",
   "file_restore": "恢复此文件",
+  "file_discard": "放弃修改",
   "file_delete": "删除文件",
   "file_delete_body": "将从此技能中删除 {path}。",
   "file_saved": "已保存 {path}",

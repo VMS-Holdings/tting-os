@@ -88,8 +88,14 @@ async fn a_bundled_skill_is_edited_as_a_copy_and_reset() {
     let file = r.ok("read", at.clone()).await;
     assert_eq!(file["text"], file["original"]);
     let text = format!("{}\nMine.\n", file["text"].as_str().unwrap());
-    let save = json!({"name": "writing", "path": "SKILL.md", "text": text});
+    let save = json!({"name": "writing", "path": "SKILL.md", "text": text, "was": file["text"]});
     let v = r.ok("save", save.clone()).await;
+    let twice = r.call("save", save.clone()).await.unwrap_err();
+    assert_eq!(
+        twice.key(),
+        Some("server.error.role_skill_file_changed"),
+        "읽은 뒤에 바뀐 글은 덮지 않는다"
+    );
     assert_eq!(v["edited"], true);
     let files = v["files"].as_array().unwrap();
     let changed: Vec<_> = files.iter().filter(|f| f["edited"] == true).collect();

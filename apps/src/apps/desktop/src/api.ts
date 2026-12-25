@@ -136,7 +136,8 @@ interface Methods {
   'role_skills.get': [{ name: string }, T.RoleSkillDetail]
   /** `original` 은 앱에 든 글. 내가 만든 스킬 · 더한 파일은 null */
   'role_skills.read': [{ name: string; path: string }, { path: string; text: string; original: string | null }]
-  'role_skills.save': [{ name: string; path: string; text: string }, T.RoleSkillDetail]
+  /** `was` 는 읽은 글. 그사이 바뀌었으면 저장하지 않는다. 없으면 새 파일 */
+  'role_skills.save': [{ name: string; path: string; text: string; was?: string }, T.RoleSkillDetail]
   'role_skills.delete_file': [{ name: string; path: string }, T.RoleSkillDetail]
   'role_skills.create': [{ name: string; description: string; role?: string }, T.RoleSkillDetail]
   /** `key` 는 보관함 · 내 디렉토리 · CLI 에 있는 스킬 */

@@ -96,6 +96,7 @@
   "file_path_hint": "例: references/checklist.md",
   "file_exists": "すでにあるファイルです",
   "file_restore": "このファイルを元に戻す",
+  "file_discard": "編集を破棄",
   "file_delete": "ファイルを削除",
   "file_delete_body": "このスキルから {path} を削除します。",
   "file_saved": "{path} を保存しました",

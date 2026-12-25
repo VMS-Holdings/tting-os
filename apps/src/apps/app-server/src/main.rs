@@ -87,6 +87,7 @@ async fn main() -> anyhow::Result<()> {
     let connect_tools = build_connect_tools(&ctx, &rpc)?;
     let slack_tools = build_slack_tools(&ctx)?;
     let figma_tools = build_figma_tools(&ctx)?;
+    ctx.skills.follow_bundle();
     if let Err(e) = tting_task_manager_runs::carry_past_roles(&ctx).await {
         tracing::warn!(error = %e, "carry over past roles failed");
     }

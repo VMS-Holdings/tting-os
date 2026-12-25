@@ -221,6 +221,8 @@
   "error.skillhub_setup_failed": "에이전트 설정을 바꾸지 못했어요: {reason}",
   "error.role_skill_exists": "{name} 이름의 스킬이 이미 있어요. 다른 이름을 써 주세요.",
   "error.role_skill_description": "SKILL.md 맨 위 --- 사이에 description 이 있어야 해요(1,024자까지). Run 이 그것을 보고 스킬을 골라요.",
+  "error.role_skill_file_exists": "{path} 파일이 이 스킬에 이미 있어요. 다른 경로를 써 주세요.",
+  "error.role_skill_file_changed": "{path} 파일이 앱 밖에서 바뀌어서 저장하지 않았어요. 고친 것을 버리면 바뀐 글이 보여요.",
   "provider.figma": "Figma",
   "provider.trello": "Trello",
   "error.task_mcp_unsupported": "이 연결은 Task MCP 로 쓸 수 없습니다. 필요하면 GitHub issue 로 남겨 주세요.",

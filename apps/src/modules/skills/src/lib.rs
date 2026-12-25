@@ -11,6 +11,7 @@ use std::sync::{Arc, RwLock};
 
 use tting_task_manager_base::{AppError, AppResult};
 
+mod bundle;
 mod copy;
 mod head;
 mod roles;
@@ -51,6 +52,10 @@ impl Skills {
         ids.sort();
         ids.dedup();
         ids
+    }
+
+    pub(crate) fn user_ids(&self) -> Vec<String> {
+        self.user.keys().cloned().collect()
     }
 
     pub fn dir(&self, id: &str) -> Option<&Path> {
@@ -205,6 +210,9 @@ fn scan(root: &Path) -> BTreeMap<String, Skill> {
             continue;
         };
         let id = rel.to_string_lossy().replace('\\', "/");
+        if is_role_skill(&id) && !valid_id(&id) {
+            continue;
+        }
         let Ok(text) = std::fs::read_to_string(entry.path()) else {
             continue;
         };

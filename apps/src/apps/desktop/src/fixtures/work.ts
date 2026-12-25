@@ -284,9 +284,12 @@ export default {
     if (text === null) throw new FixtureError('not_found', `${name}/${path}`)
     return { path, text, original }
   },
-  'role_skills.save': ({ name, path, text }) => {
+  'role_skills.save': ({ name, path, text, was }) => {
     if (path === 'SKILL.md' && !describedIn(text)) throw new FixtureError('invalid', 'SKILL.md needs a description', 'server.error.role_skill_description')
     const { files } = roleSkill(name)
+    const there = [...files].find(([p, [, now]]) => now !== null && p.toLowerCase() === path.toLowerCase())
+    if (there && (was === undefined || there[0] !== path)) throw new FixtureError('conflict', `${there[0]} is already in the skill`, 'server.error.role_skill_file_exists', { path: there[0] })
+    if (was !== undefined && there?.[1][1] !== was) throw new FixtureError('conflict', `${path} changed in the meantime`, 'server.error.role_skill_file_changed', { path })
     files.set(path, [files.get(path)?.[0] ?? null, text])
     changed('skills', 30)
     return roleSkillDetail(name)
