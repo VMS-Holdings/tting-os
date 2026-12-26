@@ -198,7 +198,7 @@ impl PluginService {
         self.deactivate(id).await;
         match self.activate(&dir, false).await {
             Ok(inst) => {
-                self.instances.write().await.insert(id.to_string(), inst);
+                self.keep(id.to_string(), inst).await;
                 let changed = prev.as_deref() != Some(ver);
                 self.update_state(id, |s| {
                     if changed {

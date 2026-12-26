@@ -453,7 +453,7 @@ impl Tidier for LiveTidier {
                 seen: String::new(),
             });
         }
-        let (servers, tools) = jobs::read_servers(&cfg, &TOOLS);
+        let (servers, tools) = jobs::read_servers(&cfg, &TOOLS, &[]);
         let mcp = dir.path().join("mcp.json");
         std::fs::write(&mcp, servers.to_string()).map_err(AppError::internal)?;
         let builtin = if files.is_empty() {

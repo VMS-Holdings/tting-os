@@ -22,7 +22,7 @@ use tting_task_manager_base::chat_models::{Engine, engine_model_id};
 use tting_task_manager_base::text::clip;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_cli_host::{Conn, Exit, Hosts, Spawn, Why};
-use tting_task_manager_runtime::Ctx;
+use tting_task_manager_runtime::{Approved, Card, Ctx, PluginServer, plugin_tool};
 
 use crate::acp::{self, AcpIn};
 use crate::authorize::{Authorizer, LocalAuthorizer};
@@ -96,6 +96,16 @@ pub struct PendingApproval {
     pub tool: String,
     pub input: Value,
     pub description: Option<String>,
+    /// 플러그인이 자기 자료로 만든 카드 글. `description` 은 그 제목이다
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<Card>,
+}
+
+/// 도구 호출을 어떻게 할지.
+enum Gate {
+    Refuse,
+    Pass,
+    Ask(Option<Card>),
 }
 
 /// 앱 서버가 바뀌어도 이어지게 호스트에 맡기는 상태. `skip` 은 이 앱 서버 안에서만 뜻이 있다.
@@ -158,6 +168,8 @@ pub struct Running {
     lang: String,
     /// 띄울 때의 앱 서버 주소. CLI 의 MCP 설정에 적혀 있다
     url: String,
+    /// 띄울 때 켜져 있던 플러그인 (`plugin_mark`)
+    plugins: String,
     pub pid: Option<u32>,
     pub started: Instant,
     cwd: PathBuf,
@@ -249,6 +261,12 @@ pub struct ProcessInfo {
     pub idle_secs: u64,
     pub age_secs: u64,
     pub approvals: Vec<PendingApproval>,
+}
+
+/// 켜진 플러그인과 판. 바뀌면 CLI 를 다시 띄워야 도구가 따라온다.
+fn plugin_mark(plugins: &[PluginServer]) -> String {
+    let one = |p: &PluginServer| format!("{}@{}", p.id, p.version);
+    plugins.iter().map(one).collect::<Vec<_>>().join(" ")
 }
 
 fn approval_subject(session_id: &str, request_id: &str) -> String {
@@ -908,11 +926,26 @@ impl ChatEngine {
         }
     }
 
-    /// 말을 보낼 수 있는 프로세스. 쉬는 동안 앱 언어나 앱 서버 주소(CLI 의 MCP 설정)가 바뀌었으면 없는 것으로 친다.
+    /// 말을 보낼 수 있는 프로세스. 쉬는 동안 앱 언어 · 앱 서버 주소(CLI 의 MCP 설정) · 켜진 플러그인이 바뀌었으면 없는 것으로 친다.
     fn usable(&self, session_id: &str) -> Option<Arc<Running>> {
         let (lang, url) = (self.ctx.lang(), self.ctx.config().ports.app_url());
+        let plugins = plugin_mark(&self.ctx.plugin_servers());
         self.get(session_id)
-            .filter(|r| (r.lang == lang && r.url == url) || r.occupied())
+            .filter(|r| (r.lang == lang && r.url == url && r.plugins == plugins) || r.occupied())
+    }
+
+    /// 켜진 플러그인을 알리는 규칙. 적어 주지 않으면 모델이 앱 도구만 뒤진다.
+    fn plugin_rules(&self, plugins: &[PluginServer]) -> AppResult<Option<String>> {
+        if plugins.is_empty() {
+            return Ok(None);
+        }
+        let line = |p: &PluginServer| format!("- `{}` — {}: {}", p.server_name(), p.name, p.about);
+        let list: Vec<String> = plugins.iter().map(line).collect();
+        let slots = tting_task_manager_skills::slots! {"plugins" => list.join("\n")};
+        let skills = self.ctx.skills.get();
+        skills
+            .render("app-sessions/app-mcp-instructions", "plugins", &slots)
+            .map(Some)
     }
 
     /// 살아 있는 프로세스를 돌려주거나, `seq` 의 말을 받을 프로세스를 새로 띄운다.
@@ -932,7 +965,14 @@ impl ChatEngine {
         if s.deleted_at.is_some() {
             return Err(gone());
         }
-        let x = self.extras(&s).await?;
+        let mut x = self.extras(&s).await?;
+        let plugins = self.ctx.plugin_servers();
+        if let Some(more) = self.plugin_rules(&plugins)? {
+            x.rules = Some(match x.rules.take() {
+                Some(r) => format!("{r}\n\n{more}"),
+                None => more,
+            });
+        }
         let wanted = x.model.clone().unwrap_or_else(|| self.default_model(&s));
         let list = tting_task_manager_model::catalog::current();
         let model = if s.engine_started {
@@ -961,7 +1001,7 @@ impl ChatEngine {
         let _ = std::fs::create_dir_all(&cwd);
         let mut headers = vec![("x-tting-task-manager-session".to_string(), s.id.clone())];
         headers.extend(x.headers);
-        let servers = claude::servers(&self.ctx.config(), &headers);
+        let servers = claude::servers(&self.ctx.config(), &headers, &plugins);
         let engine = tting_task_manager_base::chat_models::engine_of_model(&model);
         self.settle_usage(engine, &s.id).await;
         let launch = tting_task_manager_base::ids::new_id();
@@ -983,6 +1023,7 @@ impl ChatEngine {
                     effort: effort.clone(),
                     ask: policy.ask.clone(),
                     deny: policy.deny.clone(),
+                    plugins: plugins.clone(),
                 });
                 (args, Some(dir))
             }
@@ -997,6 +1038,7 @@ impl ChatEngine {
             deny: policy.deny,
             lang: self.ctx.lang(),
             url: self.ctx.config().ports.app_url(),
+            plugins: plugin_mark(&plugins),
             cwd: PathBuf::from(&cwd),
             temp: temp.clone(),
         };
@@ -1431,10 +1473,42 @@ impl ChatEngine {
         Ok(())
     }
 
-    /// 앱이 정한 승인 도구와 설정의 승인 도구만 카드, 나머지는 즉시 허락.
-    fn needs_card(r: &Running, tool: &str, input: &Value) -> bool {
-        crate::approvals::needs_card(r.kind == "app", tool, input)
-            || claude::tool_matches(&r.ask, tool)
+    /// 앱 · 플러그인이 정한 승인 도구와 설정의 승인 도구만 카드, 나머지는 즉시 허락.
+    async fn gate(&self, r: &Running, tool: &str, input: &Value) -> Gate {
+        if claude::tool_matches(&r.deny, tool) {
+            return Gate::Refuse;
+        }
+        if crate::approvals::plugin_needs_card(&self.ctx.plugin_servers(), tool, input)
+            && let (Some(t), Some((id, name))) = (self.ctx.plugin_tools(), plugin_tool(tool))
+        {
+            // 카드를 만들지 못한 까닭은 도구를 불러야 모델에 닿는다. 허용이 없으면 앱 서버가 실행하지 않는다
+            return match t.card(id, name, input).await {
+                Ok(card) => Gate::Ask(Some(card)),
+                Err(_) => Gate::Pass,
+            };
+        }
+        let asks = crate::approvals::needs_card(r.kind == "app", tool, input)
+            || claude::tool_matches(&r.ask, tool);
+        if asks { Gate::Ask(None) } else { Gate::Pass }
+    }
+
+    /// 승인을 기다리게 두고 화면과 알림에 알린다.
+    async fn ask_person(&self, r: &Arc<Running>, pending: Pending, mut a: PendingApproval) {
+        if let Some(c) = &a.card {
+            a.description = Some(c.title.clone());
+        }
+        self.notify_approval(&r.session_id, &a).await;
+        let event = ChatEvent::Approval {
+            session_id: r.session_id.clone(),
+            request_id: a.request_id.clone(),
+            tool: a.tool.clone(),
+            input: a.input.clone(),
+            description: a.description.clone(),
+        };
+        let mut st = r.st.lock().expect("st lock");
+        st.approvals.insert(a.request_id.clone(), (pending, a));
+        drop(st);
+        self.emit(event);
     }
 
     async fn on_claude(&self, r: &Arc<Running>, p: Parsed, parser: &StreamParser) -> AppResult<()> {
@@ -1512,40 +1586,26 @@ impl ChatEngine {
                 tool,
                 input,
                 description,
-            } => {
-                if claude::tool_matches(&r.deny, &tool) {
-                    let line = claude::permission_response(&request_id, false, &input);
-                    r.answer(&request_id, line);
-                } else if Self::needs_card(r, &tool, &input) {
-                    self.notify_approval(&r.session_id, &request_id, &tool)
-                        .await;
-                    let pa = PendingApproval {
-                        request_id: request_id.clone(),
-                        tool: tool.clone(),
+            } => match self.gate(r, &tool, &input).await {
+                Gate::Ask(card) => {
+                    let pending = Pending::Claude {
                         input: input.clone(),
-                        description: description.clone(),
                     };
-                    r.st.lock().expect("st lock").approvals.insert(
-                        request_id.clone(),
-                        (
-                            Pending::Claude {
-                                input: input.clone(),
-                            },
-                            pa,
-                        ),
-                    );
-                    self.emit(ChatEvent::Approval {
-                        session_id: r.session_id.clone(),
+                    let a = PendingApproval {
                         request_id,
                         tool,
                         input,
                         description,
-                    });
-                } else {
-                    let line = claude::permission_response(&request_id, true, &input);
+                        card,
+                    };
+                    self.ask_person(r, pending, a).await;
+                }
+                g => {
+                    let allow = matches!(g, Gate::Pass);
+                    let line = claude::permission_response(&request_id, allow, &input);
                     r.answer(&request_id, line);
                 }
-            }
+            },
             Parsed::OtherControl {
                 request_id,
                 subtype,
@@ -1673,29 +1733,18 @@ impl ChatEngine {
                     let option = acp::permission_option(&options, allow);
                     acp::respond(&id, acp::permission_result(option))
                 };
-                if claude::tool_matches(&r.deny, &tool) {
-                    r.answer(&rid, respond(false));
-                } else if Self::needs_card(r, &tool, &input) {
-                    self.notify_approval(&r.session_id, &rid, &tool).await;
-                    let pa = PendingApproval {
-                        request_id: rid.clone(),
-                        tool: tool.clone(),
-                        input: input.clone(),
-                        description: title.clone(),
-                    };
-                    r.st.lock()
-                        .expect("st lock")
-                        .approvals
-                        .insert(rid.clone(), (Pending::Acp { id, options }, pa));
-                    self.emit(ChatEvent::Approval {
-                        session_id: r.session_id.clone(),
-                        request_id: rid,
-                        tool,
-                        input,
-                        description: title,
-                    });
-                } else {
-                    r.answer(&rid, respond(true));
+                match self.gate(r, &tool, &input).await {
+                    Gate::Ask(card) => {
+                        let a = PendingApproval {
+                            request_id: rid,
+                            tool,
+                            input,
+                            description: title,
+                            card,
+                        };
+                        self.ask_person(r, Pending::Acp { id, options }, a).await;
+                    }
+                    g => r.answer(&rid, respond(matches!(g, Gate::Pass))),
                 }
             }
             AcpIn::OtherRequest { id, method } => {
@@ -1847,10 +1896,13 @@ impl ChatEngine {
             .ok_or_else(|| AppError::not_found(format!("running conversation {session_id}")))?;
         {
             let mut st = r.st.lock().expect("st lock");
-            let (pending, _) = st
+            let (pending, asked) = st
                 .approvals
                 .remove(request_id)
                 .ok_or_else(|| AppError::not_found(format!("approval request {request_id}")))?;
+            if allow {
+                self.let_through(session_id, asked);
+            }
             let line = match pending {
                 Pending::Claude { input } => claude::permission_response(request_id, allow, &input),
                 Pending::Acp { id, options } => {
@@ -1870,8 +1922,25 @@ impl ChatEngine {
         Ok(())
     }
 
+    /// 플러그인 도구는 허용한 호출만 앱 서버가 실행한다.
+    fn let_through(&self, session_id: &str, asked: PendingApproval) {
+        let (Some(card), Some(t)) = (asked.card, self.ctx.plugin_tools()) else {
+            return;
+        };
+        let Some((plugin, tool)) = plugin_tool(&asked.tool) else {
+            return;
+        };
+        t.approve(Approved {
+            session: session_id.into(),
+            plugin: plugin.into(),
+            tool: tool.into(),
+            args: asked.input,
+            stamp: card.stamp,
+        });
+    }
+
     /// 승인을 기다리는 도구 호출을 알림으로 남긴다. 답하거나 그 턴이 끝나면 읽음이 된다.
-    async fn notify_approval(&self, session_id: &str, request_id: &str, tool: &str) {
+    async fn notify_approval(&self, session_id: &str, a: &PendingApproval) {
         let task = match self.ctx.app_sqlite() {
             Ok(db) => store::get(db, session_id)
                 .await
@@ -1886,13 +1955,17 @@ impl ChatEngine {
             None => json!({"screen": "chats", "session": session_id}),
         };
         // 화면에는 도구의 내부 이름(`mcp__<서버>__`) 대신 무엇을 묻는지 적는다
-        let name = tool.rsplit("__").next().unwrap_or(tool);
-        let (key, vars) = match name {
-            "run_request" => ("server.notice.approval_run", json!({})),
+        let name = a.tool.rsplit("__").next().unwrap_or(&a.tool);
+        let (key, vars) = match (&a.card, name) {
+            (Some(c), _) => (
+                "server.notice.approval_card",
+                json!({"plugin": c.from, "title": c.title}),
+            ),
+            (None, "run_request") => ("server.notice.approval_run", json!({})),
             _ => ("server.notice.approval_needed", json!({"tool": name})),
         };
         self.ctx.events.notice_about(
-            &approval_subject(session_id, request_id),
+            &approval_subject(session_id, &a.request_id),
             tting_task_manager_server_kit::NoticeLevel::Info,
             key,
             vars,

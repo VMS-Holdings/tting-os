@@ -486,6 +486,15 @@ export interface Approval {
   tool: string
   input: unknown
   description: string | null
+  /** 플러그인 도구: 플러그인이 자기 자료로 만든 카드 글 (화면 언어) */
+  card?: ApprovalCardText | null
+}
+
+export interface ApprovalCardText {
+  /** 플러그인 이름 */
+  from: string
+  title: string
+  rows: { label: string; value: string }[]
 }
 
 /** 할 일 · 대화에 붙인 파일 */

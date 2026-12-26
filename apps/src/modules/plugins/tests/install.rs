@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tting_task_manager_config::{Config, Paths};
 use tting_task_manager_plugins::PluginService;
 use tting_task_manager_plugins::registry::Remote;
+use tting_task_manager_runtime::{Approved, PluginTools};
 use tting_task_manager_secrets::{SecretKey, SecretString};
 
 const REPO: &str = "VMS-Holdings/tting-task-manager-plugin";
@@ -915,6 +916,20 @@ async fn a_file_made_by_the_plugin_is_copied_out_of_its_folder_only() {
         assert_eq!(std::fs::read_to_string(to).unwrap(), "one");
     }
 
+    let dir = downloads.path().join("tools");
+    let mut done = json!({"summary": "ok", "files": ["tmp/export/발주서.xlsx"], "result": ["a"]});
+    let r = f.svc.hand_over(ID, &mut done, dir.clone()).await;
+    r.unwrap();
+    let want = json!({"result": ["a"], "saved_files": [dir.join("발주서.xlsx")]});
+    assert_eq!(done["result"], want);
+    let mut bad = json!({"files": ["../../config.yml"], "result": {}});
+    let r = f.svc.hand_over(ID, &mut bad, dir.clone()).await;
+    assert_eq!(
+        r.unwrap_err().key(),
+        Some("server.error.plugin_save_missing")
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+
     std::fs::write(f.paths.config_file(), "language: en\n").unwrap();
     let link = data.join("tmp/linked.yml");
     tting_task_manager_platform::symlink_file(&f.paths.config_file(), &link).unwrap();
@@ -1377,4 +1392,72 @@ async fn a_version_for_a_newer_app_is_listed_but_not_offered() {
     assert_eq!(c["items"][0]["new"], false);
     assert_eq!(c["items"][1]["needs_app"], Value::Null);
     f.svc.shutdown_all().await;
+}
+
+/// 켜진 플러그인의 도구를 모델이 부르는 길 그대로 부른다.
+async fn call_tool(f: &Fixture, session: &str, tool: &str, args: Value) -> Result<Value, String> {
+    let ctx = tting_task_manager_mcp::ToolCtx {
+        session_id: Some(session.into()),
+        ..Default::default()
+    };
+    let server = f.svc.tool_server(ID).expect("tool server");
+    let out = server.call(tool, args, ctx).await;
+    out.map(|o| o.result).map_err(|e| e.to_string())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_offers_tools_and_risky_ones_wait_for_the_person() {
+    let f = installed(&[]).await;
+    let tools: Arc<dyn PluginTools> = f.svc.clone();
+    f.ctx.set_plugin_tools(&tools);
+    let servers = f.ctx.plugin_servers();
+    assert_eq!(servers[0].server_name(), "plugin-fixture");
+    assert_eq!(servers[0].name, "Fixture");
+    // 모양이 틀린 선언은 빠진다
+    let names: Vec<&str> = servers[0].tools.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["fixture_orders", "edit_fixture_order"]);
+
+    let got = call_tool(&f, "S1", "fixture_orders", json!({"search": "a"})).await;
+    let sent = json!({"name": "fixture_orders", "args": {"search": "a"}});
+    assert_eq!(got.unwrap(), sent);
+    let wrong = call_tool(&f, "S1", "fixture_orders", json!({"query": "a"})).await;
+    let wrong = wrong.unwrap_err();
+    assert!(
+        wrong.contains("query") && wrong.contains("search"),
+        "{wrong}"
+    );
+
+    let edit = "edit_fixture_order";
+    let note = call_tool(&f, "S1", edit, json!({"action": "note", "id": "7"})).await;
+    assert!(note.is_ok(), "{note:?}");
+    let send = json!({"action": "send", "id": "7"});
+    let held = call_tool(&f, "S1", edit, send.clone()).await.unwrap_err();
+    assert!(held.contains("approval"), "{held}");
+    let gone = json!({"action": "send", "id": "gone"});
+    let gone = call_tool(&f, "S1", edit, gone).await.unwrap_err();
+    assert!(gone.contains("no such order"), "{gone}");
+
+    let card = tools.card(ID, edit, &send).await.unwrap();
+    assert_eq!(
+        (card.from.as_str(), card.title.as_str()),
+        ("Fixture", "Send it?")
+    );
+    assert_eq!(card.rows[0].value, "7");
+    tools.approve(Approved {
+        session: "S1".into(),
+        plugin: ID.into(),
+        tool: edit.into(),
+        args: send.clone(),
+        stamp: card.stamp,
+    });
+    let other = json!({"action": "send", "id": "8"});
+    assert!(call_tool(&f, "S1", edit, other).await.is_err());
+    let done = call_tool(&f, "S1", edit, send.clone()).await.unwrap();
+    assert_eq!(done["stamp"], "s1");
+    assert!(call_tool(&f, "S1", edit, send).await.is_err(), "한 번만");
+
+    f.svc.toggle(ID, false).await.unwrap();
+    assert!(f.svc.tool_server(ID).is_none() && f.ctx.plugin_servers().is_empty());
+    f.svc.toggle(ID, true).await.unwrap();
+    assert!(f.svc.tool_server(ID).is_some());
 }

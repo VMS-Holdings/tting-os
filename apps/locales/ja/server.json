@@ -193,6 +193,7 @@
   "error.feed_too_big": "{host} のカレンダーは 10 MB を超えています。",
   "notice.approval_needed": "「{tool}」ツールを使ってよいか確認を待っています",
   "notice.approval_run": "新しい Run を始めてよいか確認を待っています",
+  "notice.approval_card": "{plugin}：{title}",
   "notice.run_result": "「{title}」の結果を確認してください",
   "notice.tting_title": "{title}",
   "notice.tting_message": "{title} — {body}",

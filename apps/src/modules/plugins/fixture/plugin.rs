@@ -65,6 +65,18 @@ fn probe(a: &Value) -> Value {
     json!({"read": read, "write": write, "connect": connect, "db": db})
 }
 
+/// 읽기 하나, `send` 만 승인을 받는 고치기 하나, 모양이 틀린 것 하나.
+fn tools() -> Value {
+    let id = json!({"type": "string"});
+    json!([
+        {"name": "fixture_orders", "description": "Orders.", "annotations": {"readOnlyHint": true},
+         "inputSchema": {"type": "object", "properties": {"search": id}, "additionalProperties": false}},
+        {"name": "edit_fixture_order", "description": "Changes an order.", "ask": ["send"],
+         "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["note", "send"]}, "id": id}, "required": ["action"], "additionalProperties": false}},
+        {"name": "Bad Name", "description": "x", "inputSchema": {"type": "object"}},
+    ])
+}
+
 fn main() {
     // 시험 프로세스 대신 Windows AppContainer 를 띄워 준다 (sandbox::use_launcher)
     tting_task_manager_platform::sandbox::run_launcher_if_requested();
@@ -102,7 +114,18 @@ fn main() {
         let result = match method {
             "activate" => {
                 config = v["params"]["host"]["config"].clone();
-                json!({"methods": ["greet", "secret", "set_secret", "account", "run", "env", "host", "probe"], "tick": false, "page": true, "host": v["params"]["host"]})
+                json!({"methods": ["greet", "secret", "set_secret", "account", "run", "env", "host", "probe"], "tick": false, "page": true, "host": v["params"]["host"], "tools": tools()})
+            }
+            "tool" => json!({"summary": "done", "result": v["params"]}),
+            "tool_card" if v["params"]["args"]["id"] == "gone" => {
+                send(
+                    &mut out,
+                    &json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000, "message": "no such order"}}),
+                );
+                continue;
+            }
+            "tool_card" => {
+                json!({"title": "Send it?", "rows": [{"label": "Order", "value": v["params"]["args"]["id"]}], "stamp": "s1"})
             }
             "call" => match v["params"]["method"].as_str() {
                 Some("greet") => {

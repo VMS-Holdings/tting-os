@@ -31,6 +31,8 @@ pub(super) struct Info {
     pub deny: Vec<String>,
     pub lang: String,
     pub url: String,
+    #[serde(default)]
+    pub plugins: String,
     pub cwd: PathBuf,
     pub temp: Option<PathBuf>,
 }
@@ -92,6 +94,7 @@ impl Running {
             deny: info.deny,
             lang: info.lang,
             url: info.url,
+            plugins: info.plugins,
             pid: Some(from.pid),
             started: now.checked_sub(from.age).unwrap_or(now),
             cwd: info.cwd,
@@ -730,6 +733,7 @@ mod tests {
             tool: "t".into(),
             input: json!({"a": 1}),
             description: None,
+            card: None,
         };
         let pending = Pending::Acp {
             id: json!(3),

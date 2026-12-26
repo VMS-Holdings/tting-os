@@ -39,6 +39,8 @@ struct Instance {
     tick: bool,
     page: bool,
     events: bool,
+    /// `activate` 가 선언한 도구 (MCP 모양 + `ask`)
+    tools: Vec<Value>,
     /// 앱과 함께 묶여 나가는 `window`. 프로세스 · 데이터 폴더가 없고 문구는 앱 문구다.
     builtin: bool,
 }
@@ -71,6 +73,7 @@ pub struct PluginService {
     about_locks: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
     country: tting_task_manager_tting::CountryCache,
     builtin: Arc<Instance>,
+    tools: tools::ToolTable,
 }
 
 pub(crate) fn not_installed(id: &str) -> AppError {
@@ -138,8 +141,10 @@ impl PluginService {
                 tick: false,
                 page: false,
                 events: false,
+                tools: vec![],
                 builtin: true,
             }),
+            tools: Default::default(),
         })
     }
 
@@ -220,6 +225,7 @@ mod list;
 mod run;
 mod saves;
 mod settings;
+mod tools;
 mod updates;
 mod views;
 

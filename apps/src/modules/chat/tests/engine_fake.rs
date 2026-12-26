@@ -2,11 +2,16 @@
 //! 환경 변수를 바꾸므로 한 함수에서 차례로 돈다.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
-use tting_task_manager_chat::{engine, store};
+use tting_task_manager_base::AppError;
+use tting_task_manager_chat::{ChatEngine, engine, store};
+use tting_task_manager_runtime::{
+    Approved, Ask, Card, CardFuture, CardRow, PluginServer, PluginTool, PluginTools,
+};
 use tting_task_manager_server_kit::ServerEvent;
 use tting_task_manager_testkit::{TestCtx, repo_root};
 
@@ -66,6 +71,103 @@ async fn collect_until(
         }
     }
     seen
+}
+
+/// `send` 만 승인을 받는 도구 하나. 주문 `gone` 은 카드를 만들지 못한다.
+#[derive(Default)]
+struct FakePlugin {
+    approved: std::sync::Mutex<Vec<Approved>>,
+}
+
+impl PluginTools for FakePlugin {
+    fn servers(&self) -> Vec<PluginServer> {
+        let tool = PluginTool {
+            name: "edit_shop_order".into(),
+            read_only: false,
+            ask: Ask::On(vec!["send".into()]),
+        };
+        vec![PluginServer {
+            id: "shop".into(),
+            version: "0.2.0".into(),
+            name: "쇼핑몰".into(),
+            about: "주문과 상품".into(),
+            tools: vec![tool],
+        }]
+    }
+
+    fn card(&self, _plugin: &str, _tool: &str, args: &Value) -> CardFuture {
+        let id = args["id"].as_str().unwrap_or_default().to_string();
+        Box::pin(async move {
+            if id == "gone" {
+                return Err(AppError::not_found("no such order"));
+            }
+            Ok(Card {
+                from: "쇼핑몰".into(),
+                title: "송장을 보낼까요?".into(),
+                rows: vec![CardRow {
+                    label: "주문".into(),
+                    value: id,
+                }],
+                stamp: json!("v7"),
+            })
+        })
+    }
+
+    fn approve(&self, call: Approved) {
+        self.approved.lock().unwrap().push(call);
+    }
+}
+
+async fn plugin_card(t: &TestCtx, eng: &Arc<ChatEngine>, tmp: &Path, args_log: &Path) {
+    let ctx = &t.ctx;
+    let plugin = Arc::new(FakePlugin::default());
+    let as_tools: Arc<dyn PluginTools> = plugin.clone();
+    ctx.set_plugin_tools(&as_tools);
+    let tool = "mcp__plugin-shop__edit_shop_order";
+    let mut lines = vec![json!({"type":"system","subtype":"init","session_id":"x"})];
+    let calls = [("note", "7"), ("send", "gone"), ("send", "7")];
+    for (i, (action, id)) in calls.iter().enumerate() {
+        let input = json!({"action": action, "id": id});
+        let tu = format!("tu{i}");
+        lines.push(json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":tu,"name":tool,"input":input}]},"parent_tool_use_id":null}));
+        lines.push(json!({"type":"control_request","request_id":format!("req-{i}"),"request":{"subtype":"can_use_tool","tool_name":tool,"input":input,"tool_use_id":tu}}));
+    }
+    lines.push(json!({"type":"result","subtype":"success","is_error":false,"result":"보냈습니다"}));
+    let file = write_fixture(tmp, "plugin.jsonl", &lines);
+    set_env("FAKE_FIXTURE", file.to_str().unwrap());
+    let s = tting_task_manager_chat::create_room(ctx, None, Some("claude-haiku-5-5"), None, None)
+        .await
+        .unwrap();
+    let mut rx = ctx.events.subscribe();
+    eng.send(&s.id, "7번 송장 보내줘", json!({})).await.unwrap();
+    // 앞의 둘(카드가 필요 없는 일 · 할 수 없는 일)은 묻지 않고 지나간다
+    let ap = next_chat(&mut rx, &s.id, "approval", 15)
+        .await
+        .expect("plugin approval");
+    assert_eq!(ap["input"], json!({"action": "send", "id": "7"}));
+    assert_eq!(ap["description"], "송장을 보낼까요?");
+    let waiting = eng.approvals(&s.id);
+    let card = waiting[0].card.as_ref().expect("card");
+    assert_eq!(
+        (card.from.as_str(), card.rows[0].value.as_str()),
+        ("쇼핑몰", "7")
+    );
+    assert!(plugin.approved.lock().unwrap().is_empty());
+    eng.approve(&s.id, ap["requestId"].as_str().unwrap(), true)
+        .unwrap();
+    let let_through = plugin.approved.lock().unwrap().clone();
+    assert_eq!(let_through.len(), 1);
+    assert_eq!(let_through[0].session, s.id);
+    assert_eq!(let_through[0].tool, "edit_shop_order");
+    assert_eq!(let_through[0].stamp, "v7");
+    next_chat(&mut rx, &s.id, "done", 15).await.expect("done");
+    let log = std::fs::read_to_string(args_log).unwrap();
+    let last: Vec<String> = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+    let has = |what: &str| last.iter().any(|a| a.contains(what));
+    assert!(has("`plugin-shop` — 쇼핑몰: 주문과 상품"), "{last:?}");
+    assert!(has(&format!("\"{tool}\"")), "{last:?}");
+    eng.stop(&s.id);
+    let _ = next_chat(&mut rx, &s.id, "closed", 5).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -228,6 +330,9 @@ async fn engine_with_fake_claude() {
         assert!(last.iter().any(|a| a.contains(name)), "{last:?}");
     }
     eng.stop(&s.id);
+
+    // 플러그인 도구: 카드는 플러그인이 쓴 글로, 허용은 앱 서버에 먼저 알린 뒤에 넘긴다
+    plugin_card(&t, &eng, tmp.path(), &args_log).await;
 
     // 3. Run 세션은 카드 없이 자동 허락, cut 된 프로세스는 error/done 을 내지 않는다
     set_env("FAKE_HANG", "1");

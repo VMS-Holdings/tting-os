@@ -89,6 +89,7 @@ impl PluginService {
                 tick: false,
                 page: false,
                 events: false,
+                tools: vec![],
                 builtin: false,
             }));
         };
@@ -144,11 +145,13 @@ impl PluginService {
             tick: r["tick"].as_bool().unwrap_or(false),
             page: r["page"].as_bool().unwrap_or(false),
             events: r["events"].as_bool().unwrap_or(false),
+            tools: r["tools"].as_array().cloned().unwrap_or_default(),
             builtin: false,
         }))
     }
 
     pub(super) async fn deactivate(&self, id: &str) {
+        self.drop_tools(id);
         let inst = self.instances.write().await.remove(id);
         if let Some(i) = inst
             && let Some(p) = &i.proc
@@ -161,8 +164,14 @@ impl PluginService {
         let inst = self.activate(dir, dev).await?;
         let id = inst.manifest.id.clone();
         self.deactivate(&id).await;
-        self.instances.write().await.insert(id, inst);
+        self.keep(id, inst).await;
         Ok(())
+    }
+
+    /// 켜진 것으로 올린다. 시작 · 설치 · 업데이트가 모두 여기를 지난다.
+    pub(super) async fn keep(&self, id: String, inst: Arc<Instance>) {
+        self.put_tools(&inst);
+        self.instances.write().await.insert(id, inst);
     }
 
     /// 서버 기동 시: 개발 폴더 + 켜진 설치본.
@@ -477,6 +486,7 @@ impl PluginService {
         *self.lang.write().expect("lang") = now.clone();
         let list: Vec<Arc<Instance>> = self.instances.read().await.values().cloned().collect();
         for i in list {
+            self.put_tools(&i);
             if let Some(p) = &i.proc {
                 let _ = p
                     .request("lang_changed", json!({"lang": now}), NOTIFY_TIMEOUT)

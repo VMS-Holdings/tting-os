@@ -118,6 +118,7 @@ export function StepRow({
 /** 승인 요청 카드 (대화 중 도구 허락): 무엇을 하려는지 사람 말로, 도구가 받은 원문은 접어 둔다 */
 export function ApprovalCard({
   title,
+  from,
   description,
   rows = [],
   raw,
@@ -127,6 +128,8 @@ export function ApprovalCard({
   answered,
 }: {
   title: string
+  /** 도구를 낸 플러그인 이름 */
+  from?: string
   /** 왜 하려는지 (에이전트가 적은 한 줄) */
   description?: React.ReactNode
   rows?: { label: string; value: React.ReactNode; code?: boolean }[]
@@ -141,16 +144,17 @@ export function ApprovalCard({
     <div data-approval className={cn('rounded-lg border bg-panel', answered ? 'border-line' : 'border-accent')}>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <Dot tone="accent" pulse={!answered} />
-        <span className="text-sub font-medium text-ink">{title}</span>
+        <span className="min-w-0 flex-1 text-sub font-medium text-ink">{title}</span>
+        {from ? <span className="shrink-0 text-meta text-ink2">{from}</span> : null}
       </div>
       <div className="flex flex-col gap-2 px-3 py-2.5">
         {description ? <div className="text-sub text-ink">{description}</div> : null}
         {rows.length ? (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sub">
-            {rows.map((r) => (
-              <React.Fragment key={r.label}>
+            {rows.map((r, i) => (
+              <React.Fragment key={i}>
                 <dt className="text-ink2">{r.label}</dt>
-                <dd className={cn('min-w-0 break-words text-ink', r.code && 'font-mono text-meta')}>{r.value}</dd>
+                <dd className={cn('min-w-0 whitespace-pre-wrap break-words text-ink', r.code && 'font-mono text-meta')}>{r.value}</dd>
               </React.Fragment>
             ))}
           </dl>

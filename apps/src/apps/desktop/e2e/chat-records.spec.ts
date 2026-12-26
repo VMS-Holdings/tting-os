@@ -26,6 +26,19 @@ test('a pending approval says what is asked in plain words, keeps the raw reques
   await expect(card).toHaveCount(0)
 })
 
+test('a plugin tool asks with the words the plugin wrote, line by line', async ({ page }) => {
+  await page.goto(`${APP}/?seed=plugin-tools#/rooms?session=S3801`)
+  const card = page.locator('[data-approval]')
+  await expect(card.getByText('송장 2건을 쇼핑몰로 보낼까요?')).toBeVisible()
+  await expect(card.getByText('쇼핑몰', { exact: true }).first()).toBeVisible()
+  const orders = card.locator('dd', { hasText: '#20421' })
+  await expect(orders).toContainText('6012-3344-5567')
+  expect((await orders.innerText()).split('\n')).toHaveLength(2)
+  await expect(card.locator('pre')).toBeHidden()
+  await card.getByRole('button', { name: 'Allow' }).click()
+  await expect(card).toHaveCount(0)
+})
+
 test('ids nobody can read are not shown: the session id of a task chat and long task refs', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1001`)
   await expect(page.getByText('Task chat')).toBeVisible()

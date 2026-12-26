@@ -1,6 +1,8 @@
 //! 서버 실행 맥락. 모든 도메인 크레이트는 `Arc<Ctx>` 를 받아
 //! `rpc(ctx) -> Rpc`, `tools(ctx, &mut ToolRegistry)`, `spawn_loops(ctx)` 를 내놓는다.
 
+mod plugin_tools;
+
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, SystemTime};
 
@@ -13,6 +15,11 @@ use tting_task_manager_secrets::{KeyringStore, SecretStore};
 use tting_task_manager_server_kit::{EventBus, NoticeLevel, Rpc};
 use tting_task_manager_skills::SharedSkills;
 
+pub use plugin_tools::{
+    Approved, Ask, Card, CardFuture, CardRow, PLUGIN_MCP_PATH, PluginServer, PluginTool,
+    PluginTools, plugin_tool,
+};
+
 pub struct Ctx {
     pub paths: Paths,
     pub secrets: Arc<dyn SecretStore>,
@@ -24,6 +31,7 @@ pub struct Ctx {
     /// 보내기 루프가 보내기 시작한 때. 스위치가 꺼져 있거나 루프가 아직 돌지 않았으면 `None`
     pub sending_since: Mutex<Option<SystemTime>>,
     plugin_namer: OnceLock<PluginNamer>,
+    plugin_tools: OnceLock<Weak<dyn PluginTools>>,
     rpc: OnceLock<Weak<Rpc>>,
 }
 
@@ -82,6 +90,7 @@ impl Ctx {
             events: EventBus::new(),
             sending_since: Mutex::new(None),
             plugin_namer: OnceLock::new(),
+            plugin_tools: OnceLock::new(),
             rpc: OnceLock::new(),
         })
     }
@@ -154,6 +163,18 @@ impl Ctx {
 
     pub fn set_plugin_namer(&self, f: PluginNamer) {
         let _ = self.plugin_namer.set(f);
+    }
+
+    pub fn set_plugin_tools(&self, t: &Arc<dyn PluginTools>) {
+        let _ = self.plugin_tools.set(Arc::downgrade(t));
+    }
+
+    pub fn plugin_tools(&self) -> Option<Arc<dyn PluginTools>> {
+        self.plugin_tools.get().and_then(Weak::upgrade)
+    }
+
+    pub fn plugin_servers(&self) -> Vec<PluginServer> {
+        self.plugin_tools().map(|t| t.servers()).unwrap_or_default()
     }
 
     /// 활동 기록 `actor` 가 `plugin:<id>` 면 그 플러그인의 표시 이름.

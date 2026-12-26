@@ -15,7 +15,7 @@ use tting_task_manager_db::rusqlite::{Row, params};
 use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
 use tting_task_manager_figma as figma;
 use tting_task_manager_model::catalog;
-use tting_task_manager_runtime::Ctx;
+use tting_task_manager_runtime::{Ctx, PluginServer};
 use tting_task_manager_server_kit::NoticeLevel;
 use tting_task_manager_slack as slack;
 
@@ -549,8 +549,12 @@ fn rules(ctx: &Ctx, job: &Job) -> AppResult<String> {
     )
 }
 
-/// 읽기 도구를 가진 MCP 서버의 설정과 허락할 도구 이름. Slack · Figma 는 연결했을 때만 더한다.
-pub(crate) fn read_servers(cfg: &Config, tools: &[&str]) -> (Value, Vec<String>) {
+/// 읽기 도구를 가진 MCP 서버의 설정과 허락할 도구 이름. Slack · Figma 는 연결했을 때만 더하고, 플러그인은 읽기 도구만 허락한다.
+pub(crate) fn read_servers(
+    cfg: &Config,
+    tools: &[&str],
+    plugins: &[PluginServer],
+) -> (Value, Vec<String>) {
     let (app, mem) = (cfg.ports.app_url(), cfg.ports.memory_mcp_url());
     let mut servers = json!({
         "tting-task-manager": {"type": "http", "url": format!("{app}/mcp/connect")},
@@ -566,6 +570,13 @@ pub(crate) fn read_servers(cfg: &Config, tools: &[&str]) -> (Value, Vec<String>)
     }
     if figma::connected(cfg) {
         add(figma::MCP_NAME, figma::MCP_PATH, &figma::READ_TOOLS);
+    }
+    for p in plugins {
+        let read = p.tools.iter().filter(|t| t.read_only);
+        let read: Vec<&str> = read.map(|t| t.name.as_str()).collect();
+        if !read.is_empty() {
+            add(&p.server_name(), &p.path(), &read);
+        }
     }
     (json!({"mcpServers": servers}), tools)
 }
@@ -616,7 +627,7 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     args.extend(model.into_iter().map(String::from));
     if job.tools == "read" {
         let mcp = dir.path().join("mcp.json");
-        let (servers, tools) = read_servers(&ctx.config(), &READ_TOOLS);
+        let (servers, tools) = read_servers(&ctx.config(), &READ_TOOLS, &ctx.plugin_servers());
         std::fs::write(&mcp, servers.to_string()).map_err(AppError::internal)?;
         args.extend(["--mcp-config".into(), mcp.to_string_lossy().to_string()]);
         args.extend(["--allowedTools".into(), tools.join(",")]);
@@ -687,6 +698,37 @@ fn parse_result(stdout: &[u8], stderr: &[u8]) -> AppResult<(String, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scheduled_job_gets_only_what_a_plugin_lets_it_read() {
+        use tting_task_manager_runtime::{Ask, PluginTool};
+        let tool = |name: &str, read_only| PluginTool {
+            name: name.into(),
+            read_only,
+            ask: Ask::Never,
+        };
+        let server = |id: &str, tools| PluginServer {
+            id: id.into(),
+            version: "0.1.0".into(),
+            name: id.into(),
+            about: String::new(),
+            tools,
+        };
+        let on = [
+            server(
+                "shop",
+                vec![tool("shop_orders", true), tool("edit_shop_order", false)],
+            ),
+            server("write-only", vec![tool("edit_it", false)]),
+        ];
+        let (servers, tools) = read_servers(&Config::default(), &[], &on);
+        let of = &servers["mcpServers"];
+        let url = of["plugin-shop"]["url"].as_str().unwrap();
+        assert!(url.ends_with("/mcp/plugins/shop"), "{url}");
+        assert!(of["plugin-write-only"].is_null());
+        let ours: Vec<_> = tools.iter().filter(|t| t.contains("plugin-")).collect();
+        assert_eq!(ours, ["mcp__plugin-shop__shop_orders"]);
+    }
 
     #[test]
     fn parses_cli_result_and_errors() {

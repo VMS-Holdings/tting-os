@@ -5,6 +5,7 @@
 //! - 응답은 `content: [{text: 요약}, {text: JSON}]` 2블록만 (`structuredContent` 미사용).
 //! - 목록 도구는 `limit` (기본 30, 최대 100).
 
+mod check;
 mod client;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
@@ -22,7 +23,7 @@ use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_skills::Skills;
 
 pub use client::{McpClient, ToolCaller};
-pub use http::mcp_router;
+pub use http::{FindServer, mcp_router, mcp_router_by};
 pub use remote::{
     ACCEPT, PROTOCOL, Session, initialize, mcp_headers, parse_message, sse_data, tool_value,
 };
@@ -33,6 +34,10 @@ const LIST_LIMIT_DEFAULT: i64 = 30;
 const LIST_LIMIT_MAX: i64 = 100;
 /// 읽기 도구 이름 접두사. 읽기 전용 서버(memory)는 이것만 받고, `tools/list` 는 `readOnlyHint` 를 단다.
 const READ_ONLY_PREFIXES: [&str; 3] = ["get_", "search_", "list_"];
+
+fn reads(name: &str) -> bool {
+    READ_ONLY_PREFIXES.iter().any(|p| name.starts_with(p))
+}
 
 #[derive(Debug, Clone)]
 pub struct ToolOutput {
@@ -96,6 +101,8 @@ pub struct Tool {
     pub name: String,
     pub description: String,
     pub input_schema: Value,
+    /// `readOnlyHint`
+    pub read_only: bool,
     pub handler: ToolHandler,
 }
 
@@ -256,6 +263,7 @@ impl ToolRegistry {
             name: name.to_string(),
             description,
             input_schema: schema,
+            read_only: reads(name),
             handler,
         })
     }
@@ -292,7 +300,7 @@ impl ToolRegistry {
     }
 
     pub fn add(&mut self, tool: Tool) -> AppResult<()> {
-        if self.read_only && !READ_ONLY_PREFIXES.iter().any(|p| tool.name.starts_with(p)) {
+        if self.read_only && !reads(&tool.name) {
             return Err(AppError::forbidden(format!(
                 "read-only MCP cannot register a write tool: {}",
                 tool.name
@@ -325,6 +333,8 @@ impl ToolRegistry {
         let tool = self
             .find(name)
             .ok_or_else(|| AppError::not_found(format!("tool {name}")))?;
+        check::check(&tool.input_schema, &args)
+            .map_err(|e| AppError::invalid(format!("bad arguments: {e}")))?;
         let mut out = (tool.handler)(args, ctx).await?;
         if let Some(f) = &self.finish {
             f(&mut out.result);
@@ -401,7 +411,7 @@ impl ToolRegistry {
             .iter()
             .map(|t| {
                 let mut v = json!({"name": t.name, "description": t.description, "inputSchema": t.input_schema});
-                if READ_ONLY_PREFIXES.iter().any(|p| t.name.starts_with(p)) {
+                if t.read_only {
                     v["annotations"] = json!({"readOnlyHint": true});
                 }
                 v

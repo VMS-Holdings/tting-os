@@ -230,9 +230,10 @@ export function Transcript<T extends Made>({
         return (
           <ApprovalCard
             key={a.request_id}
-            title={t(v.title, { tool: v.tool })}
-            description={a.description || runRequestTask(a.tool, a.input) ? <ApprovalText approval={a} /> : undefined}
-            rows={v.rows.map((r) => ({ label: r.label ? t(r.label) : r.name, value: r.label === 'chat.role' ? roleLabel(r.value) : r.value, code: r.code }))}
+            title={a.card?.title ?? t(v.title, { tool: v.tool })}
+            from={a.card?.from}
+            description={!a.card && (a.description || runRequestTask(a.tool, a.input)) ? <ApprovalText approval={a} /> : undefined}
+            rows={a.card?.rows ?? v.rows.map((r) => ({ label: r.label ? t(r.label) : r.name, value: r.label === 'chat.role' ? roleLabel(r.value) : r.value, code: r.code }))}
             raw={{ tool: a.tool, input: JSON.stringify(a.input ?? {}, null, 2) }}
             labels={{ allow: t('chat.allow'), deny: t('chat.deny'), raw: t('chat.approval_raw') }}
             onAllow={() => void act('chat.approve', { session, request_id: a.request_id, allow: true }).then(onAnswered)}

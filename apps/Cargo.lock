@@ -8222,6 +8222,7 @@ dependencies = [
  "tting-task-manager-config",
  "tting-task-manager-db",
  "tting-task-manager-i18n",
+ "tting-task-manager-mcp",
  "tting-task-manager-model",
  "tting-task-manager-platform",
  "tting-task-manager-runtime",
@@ -8303,6 +8304,7 @@ name = "tting-task-manager-runtime"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

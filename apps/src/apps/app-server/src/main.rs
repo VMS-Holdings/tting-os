@@ -1,4 +1,4 @@
-//! tting-task-manager 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 읽기 전용 `/mcp/memory` · Slack `/mcp/slack` · Figma `/mcp/figma` · 계정 연결 · 플러그인 · 수집 · 정리.
+//! tting-task-manager 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 읽기 전용 `/mcp/memory` · Slack `/mcp/slack` · Figma `/mcp/figma` · 플러그인마다 `/mcp/plugins/<id>` · 계정 연결 · 플러그인 · 수집 · 정리.
 
 mod find;
 mod live;
@@ -109,6 +109,10 @@ async fn main() -> anyhow::Result<()> {
         .nest(
             tting_task_manager_figma::MCP_PATH,
             mcp_router(Arc::new(figma_tools)),
+        )
+        .nest(
+            tting_task_manager_runtime::PLUGIN_MCP_PATH,
+            tting_task_manager_plugins::mcp_router(&ctx),
         )
         .nest("/mcp", mcp_router(Arc::new(app_tools)))
         .merge(rpc_route(rpc))
