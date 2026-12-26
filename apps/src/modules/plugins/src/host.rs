@@ -134,7 +134,7 @@ impl Proc {
                     continue;
                 }
                 let Ok(msg) = serde_json::from_str::<Value>(line) else {
-                    tracing::warn!(plugin = %pid, "non-JSON output: {}", tting_task_manager_scrub::scrubbed_line(line, 200));
+                    tracing::warn!(plugin = %pid, "non-JSON output: {}", loggable(line));
                     continue;
                 };
                 if let Some(method) = msg.get("method").and_then(Value::as_str) {
@@ -279,9 +279,32 @@ impl Proc {
     }
 }
 
+/// 깨진 요청에는 `host.set_secret` 의 값이 들어 있을 수 있어 길이만 남긴다.
+fn loggable(line: &str) -> String {
+    if line.contains(['"', '{']) {
+        format!("a broken message of {} bytes", line.len())
+    } else {
+        tting_task_manager_scrub::scrubbed_line(line, 200)
+    }
+}
+
 fn not_running(id: &str) -> AppError {
     AppError::unavailable(format!("plugin {id} is not running")).with_key(
         "server.error.plugin_not_running",
         tting_task_manager_base::vars(&[("id", id)]),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::loggable;
+
+    #[test]
+    fn a_broken_message_is_logged_without_its_content() {
+        let cut = r#"{"method":"host.set_secret","params":{"key":"inlet.a.key","value":"hunter2"#;
+        for line in [cut, r#"  "value": "hunter2""#] {
+            assert!(!loggable(line).contains("hunter2"), "{line}");
+        }
+        assert_eq!(loggable("starting up"), "starting up");
+    }
 }

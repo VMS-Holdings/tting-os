@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tting_task_manager_config::{Config, Paths};
 use tting_task_manager_plugins::PluginService;
 use tting_task_manager_plugins::registry::Remote;
-use tting_task_manager_secrets::SecretString;
+use tting_task_manager_secrets::{SecretKey, SecretString};
 
 const REPO: &str = "VMS-Holdings/tting-task-manager-plugin";
 const ID: &str = "fixture";
@@ -114,10 +114,14 @@ fn manifest(version: &str, network: &[&str]) -> Value {
 }
 
 fn bundle(version: &str, network: &[&str]) -> Vec<u8> {
+    bundle_of(&manifest(version, network))
+}
+
+fn bundle_of(manifest: &Value) -> Vec<u8> {
     let exe = std::fs::read(env!("CARGO_BIN_EXE_tting-task-manager-plugin-fixture")).unwrap();
     let bin = format!("bin/fixture{}", std::env::consts::EXE_SUFFIX);
     tgz(&[
-        ("plugin.json", manifest(version, network).to_string().into_bytes(), 0o644),
+        ("plugin.json", manifest.to_string().into_bytes(), 0o644),
         (&bin, exe, 0o755),
         ("locales/en.json", br#"{"name":"Fixture","description":"Test","s":{"greeting":"Greeting","token":"Token"}}"#.to_vec(), 0o644),
         ("locales/ko.json", r#"{"name":"픽스처","description":"시험","s":{"greeting":"인사","token":"토큰"}}"#.as_bytes().to_vec(), 0o644),
@@ -148,9 +152,12 @@ impl Fixture {
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::at(home.path(), tting_task_manager_testkit::repo_root());
         paths.ensure().unwrap();
+        let mut config = Config::default();
+        config.tting.api_url = format!("{base}/dl");
+        config.tting.mcp_url = format!("{base}/mcp");
         let ctx = tting_task_manager_runtime::Ctx::for_test(
             paths.clone(),
-            Config::default(),
+            config,
             tting_task_manager_runtime::Stores {
                 app: app_db,
                 memory: None,
@@ -551,13 +558,12 @@ async fn registry_does_not_need_the_github_api() {
 }
 
 async fn installed(network: &[&str]) -> Fixture {
+    installed_as(manifest("0.1.0", network)).await
+}
+
+async fn installed_as(manifest: Value) -> Fixture {
     let f = Fixture::new().await;
-    f.publish(
-        1,
-        &[("0.1.0", bundle("0.1.0", network), None)],
-        json!([]),
-        None,
-    );
+    f.publish(1, &[("0.1.0", bundle_of(&manifest), None)], json!([]), None);
     let ask = f.svc.install(ID, None, None).await.unwrap();
     let done = match f.svc.install(ID, None, ask["consent"].as_str()).await {
         Ok(v) => v,
@@ -888,6 +894,163 @@ async fn dropped_files_land_in_the_plugin_data_folder() {
     assert!(path.starts_with(f.ctx.paths.plugin_data_dir(ID).join("drops")));
     assert_eq!(path.file_name().unwrap(), "보고서.pdf");
     assert!(path.parent().unwrap().is_dir());
+    f.svc.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn a_file_made_by_the_plugin_is_copied_out_of_its_folder_only() {
+    let f = installed(&[]).await;
+    let data = f.paths.plugin_data_dir(ID);
+    let downloads = tempfile::tempdir().unwrap();
+    let save = |file: &'static str| {
+        let (svc, dir) = (f.svc.clone(), downloads.path().to_path_buf());
+        async move { svc.save_file_to(ID, file, dir).await }
+    };
+    std::fs::create_dir_all(data.join("tmp/export")).unwrap();
+    std::fs::write(data.join("tmp/export/발주서.xlsx"), "one").unwrap();
+    for name in ["발주서.xlsx", "발주서 (2).xlsx"] {
+        let r = save("tmp/export/발주서.xlsx").await.unwrap();
+        let to = downloads.path().join(name);
+        assert_eq!(r, json!({"path": to, "name": name}));
+        assert_eq!(std::fs::read_to_string(to).unwrap(), "one");
+    }
+
+    std::fs::write(f.paths.config_file(), "language: en\n").unwrap();
+    let link = data.join("tmp/linked.yml");
+    tting_task_manager_platform::symlink_file(&f.paths.config_file(), &link).unwrap();
+    assert!(link.is_file());
+    for bad in ["../../config.yml", "tmp/linked.yml", "tmp/export", "none"] {
+        let e = save(bad).await.unwrap_err();
+        assert_eq!(e.key(), Some("server.error.plugin_save_missing"), "{bad}");
+    }
+    let absolute = f.paths.config_file().to_string_lossy().to_string();
+    let dir = downloads.path().to_path_buf();
+    assert!(f.svc.save_file_to(ID, &absolute, dir).await.is_err());
+    assert_eq!(std::fs::read_dir(downloads.path()).unwrap().count(), 2);
+
+    let dir = downloads.path().to_path_buf();
+    let e = f.svc.save_file_to("window", "x", dir).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_no_save"));
+    f.svc.toggle(ID, false).await.unwrap();
+    let e = save("tmp/export/발주서.xlsx").await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_not_running"));
+}
+
+#[tokio::test]
+async fn a_plugin_without_the_data_permission_cannot_save_and_may_own_its_header() {
+    let mut m = manifest("0.1.0", &[]);
+    m["permissions"]["filesystem"] = json!([]);
+    m["menu"]["header"] = json!("own");
+    let f = installed_as(m).await;
+    std::fs::write(f.paths.plugin_data_dir(ID).join("a.csv"), "a").unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let dir = downloads.path().to_path_buf();
+    let e = f.svc.save_file_to(ID, "a.csv", dir).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_no_save"));
+    assert_eq!(std::fs::read_dir(downloads.path()).unwrap().count(), 0);
+
+    assert_eq!(f.svc.frame(ID, None).await.unwrap()["header"], "own");
+    let window = f.svc.frame("window", Some("board")).await.unwrap();
+    assert_eq!(window["header"], "app");
+    f.svc.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn a_plugin_keeps_its_own_dotted_secrets() {
+    let f = installed(&[]).await;
+    let key = "inlet.0190f3c2-7a1b.access_key";
+    let theirs = SecretKey::parse(&format!("plugins/other/{key}")).unwrap();
+    f.ctx
+        .secrets
+        .set(&theirs, SecretString::new("theirs"))
+        .await
+        .unwrap();
+    let get = async |key: &str| {
+        let r = f.svc.call(ID, "secret", json!({"key": key})).await;
+        r.unwrap()
+    };
+    let set = async |args: Value| f.svc.call(ID, "set_secret", args).await.unwrap();
+
+    assert_eq!(get(key).await["result"], json!({"value": null}));
+    let r = set(json!({"key": key, "value": "mine-1"})).await;
+    assert_eq!(r["result"], json!({"set": true}));
+    assert_eq!(get(key).await["result"], json!({"value": "mine-1"}));
+    let r = set(json!({"key": key, "value": null})).await;
+    assert_eq!(r["result"], json!({"set": false}));
+    assert_eq!(get(key).await["result"], json!({"value": null}));
+
+    let longest = format!("a.{}", "b".repeat(126));
+    let largest = "v".repeat(16 * 1024);
+    for args in [
+        json!({"key": longest, "value": "x"}),
+        json!({"key": key, "value": largest}),
+    ] {
+        assert_eq!(set(args).await["result"], json!({"set": true}));
+    }
+    for bad in [
+        "token",
+        "other",
+        "",
+        ".a",
+        "a.",
+        "a..b",
+        "Inlet.key",
+        "../other/inlet.key",
+        "../other.inlet",
+        "other/inlet.key",
+        "inlet.a/../../other",
+        "inlet.key\n",
+        &format!("{longest}b"),
+    ] {
+        let r = set(json!({"key": bad, "value": "hunter2"})).await;
+        let said = r["error"]["message"].as_str().unwrap();
+        assert!(!said.contains("hunter2"), "{said}");
+        if bad != "token" {
+            assert!(get(bad).await["error"].is_object(), "{bad}");
+        }
+    }
+    for value in [json!(""), json!(1), json!(format!("{largest}v"))] {
+        let r = set(json!({"key": key, "value": value})).await;
+        assert!(r["error"].is_object());
+    }
+    assert!(set(json!({"key": key})).await["error"].is_object());
+    assert_eq!(get(key).await["result"]["value"], largest);
+
+    let shim = tting_task_manager_plugins::internal_rpc(f.ctx.clone())
+        .call(
+            tting_task_manager_plugins::SECRETS_METHOD,
+            json!({"id": ID}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(shim, json!({}));
+    f.svc.remove(ID).await.unwrap();
+    let left = f.ctx.secrets.list("plugins/").await.unwrap();
+    assert_eq!(left, [theirs], "지운 플러그인의 비밀만 모두 사라진다");
+}
+
+#[tokio::test]
+async fn the_account_country_is_all_a_plugin_learns_about_the_person() {
+    use tting_task_manager_accounts::{oauth::TokenBundle, store};
+    let f = installed(&[]).await;
+    let answer = br#"{"country":"KR","email":"ana@example.com"}"#;
+    f.put("v1/task-manager/account", answer.to_vec());
+    let ask = async || {
+        let r = f.svc.call(ID, "account", json!({})).await;
+        r.unwrap()["result"].clone()
+    };
+    assert_eq!(ask().await, json!({"country": null}), "로그인 전");
+    let b = TokenBundle {
+        access_token: "at-1".into(),
+        expires_at: Some("2099-01-01T00:00:00Z".into()),
+        resource: format!("{}/mcp", f.base),
+        provider: "tting".into(),
+        ..Default::default()
+    };
+    store::save_bundle(f.ctx.secrets.as_ref(), &store::Owner::account("tting"), &b)
+        .await
+        .unwrap();
+    assert_eq!(ask().await, json!({"country": "KR"}));
     f.svc.shutdown_all().await;
 }
 

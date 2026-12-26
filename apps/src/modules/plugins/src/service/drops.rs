@@ -28,16 +28,15 @@ pub(crate) fn safe_name(name: &str) -> String {
 }
 
 impl PluginService {
-    /// 받을 파일 자리. `permissions.filesystem` 에 `data` 가 있는 켜진 플러그인만.
-    pub async fn drop_target(&self, id: &str, name: &str) -> AppResult<Value> {
+    /// 켜져 있고 `permissions.filesystem` 에 `data` 가 있는 바깥 플러그인인가.
+    pub(super) async fn keeps_files(&self, id: &str) -> AppResult<bool> {
         let inst = self.instance(id).await.ok_or_else(|| not_running(id))?;
-        let allowed = inst
-            .manifest
-            .permissions
-            .filesystem
-            .iter()
-            .any(|f| f == "data");
-        if inst.builtin || !allowed {
+        Ok(!inst.builtin && inst.manifest.keeps_files())
+    }
+
+    /// 받을 파일 자리.
+    pub async fn drop_target(&self, id: &str, name: &str) -> AppResult<Value> {
+        if !self.keeps_files(id).await? {
             return Err(
                 AppError::forbidden(format!("plugin {id}: files need filesystem data"))
                     .with_key("server.error.plugin_no_files", vars(&[("id", id)])),

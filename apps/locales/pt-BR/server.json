@@ -137,6 +137,8 @@
   "error.plugin_grant_invalid": "{scope} não pode ser definido assim.",
   "error.plugin_view_invalid": "Essa visualização não pode substituir {view}.",
   "error.plugin_no_files": "O plugin {id} não aceita arquivos (precisa da permissão filesystem data).",
+  "error.plugin_no_save": "O plugin {id} não pode salvar arquivos (precisa da permissão filesystem data).",
+  "error.plugin_save_missing": "O arquivo a salvar não foi encontrado na pasta de dados do plugin {id}.",
   "error.login_not_supported": "Não é possível conectar {provider} dessa forma.",
   "error.login_secret_required": "Digite a senha ou o endereço da agenda.",
   "error.login_username_required": "Digite o usuário.",

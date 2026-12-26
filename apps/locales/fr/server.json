@@ -137,6 +137,8 @@
   "error.plugin_grant_invalid": "{scope} ne peut pas être réglé ainsi.",
   "error.plugin_view_invalid": "Cette vue ne peut pas remplacer {view}.",
   "error.plugin_no_files": "Le plugin {id} n’accepte pas de fichiers (il lui faut la permission filesystem data).",
+  "error.plugin_no_save": "Le plugin {id} ne peut pas enregistrer de fichiers (il lui faut la permission filesystem data).",
+  "error.plugin_save_missing": "Le fichier à enregistrer est introuvable dans le dossier de données du plugin {id}.",
   "error.login_not_supported": "{provider} ne peut pas être connecté de cette façon.",
   "error.login_secret_required": "Saisissez le mot de passe ou l’adresse de l’agenda.",
   "error.login_username_required": "Saisissez l’identifiant.",

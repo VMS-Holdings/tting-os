@@ -69,6 +69,7 @@ pub struct PluginService {
     app_rpc: std::sync::OnceLock<Weak<tting_task_manager_server_kit::Rpc>>,
     grants_changed: tokio::sync::Notify,
     about_locks: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    country: tting_task_manager_tting::CountryCache,
     builtin: Arc<Instance>,
 }
 
@@ -127,6 +128,7 @@ impl PluginService {
             app_rpc: std::sync::OnceLock::new(),
             grants_changed: tokio::sync::Notify::new(),
             about_locks: Default::default(),
+            country: Default::default(),
             builtin: Arc::new(Instance {
                 manifest: crate::builtin_manifest(),
                 dir: PathBuf::new(),
@@ -216,6 +218,7 @@ mod grants;
 mod install;
 mod list;
 mod run;
+mod saves;
 mod settings;
 mod updates;
 mod views;

@@ -7862,7 +7862,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "dirs 6.0.0",
  "flate2",
  "serde",
  "serde_json",
@@ -7879,6 +7878,7 @@ dependencies = [
  "tting-task-manager-knowledge",
  "tting-task-manager-mcp",
  "tting-task-manager-note",
+ "tting-task-manager-platform",
  "tting-task-manager-runs",
  "tting-task-manager-runtime",
  "tting-task-manager-server-kit",
@@ -8229,6 +8229,7 @@ dependencies = [
  "tting-task-manager-secrets",
  "tting-task-manager-server-kit",
  "tting-task-manager-testkit",
+ "tting-task-manager-tting",
  "ulid",
 ]
 

@@ -68,6 +68,11 @@ pub fn user_home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// OS 의 다운로드 폴더. 폴더가 없으면 `None`.
+pub fn downloads_dir() -> Option<PathBuf> {
+    dirs::download_dir().filter(|d| d.is_dir())
+}
+
 /// 에이전트 CLI 들의 홈을 시험 홈으로 바꾼다.
 pub const AGENT_HOME_ENV: &str = "TTING_TASK_MANAGER_AGENT_HOME";
 

@@ -23,6 +23,7 @@ tting-task-manager-server-kit.workspace = true
 tting-task-manager-model.workspace = true
 tting-task-manager-scrub.workspace = true
 tting-task-manager-accounts.workspace = true
+tting-task-manager-tting.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true

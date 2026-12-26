@@ -1,4 +1,4 @@
-// 플러그인 화면: 셸이 그리는 제목 줄 아래, 플러그인마다 따로인 출처의 iframe 과 postMessage 다리.
+// 플러그인 화면: 셸이 그리는 제목 줄(플러그인이 제 것을 그리면 없다) 아래, 플러그인마다 따로인 출처의 iframe 과 postMessage 다리.
 import { EmptyState, ErrorLine, SkeletonList } from '@tting-task-manager/ui'
 import { Puzzle } from 'lucide-react'
 import * as React from 'react'
@@ -27,6 +27,12 @@ export default function PluginScreen({ route, active }: ScreenProps) {
   ) : (
     <PluginFrame info={frame.data} active={active} route={frameRoute} />
   )
+  if (frame.data?.header === 'own' && !frame.error)
+    return (
+      <div data-screen-frame className="flex h-full min-h-0 flex-1 flex-col">
+        {body}
+      </div>
+    )
   return (
     <Screen title={frame.data?.name ?? t('shell.nav_plugins')}>
       {body}

@@ -238,8 +238,8 @@ struct DirArgs {
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "data.info", |c, _: NoArgs| async move {
-        let downloads = dirs::download_dir().filter(|d| d.is_dir());
-        let dir = downloads.unwrap_or_else(|| c.paths.data_dir().join("exports"));
+        let dir = tting_task_manager_platform::downloads_dir()
+            .unwrap_or_else(|| c.paths.data_dir().join("exports"));
         Ok(json!({"default_dir": dir, "sections": SECTIONS, "modes": MODES}))
     });
     r.handle(&ctx, "data.export", |c, a: ExportArgs| async move {
