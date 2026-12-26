@@ -21,12 +21,12 @@ if (PLUGIN_TOOLS) {
     '보내지 않은 주문이 두 건이에요. 주문 순서대로 송장번호를 넣었어요.',
     [['shop_orders', 'step: ship · 2 of 2 order lines']],
     'edit_shop_order',
-    { action: 'send_track', lines: [{ id: '#1042-1', courier: 'cj', track: '601233445566' }, { id: '#1043-1', courier: 'cj', track: '601233445567' }] },
+    { action: 'send_track', lines: [{ id: '#20421-1', courier: 'cj', track: '601233445566' }, { id: '#20431-1', courier: 'cj', track: '601233445567' }] },
     {
       title: '송장 2건을 쇼핑몰로 보낼까요?',
       rows: [
         { label: '쇼핑몰', value: 'Shopify' },
-        { label: '주문', value: '#1042 접이식 우산 검정 1개 · CJ대한통운 6012-3344-5566\n#1043 접이식 우산 네이비 2개 · CJ대한통운 6012-3344-5567' },
+        { label: '주문', value: '#20421 접이식 우산 검정 1개 · CJ대한통운 6012-3344-5566\n#20431 접이식 우산 네이비 2개 · CJ대한통운 6012-3344-5567' },
         { label: '보내면', value: '구매자에게 배송 안내가 나가요' },
       ],
     },
@@ -71,10 +71,10 @@ if (PLUGIN_TOOLS) {
   ask(
     'S3804',
     '배송 언제 오냐는 문의에 답 보내줘',
-    '#1039 주문은 어제 출고됐어요. 답을 이렇게 썼어요.',
+    '#20391 주문은 어제 출고됐어요. 답을 이렇게 썼어요.',
     [
       ['shop_inquiries', 'kind: delivery · 1 of 1 inquiries'],
-      ['shop_orders', '#1039 · 1 of 1 order lines'],
+      ['shop_orders', '#20391 · 1 of 1 order lines'],
     ],
     'edit_shop_inquiry',
     { action: 'send', id: 'Q-208', text: '안녕하세요. 주문하신 접이식 우산은 어제 출고되어 내일 도착할 예정이에요. 운송장은 CJ대한통운 6012-3344-5501 입니다.' },
