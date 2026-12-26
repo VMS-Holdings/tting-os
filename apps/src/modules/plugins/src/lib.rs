@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_task_manager_runtime::Ctx;
+use tting_task_manager_runtime::{Ctx, PluginTools};
 use tting_task_manager_secrets::SecretString;
 use tting_task_manager_server_kit::{NoArgs, Rpc};
 
@@ -83,7 +83,16 @@ pub(crate) fn builtin_manifest() -> manifest::Manifest {
 
 /// `host.call` 이 부를 앱 RPC. app-server 가 RPC 를 다 만든 뒤 한 번 부른다.
 pub fn bind_app_rpc(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) {
-    service(ctx).bind_app_rpc(rpc);
+    let svc = service(ctx);
+    svc.bind_app_rpc(rpc);
+    let tools: Arc<dyn PluginTools> = svc;
+    ctx.set_plugin_tools(&tools);
+}
+
+/// `/mcp/plugins/<id>`: 켜진 플러그인마다 MCP 서버 하나.
+pub fn mcp_router(ctx: &Arc<Ctx>) -> axum::Router {
+    let svc = service(ctx);
+    tting_task_manager_mcp::mcp_router_by(Arc::new(move |id| svc.tool_server(id)))
 }
 
 /// doctor 항목: 마지막 레지스트리 확인 결과. 서명 · 받기 실패면 `Some(이유)`.

@@ -1,6 +1,7 @@
 //! 승인 카드를 띄울 앱 MCP 도구 호출. 나머지는 곧바로 허락한다.
 
 use serde_json::Value;
+use tting_task_manager_runtime::{Ask, PluginServer, plugin_tool};
 
 use crate::claude::APP_SERVER;
 
@@ -147,6 +148,27 @@ pub(crate) fn ask_rules() -> Vec<String> {
         .chain(&EVERYWHERE)
         .map(|(t, ..)| format!("mcp__{APP_SERVER}__{t}"))
         .collect()
+}
+
+/// 플러그인이 승인을 받겠다고 선언한 도구.
+pub(crate) fn plugin_ask_rules(plugins: &[PluginServer]) -> Vec<String> {
+    let of = |p: &PluginServer| {
+        let asks = p.tools.iter().filter(|t| t.ask != Ask::Never);
+        asks.map(|t| p.tool_name(&t.name)).collect::<Vec<_>>()
+    };
+    plugins.iter().flat_map(of).collect()
+}
+
+/// 플러그인 도구가 이 인자로 부를 때 승인을 받는지. 대화와 Run 이 같다.
+pub(crate) fn plugin_needs_card(plugins: &[PluginServer], tool: &str, input: &Value) -> bool {
+    let Some((id, name)) = plugin_tool(tool) else {
+        return false;
+    };
+    plugins
+        .iter()
+        .filter(|p| p.id == id)
+        .flat_map(|p| &p.tools)
+        .any(|t| t.name == name && t.ask.wants(input))
 }
 
 pub(crate) fn needs_card(in_chat: bool, tool: &str, input: &Value) -> bool {

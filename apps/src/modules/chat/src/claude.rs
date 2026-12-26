@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_task_manager_config::Config;
+use tting_task_manager_runtime::PluginServer;
 
 use crate::files::Image;
 use crate::tokens::{Context, Spent};
@@ -25,13 +26,14 @@ pub(crate) const APP_SERVER: &str = "tting-task-manager";
 pub(crate) const MEMORY_SERVER: &str = "tting-task-manager-memory";
 
 /// 자동 허락 도구 목록 (`--allowedTools`). tting-task-manager 서버 도구는 서버 단위로 허락하고 ASK 규칙이 위에서 가로챈다.
-pub(crate) fn allowed_tools() -> Vec<String> {
+pub(crate) fn allowed_tools(plugins: &[PluginServer]) -> Vec<String> {
     let mut v = vec![
         format!("mcp__{APP_SERVER}"),
         format!("mcp__{MEMORY_SERVER}"),
         format!("mcp__{}", tting_task_manager_slack::MCP_NAME),
         format!("mcp__{}", tting_task_manager_figma::MCP_NAME),
     ];
+    v.extend(plugins.iter().map(|p| format!("mcp__{}", p.server_name())));
     v.extend(
         [
             "ToolSearch",
@@ -65,6 +67,7 @@ pub(crate) struct SpawnSpec {
     /// 설정이 더하는 승인 · 막기 도구
     pub ask: Vec<String>,
     pub deny: Vec<String>,
+    pub plugins: Vec<PluginServer>,
 }
 
 /// `claude -p` 실행 인자.
@@ -87,13 +90,14 @@ pub(crate) fn chat_args(s: &SpawnSpec) -> Vec<String> {
     a.extend(model.into_iter().map(String::from));
     // ask 규칙은 allow 보다 앞선다 — 사용자의 ~/.claude 허락 규칙이 있어도 카드로 온다
     let mut ask = crate::approvals::ask_rules();
+    ask.extend(crate::approvals::plugin_ask_rules(&s.plugins));
     ask.extend(s.ask.iter().cloned());
     a.extend([
         "--settings".into(),
         json!({"permissions": {"ask": ask}}).to_string(),
     ]);
     a.extend(["--mcp-config".into(), s.mcp_config_path.clone()]);
-    a.extend(["--allowedTools".into(), allowed_tools().join(",")]);
+    a.extend(["--allowedTools".into(), allowed_tools(&s.plugins).join(",")]);
     if !s.deny.is_empty() {
         a.extend(["--disallowedTools".into(), s.deny.join(",")]);
     }
@@ -111,23 +115,27 @@ pub(crate) fn chat_args(s: &SpawnSpec) -> Vec<String> {
 
 /// 세션에 싣는 MCP 서버 하나. 헤더는 `x-tting-task-manager-session` 같은 누가 부르는지다.
 pub(crate) struct Server {
-    pub name: &'static str,
+    pub name: String,
     pub url: String,
     pub headers: Vec<(String, String)>,
 }
 
-/// Slack · Figma 는 연결했을 때만 싣는다. 도구가 많으면 모델이 읽을 것이 는다.
-pub(crate) fn servers(cfg: &Config, headers: &[(String, String)]) -> Vec<Server> {
+/// Slack · Figma 는 연결했을 때만, 플러그인은 켜져 있고 도구를 낼 때만 싣는다. 도구가 많으면 모델이 읽을 것이 는다.
+pub(crate) fn servers(
+    cfg: &Config,
+    headers: &[(String, String)],
+    plugins: &[PluginServer],
+) -> Vec<Server> {
     let app = cfg.ports.app_url();
-    let on_app = |name, path| Server {
-        name,
+    let on_app = |name: &str, path: &str| Server {
+        name: name.to_string(),
         url: format!("{app}{path}"),
         headers: headers.to_vec(),
     };
     let mut out = vec![
         on_app(APP_SERVER, "/mcp"),
         Server {
-            name: MEMORY_SERVER,
+            name: MEMORY_SERVER.into(),
             url: cfg.ports.memory_mcp_url(),
             headers: vec![],
         },
@@ -144,6 +152,7 @@ pub(crate) fn servers(cfg: &Config, headers: &[(String, String)]) -> Vec<Server>
             tting_task_manager_figma::MCP_PATH,
         ));
     }
+    out.extend(plugins.iter().map(|p| on_app(&p.server_name(), &p.path())));
     out
 }
 
@@ -704,6 +713,7 @@ mod tests {
             effort: None,
             ask: vec![],
             deny: vec![],
+            plugins: vec![],
         });
         let s = a.join(" ");
         assert!(!s.contains("--effort") && !s.contains("--disallowedTools"));
@@ -716,6 +726,7 @@ mod tests {
             effort: Some("high".into()),
             ask: vec!["Bash".into()],
             deny: vec!["WebFetch".into(), "Write".into()],
+            plugins: vec![],
         })
         .join(" ");
         assert!(b.contains("--effort high"));

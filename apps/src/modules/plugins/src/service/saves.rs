@@ -57,10 +57,32 @@ fn inside(root: &Path, file: &str) -> Option<PathBuf> {
 }
 
 impl PluginService {
+    pub(super) fn downloads(&self) -> PathBuf {
+        tting_task_manager_platform::downloads_dir()
+            .unwrap_or_else(|| self.ctx.paths.data_dir().join("exports"))
+    }
+
     pub async fn save_file(&self, id: &str, file: &str) -> AppResult<Value> {
-        let dir = tting_task_manager_platform::downloads_dir()
-            .unwrap_or_else(|| self.ctx.paths.data_dir().join("exports"));
-        self.save_file_to(id, file, dir).await
+        self.save_file_to(id, file, self.downloads()).await
+    }
+
+    /// 도구의 답에 `files` 가 있으면 저장하고, 저장된 자리를 `result.saved_files` 에 적는다.
+    pub async fn hand_over(&self, id: &str, answer: &mut Value, dir: PathBuf) -> AppResult<()> {
+        let Some(files) = answer["files"].as_array().filter(|f| !f.is_empty()) else {
+            return Ok(());
+        };
+        let mut saved = vec![];
+        for f in files {
+            let file = f.as_str().unwrap_or_default();
+            saved.push(self.save_file_to(id, file, dir.clone()).await?["path"].take());
+        }
+        let result = answer["result"].take();
+        answer["result"] = match result {
+            Value::Object(_) | Value::Null => result,
+            other => json!({ "result": other }),
+        };
+        answer["result"]["saved_files"] = json!(saved);
+        Ok(())
     }
 
     pub async fn save_file_to(&self, id: &str, file: &str, dir: PathBuf) -> AppResult<Value> {

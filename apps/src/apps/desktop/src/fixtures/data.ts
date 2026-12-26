@@ -36,6 +36,9 @@ const NAMES = SEED === 'names'
 /** `?seed=asks`: 질문이 여럿인 Run · 질문만 남긴 Run · 결과를 낸 뒤 오래 일한 Run 이 있는 상태 (asks.ts) */
 export const ASKS = SEED === 'asks'
 
+/** `?seed=plugin-tools`: AI 가 쇼핑몰 플러그인의 도구로 일하다 승인을 기다리는 대화 넷과 Run 하나 (plugin-tools.ts) */
+export const PLUGIN_TOOLS = SEED === 'plugin-tools'
+
 export const NOW = Date.now()
 export const iso = (minAgo: number) => new Date(NOW - minAgo * 60000).toISOString()
 export const day = (offsetDays: number) => {

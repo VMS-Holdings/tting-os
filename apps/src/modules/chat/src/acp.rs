@@ -414,7 +414,7 @@ mod tests {
         assert_eq!(p["_meta"]["antigravity"]["systemPrompt"]["append"], "R");
         assert_eq!(p["sessionId"], "abc");
         let m = mcp_servers(&[Server {
-            name: "app",
+            name: "app".into(),
             url: "http://a/mcp".into(),
             headers: vec![("x-tting-task-manager-session".into(), "S".into())],
         }]);

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -22,6 +22,27 @@ pub fn mcp_router(registry: Arc<ToolRegistry>) -> Router {
     Router::new()
         .route("/", post(handle).get(method_not_allowed).delete(ok_delete))
         .with_state(McpState { registry })
+}
+
+/// 켜고 끌 때마다 달라지는 서버를 이름으로 찾는다.
+pub type FindServer = Arc<dyn Fn(&str) -> Option<Arc<ToolRegistry>> + Send + Sync>;
+
+/// `/{이름}` 마다 서버 하나. 없는 이름이면 404.
+pub fn mcp_router_by(find: FindServer) -> Router {
+    let route = post(handle_by).get(method_not_allowed).delete(ok_delete);
+    Router::new().route("/{name}", route).with_state(find)
+}
+
+async fn handle_by(
+    State(find): State<FindServer>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    match find(&name) {
+        Some(registry) => handle(State(McpState { registry }), headers, body).await,
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn method_not_allowed() -> StatusCode {

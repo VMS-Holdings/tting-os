@@ -193,6 +193,7 @@
   "error.feed_too_big": "The calendar at {host} is larger than 10 MB.",
   "notice.approval_needed": "Asking to use the {tool} tool",
   "notice.approval_run": "Asking to start a new Run",
+  "notice.approval_card": "{plugin}: {title}",
   "notice.run_result": "The result for “{title}” is ready to review",
   "notice.tting_title": "{title}",
   "notice.tting_message": "{title} — {body}",

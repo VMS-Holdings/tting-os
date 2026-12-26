@@ -193,6 +193,7 @@
   "error.feed_too_big": "El calendario de {host} supera los 10 MB.",
   "notice.approval_needed": "Pide permiso para usar la herramienta {tool}",
   "notice.approval_run": "Pide permiso para iniciar un Run nuevo",
+  "notice.approval_card": "{plugin}: {title}",
   "notice.run_result": "El resultado de «{title}» está listo para revisar",
   "notice.tting_title": "{title}",
   "notice.tting_message": "{title} — {body}",

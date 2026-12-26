@@ -193,6 +193,7 @@
   "error.feed_too_big": "L’agenda de {host} dépasse 10 Mo.",
   "notice.approval_needed": "Demande à utiliser l’outil {tool}",
   "notice.approval_run": "Demande à lancer un nouveau Run",
+  "notice.approval_card": "{plugin} : {title}",
   "notice.run_result": "Le résultat de « {title} » est prêt à vérifier",
   "notice.tting_title": "{title}",
   "notice.tting_message": "{title} — {body}",

@@ -193,6 +193,7 @@
   "error.feed_too_big": "{host} 的日历超过 10 MB。",
   "notice.approval_needed": "正在询问是否可以使用“{tool}”工具",
   "notice.approval_run": "正在询问是否可以启动新的 Run",
+  "notice.approval_card": "{plugin}：{title}",
   "notice.run_result": "“{title}”的结果可以查看了",
   "notice.tting_title": "{title}",
   "notice.tting_message": "{title} — {body}",

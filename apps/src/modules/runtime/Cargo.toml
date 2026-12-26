@@ -14,6 +14,7 @@ tting-task-manager-db.workspace = true
 tting-task-manager-skills.workspace = true
 tting-task-manager-server-kit.workspace = true
 tokio.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 
