@@ -318,13 +318,15 @@ impl PluginService {
             }
             "host.secret" => {
                 let key = p["key"].as_str().unwrap_or("");
-                if !m.secret_keys().iter().any(|k| k == key) {
+                if !m.secret_keys().iter().any(|k| k == key) && !settings::is_own_secret(key) {
                     return forbidden(format!("secret {key} is not declared"));
                 }
                 let k = secret_key(&m.id, key).map_err(user)?;
                 let v = self.ctx.secrets.get(&k).await.map_err(user)?;
                 Ok(json!({"value": v.as_ref().map(SecretString::expose)}))
             }
+            "host.set_secret" => self.set_own_secret(m, &p).await.map_err(user),
+            "host.account" => Ok(json!({"country": self.country.get(&self.ctx).await})),
             "host.call" => {
                 let method = p["method"].as_str().unwrap_or("");
                 let args = p.get("args").cloned().unwrap_or(json!({}));
@@ -441,15 +443,11 @@ impl PluginService {
         };
         let lang = self.lang();
         let msgs = self.messages(&inst);
-        let files = inst
-            .manifest
-            .permissions
-            .filesystem
-            .iter()
-            .any(|f| f == "data");
+        let header = inst.manifest.menu.as_ref().map(|m| m.header);
         Ok(json!({
             "id": id, "name": msgs.text(&inst.manifest.name), "view": view,
-            "builtin": inst.builtin, "files": files,
+            "builtin": inst.builtin, "files": inst.manifest.keeps_files(),
+            "header": header.unwrap_or_default(),
             "entry": entry, "version": inst.manifest.version, "dev": inst.dev,
             "lang": lang, "dir": "ltr",
             "locale_messages": if inst.builtin { json!({}) } else { msgs.raw().clone() },

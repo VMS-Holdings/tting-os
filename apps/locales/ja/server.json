@@ -137,6 +137,8 @@
   "error.plugin_grant_invalid": "{scope} はその値に設定できません。",
   "error.plugin_view_invalid": "そのビューは {view} の代わりに使えません。",
   "error.plugin_no_files": "{id} プラグインはファイルを受け取りません(filesystem data 権限が必要です)。",
+  "error.plugin_no_save": "{id} プラグインはファイルを保存できません(filesystem data 権限が必要です)。",
+  "error.plugin_save_missing": "{id} プラグインのデータフォルダーに保存するファイルが見つかりません。",
   "error.login_not_supported": "{provider} はこの方法では接続できません。",
   "error.login_secret_required": "パスワードまたはカレンダーのアドレスを入れてください。",
   "error.login_username_required": "ユーザー名を入力してください。",

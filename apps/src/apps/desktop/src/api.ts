@@ -318,6 +318,8 @@ interface Methods {
   'plugins.permissions': [{ id: string }, { items: T.PluginGrant[] }]
   'plugins.grant': [{ id: string; scope: string; state: T.PluginGrantState | null }, Ok]
   'plugins.host_call': [{ id: string; method: string; args?: unknown }, unknown]
+  /** `file` 은 플러그인 데이터 폴더 안의 상대 경로. 다운로드 폴더에 복사한다 */
+  'plugins.save_file': [{ id: string; file: string }, { path: string; name: string }]
   'skillhub.overview': [{}, T.HubOverview]
   /** key 는 `HubSkill.key`, 보관한 스킬은 `library:<name>` */
   'skillhub.skill': [{ key: string }, T.HubSkillDetail]

@@ -1,6 +1,20 @@
 //! 플러그인 설정 · 비밀 · MCP 등록 명령.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use super::*;
+
+static OWN_SECRET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z0-9_]+(\.[a-z0-9_-]+)+$").unwrap());
+const OWN_SECRET_KEY_MAX: usize = 128;
+const OWN_SECRET_VALUE_MAX: usize = 16 * 1024;
+
+/// 플러그인이 실행 중에 만드는 비밀의 키. 점이 있어 매니페스트가 선언한 키와 겹치지 않는다.
+pub(super) fn is_own_secret(key: &str) -> bool {
+    key.len() <= OWN_SECRET_KEY_MAX && OWN_SECRET.is_match(key)
+}
 
 impl PluginService {
     pub(super) async fn manifest_of(&self, id: &str) -> AppResult<Manifest> {
@@ -86,6 +100,36 @@ impl PluginService {
         self.ctx.secrets.delete(&k).await?;
         self.changed();
         Ok(json!({"id": id, "key": key, "set": false}))
+    }
+
+    /// `host.set_secret`. 오류에는 선언된 키 이름만 적는다 (플러그인이 오류를 로그에 남길 수 있다).
+    pub(super) async fn set_own_secret(&self, m: &Manifest, p: &Value) -> AppResult<Value> {
+        let key = p["key"].as_str().unwrap_or("");
+        if m.secret_keys().iter().any(|k| k == key) {
+            return Err(AppError::forbidden(format!(
+                "secret {key} is declared in settings, only the person sets it"
+            )));
+        }
+        if !is_own_secret(key) {
+            return Err(AppError::invalid(format!(
+                "secret key must be dotted lowercase names (up to {OWN_SECRET_KEY_MAX} characters)"
+            )));
+        }
+        let k = secret_key(&m.id, key)?;
+        match p.get("value") {
+            Some(Value::Null) => {
+                self.ctx.secrets.delete(&k).await?;
+                Ok(json!({"set": false}))
+            }
+            Some(Value::String(v)) if (1..=OWN_SECRET_VALUE_MAX).contains(&v.len()) => {
+                let v = SecretString::new(v.as_str());
+                self.ctx.secrets.set(&k, v).await?;
+                Ok(json!({"set": true}))
+            }
+            _ => Err(AppError::invalid(format!(
+                "secret value must be null or a string of 1 to {OWN_SECRET_VALUE_MAX} bytes"
+            ))),
+        }
     }
 
     pub async fn mcp_command(&self, id: &str, client: &str) -> AppResult<Value> {

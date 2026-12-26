@@ -184,6 +184,11 @@ struct DropArgs {
     name: String,
 }
 #[derive(Deserialize)]
+struct SaveArgs {
+    id: String,
+    file: String,
+}
+#[derive(Deserialize)]
 struct GrantArgs {
     id: String,
     scope: String,
@@ -266,6 +271,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&s, "plugins.drop_target", |c, a: DropArgs| async move {
         c.drop_target(&a.id, &a.name).await
+    });
+    r.handle(&s, "plugins.save_file", |c, a: SaveArgs| async move {
+        c.save_file(&a.id, &a.file).await
     });
     // 데스크톱 렌더러만 부른다: 플러그인 화면(iframe)의 `host` 메시지 = 화면에서 시작된 요청.
     r.handle(&s, "plugins.host_call", |c, a: CallArgs| async move {

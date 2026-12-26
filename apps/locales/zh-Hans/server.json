@@ -137,6 +137,8 @@
   "error.plugin_grant_invalid": "{scope} 不能这样设置。",
   "error.plugin_view_invalid": "该视图不能替代 {view}。",
   "error.plugin_no_files": "{id} 插件不接收文件（需要 filesystem data 权限）。",
+  "error.plugin_no_save": "{id} 插件不能保存文件（需要 filesystem data 权限）。",
+  "error.plugin_save_missing": "在 {id} 插件的数据文件夹中找不到要保存的文件。",
   "error.login_not_supported": "{provider} 无法用这种方式连接。",
   "error.login_secret_required": "请输入密码或日历地址。",
   "error.login_username_required": "请输入用户名。",

@@ -1754,6 +1754,8 @@ export interface PluginFrameInfo {
   builtin?: boolean
   /** Finder 에서 끈 파일을 받는다 (`permissions.filesystem` 에 `data`) */
   files?: boolean
+  /** 메뉴 화면의 제목 줄을 그리는 쪽. `own` 이면 플러그인이 화면 자리를 다 쓴다 */
+  header?: 'app' | 'own'
 }
 
 /** 셸이 플러그인 데이터 폴더에 둔, 끌어 놓은 파일 하나 */

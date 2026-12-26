@@ -4,7 +4,7 @@
 //! - 실제로 있는 경로만 다룬다(심볼릭 링크는 따라간 곳으로).
 //! - 실행되는 것(앱 묶음 · 셸 스크립트 · 설치 파일 · 실행 권한 파일)은 열지 않고 파일 관리자에서 골라 보여 준다.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// 열지 않고 파일 관리자에서 보여 줄 파일 확장자 (소문자)
 #[rustfmt::skip]
@@ -57,6 +57,13 @@ fn runnable(p: &Path, is_dir: bool) -> bool {
         RUNNABLE_EXT.contains(&ext.as_str())
             || (tting_task_manager_platform::OPENING_JS_RUNS_IT && ext == "js")
     }
+}
+
+/// `roots` 가운데 하나의 아래. `..` 로 밖을 가리키는 것은 받지 않는다.
+pub fn under(p: &Path, roots: &[PathBuf]) -> bool {
+    p.is_absolute()
+        && !p.components().any(|c| c == Component::ParentDir)
+        && roots.iter().any(|r| p.starts_with(r))
 }
 
 /// `~/` 를 편 절대 경로. 절대 경로가 아니면 `None`.
@@ -126,6 +133,18 @@ mod tests {
                 .into_owned(),
             _ => unreachable!(),
         }
+    }
+
+    #[test]
+    fn stays_under_the_given_folders() {
+        let f = fx();
+        let roots = [f.home.join("setup"), f.home.join("Downloads")];
+        assert!(under(&f.home.join("Downloads/a.xlsx"), &roots));
+        assert!(under(&f.home.join("setup"), &roots));
+        for bad in ["Downloads/../out/run.sh", "Downloads2/a.xlsx", "out"] {
+            assert!(!under(&f.home.join(bad), &roots), "{bad}");
+        }
+        assert!(!under(Path::new("Downloads/a.xlsx"), &roots));
     }
 
     // pairwise: target(6) × input(4) = 24

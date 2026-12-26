@@ -103,12 +103,13 @@ async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// 셋업 폴더 아래 경로만 파일 관리자로 연다.
+/// 셋업 폴더와, 내보내기 · 플러그인이 파일을 저장하는 다운로드 폴더 아래만 파일 관리자로 연다.
 #[tauri::command]
 async fn reveal_path(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
-    let home = tting_task_manager_platform::home_dir();
-    if !p.is_absolute() || !p.starts_with(&home) || !p.exists() {
+    let mut roots = vec![tting_task_manager_platform::home_dir()];
+    roots.extend(tting_task_manager_platform::downloads_dir());
+    if !local_open::under(&p, &roots) || !p.exists() {
         return Err(format!("not allowed: {path}"));
     }
     tting_task_manager_platform::reveal_in_file_manager(&p).map_err(|e| e.to_string())

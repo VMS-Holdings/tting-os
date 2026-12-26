@@ -2,7 +2,7 @@
 import { AlertDialog, cn, type DragPoint, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, type PaneDrag, pluginTokensCss, remoteDrag, toast } from '@tting-task-manager/ui'
 import { FileUp } from 'lucide-react'
 import * as React from 'react'
-import { call, CallError, dropFile, errorText, failuresOf, liveBrowser, openUrl, pluginErrorText } from '../api'
+import { call, CallError, dropFile, errorText, failuresOf, inTauri, liveBrowser, openUrl, pluginErrorText, revealPath } from '../api'
 import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
@@ -158,6 +158,17 @@ export function PluginFrame({
     [info.files, info.id, info.name, t],
   )
 
+  /** 플러그인이 데이터 폴더에 만든 파일을 다운로드 폴더에 둔다. 저장된 자리는 칸에 알리지 않는다 */
+  const saveFile = React.useCallback(
+    async (file: string) => {
+      const { path, name } = await call('plugins.save_file', { id: info.id, file })
+      const reveal = { label: t('settings.general.reveal'), onClick: () => void revealPath(path) }
+      toast(t('common.saved'), { level: 'ok', description: name, action: inTauri ? reveal : undefined })
+      return { name }
+    },
+    [info.id, t],
+  )
+
   const onFileDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setFileOver(false)
@@ -284,6 +295,12 @@ export function PluginFrame({
           )
           break
         }
+        case 'save_file':
+          void saveFile(String(m.file ?? '')).then(
+            (value) => post({ kind: 'result', seq: m.seq, ok: true, value }),
+            (e: unknown) => post({ kind: 'result', seq: m.seq, ok: false, error: { code: errorCode(e), message: errorText(e) } }),
+          )
+          break
         case 'tour_rect': {
           if (typeof m.target !== 'string' || !activeRef.current) break
           const r = m.rect as { x: number; y: number; width: number; height: number } | null
@@ -309,7 +326,7 @@ export function PluginFrame({
     const onMessage = (ev: MessageEvent) => link.fromWindow(ev)
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [link, info.id, info.builtin, init, post, hostCall, hostCallOnce, importFiles, t])
+  }, [link, info.id, info.builtin, init, post, hostCall, hostCallOnce, importFiles, saveFile, t])
 
   // 끌기가 칸 밖으로 나가면 셸이 미리보기를 그린다.
   React.useEffect(() => {

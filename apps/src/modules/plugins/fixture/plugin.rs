@@ -102,7 +102,7 @@ fn main() {
         let result = match method {
             "activate" => {
                 config = v["params"]["host"]["config"].clone();
-                json!({"methods": ["greet", "secret", "run", "env", "host", "probe"], "tick": false, "page": true, "host": v["params"]["host"]})
+                json!({"methods": ["greet", "secret", "set_secret", "account", "run", "env", "host", "probe"], "tick": false, "page": true, "host": v["params"]["host"]})
             }
             "call" => match v["params"]["method"].as_str() {
                 Some("greet") => {
@@ -117,6 +117,13 @@ fn main() {
                     let key = v["params"]["args"]["key"].clone();
                     ask(&mut out, &mut lines, "host.secret", json!({"key": key}))
                 }
+                Some("set_secret") => ask(
+                    &mut out,
+                    &mut lines,
+                    "host.set_secret",
+                    v["params"]["args"].clone(),
+                ),
+                Some("account") => ask(&mut out, &mut lines, "host.account", json!({})),
                 Some("run") => {
                     let cmd = v["params"]["args"]["cmd"].clone();
                     ask(

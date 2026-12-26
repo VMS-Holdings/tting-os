@@ -1,15 +1,24 @@
 //! tting 서비스 어댑터: 로그인 · 마켓 · 클라우드 실행 · 알림. 로그인 토큰은 accounts 의 계정 `tting` 으로 둔다
 //! (키 저장소 `accounts/tting/oauth`, 갱신은 accounts 단일 갱신자).
 
+mod country;
 pub mod live;
 mod notices;
 pub mod paths;
 pub mod port;
 
-/// 통합 시험이 알림 읽기 한 회차를 바로 부르는 것.
+/// 통합 시험이 시각을 정해 바로 부르는 것.
 #[cfg(feature = "testing")]
 pub mod testing {
     pub use crate::notices::{NextPoll, tick};
+
+    pub async fn country_at(
+        cache: &crate::CountryCache,
+        ctx: &std::sync::Arc<tting_task_manager_runtime::Ctx>,
+        now: std::time::SystemTime,
+    ) -> Option<String> {
+        cache.get_at(ctx, now).await
+    }
 }
 
 use std::sync::Arc;
@@ -22,6 +31,7 @@ use tting_task_manager_config::Config;
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, Rpc};
 
+pub use country::CountryCache;
 pub use live::LiveTting;
 pub use notices::spawn_loops;
 pub use port::TtingMarket;

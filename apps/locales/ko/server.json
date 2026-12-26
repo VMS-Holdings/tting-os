@@ -137,6 +137,8 @@
   "error.plugin_grant_invalid": "{scope} 은 그렇게 바꿀 수 없어요.",
   "error.plugin_view_invalid": "그 보기는 {view} 자리에 쓸 수 없어요.",
   "error.plugin_no_files": "{id} 플러그인은 파일을 받지 않아요(filesystem data 권한이 필요해요).",
+  "error.plugin_no_save": "{id} 플러그인은 파일을 저장할 수 없어요(filesystem data 권한이 필요해요).",
+  "error.plugin_save_missing": "{id} 플러그인의 데이터 폴더에서 저장할 파일을 찾지 못했어요.",
   "error.login_not_supported": "{provider} 는 이 방식으로 연결할 수 없습니다.",
   "error.login_secret_required": "비밀번호나 캘린더 주소를 넣어 주세요.",
   "error.login_username_required": "아이디를 넣어 주세요.",

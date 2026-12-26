@@ -41,6 +41,16 @@ static PLATFORM: LazyLock<Regex> =
 pub struct Menu {
     pub section: String,
     pub label: String,
+    pub header: Header,
+}
+
+/// 메뉴 화면의 제목 줄을 그리는 쪽: 앱(`app`) 또는 플러그인(`own`).
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Header {
+    #[default]
+    App,
+    Own,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -136,6 +146,11 @@ impl Manifest {
             .filter(|s| s["type"] == "secret")
             .filter_map(|s| s["key"].as_str().map(str::to_string))
             .collect()
+    }
+
+    /// 데이터 폴더의 파일을 사용자와 주고받겠다고 밝혔는가.
+    pub fn keeps_files(&self) -> bool {
+        self.permissions.filesystem.iter().any(|f| f == "data")
     }
 
     /// vault 접근 범위: `write` > `read` > 없음.
@@ -280,6 +295,14 @@ fn validate(v: &Value) -> Result<Manifest, String> {
                 .and_then(Value::as_str)
                 .ok_or("menu.label is missing")?
                 .into(),
+            header: match o.get("header") {
+                None | Some(Value::Null) => Header::App,
+                Some(h) => match h.as_str() {
+                    Some("app") => Header::App,
+                    Some("own") => Header::Own,
+                    _ => return Err(format!("bad menu.header: {h}")),
+                },
+            },
         }),
         _ => return Err("menu must be an object".into()),
     };
@@ -593,6 +616,24 @@ mod tests {
         assert!(bad(&|v| v["platforms"] = json!(["beos-x64"])));
         assert!(bad(&|v| v["channel"] = json!("nightly")));
         assert!(!bad(&|v| v["mcp"] = Value::Null));
+        for header in [json!("none"), json!(""), json!(true), json!("Own")] {
+            assert!(bad(&|v| v["menu"]["header"] = header.clone()), "{header}");
+        }
+    }
+
+    #[test]
+    fn the_app_draws_the_header_unless_the_plugin_owns_it() {
+        let header = |h: Option<Value>| {
+            let mut v = base();
+            if let Some(h) = h {
+                v["menu"]["header"] = h;
+            }
+            validate(&v).unwrap().menu.unwrap().header
+        };
+        assert_eq!(header(None), Header::App);
+        assert_eq!(header(Some(Value::Null)), Header::App);
+        assert_eq!(header(Some(json!("app"))), Header::App);
+        assert_eq!(header(Some(json!("own"))), Header::Own);
     }
 
     #[test]

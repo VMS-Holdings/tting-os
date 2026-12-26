@@ -287,6 +287,10 @@ export default {
     changed('plugins')
     return { ok: true }
   },
+  'plugins.save_file': ({ file }) => {
+    const name = file.split('/').pop() ?? file
+    return { path: `/fixture/Downloads/${name}`, name }
+  },
   'plugins.host_call': async ({ id, method, args }) => {
     if (id !== 'window' || !WINDOW_METHODS.has(method)) throw new FixtureError('forbidden', `plugin ${id}: ${method} is not available in fixture mode`)
     const { fixtureTransport } = await import('./index')
