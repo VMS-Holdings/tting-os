@@ -18,7 +18,7 @@ import {
   TabsTrigger,
   cn,
 } from '@tting-task-manager/ui'
-import { BookOpen, ChartCandlestick, Hand, Headset, type LucideIcon, Newspaper, Puzzle, RefreshCw, Search } from 'lucide-react'
+import { BookOpen, ChartCandlestick, Hand, Headset, type LucideIcon, Newspaper, Puzzle, RefreshCw, Search, Store } from 'lucide-react'
 import { CoverCard, StorePicture } from '../../parts/store'
 import * as React from 'react'
 import { Screen } from '../../parts/screen'
@@ -137,7 +137,7 @@ function PluginGrid({ entries, actions }: { entries: Entry[]; actions: ReturnTyp
   )
 }
 
-const ICONS: Record<string, LucideIcon> = { headset: Headset, newspaper: Newspaper, chart: ChartCandlestick, hand: Hand }
+const ICONS: Record<string, LucideIcon> = { headset: Headset, newspaper: Newspaper, chart: ChartCandlestick, hand: Hand, store: Store }
 
 /** 소개 꾸러미는 처음 볼 때 서버가 받는다. 소개가 없는 플러그인은 부르지 않는다 */
 export const usePluginAbout = (entry: Entry) => useLatest('plugins.about', { id: entry.id }, { skip: !entry.catalog?.about })
